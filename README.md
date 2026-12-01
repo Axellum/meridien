@@ -10,7 +10,7 @@ A touchscreen on an ESP32-P4 meant to work **on its own**: time and date, weathe
 
 No Home Assistant, no ESPHome: native **ESP-IDF + LVGL 9** firmware, with clean, testable code. It is a sibling of the [Tab5 project (ESPHome)](https://github.com/Axellum/M5-Tab5-ESPHome-LVGL): it keeps its taste (themes, fonts, short texts, accents) but not its dependency on Home Assistant.
 
-A personal project, shared in case it is useful to someone, built with the help of AI: the author sets the goals and judges the result on the real screen.
+A personal project, shared in case it is useful to someone, built with the help of AI: the author sets the goals and judges the result on the real screen. Its page on the author's site: [auxfilsdesidees.fr/en/meridien](https://auxfilsdesidees.fr/en/meridien/).
 
 | | |
 |---|---|
@@ -106,7 +106,7 @@ Un écran tactile ESP32-P4 conçu pour fonctionner **seul** : heure et date, mé
 
 Aucun Home Assistant, aucun ESPHome : firmware natif **ESP-IDF + LVGL 9**, code propre et testable. C'est un projet voisin du [projet Tab5 (ESPHome)](https://github.com/Axellum/M5-Tab5-ESPHome-LVGL) : il garde son goût (thèmes, polices, textes courts, accents) mais pas sa dépendance à Home Assistant.
 
-Un projet personnel, partagé au cas où il servirait à quelqu'un, fait avec l'aide de l'IA : l'auteur fixe les objectifs et juge le résultat sur l'écran réel.
+Un projet personnel, partagé au cas où il servirait à quelqu'un, fait avec l'aide de l'IA : l'auteur fixe les objectifs et juge le résultat sur l'écran réel. Sa page sur le site de l'auteur : [auxfilsdesidees.fr/meridien](https://auxfilsdesidees.fr/meridien/).
 
 | | |
 |---|---|
