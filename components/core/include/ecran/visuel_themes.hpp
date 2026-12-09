@@ -50,6 +50,15 @@ struct ThemePrincipal {
                          // (le vert n'est jamais montré ; l'inconnu est un neutre : on ne devine pas la gravité)
     Rampe rampe;         // température -> couleur
     std::uint32_t pluie; // barres de pluie
+    // AJOUTÉ le 09/12/2026 pour le nouvel accueil (esquisse B) et les pages 72 h / 14 j, avec visuel_frises.hpp qui dit comment
+    // s'en servir ; valeurs reprises de l'appli Vigie Android (BoardPalette.kt) et des esquisses validées (dessin.js).
+    std::uint32_t radar[8]; // couleur d'un bâtonnet de pluie, par palier (indice_radar) : 0,1 0,5 1 2 4 8 16 32 mm/h
+    std::uint32_t pluie_claire; // texte de la pluie proche (« fin vers 11 h 20 »)
+    std::uint32_t lueur_soleil; // lueur d'une colonne au grand soleil, haut de la ligne de lumière, arc du soleil
+    std::uint32_t lueur_nuage;  // lueur d'une colonne de jour sans soleil
+    std::uint32_t lueur_nuit;   // lueur d'une colonne de nuit
+    std::uint32_t texte_4;      // plus discret que texte_3 : bas de la ligne de lumière, heures de nuit
+    std::uint32_t creux;        // rail vide (fond d'une jauge, base des bâtonnets)
 };
 
 // ---- les quatre thèmes ----
@@ -76,6 +85,13 @@ inline constexpr ThemePrincipal kThemeCiel = {
     {0xB4C2D2, 0x7FE0A8, 0xFFD25C, 0xFFA24D, 0xFF9A90},
     {{0x8FC4FF, 0x62D8FF, 0x84E8A0, 0xFFCB52, 0xFF7555}},
     0x5CB8FF,
+    {0xA6CEE3, 0x60A5FA, 0x2563EB, 0x22C55E, 0xFACC15, 0xF97316, 0xDC2626, 0xA21CAF},
+    0x7FD1FF,
+    0xFFC94A,
+    0xA9B6C4,
+    0x6F8FE0,
+    0x7D8B9B,
+    0x3A4654,
 };
 
 inline constexpr ThemePrincipal kThemeTableauSombre = {
@@ -99,6 +115,13 @@ inline constexpr ThemePrincipal kThemeTableauSombre = {
     {0xA3B1C0, 0x6FE3B0, 0xFFD25C, 0xFFA24D, 0xFF6B5E},
     {{0x7FB2FF, 0x5CD6FF, 0x7BE495, 0xFFC94A, 0xFF6B4A}},
     0x58B4FF,
+    {0xA6CEE3, 0x60A5FA, 0x2563EB, 0x22C55E, 0xFACC15, 0xF97316, 0xDC2626, 0xA21CAF},
+    0x7FD1FF,
+    0xFFC94A,
+    0xA9B6C4,
+    0x6F8FE0,
+    0x7D8B9B,
+    0x3A4654,
 };
 
 inline constexpr ThemePrincipal kThemeHorloge = {
@@ -122,6 +145,13 @@ inline constexpr ThemePrincipal kThemeHorloge = {
     {0xA3B1C0, 0x6FE3B0, 0xFFD25C, 0xFFA24D, 0xFF6B5E},
     {{0x7FB2FF, 0x5CD6FF, 0x7BE495, 0xFFC94A, 0xFF6B4A}},
     0x58B4FF,
+    {0xA6CEE3, 0x60A5FA, 0x2563EB, 0x22C55E, 0xFACC15, 0xF97316, 0xDC2626, 0xA21CAF},
+    0x7FD1FF,
+    0xFFC94A,
+    0xA9B6C4,
+    0x6F8FE0,
+    0x7D8B9B,
+    0x3A4654,
 };
 
 inline constexpr ThemePrincipal kThemeClair = {
@@ -145,6 +175,13 @@ inline constexpr ThemePrincipal kThemeClair = {
     {0x4F5C6A, 0x1B8A5A, 0x8A6400, 0xB45309, 0xC22F2F},
     {{0x2F6FDB, 0x0A88B8, 0x2E9E55, 0xC77A00, 0xD0391E}},
     0x1E78D6,
+    {0xA6CEE3, 0x60A5FA, 0x2563EB, 0x22C55E, 0xFACC15, 0xF97316, 0xDC2626, 0xA21CAF},
+    0x1E6FD0,
+    0xE0A100,
+    0x8C9AAB,
+    0x4A63B8,
+    0x7A8796,
+    0xD0D7DF,
 };
 
 inline constexpr const ThemePrincipal *THEMES[] = {&kThemeCiel, &kThemeTableauSombre, &kThemeHorloge, &kThemeClair};
