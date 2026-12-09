@@ -12,10 +12,11 @@
 // (`server_utc`), fixé ici : `-Instant` n'y change rien. La ville et son fuseau sont posés par banc::definir_zone.
 // La scène sort en ECHEC (code non nul, le rendu s'arrête) si la réponse ne se lit pas, si une section attendue est vide, si la première
 // heure des prévisions n'est pas l'heure en cours, ou si le toucher n'ouvre pas la page avec ces prévisions.
-// Variantes : « <lieu>-accueil » (l'accueil B) et « <lieu>-72h » (la page ouverte par le toucher).
+// Variantes : « <lieu>-accueil » (l'accueil B), « <lieu>-72h » (la page ouverte par le toucher de la frise des heures) et « <lieu>-14j »
+// (la page « 14 jours », ADR-0034, ouverte par le toucher de la frise des jours : ui_principal_sur_toucher_jours → ui_jours14_ouvrir).
 //
 // Directives lues par tools/rendu/rendre.py (une scène = ce seul fichier ; voir docs/outils.md) :
-// rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_principal_b.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_ciel72.cpp main/ui_ciel72_ouvrir.cpp
+// rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_principal_b.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_ciel72.cpp main/ui_ciel72_ouvrir.cpp main/ui_jours14.cpp main/ui_jours14_ouvrir.cpp
 // rendu-langues: fr en de nl es it tr
 // rendu-langues-defaut: fr
 // rendu-tailles: 1280x720 1024x600
@@ -38,6 +39,7 @@
 #include "reseau.h"
 #include "scenes/scene_principal_donnees.hpp"
 #include "ui_ciel72.h"
+#include "ui_jours14.h"
 #include "ui_principal.h"
 #include "vue_depuis_detail.h"
 
@@ -121,6 +123,8 @@ MeteoDetail s_detail;
 
 int g_ouvertures = 0;                      // combien de fois le toucher a demandé la page
 const vis::Previsions *g_recues = nullptr; // le pointeur reçu à la dernière demande
+int g_ouvertures_jours = 0;                // la même chose pour la page « 14 jours »
+const vis::Previsions *g_recues_jours = nullptr;
 
 [[noreturn]] void echec(const char *quoi) {
     std::fprintf(stderr, "ECHEC de la scène « vigie-point » (%s) : %s\n", g_variante, quoi);
@@ -137,6 +141,12 @@ void noter_puis_ouvrir(const vis::Previsions *previsions) {
     ++g_ouvertures;
     g_recues = previsions;
     ui_ciel72_ouvrir(previsions);
+}
+
+void noter_puis_ouvrir_jours(const vis::Previsions *previsions) {
+    ++g_ouvertures_jours;
+    g_recues_jours = previsions;
+    ui_jours14_ouvrir(previsions);
 }
 
 void tourner(int fois = 3) {
@@ -223,6 +233,7 @@ void construire_accueil(const banc::Contexte &c, std::size_t i) {
     ecran::ui_principal_mettre_a_jour(e);
     lv_screen_load(g_accueil);
     ecran::ui_principal_sur_toucher_heures(noter_puis_ouvrir);
+    ecran::ui_principal_sur_toucher_jours(noter_puis_ouvrir_jours);
     lv_refr_now(nullptr);
 }
 
@@ -243,6 +254,23 @@ void page(const banc::Contexte &c, std::size_t i) {
     lv_refr_now(nullptr);
 }
 
+// La page « 14 jours » : un vrai appui court au milieu de la frise des jours. Le titre dit le nombre de jours que la réponse donne.
+void page_jours(const banc::Contexte &c, std::size_t i) {
+    construire_accueil(c, i);
+    const ecran::accueil_b::Disposition d = ecran::accueil_b::disposer(c.largeur, c.hauteur, 1);
+    exiger(d.jours.w > 0 && d.jours.h > 0, "pas de frise des jours dans la disposition");
+    const int32_t x = d.jours.x + d.jours.w / 2;
+    const int32_t y = d.jours.y + d.jours.h / 2;
+    poser(x, y, true);
+    poser(x, y, false);
+    tourner();
+    exiger(g_ouvertures_jours == 1 && g_ouvertures == 0,
+           "un appui court sur la frise des jours n'a pas ouvert la page « 14 jours » (ou a ouvert « 72 heures »)");
+    exiger(g_recues_jours == &s_previsions, "la page « 14 jours » n'a pas reçu les prévisions que l'accueil affiche");
+    exiger(lv_screen_active() != g_accueil, "la page « 14 jours » n'est pas l'écran affiché après le toucher");
+    lv_refr_now(nullptr);
+}
+
 // Une fonction par variante (la table du banc ne passe que le contexte).
 template <std::size_t I> void accueil_de(const banc::Contexte &c) {
     g_variante = "accueil";
@@ -251,6 +279,10 @@ template <std::size_t I> void accueil_de(const banc::Contexte &c) {
 template <std::size_t I> void page_de(const banc::Contexte &c) {
     g_variante = "72h";
     page(c, I);
+}
+template <std::size_t I> void jours_de(const banc::Contexte &c) {
+    g_variante = "14j";
+    page_jours(c, I);
 }
 
 } // namespace
@@ -268,6 +300,11 @@ const Scene kScenes[] = {
     {"fort-de-france-accueil", "Fort-de-France, AROME Outre-mer, 16:41:13 UTC : l'accueil B", accueil_de<4>},
     {"fort-de-france-72h", "Fort-de-France : la page « 72 heures » (39 heures, la dernière sans pluie ni code)",
      page_de<4>},
+    {"lorient-14j", "Lorient : la page « 14 jours » ouverte par la frise des jours", jours_de<0>},
+    {"strasbourg-14j", "Strasbourg : la page « 14 jours »", jours_de<1>},
+    {"oslo-14j", "Oslo : la page « 14 jours »", jours_de<2>},
+    {"adelaide-14j", "Adélaïde : la page « 14 jours » (nuit locale)", jours_de<3>},
+    {"fort-de-france-14j", "Fort-de-France : la page « 14 jours »", jours_de<4>},
 };
 const std::size_t kNombreScenes = sizeof kScenes / sizeof kScenes[0];
 } // namespace banc

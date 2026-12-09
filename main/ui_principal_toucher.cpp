@@ -46,20 +46,26 @@ void sur_toucher(lv_event_t *evenement) {
             montrer(g.anneau, false);
         }
         break;
-    case LV_EVENT_SHORT_CLICKED:
-        // Un appui court sur la frise des heures de l'accueil B (ADR-0032) : la page « 72 heures » (ADR-0033, branchée dans
-        // ecran_principal.cpp).
-        if (g.est_accueil && g.toucher_heures != nullptr) {
-            lv_point_t p = g.appui_depart;
-            if (lv_indev_t *indev = lv_indev_active(); indev != nullptr) {
-                lv_indev_get_point(indev, &p);
-            }
-            if (!roue::a_glisse({g.appui_depart.x, g.appui_depart.y}, {p.x, p.y}, g.seuil_glissement) &&
-                dans_les_heures_b(p.x, p.y)) {
-                g.toucher_heures(g.e.previsions);
-            }
+    case LV_EVENT_SHORT_CLICKED: {
+        // Un appui court sur une frise de l'accueil B (ADR-0032) : celle des heures ouvre la page « 72 heures » (ADR-0033), celle des
+        // jours la page « 14 jours » (ADR-0034) ; branchées dans ecran_principal.cpp. Un doigt qui a glissé n'ouvre rien.
+        if (!g.est_accueil || (g.toucher_heures == nullptr && g.toucher_jours == nullptr)) {
+            break;
+        }
+        lv_point_t p = g.appui_depart;
+        if (lv_indev_t *indev = lv_indev_active(); indev != nullptr) {
+            lv_indev_get_point(indev, &p);
+        }
+        if (roue::a_glisse({g.appui_depart.x, g.appui_depart.y}, {p.x, p.y}, g.seuil_glissement)) {
+            break;
+        }
+        if (g.toucher_heures != nullptr && dans_les_heures_b(p.x, p.y)) {
+            g.toucher_heures(g.e.previsions);
+        } else if (g.toucher_jours != nullptr && dans_les_jours_b(p.x, p.y)) {
+            g.toucher_jours(g.e.previsions);
         }
         break;
+    }
     case LV_EVENT_LONG_PRESSED:
         if (g.appui_long != nullptr) {
             // La roue s'ouvre là où le doigt est, s'il n'a pas glissé depuis qu'il s'est posé (un glissement n'est pas un appui long).

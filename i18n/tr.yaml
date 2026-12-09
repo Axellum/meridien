@@ -696,3 +696,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "ciel|moyens": "orta"
 "ciel|bas": "alçak"
 "lumière": "ışık"
+
+# --- Écran : la page 14 jours, quatorze colonnes de jours (09/12/2026 ; « %d jours » quand la source en donne moins) ---
+"14 jours": "14 gün"
+"%d jours": "%d gün"

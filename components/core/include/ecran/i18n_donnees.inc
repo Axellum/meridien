@@ -3,11 +3,13 @@
 // (recherche dichotomique de ecran/i18n.hpp). "" = pas de traduction : repli sur l'anglais, puis sur le français.
 // clang-format off
 {"%d heures", {"%d hours", "%d Stunden", "%d uur", "%d horas", "%d ore", "%d saat"}},
+{"%d jours", {"%d days", "%d Tage", "%d dagen", "%d días", "%d giorni", "%d gün"}},
 {"%s de jour", {"%s of daylight", "%s Tageslicht", "%s daglicht", "%s de luz", "%s di luce", "%s gün ışığı"}},
 {"%s mm en tout", {"%s mm in total", "%s mm gesamt", "%s mm in totaal", "%s mm en total", "%s mm in tutto", "toplam %s mm"}},
 {"%s° sous la normale", {"%s° below normal", "%s° unter Normal", "%s° onder normaal", "%s° bajo lo normal", "%s° sotto la norma", "Normalin %s° altında"}},
 {"%s° sur la normale", {"%s° above normal", "%s° über Normal", "%s° boven normaal", "%s° sobre lo normal", "%s° sopra la norma", "Normalin %s° üstünde"}},
 {"-- h --", {"--:--", "--:--", "--:--", "--:--", "--:--", "--:--"}},
+{"14 jours", {"14 days", "14 Tage", "14 dagen", "14 días", "14 giorni", "14 gün"}},
 {"72 heures", {"72 hours", "72 Stunden", "72 uur", "72 horas", "72 ore", "72 saat"}},
 {"8 caractères au moins, ou rien pour un réseau ouvert.", {"At least 8 characters, or nothing for an open network.", "Mindestens 8 Zeichen, oder leer für ein offenes Netzwerk.", "Minstens 8 tekens, of niets voor een open netwerk.", "Mínimo 8 caracteres, o nada para una red abierta.", "Almeno 8 caratteri, oppure niente per una rete aperta.", "En az 8 karakter; açık bir ağ için boş bırak."}},
 {"Accueil", {"Home", "Start", "Start", "Inicio", "Home", "Ana sayfa"}},

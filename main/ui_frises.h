@@ -12,10 +12,12 @@
 // de l'esquisse, en unités de la 7B (`Rangs*`), mises à l'échelle par `k_pm`.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 
 #include "ecran/accueil.hpp"
 #include "ecran/accueil_frises.hpp"
+#include "ecran/heure_lieu.hpp"
 #include "ui_meteo_dessin.h"
 
 namespace ecran::frises_ui {
@@ -96,6 +98,68 @@ void trace_courbe(const dz::Pinceau &pc, const accueil::CourbeMonotone &c, std::
 // Un point de courbe : un disque du fond cerclé de la couleur du texte (l'esquisse).
 void point_cercle(const dz::Pinceau &pc, int cx, int cy, int r, int epaisseur, std::uint32_t fond, std::uint32_t bord);
 
+// ---- voile entre deux courbes ---------------------------------------------------------------------------------------------------
+
+// Empreinte FNV-1a de ce qu'un dessin montre : on ne refait une image cuite que si elle change.
+struct Empreinte {
+    std::uint32_t h = 2166136261U;
+    void u(std::uint32_t v) { h = (h ^ v) * 16777619U; }
+    void i(std::int64_t v) {
+        u(static_cast<std::uint32_t>(v));
+        u(static_cast<std::uint32_t>(v >> 32));
+    }
+    void s(const char *t) {
+        for (; t != nullptr && *t != '\0'; ++t) {
+            u(static_cast<unsigned char>(*t));
+        }
+        u(0xFF);
+    }
+};
+
+// Un dégradé vertical GLOBAL : couleur et opacité (0 à 255) valent `c0`, `a0` à l'ordonnée `y0` et `c1`, `a1` à `y1`, linéairement.
+struct DegradeGlobal {
+    std::uint32_t c0, c1;
+    int a0, a1;
+    int y0, y1;
+    void en(int y, std::uint32_t *rgb, std::uint8_t *opa) const {
+        int pm = y1 != y0 ? (y - y0) * 1000 / (y1 - y0) : 0;
+        pm = std::max(0, std::min(1000, pm));
+        *rgb = visuel::en_hex(visuel::melanger(visuel::depuis_hex(c0), visuel::depuis_hex(c1), pm));
+        *opa = static_cast<std::uint8_t>(a0 + (a1 - a0) * pm / 1000);
+    }
+};
+
+// Un voile sous une courbe, cuit en image (voir voile_entre) : l'image, l'empreinte de ce qu'elle montre, sa place à l'écran.
+struct VoileCuit {
+    lv_draw_buf_t *image = nullptr;
+    std::uint32_t cle = 0;
+    int x = 0, y = 0;
+    std::uint32_t teinte = 0; // image A8 (une seule couleur) : la couleur à lui donner
+};
+
+// Le voile entre `haut` et `bas`, de `x_debut` à `x_fin`, par bandes de `pas` pixels prises dans le dégradé global `d` ; cuit dans
+// l'image de `v` (PSRAM), refaite seulement quand ce qu'il montre change (ui_frises.cpp le détaille).
+void voile_entre(const dz::Pinceau &pc, const accueil::CourbeMonotone &haut, const accueil::CourbeMonotone &bas,
+                 int x_debut, int x_fin, int pas, const DegradeGlobal &d, VoileCuit &v);
+// Rend l'image d'un voile (reconstruction de l'accueil, fermeture d'une page) et remet `v` à zéro.
+void rendre_voile(VoileCuit &v);
+// Les images de voile allouées et pas encore rendues, toutes pages confondues (l'accueil en a 2 au plus).
+int images_voile();
+
+// ---- en-tête des pages pleines -------------------------------------------------------------------------------------------------
+
+// L'en-tête d'une page pleine (« 14 jours » ; la page « 72 heures » a encore le sien, au même pixel) : « ‹ Accueil » à gauche, le titre
+// au centre, à droite « <lieu> · <heure> » (sans l'heure si `maintenant_s` vaut 0), précédé de `avertissement` s'il n'est pas nul
+// (« Données périmées »). Positions de l'esquisse en unités de la 7B (1024 x 600), mises à l'échelle par `sx`, `sy` et `u`.
+struct EnTetePage {
+    float sx = 1.0F, sy = 1.0F, u = 1.0F; // pixels par unité : en largeur, en hauteur, le plus petit des deux (traits)
+    const dz::Police *texte = nullptr;    // « Accueil », le lieu et l'heure (18)
+    const dz::Police *titre = nullptr;    // le titre (22)
+    std::uint32_t accent = 0, couleur_titre = 0, couleur_lieu = 0, couleur_avertissement = 0;
+};
+void dessiner_entete_page(const dz::Pinceau &pc, const EnTetePage &e, const char *titre, const char *lieu,
+                          std::int64_t maintenant_s, const heure::Fuseau &fuseau, const char *avertissement);
+
 // ---- frises ---------------------------------------------------------------------------------------------------------------------
 
 struct Boite {
@@ -117,6 +181,9 @@ struct RangsJours {
 };
 inline constexpr RangsJours RANGS_JOURS_PAYSAGE = {26, 18, 66, 56, 102, 156, 150, 110, 22, 46, 24, 26, 7, 24, 15};
 inline constexpr RangsJours RANGS_JOURS_PORTRAIT = {24, 16, 62, 48, 94, 148, 150, 110, 22, 46, 24, 26, 7, 22, 14};
+// La page « 14 jours » (ADR-0034, esquisse D2) : quatorze colonnes pleine page, hautes de 538 unités ; les heures de soleil sous la
+// ligne de la lumière, le cumul et le vent en bas.
+inline constexpr RangsJours RANGS_JOURS_PAGE = {24, 15, 58, 42, 88, 160, 218, 166, 34, 68, 40, 40, 13, 19, 13};
 
 // Les polices d'une frise (déjà à l'échelle de l'écran).
 struct PolicesFrise {
@@ -156,6 +223,11 @@ struct GeoJours {
     int y_min[frises::COLONNES_JOURS_MAX] = {};
     accueil::CourbeMonotone haut, bas; // vides si une seule valeur connue
 };
+
+// La première colonne est aujourd'hui : le jour local (au fuseau) qui contient `maintenant_s`. Faux sans heure sûre (0).
+bool premier_est_aujourdhui(const ColonneJour *c, int n, std::int64_t maintenant_s, const heure::Fuseau &fuseau);
+// Le nom de chaque colonne : « Auj. » pour aujourd'hui, sinon « Jeu 10 » (jour court de la langue, capitale, quantième local).
+void nommer_jours(const ColonneJour *c, int n, bool premier_aujourdhui, const heure::Fuseau &fuseau, char (*nom)[16]);
 
 GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm);
 // `premier_aujourdhui` : la première colonne est aujourd'hui (cadre de l'accent).
