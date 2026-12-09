@@ -2,7 +2,7 @@
 
 Même format que les autres fichiers de mutations : (fichier du noyau, texte exact à remplacer — il doit apparaître UNE fois —, remplacement,
 test qui doit échouer, nom de la fonction de test qui doit être citée, ce que la mutation simule). Une mutation « non détectée » ou
-« détectée par autre chose » fait échouer le lanceur. Choisies à la main sur les règles du lecteur : le recalage des cumuls de `hourly`,
+« détectée par autre chose » fait échouer le lanceur. Choisies à la main sur les règles du lecteur : chaque heure lue à sa propre étiquette,
 « un null n'est jamais 0 », une section refusée seule, les jours qui commencent aujourd'hui, la pluie proche toujours en intensité, les
 séries alignées, la direction dominante, la requête au millième de degré et le rythme de l'instance publique ; et le repli
 (previsions_repli.hpp) qui tire les prévisions riches de la météo de l'écran actuel.
@@ -14,33 +14,32 @@ Q = "vigie_point_requete.hpp"
 P = "previsions_repli.hpp"
 
 MUTATIONS_VIGIE_POINT = [
-    # --- recalage : un cumul de `hourly` porte sur l'heure qui précède son étiquette ---
-    (V, "c.precip_dixiemes_mm = suivante ? s.pluie_dix : INCONNU_DIX;", "c.precip_dixiemes_mm = h.pluie_dix;",
-     T, "strasbourg_identique_a_python", "la pluie de l'écran actuel n'est plus recalée : chaque heure montre la pluie de l'heure d'avant"),
-    (V, "f.pluie_cent_mm = suivante ? w.heures[ic].pluie_cent : visuel::INCONNU_DIX;", "f.pluie_cent_mm = h.pluie_cent;",
-     T, "strasbourg_identique_a_python", "la pluie de la frise n'est plus recalée"),
-    (V, "f.uv_dix = suivante ? w.heures[ic].uv_dix : visuel::INCONNU_DIX;", "f.uv_dix = suivante ? w.heures[ic].uv_dix : 0;",
-     T, "ce_que_vigie_ne_donne_pas_reste_inconnu", "l'UV de la dernière heure, inconnu, devient 0"),
-    (V, "if (k >= d)\n            p.serie_pluie_cent_mm[k - d] = c;", "if (k < visuel::PREV_SERIE_MAX)\n            p.serie_pluie_cent_mm[k] = c;",
-     T, "les_cumuls_de_hourly_sont_recales_sur_l_heure_qu_ils_decrivent", "la série de pluie de 14 jours n'est plus recalée"),
+    # --- chaque heure est lue à sa propre étiquette, quel que soit le service relayé (ADR 0080 de vigie_api) ---
+    (V, "c.precip_dixiemes_mm = h.pluie_dix;",
+     "c.precip_dixiemes_mm = i0 + n + 1 < w.nb_heures ? w.heures[i0 + n + 1].pluie_dix : INCONNU_DIX;",
+     T, "strasbourg_identique_a_python", "la pluie de l'écran actuel est encore recalée : chaque heure montre la pluie de l'heure d'après"),
+    (V, "f.pluie_cent_mm = h.pluie_cent;", "f.pluie_cent_mm = i + 1 < w.nb_heures ? w.heures[i + 1].pluie_cent : visuel::INCONNU_DIX;",
+     T, "strasbourg_identique_a_python", "la pluie de la frise est encore recalée"),
+    (V, "f.pluie_cent_mm = h.pluie_cent;",
+     "f.pluie_cent_mm = prev.source_texte[0] == 'O' && i + 1 < w.nb_heures ? w.heures[i + 1].pluie_cent : h.pluie_cent;",
+     T, "le_service_relaye_ne_change_pas_la_lecture", "Open-Meteo est encore recalé d'une heure, pas les autres services"),
+    (V, "p.serie_pluie_cent_mm[k] = c;", "if (k > 0)\n            p.serie_pluie_cent_mm[k - 1] = c;",
+     T, "les_valeurs_de_l_heure_sont_lues_a_leur_etiquette", "la série de pluie de 14 jours est encore recalée"),
+    (V, "    if (diag.ok() && k == 0)\n        diag = echec(Erreur::ChampAbsent, \"rain_hourly.mm_per_step\");\n", "",
+     T, "les_valeurs_de_l_heure_sont_lues_a_leur_etiquette", "une série de pluie vide n'est plus dite absente"),
     (V, "if (k < prev.nb_serie && prev.serie_lumiere_wm2[k] != visuel::INCONNU)", "if (false)",
-     T, "les_cumuls_de_hourly_sont_recales_sur_l_heure_qu_ils_decrivent",
+     T, "les_valeurs_de_l_heure_sont_lues_a_leur_etiquette",
      "la lumière d'une heure ne vient plus de `sky_hourly` : la frise et la série ne disent plus la même chose"),
-    (V, "if (i0 + d < w.nb_heures)\n            r.proba_precip_pct = static_cast<std::int8_t>(w.heures[i0 + d].proba_pct);",
-     "r.proba_precip_pct = static_cast<std::int8_t>(h.proba_pct);",
-     T, "une_reponse_minimale_se_lit_en_entier", "la probabilité de pluie du moment est celle de l'heure finie"),
-    # --- MET Norway, relayé par Vigie : ses cumuls portent sur l'heure qui COMMENCE à leur étiquette ---
-    (V, "return std::string_view(nom).substr(0, FOURNISSEUR_CUMULS_EN_DEBUT.size()) != FOURNISSEUR_CUMULS_EN_DEBUT;",
-     "return true;",
-     T, "oslo_relayee_par_met_norway_identique_a_python", "les cumuls de MET Norway sont recalés comme ceux d'Open-Meteo"),
-    (V, "return std::string_view(nom).substr(0, FOURNISSEUR_CUMULS_EN_DEBUT.size()) != FOURNISSEUR_CUMULS_EN_DEBUT;",
-     "return std::string_view(nom) != \"MET Norway (fallback)\";",
-     T, "les_cumuls_de_met_norway_ne_sont_pas_recales", "MET Norway servi depuis un cache périmé (« (stale cache) ») est recalé"),
-    (V, "const std::size_t d = recaler ? 1 : 0;", "const std::size_t d = 1;",
-     T, "les_cumuls_de_met_norway_ne_sont_pas_recales", "les heures de MET Norway sont recalées (la série de pluie ne l'est pas)"),
-    (V, "detail::lire_pluie_14j(racine, recaler, prev, a.diag_pluie_14j)",
-     "detail::lire_pluie_14j(racine, true, prev, a.diag_pluie_14j)",
-     T, "les_cumuls_de_met_norway_ne_sont_pas_recales", "la série de pluie de MET Norway est recalée (les heures ne le sont pas)"),
+    (V, "r.proba_precip_pct = static_cast<std::int8_t>(h.proba_pct);",
+     "r.proba_precip_pct = static_cast<std::int8_t>(w.heures[i0 + 1].proba_pct);",
+     T, "une_reponse_minimale_se_lit_en_entier", "la probabilité de pluie du moment est celle de l'heure d'après"),
+    # --- la dernière heure d'une réponse peut n'avoir aucune valeur de l'heure : inconnues, jamais 0 ---
+    (V, "f.rafales_dix_kmh = h.rafales_dix;", "f.rafales_dix_kmh = h.rafales_dix == INCONNU_DIX ? 0 : h.rafales_dix;",
+     T, "fort_de_france_dit_ce_qui_manque", "la rafale nulle de la dernière heure devient 0 km/h"),
+    (V, "f.pluie_cent_mm = h.pluie_cent;", "f.pluie_cent_mm = h.pluie_cent == visuel::INCONNU_DIX ? 0 : h.pluie_cent;",
+     T, "fort_de_france_dit_ce_qui_manque", "la pluie nulle de la dernière heure devient 0 mm"),
+    (V, "f.uv_dix = h.uv_dix;", "f.uv_dix = h.uv_dix == INCONNU_DIX ? 0 : h.uv_dix;",
+     T, "lorient_n_a_ni_probabilite_ni_uv_par_heure", "l'UV horaire, que Météo-France ne donne pas, devient 0"),
     # --- un null reste inconnu ---
     (V, "c.humidite_pct = INCONNU_ENTIER; // Vigie ne donne pas l'humidité heure par heure", "c.humidite_pct = 0;",
      T, "ce_que_vigie_ne_donne_pas_reste_inconnu", "l'humidité horaire, que Vigie ne donne pas, devient 0 %"),
@@ -94,7 +93,7 @@ MUTATIONS_VIGIE_POINT = [
      T, "un_fuseau_inconnu_prend_le_decalage_de_la_reponse", "un décalage de 25 heures est cru"),
     # --- pluie proche : toujours une intensité, au bon pas ---
     (V, "facteur = 60 / intervalle_min; // un cumul de 15 min × 4 = une intensité", "facteur = 1;",
-     T, "oslo_a_la_pluie_du_modele_ramenee_a_l_heure", "les cumuls du modèle sont pris pour des intensités (quatre fois trop peu)"),
+     T, "la_pluie_proche_est_toujours_une_intensite", "les cumuls du modèle sont pris pour des intensités (quatre fois trop peu)"),
     (V, "pas_s = static_cast<int>(intervalle_min * 60);", "pas_s = 300;",
      T, "oslo_a_la_pluie_du_modele_ramenee_a_l_heure", "les quarts d'heure du modèle sont placés tous les 5 minutes"),
     (V, "const bool radar = intensites.existe() && !intensites.est_nul();", "const bool radar = false;",

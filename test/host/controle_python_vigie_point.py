@@ -5,8 +5,7 @@
     python test/host/controle_python_vigie_point.py --verifier   # ne modifie rien : échoue si un .inc n'est pas à jour
 
 Entrées : les réponses RÉELLES de `GET /v1/point?…&compact=false` capturées par test/host/capturer_vigie_point.py
-(donnees/vigie_point_<lieu>.json, index donnees/vigie_point_captures.json, voir donnees/LISEZMOI_vigie_point.md), plus les
-réponses MODIFIÉES de MODIFIEES (une capture réelle dont un seul texte est remplacé, ici et nulle part ailleurs : aucun .json).
+(donnees/vigie_point_<lieu>.json, index donnees/vigie_point_captures.json, voir donnees/LISEZMOI_vigie_point.md).
 Sorties (générées, ne pas modifier à la main) :
   vigie_point_<lieu>.inc            la réponse en littéraux bruts C++ (morceaux recollés par joindre() du test)
   attendu_vigie_point_<lieu>.inc    ce que le lecteur doit produire (la météo de l'écran actuel puis les prévisions riches),
@@ -16,9 +15,9 @@ Sorties (générées, ne pas modifier à la main) :
 Aucune ligne de C++ n'est reprise : les réponses sont relues avec json.loads(parse_float=Decimal), les jours avec zoneinfo, le
 soleil avec l'algorithme de l'US Naval Observatory (controle_python_fournisseurs.py ; le noyau emploie celui du NOAA), la
 direction dominante d'un jour avec math.atan2 (le noyau cherche le degré au produit scalaire le plus grand dans une table
-de sinus). Les règles (quel champ, quel recalage, ce qui reste inconnu) viennent de la documentation du schéma de vigie_api
-(app/models/schemas.py : HourlyWeatherPoint, RainHourly, SkyHourly, RainNowcast) et des captures, écrites ici dans un autre
-ordre. Tolérances : 0 partout, sauf ce qui dépend du soleil (lecture_fournisseurs.Soleil) et la direction dominante (1 degré).
+de sinus). Les règles (quel champ, ce qui reste inconnu) viennent de la documentation du schéma de vigie_api
+(app/models/schemas.py : HourlyWeatherPoint, RainHourly, SkyHourly, RainNowcast ; ADR 0080 : chaque valeur d'une heure porte sur
+l'heure qui commence à son `time_utc`, rien n'est recalé) et des captures, écrites ici dans un autre ordre. Tolérances : 0 partout, sauf ce qui dépend du soleil (lecture_fournisseurs.Soleil) et la direction dominante (1 degré).
 """
 import argparse
 import json
@@ -41,13 +40,6 @@ DIX = lf.DIX_INCONNU  # -32768
 ENT = lf.ENT_INCONNU  # -1
 PCT = 255
 LIEUX = ["lorient", "strasbourg", "oslo", "adelaide", "fort_de_france"]
-# Réponses MODIFIÉES (pas des réponses réelles) : une capture réelle dont un seul texte est remplacé, octet pour octet. Aucune
-# vraie réponse « MET Norway » n'a été capturée : Vigie ne relaie son secours que quand Open-Meteo ne lui répond pas. Celle-ci
-# vérifie que ses cumuls horaires sont lus sans recalage (voir LISEZMOI_vigie_point.md).
-# nom -> (capture réelle d'origine, texte remplacé, remplaçant)
-MODIFIEES = {
-    "oslo_metno_modifiee": ("oslo", b'"weather_provider":"Open-Meteo"', b'"weather_provider":"MET Norway (fallback)"'),
-}
 HEURES_ECRAN, JOURS_ECRAN, QUARTS_MAX = 24, 7, 9
 HEURES_FRISE, JOURS_FRISE, SERIE_MAX, PROCHE_MAX = 72, 14, 336, 12
 DIRECTION_HEURES_MIN = 12
@@ -108,12 +100,8 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
     n = len(heures)
     i0 = next((i for i, h in enumerate(heures) if h["time_utc"] + 3600 > recu), n)
     en_cours = i0 < n and heures[i0]["time_utc"] <= recu
-    # Les cumuls (pluie, probabilité, UV, lumière ; `rain_hourly`) de l'heure qui commence à l'étiquette t : à l'étiquette t + 1
-    # quand Vigie relaie Open-Meteo ou Météo-France (« the sum of the preceding hour »), à l'étiquette t quand elle relaie son
-    # secours MET Norway (`next_1_hours`). Noms lus dans le code de vigie_api le 09/12/2026 ; « (stale cache) » en suffixe.
-    service = str(doc.get("weather_provider") or "").removesuffix(" (stale cache)").split(" (")[0]
-    decale = 0 if service == "MET Norway" else 1
-    suiv = lambda i: heures[i + decale] if i + decale < n else None  # noqa: E731
+    # Chaque heure est lue à sa propre étiquette, quel que soit le service relayé (ADR 0080 de vigie_api) : les valeurs instantanées
+    # sont celles de `time_utc`, celles de l'heure (pluie, probabilité, rafale, UV, lumière, code) portent sur [t, t + 1 h).
 
     def jour_de(h):
         if h.get("is_day") is not None:
@@ -133,8 +121,7 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
     p.ajouter("direction", ent(cur.get("wind_deg")))
     p.ajouter("pression", ou(cur.get("pressure_hpa"), 1))
     p.ajouter("humidite", ent(cur.get("humidity_pct")))
-    apres = suiv(i0) if en_cours else None
-    p.ajouter("proba", ent(apres.get("precipitation_probability_pct")) if apres is not None else ENT)
+    p.ajouter("proba", ent(heures[i0].get("precipitation_probability_pct")) if en_cours else ENT)
 
     aujourd_hui = datetime.fromtimestamp(recu, zone).date()
     jours = [j for j in doc["daily"] if datetime.fromisoformat(j["date"]).date() >= aujourd_hui]
@@ -176,20 +163,20 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
         ecran.append(i)
     p.ajouter("nb_heures", len(ecran))
     for k, i in enumerate(ecran):
-        h, s = heures[i], suiv(i)
+        h = heures[i]
         nom = f"heures[{k}]"
         p.ajouter(f"{nom}.debut_s", h["time_utc"])
         p.ajouter(f"{nom}.temperature", fixe(h["temp_c"], 1))
         p.ajouter(f"{nom}.ressentie", ou(h.get("feels_like_c"), 1))
         p.ajouter(f"{nom}.humidite", ENT)  # Vigie ne la donne pas par heure
-        p.ajouter(f"{nom}.proba", ent(s.get("precipitation_probability_pct")) if s else ENT)
-        p.ajouter(f"{nom}.precip", ou(s.get("precipitation_mm"), 1) if s else DIX)
+        p.ajouter(f"{nom}.proba", ent(h.get("precipitation_probability_pct")))
+        p.ajouter(f"{nom}.precip", ou(h.get("precipitation_mm"), 1))
         p.ajouter(f"{nom}.code", h["weather_code"])
         p.ajouter(f"{nom}.nuages", ent(h.get("cloud_cover_pct")))
         p.ajouter(f"{nom}.vent", ou(h.get("wind_kmh"), 1))
         p.ajouter(f"{nom}.rafales", ou(h.get("wind_gust_kmh"), 1))
         p.ajouter(f"{nom}.direction", ent(h.get("wind_deg")))
-        p.ajouter(f"{nom}.uv", ou(s.get("uv_index"), 1) if s else DIX)
+        p.ajouter(f"{nom}.uv", ou(h.get("uv_index"), 1))
         est, tol = jour_de(h)
         p.ajouter(f"{nom}.jour", int(est), tol)
     p.ajouter("riche.nb_jours", len(complets))
@@ -230,9 +217,9 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
     if rain:
         assert rain["interval_minutes"] == 60
         valeurs = rain["mm_per_step"]
-        for i in range(min(len(valeurs) - decale, SERIE_MAX)):  # la valeur i + decale porte sur l'heure i
-            pluie[i] = ou(valeurs[i + decale], 2)
-        nb_pluie = min(len(valeurs) - decale, SERIE_MAX)
+        nb_pluie = min(len(valeurs), SERIE_MAX)  # autant d'heures que Vigie en donne (335 pour 14 jours d'Open-Meteo)
+        for i in range(nb_pluie):
+            pluie[i] = ou(valeurs[i], 2)
     ciel = {"bas": [PCT] * SERIE_MAX, "moyens": [PCT] * SERIE_MAX, "hauts": [PCT] * SERIE_MAX, "lumiere": [ENT] * SERIE_MAX}
     nb_ciel = 0
     if sky:
@@ -250,27 +237,27 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
     frise = list(range(i0, min(n, i0 + HEURES_FRISE)))
     p.ajouter("prev.nb_heures", len(frise))
     for k, i in enumerate(frise):
-        h, s = heures[i], suiv(i)
+        h = heures[i]
         nom = f"prev.heures[{k}]"
         p.ajouter(f"{nom}.instant_s", h["time_utc"])
         p.ajouter(f"{nom}.temp", ou(h.get("temp_c"), 1))
         p.ajouter(f"{nom}.code", ent(h.get("weather_code")))
         est, tol = jour_de(h)
         p.ajouter(f"{nom}.jour", int(est), tol)
-        p.ajouter(f"{nom}.pluie_cent", ou(s.get("precipitation_mm"), 2) if s else DIX)
-        p.ajouter(f"{nom}.proba", ent(s.get("precipitation_probability_pct")) if s else ENT)
+        p.ajouter(f"{nom}.pluie_cent", ou(h.get("precipitation_mm"), 2))
+        p.ajouter(f"{nom}.proba", ent(h.get("precipitation_probability_pct")))
         p.ajouter(f"{nom}.vent", ou(h.get("wind_kmh"), 1))
         p.ajouter(f"{nom}.rafales", ou(h.get("wind_gust_kmh"), 1))
         p.ajouter(f"{nom}.direction", ent(h.get("wind_deg")))
         p.ajouter(f"{nom}.bas", ent(h.get("cloud_low_pct")))
         p.ajouter(f"{nom}.moyens", ent(h.get("cloud_mid_pct")))
         p.ajouter(f"{nom}.hauts", ent(h.get("cloud_high_pct")))
-        lumiere = ent(s.get("shortwave_wm2")) if s else ENT
+        lumiere = ent(h.get("shortwave_wm2"))
         rang = (h["time_utc"] - debut_serie) // 3600
         if nb_ciel and 0 <= rang < max(nb_pluie, nb_ciel) and ciel["lumiere"][rang] != ENT:
-            lumiere = ciel["lumiere"][rang]  # sky_hourly : déjà le rayonnement de l'heure qui commence
+            lumiere = ciel["lumiere"][rang]  # sky_hourly : le rayonnement de l'heure qui commence, quand il le donne
         p.ajouter(f"{nom}.lumiere", lumiere)
-        p.ajouter(f"{nom}.uv", ou(s.get("uv_index"), 1) if s else DIX)
+        p.ajouter(f"{nom}.uv", ou(h.get("uv_index"), 1))
 
     p.ajouter("prev.nb_jours", min(len(jours), JOURS_FRISE))
     for k, j in enumerate(jours[:JOURS_FRISE]):
@@ -320,12 +307,7 @@ def nom_montre(fournisseur):
 
 
 def inc_litteral(nom, brut):
-    if nom in MODIFIEES:
-        origine, ancien, nouveau = MODIFIEES[nom]
-        quoi = (f"// Réponse MODIFIÉE, pas une réponse réelle : celle de {origine} où {ancien.decode()} devient {nouveau.decode()},\n"
-                "// voir donnees/LISEZMOI_vigie_point.md.\n")
-    else:
-        quoi = f"// Réponse réelle de Vigie GET /v1/point?…&compact=false ({nom}), voir donnees/LISEZMOI_vigie_point.md.\n"
+    quoi = f"// Réponse réelle de Vigie GET /v1/point?…&compact=false ({nom}), voir donnees/LISEZMOI_vigie_point.md.\n"
     lignes = [ENTETE, quoi,
               f"// {len(brut)} octets en {len(cpf.morceaux(brut))} morceau(x) de {cpf.TAILLE_MORCEAU} octets au plus.\n"]
     for m in cpf.morceaux(brut):
@@ -348,14 +330,9 @@ def sorties():
     s = {}
     resume = []
     lieux = [ENTETE, "// {nom, reçu à (UNIX, = server_utc), latitude e5, longitude e5, fuseau, crédit attendu} de chaque capture.\n"]
-    for nom in [*LIEUX, *MODIFIEES]:
-        origine = MODIFIEES[nom][0] if nom in MODIFIEES else nom
-        m = index[origine]
-        brut = (DONNEES / f"vigie_point_{origine}.json").read_bytes()
-        if nom in MODIFIEES:
-            _, ancien, nouveau = MODIFIEES[nom]
-            assert brut.count(ancien) == 1, f"{nom} : « {ancien.decode()} » doit figurer une fois dans la capture {origine}"
-            brut = brut.replace(ancien, nouveau)
+    for nom in LIEUX:
+        m = index[nom]
+        brut = (DONNEES / f"vigie_point_{nom}.json").read_bytes()
         doc = json.loads(brut.decode("utf-8"), parse_float=Decimal)
         recu = m["serveur_utc"]
         assert doc["server_utc"] == recu

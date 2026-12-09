@@ -1,9 +1,10 @@
 // Tests du noyau pur : la météo de Vigie, `GET /v1/point?…&compact=false` (vigie_point.hpp, vigie_point_requete.hpp, ADR-0031).
 //
-// Cinq RÉPONSES RÉELLES, capturées le 09/12/2026 avec l'adresse exacte du firmware (test/host/capturer_vigie_point.py) : Lorient et
-// Strasbourg (Météo-France AROME et ARPEGE, pluie proche du radar PIAF), Oslo et Adélaïde (Open-Meteo, pluie proche du modèle ;
-// Adélaïde a un décalage d'une demi-heure), Fort-de-France (AROME Outre-mer : 35 heures, nuages par étage, UV, lumière et `is_day`
-// inconnus, `sky_hourly` nul, radar des Antilles sur une demi-heure). Les valeurs attendues sont recalculées par Python, qui relit
+// Cinq RÉPONSES RÉELLES, capturées le 09/12/2026 à 16:40 UTC avec l'adresse exacte du firmware (test/host/capturer_vigie_point.py),
+// chaque heure datée par son début (ADR 0080 de vigie_api) : Lorient et Strasbourg (Météo-France AROME et ARPEGE, pluie proche du
+// radar PIAF), Oslo et Adélaïde (Open-Meteo, pluie proche du modèle ; Adélaïde a un décalage d'une demi-heure), Fort-de-France
+// (AROME Outre-mer : 39 heures dont la dernière sans valeurs de l'heure, nuages par étage, UV, lumière et `is_day` inconnus,
+// `sky_hourly` nul, radar des Antilles sur une demi-heure). Les valeurs attendues sont recalculées par Python, qui relit
 // les réponses sans rien du noyau (test/host/controle_python_vigie_point.py) : lever, coucher et « jour » à quelques minutes près
 // (autre algorithme du soleil), la direction dominante d'un jour au degré près, tout le reste à l'unité. Les cas limites sont de
 // petites réponses écrites à la main.
@@ -50,11 +51,6 @@ constexpr sv P_FORT_DE_FRANCE[] = {
 #include "donnees/vigie_point_fort_de_france.inc"
 };
 constexpr auto J_FORT_DE_FRANCE = joindre<longueur_totale(P_FORT_DE_FRANCE)>(P_FORT_DE_FRANCE);
-// Réponse MODIFIÉE (pas réelle) : celle d'Oslo, relayée comme si elle venait du secours MET Norway de Vigie (MODIFIEES).
-constexpr sv P_OSLO_METNO[] = {
-#include "donnees/vigie_point_oslo_metno_modifiee.inc"
-};
-constexpr auto J_OSLO_METNO = joindre<longueur_totale(P_OSLO_METNO)>(P_OSLO_METNO);
 
 constexpr long long ATT_LORIENT[][2] = {
 #include "donnees/attendu_vigie_point_lorient.inc"
@@ -71,9 +67,6 @@ constexpr long long ATT_ADELAIDE[][2] = {
 constexpr long long ATT_FORT_DE_FRANCE[][2] = {
 #include "donnees/attendu_vigie_point_fort_de_france.inc"
 };
-constexpr long long ATT_OSLO_METNO[][2] = {
-#include "donnees/attendu_vigie_point_oslo_metno_modifiee.inc"
-};
 
 // {nom, reçu à, latitude e5, longitude e5, fuseau, crédit}, dans l'ordre de LIEUX (controle_python_vigie_point.py).
 struct Lieu {
@@ -87,9 +80,8 @@ struct Lieu {
 constexpr Lieu LIEUX[] = {
 #include "donnees/lieux_vigie_point.inc"
 };
-constexpr std::size_t I_LORIENT = 0, I_STRASBOURG = 1, I_OSLO = 2, I_ADELAIDE = 3, I_FORT_DE_FRANCE = 4,
-                      I_OSLO_METNO = 5;
-static_assert(sizeof LIEUX / sizeof LIEUX[0] == 6, "lieux_vigie_point.inc : cinq lieux et une réponse modifiée");
+constexpr std::size_t I_LORIENT = 0, I_STRASBOURG = 1, I_OSLO = 2, I_ADELAIDE = 3, I_FORT_DE_FRANCE = 4;
+static_assert(sizeof LIEUX / sizeof LIEUX[0] == 5, "lieux_vigie_point.inc : cinq lieux");
 
 struct Resultat {
     vp::Lecture lecture{};
@@ -110,7 +102,6 @@ constexpr Resultat R_STRASBOURG = lire(J_STRASBOURG.vue(), LIEUX[I_STRASBOURG]);
 constexpr Resultat R_OSLO = lire(J_OSLO.vue(), LIEUX[I_OSLO]);
 constexpr Resultat R_ADELAIDE = lire(J_ADELAIDE.vue(), LIEUX[I_ADELAIDE]);
 constexpr Resultat R_FORT_DE_FRANCE = lire(J_FORT_DE_FRANCE.vue(), LIEUX[I_FORT_DE_FRANCE]);
-constexpr Resultat R_OSLO_METNO = lire(J_OSLO_METNO.vue(), LIEUX[I_OSLO_METNO]);
 
 // ---- la météo lue en une liste de nombres, dans l'ordre de `lire()` de controle_python_vigie_point.py -------------------------
 
@@ -287,12 +278,10 @@ constexpr int strasbourg_identique_a_python() { return comparer(R_STRASBOURG, AT
 constexpr int oslo_identique_a_python() { return comparer(R_OSLO, ATT_OSLO); }
 constexpr int adelaide_identique_a_python() { return comparer(R_ADELAIDE, ATT_ADELAIDE); }
 constexpr int fort_de_france_identique_a_python() { return comparer(R_FORT_DE_FRANCE, ATT_FORT_DE_FRANCE); }
-// MET Norway : les cumuls horaires lus sans recalage (la valeur de l'étiquette t porte sur l'heure qui commence à t).
-constexpr int oslo_relayee_par_met_norway_identique_a_python() { return comparer(R_OSLO_METNO, ATT_OSLO_METNO); }
 
 constexpr int le_credit_est_celui_que_vigie_donne() {
-    const Resultat *r[] = {&R_LORIENT, &R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE, &R_OSLO_METNO};
-    for (std::size_t i = 0; i < 6; ++i) {
+    const Resultat *r[] = {&R_LORIENT, &R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE};
+    for (std::size_t i = 0; i < 5; ++i) {
         VERIFIER(egal(r[i]->prev.source_texte, LIEUX[i].credit));
         VERIFIER(r[i]->prev.source == vis::SourcePrevisions::Vigie);
         VERIFIER(r[i]->prev.version == 0); // posée à la publication, pas par la lecture
@@ -315,10 +304,6 @@ constexpr int ce_que_vigie_ne_donne_pas_reste_inconnu() {
         // au-delà des 72 heures de `hourly`, la direction dominante n'est pas devinée
         VERIFIER(m.riche.jours[6].direction_dominante_deg == INCONNU_ENTIER);
         VERIFIER(r->prev.jours[13].direction_deg == vis::INCONNU);
-        // la dernière heure n'a pas d'étiquette suivante : ses cumuls sont inconnus, jamais 0
-        const vis::HeureFrise &der = r->prev.heures[r->prev.nb_heures - 1];
-        VERIFIER(der.pluie_cent_mm == vis::INCONNU_DIX && der.uv_dix == vis::INCONNU_DIX &&
-                 der.proba_pct == vis::INCONNU);
     }
     return 0;
 }
@@ -330,31 +315,37 @@ constexpr int lorient_n_a_ni_probabilite_ni_uv_par_heure() {
         VERIFIER(r.prev.heures[i].proba_pct == vis::INCONNU && r.prev.heures[i].uv_dix == vis::INCONNU_DIX);
     VERIFIER(r.meteo.releve.proba_precip_pct == INCONNU_ENTIER);
     VERIFIER(r.prev.nb_heures == 72 && r.prev.nb_jours == 14 && r.prev.nb_serie == 336);
+    // 335 heures de pluie, comme Vigie les donne (les 14 jours d'Open-Meteo perdent leur dernière heure), 336 de ciel : la 336e
+    // heure de pluie reste inconnue, la 335e est lue
+    VERIFIER(r.prev.serie_pluie_cent_mm[335] == vis::INCONNU_DIX &&
+             r.prev.serie_pluie_cent_mm[334] != vis::INCONNU_DIX);
     return 0;
 }
 
 constexpr int strasbourg_a_la_pluie_du_radar_par_pas_de_5_minutes() {
     const vis::Previsions &p = R_STRASBOURG.prev;
     VERIFIER(p.proche_source == vis::SourcePluieProche::Radar && p.proche_pas_s == 300 && p.nb_proche == 12);
-    VERIFIER(p.proche_debut_s == 1796806500);
-    VERIFIER(p.proche_cent_mm_h[0] == 48 && p.proche_cent_mm_h[1] == 60 && p.proche_cent_mm_h[2] == 84);
-    VERIFIER(p.proche_cent_mm_h[3] == 0 && p.proche_cent_mm_h[11] == 0);
-    // l'écran actuel garde ses quarts d'heure (cumuls) : 0,16 mm -> 2 dixièmes
+    VERIFIER(p.proche_debut_s == 1796834400);
+    VERIFIER(p.proche_cent_mm_h[5] == 156 && p.proche_cent_mm_h[4] == 0 && p.proche_cent_mm_h[6] == 0);
+    VERIFIER(p.proche_cent_mm_h[0] == 0 && p.proche_cent_mm_h[11] == 0);
+    // l'écran actuel garde ses quarts d'heure (cumuls) : 0,13 mm -> 1 dixième
     const Riche &q = R_STRASBOURG.meteo.riche;
-    VERIFIER(q.nb_quarts == 4 && q.quarts_debut_s == 1796806500 && q.quarts_dixiemes[0] == 2);
-    // -0.0 °C se lit 0, et la neige du jour est là
-    VERIFIER(R_STRASBOURG.meteo.releve.temperature_dixiemes == 0);
-    VERIFIER(R_STRASBOURG.prev.jours[0].neige_dix_cm == 6);
+    VERIFIER(q.nb_quarts == 4 && q.quarts_debut_s == 1796834400 && q.quarts_dixiemes[1] == 1 &&
+             q.quarts_dixiemes[0] == 0);
+    // la neige du jour est là (0,8 cm)
+    VERIFIER(R_STRASBOURG.meteo.releve.temperature_dixiemes == 31);
+    VERIFIER(R_STRASBOURG.prev.jours[0].neige_dix_cm == 8);
     return 0;
 }
 
 constexpr int oslo_a_la_pluie_du_modele_ramenee_a_l_heure() {
-    // 0,1 mm en 15 minutes = 0,4 mm/h ; le premier quart d'heure est déjà écoulé (Open-Meteo), il n'est pas retiré
+    // Quatre quarts d'heure d'Open-Meteo, secs à la capture : 0 mm/h, une valeur donnée (pas inconnue). Le premier quart d'heure
+    // est déjà écoulé, il n'est pas retiré. La conversion en intensité est vérifiée sur une réponse écrite à la main.
     const vis::Previsions &p = R_OSLO.prev;
     VERIFIER(p.proche_source == vis::SourcePluieProche::Modele && p.proche_pas_s == 900 && p.nb_proche == 4);
     for (int i = 0; i < 4; ++i)
-        VERIFIER(p.proche_cent_mm_h[i] == 40);
-    VERIFIER(p.proche_debut_s == 1796805000 && p.proche_debut_s < p.recu_s - 900);
+        VERIFIER(p.proche_cent_mm_h[i] == 0);
+    VERIFIER(p.proche_debut_s == 1796832900 && p.proche_debut_s < p.recu_s - 900);
     return 0;
 }
 
@@ -362,20 +353,22 @@ constexpr int adelaide_a_des_heures_qui_commencent_a_la_demi_heure() {
     const Resultat &r = R_ADELAIDE;
     VERIFIER(r.meteo.releve.decalage_utc_s == 37800);
     VERIFIER(r.prev.heures[0].instant_s % 3600 == 1800 && r.prev.serie_debut_s % 3600 == 1800);
-    VERIFIER(r.prev.nb_serie == 335); // 335 heures dans `sky_hourly`, 334 de pluie après le recalage
-    VERIFIER(r.prev.serie_pluie_cent_mm[334] == vis::INCONNU_DIX && r.prev.serie_lumiere_wm2[333] == 558);
+    VERIFIER(r.prev.nb_serie == 335); // 335 heures dans `sky_hourly`, 334 de pluie : autant que Vigie en donne
+    VERIFIER(r.prev.serie_pluie_cent_mm[334] == vis::INCONNU_DIX &&
+             r.prev.serie_pluie_cent_mm[333] != vis::INCONNU_DIX);
+    VERIFIER(r.prev.serie_lumiere_wm2[3] == 132 && r.prev.serie_lumiere_wm2[333] == 0);
     VERIFIER(r.prev.serie_lumiere_wm2[334] == vis::INCONNU); // un null de `sky_hourly` reste inconnu
     // le jour 0 local commence à minuit d'Adélaïde (UTC+10:30)
     VERIFIER((r.prev.jours[0].date_s + 37800) % 86400 == 0);
-    // il reste moins de 12 heures du jour 0 à la réception (19 h 27) : pas de vent dominant deviné
-    VERIFIER(r.prev.jours[0].direction_deg == vis::INCONNU && r.prev.jours[1].direction_deg != vis::INCONNU);
+    // `hourly` n'a que 3 heures du jour 3 (moins de 12) : pas de vent dominant deviné ; il en a 21 du jour 0
+    VERIFIER(r.prev.jours[3].direction_deg == vis::INCONNU && r.prev.jours[0].direction_deg != vis::INCONNU);
     return 0;
 }
 
 constexpr int fort_de_france_dit_ce_qui_manque() {
     const Resultat &r = R_FORT_DE_FRANCE;
     VERIFIER(r.lecture.diag_ciel_14j.erreur == Erreur::ChampAbsent); // `sky_hourly` est nul
-    VERIFIER(r.prev.nb_heures == 35 && r.prev.nb_serie == 34);
+    VERIFIER(r.prev.nb_heures == 39 && r.prev.nb_serie == 38);
     for (int i = 0; i < r.prev.nb_serie; ++i) {
         VERIFIER(r.prev.serie_nuages_bas_pct[i] == vis::PCT_INCONNU && r.prev.serie_lumiere_wm2[i] == vis::INCONNU);
         VERIFIER(r.prev.serie_pluie_cent_mm[i] != vis::INCONNU_DIX);
@@ -387,6 +380,13 @@ constexpr int fort_de_france_dit_ce_qui_manque() {
     }
     VERIFIER(r.prev.nuages_bas_pct == vis::INCONNU && r.prev.nuages_total_pct != vis::INCONNU);
     VERIFIER(r.meteo.releve.ressentie_dixiemes == INCONNU_DIX);
+    // la dernière heure n'a que ses valeurs de l'instant : celles de l'heure (pluie, rafale, code) sont nulles, donc inconnues,
+    // jamais 0 ; l'écran actuel garde ses 24 heures
+    const vis::HeureFrise &der = r.prev.heures[38];
+    VERIFIER(der.temp_dix == 245 && der.vent_dix_kmh == 100);
+    VERIFIER(der.pluie_cent_mm == vis::INCONNU_DIX && der.rafales_dix_kmh == vis::INCONNU_DIX &&
+             der.code == vis::INCONNU);
+    VERIFIER(r.prev.heures[37].code != vis::INCONNU && r.meteo.riche.nb_heures == 24);
     // radar des Antilles : six pas de 5 minutes, une demi-heure ; l'écran actuel a deux quarts d'heure
     VERIFIER(r.prev.proche_source == vis::SourcePluieProche::Radar && r.prev.nb_proche == 6);
     VERIFIER(r.meteo.riche.nb_quarts == 2);
@@ -481,8 +481,9 @@ struct Morceaux {
     sv ciel = CIEL;
 };
 
-// Heure i : température i,5 °C ; pluie de l'heure qui PRÉCÈDE l'étiquette : i + 1 mm ; probabilité i % ; UV i % 10 ; lumière
-// 10 i W/m² ; nuages 50 % (bas 10, moyens 20, hauts 30) ; vent 10 km/h d'est, rafales 20 ; code 3 ; jour.
+// Heure i, datée par son début comme chez Vigie (ADR 0080 de vigie_api) : température i,5 °C ; pluie de l'heure i + 1 mm ;
+// probabilité i % ; UV i % 10 ; lumière 10 i W/m² ; nuages 50 % (bas 10, moyens 20, hauts 30) ; vent 10 km/h d'est, rafales 20 ;
+// code 3 ; jour.
 constexpr Doc fabriquer(const Morceaux &m) {
     Doc d;
     d += "{";
@@ -540,65 +541,58 @@ constexpr int une_reponse_minimale_se_lit_en_entier() {
              c.pression_dixiemes_hpa == 10132);
     VERIFIER(c.decalage_utc_s == 3600 && egal(c.fuseau, "Europe/Paris"));
     VERIFIER(r.meteo.riche.precip_courante_dixiemes == 2 && r.meteo.riche.nuages_pct == 50);
-    VERIFIER(c.proba_precip_pct == 1); // l'heure en cours prend la probabilité de l'étiquette suivante
+    VERIFIER(c.proba_precip_pct == 0); // la probabilité de l'heure en cours, à sa propre étiquette (rang 0)
     VERIFIER(r.prev.aqi_eu == 20 && r.prev.nuages_bas_pct == 10 && r.prev.nuages_total_pct == 50);
+    // -0.0 °C se lit 0
+    Morceaux z;
+    z.k = 0;
+    z.surcharge = R"("temp_c":-0.0,)";
+    const Resultat rz = lire_mini(z);
+    VERIFIER(rz.lecture.diag_heures.ok() && rz.prev.heures[0].temp_dix == 0 &&
+             rz.meteo.riche.heures[0].temperature_dixiemes == 0);
     return 0;
 }
 
-constexpr int les_cumuls_de_hourly_sont_recales_sur_l_heure_qu_ils_decrivent() {
+constexpr int les_valeurs_de_l_heure_sont_lues_a_leur_etiquette() {
+    // Vigie date chaque heure par son début (ADR 0080 de vigie_api) : l'heure 0 [08:00, 09:00) UTC a la pluie, la probabilité,
+    // l'UV et la lumière de l'étiquette 08:00 (rang 0), rien n'est recalé.
     const Resultat r = lire_mini(Morceaux{});
-    // l'heure 0 [08:00, 09:00) UTC prend la pluie, la probabilité, l'UV et la lumière de l'étiquette 09:00 (rang 1)
     const HeureRiche &h = r.meteo.riche.heures[0];
     VERIFIER(h.debut_s == T0 && h.temperature_dixiemes == 5);
-    VERIFIER(h.precip_dixiemes_mm == 20 && h.proba_pct == 1 && h.uv_dixiemes == 10);
+    VERIFIER(h.precip_dixiemes_mm == 10 && h.proba_pct == 0 && h.uv_dixiemes == 0);
+    VERIFIER(r.meteo.riche.heures[7].precip_dixiemes_mm == 80 && r.meteo.riche.heures[7].proba_pct == 7 &&
+             r.meteo.riche.heures[7].uv_dixiemes == 70);
     const vis::HeureFrise &f = r.prev.heures[5];
     VERIFIER(f.instant_s == T0 + 5 * 3600 && f.temp_dix == 55);
-    VERIFIER(f.pluie_cent_mm == 700 && f.proba_pct == 6 && f.uv_dix == 60 && f.lumiere_wm2 == 60);
-    // la lumière des trois premières heures vient de `sky_hourly` (déjà recalé par Vigie), sauf quand il ne la donne pas
+    VERIFIER(f.pluie_cent_mm == 600 && f.proba_pct == 5 && f.uv_dix == 50 && f.lumiere_wm2 == 50);
+    // la lumière des trois premières heures vient de `sky_hourly`, sauf quand il ne la donne pas
     VERIFIER(r.prev.heures[0].lumiere_wm2 == 501 && r.prev.heures[1].lumiere_wm2 == 502);
-    VERIFIER(r.prev.heures[2].lumiere_wm2 == 30);
-    // la dernière heure (rang 29) n'a pas d'étiquette suivante
-    VERIFIER(r.prev.nb_heures == 30 && r.prev.heures[29].pluie_cent_mm == vis::INCONNU_DIX);
+    VERIFIER(r.prev.heures[2].lumiere_wm2 == 20);
+    // la dernière heure (rang 29) a ses valeurs, à sa propre étiquette
+    VERIFIER(r.prev.nb_heures == 30 && r.prev.heures[29].pluie_cent_mm == 3000 && r.prev.heures[29].uv_dix == 90);
     VERIFIER(r.meteo.riche.nb_heures == 24);
-    // la série de pluie : la valeur 1 porte sur l'heure 0 ; un null reste inconnu ; 4 heures après le recalage
-    VERIFIER(r.prev.serie_debut_s == T0 && r.prev.nb_serie == 4);
-    VERIFIER(r.prev.serie_pluie_cent_mm[0] == 20 && r.prev.serie_pluie_cent_mm[1] == 30);
-    VERIFIER(r.prev.serie_pluie_cent_mm[2] == vis::INCONNU_DIX && r.prev.serie_pluie_cent_mm[3] == 50);
+    // la série de pluie : la valeur 0 porte sur l'heure 0, rien n'est retiré ; un null reste inconnu ; autant d'heures que données
+    VERIFIER(r.prev.serie_debut_s == T0 && r.prev.nb_serie == 5);
+    VERIFIER(r.prev.serie_pluie_cent_mm[0] == 10 && r.prev.serie_pluie_cent_mm[1] == 20);
+    VERIFIER(r.prev.serie_pluie_cent_mm[3] == vis::INCONNU_DIX && r.prev.serie_pluie_cent_mm[4] == 50);
+    VERIFIER(r.prev.serie_pluie_cent_mm[5] == vis::INCONNU_DIX);
     VERIFIER(r.prev.serie_nuages_bas_pct[0] == 1 && r.prev.serie_nuages_hauts_pct[2] == 9);
     VERIFIER(r.prev.serie_lumiere_wm2[2] == vis::INCONNU && r.prev.serie_nuages_bas_pct[3] == vis::PCT_INCONNU);
+    // une seule heure de pluie suffit ; aucune : la série est refusée et dit pourquoi
+    Morceaux une;
+    une.pluie = R"({"start_utc":1796803200,"interval_minutes":60,"mm_per_step":[0.7]})";
+    const Resultat ru = lire_mini(une);
+    VERIFIER(ru.lecture.diag_pluie_14j.ok() && ru.prev.serie_pluie_cent_mm[0] == 70 && ru.prev.nb_serie == 3);
+    Morceaux vide;
+    vide.pluie = R"({"start_utc":1796803200,"interval_minutes":60,"mm_per_step":[]})";
+    const Resultat rv = lire_mini(vide);
+    VERIFIER(rv.lecture.diag_pluie_14j.erreur == Erreur::ChampAbsent &&
+             rv.prev.serie_pluie_cent_mm[0] == vis::INCONNU_DIX);
     return 0;
 }
 
-constexpr int les_cumuls_de_met_norway_ne_sont_pas_recales() {
-    // Le secours MET Norway de Vigie (`next_1_hours`) étiquette chaque cumul par le DÉBUT de son heure, même servi depuis un cache
-    // périmé : l'heure 0 [08:00, 09:00) UTC prend la pluie, la probabilité et l'UV de l'étiquette 08:00 (rang 0).
-    Morceaux m;
-    m.racine =
-        R"J("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":"MET Norway (fallback) (stale cache)",)J";
-    const Resultat r = lire_mini(m);
-    VERIFIER(r.lecture.ok() && r.lecture.diag_heures.ok() && r.lecture.diag_pluie_14j.ok());
-    const HeureRiche &h = r.meteo.riche.heures[0];
-    VERIFIER(h.debut_s == T0 && h.precip_dixiemes_mm == 10 && h.proba_pct == 0 && h.uv_dixiemes == 0);
-    VERIFIER(r.meteo.releve.proba_precip_pct == 0); // celle de l'heure en cours
-    const vis::HeureFrise &f = r.prev.heures[5];
-    VERIFIER(f.pluie_cent_mm == 600 && f.proba_pct == 5 && f.uv_dix == 50 && f.lumiere_wm2 == 50);
-    // la dernière heure a ses cumuls : ils sont à sa propre étiquette
-    VERIFIER(r.prev.nb_heures == 30 && r.prev.heures[29].pluie_cent_mm == 3000);
-    // la série de pluie : la valeur 0 porte sur l'heure 0, rien n'est retiré ; `sky_hourly` ne change pas
-    VERIFIER(r.prev.serie_debut_s == T0 && r.prev.nb_serie == 5 && r.prev.serie_pluie_cent_mm[0] == 10);
-    VERIFIER(r.prev.serie_pluie_cent_mm[3] == vis::INCONNU_DIX && r.prev.serie_pluie_cent_mm[4] == 50);
-    VERIFIER(r.prev.heures[0].lumiere_wm2 == 501);
-    // Open-Meteo servi depuis un cache périmé reste recalé : seul le nom du service compte, pas le suffixe
-    Morceaux o;
-    o.racine = R"J("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":"Open-Meteo (stale cache)",)J";
-    const Resultat ro = lire_mini(o);
-    VERIFIER(ro.meteo.riche.heures[0].precip_dixiemes_mm == 20 && ro.prev.serie_pluie_cent_mm[0] == 20);
-    VERIFIER(ro.prev.nb_serie == 4 && ro.meteo.releve.proba_precip_pct == 1);
-    return 0;
-}
-
-// Le nom montré (crédit, cache, accueil) n'a pas les mots que Vigie ajoute pour dire comment elle a eu la météo.
-constexpr bool nom_montre(sv fournisseur, sv attendu) {
+// La météo lue avec un autre service relayé (`weather_provider` remplacé), sur la réponse écrite à la main.
+constexpr Resultat lire_relaye(sv fournisseur) {
     char racine[160] = {};
     std::size_t n = 0;
     for (const sv morceau :
@@ -607,7 +601,27 @@ constexpr bool nom_montre(sv fournisseur, sv attendu) {
             racine[n++] = c;
     Morceaux m;
     m.racine = sv(racine, n);
-    const Resultat r = lire_mini(m);
+    return lire_mini(m);
+}
+
+constexpr int le_service_relaye_ne_change_pas_la_lecture() {
+    // Toutes les sources de Vigie sont datées par le début de l'heure (ADR 0080 de vigie_api), son secours MET Norway comme
+    // Open-Meteo et Météo-France, servies fraîches ou depuis un cache périmé : le nom du service ne change que le crédit.
+    const Plat attendu = aplatir(lire_mini(Morceaux{}));
+    VERIFIER(!attendu.trop && attendu.n > 100);
+    for (const sv f : {sv("MET Norway (fallback)"), sv("MET Norway (fallback) (stale cache)"),
+                       sv("Open-Meteo (stale cache)"), sv("Météo-France (AROME Outre-mer)"), sv("")}) {
+        const Plat lu = aplatir(lire_relaye(f));
+        VERIFIER(lu.n == attendu.n);
+        for (std::size_t i = 0; i < lu.n; ++i)
+            VERIFIER(lu.v[i] == attendu.v[i]);
+    }
+    return 0;
+}
+
+// Le nom montré (crédit, cache, accueil) n'a pas les mots que Vigie ajoute pour dire comment elle a eu la météo.
+constexpr bool nom_montre(sv fournisseur, sv attendu) {
+    const Resultat r = lire_relaye(fournisseur);
     return r.lecture.ok() && egal(r.prev.source_texte, attendu);
 }
 
@@ -618,7 +632,6 @@ constexpr int le_nom_montre_n_a_pas_de_mot_technique() {
     VERIFIER(nom_montre("Météo-France (AROME Outre-mer) (stale cache)", "Météo-France (AROME Outre-mer)"));
     VERIFIER(nom_montre("Météo-France (AROME, ARPEGE)", "Météo-France (AROME, ARPEGE)"));
     VERIFIER(nom_montre(" (stale cache)", "Vigie")); // il ne reste rien : Vigie elle-même
-    VERIFIER(egal(R_OSLO_METNO.prev.source_texte, "MET Norway"));
     return 0;
 }
 
@@ -629,6 +642,8 @@ constexpr int les_heures_finies_sont_sautees() {
     VERIFIER(r.lecture.diag_heures.ok());
     VERIFIER(r.prev.heures[0].instant_s == T0 && r.meteo.riche.heures[0].debut_s == T0 && r.prev.nb_heures == 28);
     VERIFIER(r.prev.heures[0].temp_dix == 25); // l'heure de rang 2 de la réponse
+    // la probabilité du moment est celle de l'heure en cours (rang 2), la pluie de la frise aussi
+    VERIFIER(r.meteo.releve.proba_precip_pct == 2 && r.prev.heures[0].pluie_cent_mm == 300);
     // toutes finies : aucune heure, et le diagnostic le dit ; le courant reste
     const Resultat f = lire_mini(Morceaux{}, "Europe/Paris", T0 + 40 * 3600);
     VERIFIER(f.lecture.ok() && f.prev.nb_heures == 0 &&
@@ -882,8 +897,8 @@ constexpr int les_series_se_tiennent_seules() {
         R"({"start_utc":1796805000,"interval_minutes":60,"cloud_low_pct":[1],"cloud_mid_pct":[1],"cloud_high_pct":[1],)"
         R"("shortwave_wm2":[1]})";
     const Resultat t = lire_mini(h);
-    VERIFIER(t.lecture.diag_ciel_14j.erreur == Erreur::TableauxIncoherents && t.prev.nb_serie == 4);
-    VERIFIER(t.prev.serie_nuages_bas_pct[0] == vis::PCT_INCONNU && t.prev.serie_pluie_cent_mm[0] == 20);
+    VERIFIER(t.lecture.diag_ciel_14j.erreur == Erreur::TableauxIncoherents && t.prev.nb_serie == 5);
+    VERIFIER(t.prev.serie_nuages_bas_pct[0] == vis::PCT_INCONNU && t.prev.serie_pluie_cent_mm[0] == 10);
     // des colonnes de longueurs différentes, un pourcentage invraisemblable, un pas de 30 min : refusés
     Morceaux l;
     l.ciel =
@@ -995,13 +1010,13 @@ constexpr int le_repli_garde_ce_que_la_meteo_contient() {
 }
 
 constexpr int le_repli_d_un_modele_donne_la_pluie_proche_en_intensite() {
-    // Les quarts d'heure de Strasbourg [0,2 ; 0 ; 0 ; 0] mm comme s'ils venaient d'Open-Meteo : 0,2 mm en 15 min = 0,8 mm/h.
+    // Les quarts d'heure de Strasbourg [0 ; 0,1 ; 0 ; 0] mm comme s'ils venaient d'Open-Meteo : 0,1 mm en 15 min = 0,4 mm/h.
     vis::Previsions p;
     previsions_depuis_meteo(R_STRASBOURG.meteo, fournisseurs::Famille::OpenMeteo, "ignoré", p);
     VERIFIER(p.source == vis::SourcePrevisions::OpenMeteo && egal(p.source_texte, "Open-Meteo"));
     VERIFIER(p.proche_source == vis::SourcePluieProche::Modele && p.proche_pas_s == 900 && p.nb_proche == 4);
     VERIFIER(p.proche_debut_s == R_STRASBOURG.meteo.riche.quarts_debut_s);
-    VERIFIER(p.proche_cent_mm_h[0] == 80 && p.proche_cent_mm_h[1] == 0 && p.proche_cent_mm_h[4] == vis::INCONNU_DIX);
+    VERIFIER(p.proche_cent_mm_h[0] == 0 && p.proche_cent_mm_h[1] == 40 && p.proche_cent_mm_h[4] == vis::INCONNU_DIX);
     previsions_depuis_meteo(R_STRASBOURG.meteo, fournisseurs::Famille::MetNo, "", p);
     VERIFIER(p.source == vis::SourcePrevisions::MetNo && egal(p.source_texte, "MET Norway"));
     previsions_depuis_meteo(R_STRASBOURG.meteo, fournisseurs::Famille::Nws, "", p);
@@ -1121,7 +1136,6 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(oslo_identique_a_python)                                                                                         \
     X(adelaide_identique_a_python)                                                                                     \
     X(fort_de_france_identique_a_python)                                                                               \
-    X(oslo_relayee_par_met_norway_identique_a_python)                                                                  \
     X(le_credit_est_celui_que_vigie_donne)                                                                             \
     X(ce_que_vigie_ne_donne_pas_reste_inconnu)                                                                         \
     X(lorient_n_a_ni_probabilite_ni_uv_par_heure)                                                                      \
@@ -1132,8 +1146,8 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(le_cache_garde_la_meteo_de_vigie)                                                                                \
     X(le_contrat_de_l_ecran_actuel_recoit_la_meteo_de_vigie)                                                           \
     X(une_reponse_minimale_se_lit_en_entier)                                                                           \
-    X(les_cumuls_de_hourly_sont_recales_sur_l_heure_qu_ils_decrivent)                                                  \
-    X(les_cumuls_de_met_norway_ne_sont_pas_recales)                                                                    \
+    X(les_valeurs_de_l_heure_sont_lues_a_leur_etiquette)                                                               \
+    X(le_service_relaye_ne_change_pas_la_lecture)                                                                      \
     X(le_nom_montre_n_a_pas_de_mot_technique)                                                                          \
     X(les_heures_finies_sont_sautees)                                                                                  \
     X(un_null_reste_inconnu_jamais_zero)                                                                               \
