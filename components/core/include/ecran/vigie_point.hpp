@@ -934,8 +934,14 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
     prev.source = visuel::SourcePrevisions::Vigie;
     prev.recu_s = recu_a_s;
     const json::Valeur fournisseur = racine.champ("weather_provider");
-    if (fournisseur.genre() != json::Genre::Chaine ||
-        fournisseur.copier_texte(prev.source_texte, visuel::PREV_SOURCE_MAX) == 0) {
+    // Le nom montré, sans les suffixes techniques de Vigie (« (fallback) », « (stale cache) ») : c'est lui qui va au crédit, au
+    // cache de NVS et à l'accueil. Le recalage, lui, lit le nom brut (cumuls_en_fin_d_heure).
+    std::size_t long_nom = fournisseur.genre() == json::Genre::Chaine
+                               ? fournisseur.copier_texte(prev.source_texte, visuel::PREV_SOURCE_MAX)
+                               : 0;
+    long_nom = meteo::fournisseurs::nom_relaye_affiche(std::string_view(prev.source_texte, long_nom)).size();
+    prev.source_texte[long_nom] = '\0';
+    if (long_nom == 0) {
         constexpr std::string_view VIGIE = "Vigie";
         for (std::size_t i = 0; i < VIGIE.size(); ++i)
             prev.source_texte[i] = VIGIE[i];

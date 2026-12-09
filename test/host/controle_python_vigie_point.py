@@ -22,6 +22,7 @@ ordre. Tolérances : 0 partout, sauf ce qui dépend du soleil (lecture_fournisse
 """
 import argparse
 import json
+import re
 import math
 import sys
 from datetime import datetime, timedelta
@@ -311,6 +312,13 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
     return p
 
 
+def nom_montre(fournisseur):
+    """Le crédit montré : le service relayé sans les mots que Vigie ajoute pour dire comment elle a eu la météo (« (fallback) »,
+    « (stale cache) », lus dans app/collectors/weather.py de vigie_api), où qu'ils soient en fin de nom ; « Vigie » s'il ne reste rien."""
+    nom = re.sub(r"(?: \((?:fallback|stale cache)\))+$", "", fournisseur or "")
+    return nom or "Vigie"
+
+
 def inc_litteral(nom, brut):
     if nom in MODIFIEES:
         origine, ancien, nouveau = MODIFIEES[nom]
@@ -354,7 +362,7 @@ def sorties():
         s[f"vigie_point_{nom}.inc"] = inc_litteral(nom, brut)
         plat = lire(doc, recu, m["latitude_e5"], m["longitude_e5"], m["fuseau"])
         s[f"attendu_vigie_point_{nom}.inc"] = inc_attendu(nom, plat)
-        credit = json.dumps(doc["weather_provider"], ensure_ascii=False)
+        credit = json.dumps(nom_montre(doc["weather_provider"]), ensure_ascii=False)
         lieux.append(f'{{"{nom}", {recu}LL, {m["latitude_e5"]}, {m["longitude_e5"]}, "{m["fuseau"]}", {credit}}},\n')
         resume.append(f"Vigie {nom} : {len(brut)} octets, {len(plat.v)} valeurs attendues")
     s["lieux_vigie_point.inc"] = "".join(lieux)

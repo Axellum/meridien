@@ -139,6 +139,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 # Météo reçue de Vigie (ADR-0031, 09/12/2026) : {lien} est le service que Vigie relaie.
 "Données météo : {lien} (licence CC BY 4.0), via Vigie": "Datos del tiempo: {lien} (licencia CC BY 4.0), vía Vigie"
 "Données météo : {lien} (Licence Ouverte 2.0) et Open-Meteo (licence CC BY 4.0), via Vigie": "Datos del tiempo: {lien} (Licence Ouverte 2.0) y Open-Meteo (licencia CC BY 4.0), vía Vigie"
+"Données météo : {lien} (licences CC BY 4.0 et NLOD 2.0, données adaptées), via Vigie": "Datos del tiempo: {lien} (licencias CC BY 4.0 y NLOD 2.0, datos adaptados), vía Vigie"
 
 # --- Écran : source de la météo (07/11/2026) ---
 "Source météo": "Fuente del tiempo"

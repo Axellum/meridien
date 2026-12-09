@@ -32,6 +32,9 @@ inline constexpr const char *METEO_NWS = "Données météo : {lien} (données ou
 inline constexpr const char *METEO_VIGIE = "Données météo : {lien} (licence CC BY 4.0), via Vigie";
 inline constexpr const char *METEO_VIGIE_METEO_FRANCE =
     "Données météo : {lien} (Licence Ouverte 2.0) et Open-Meteo (licence CC BY 4.0), via Vigie";
+// Quand Vigie relaie son secours MET Norway : la licence de MET Norway, mot pour mot celle de METEO_MET_NO (test_credits le vérifie).
+inline constexpr const char *METEO_VIGIE_MET_NO =
+    "Données météo : {lien} (licences CC BY 4.0 et NLOD 2.0, données adaptées), via Vigie";
 // Le NWS demande de ne pas laisser croire à son approbation (ses conditions d'usage, docs/mesures/fournisseurs-meteo.md).
 inline constexpr const char *NWS_SANS_APPROBATION =
     "Cet appareil n’est ni approuvé ni parrainé par le National Weather Service.";
@@ -107,7 +110,9 @@ constexpr const char *phrase_meteo(meteo::fournisseurs::Famille f, std::string_v
     case meteo::fournisseurs::Famille::Nws:
         return METEO_NWS;
     case meteo::fournisseurs::Famille::Vigie:
-        return meteo::fournisseurs::vigie_relaie_meteo_france(fournisseur) ? METEO_VIGIE_METEO_FRANCE : METEO_VIGIE;
+        if (meteo::fournisseurs::vigie_relaie_meteo_france(fournisseur))
+            return METEO_VIGIE_METEO_FRANCE;
+        return meteo::fournisseurs::vigie_relaie_met_norway(fournisseur) ? METEO_VIGIE_MET_NO : METEO_VIGIE;
     case meteo::fournisseurs::Famille::OpenMeteo:
         break;
     }
@@ -158,6 +163,7 @@ inline constexpr const char *CLES[] = {METEO_OPEN_METEO,
                                        METEO_NWS,
                                        METEO_VIGIE,
                                        METEO_VIGIE_METEO_FRANCE,
+                                       METEO_VIGIE_MET_NO,
                                        NWS_SANS_APPROBATION,
                                        LIEUX,
                                        ALERTES,

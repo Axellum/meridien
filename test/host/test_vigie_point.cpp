@@ -597,6 +597,31 @@ constexpr int les_cumuls_de_met_norway_ne_sont_pas_recales() {
     return 0;
 }
 
+// Le nom montré (crédit, cache, accueil) n'a pas les mots que Vigie ajoute pour dire comment elle a eu la météo.
+constexpr bool nom_montre(sv fournisseur, sv attendu) {
+    char racine[160] = {};
+    std::size_t n = 0;
+    for (const sv morceau :
+         {sv(R"J("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":")J"), fournisseur, sv("\",")})
+        for (const char c : morceau)
+            racine[n++] = c;
+    Morceaux m;
+    m.racine = sv(racine, n);
+    const Resultat r = lire_mini(m);
+    return r.lecture.ok() && egal(r.prev.source_texte, attendu);
+}
+
+constexpr int le_nom_montre_n_a_pas_de_mot_technique() {
+    VERIFIER(nom_montre("MET Norway (fallback)", "MET Norway"));
+    VERIFIER(nom_montre("Open-Meteo (stale cache)", "Open-Meteo"));
+    VERIFIER(nom_montre("MET Norway (fallback) (stale cache)", "MET Norway"));
+    VERIFIER(nom_montre("Météo-France (AROME Outre-mer) (stale cache)", "Météo-France (AROME Outre-mer)"));
+    VERIFIER(nom_montre("Météo-France (AROME, ARPEGE)", "Météo-France (AROME, ARPEGE)"));
+    VERIFIER(nom_montre(" (stale cache)", "Vigie")); // il ne reste rien : Vigie elle-même
+    VERIFIER(egal(R_OSLO_METNO.prev.source_texte, "MET Norway"));
+    return 0;
+}
+
 constexpr int les_heures_finies_sont_sautees() {
     Morceaux m;
     m.t0 = T0 - 2 * 3600; // deux heures déjà finies à la réception
@@ -1109,6 +1134,7 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(une_reponse_minimale_se_lit_en_entier)                                                                           \
     X(les_cumuls_de_hourly_sont_recales_sur_l_heure_qu_ils_decrivent)                                                  \
     X(les_cumuls_de_met_norway_ne_sont_pas_recales)                                                                    \
+    X(le_nom_montre_n_a_pas_de_mot_technique)                                                                          \
     X(les_heures_finies_sont_sautees)                                                                                  \
     X(un_null_reste_inconnu_jamais_zero)                                                                               \
     X(une_heure_invraisemblable_vide_les_heures_seulement)                                                             \

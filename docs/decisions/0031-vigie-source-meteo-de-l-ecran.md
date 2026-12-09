@@ -76,8 +76,12 @@ sur le fil** (gzip), 0,2 à 0,7 s d'aller-retour depuis le PC, `Cache-Control: p
    passe `entrees.previsions` (nul s'il n'y a rien : l'accueil se rabat sur la météo du moment).
 7. **Crédit** : l'origine est une famille à part, `Famille::Vigie` (jamais dans la table des choix). La phrase nomme le service relayé,
    « via Vigie » : « Données météo : Météo-France (AROME, ARPEGE) (Licence Ouverte 2.0) et Open-Meteo (licence CC BY 4.0), via
-   Vigie » quand Vigie relaie Météo-France (sa `weather_attribution` cite aussi Open-Meteo), sinon « Données météo : Open-Meteo
-   (licence CC BY 4.0), via Vigie ». Le nom relayé est gardé en NVS avec le relevé, pour créditer juste dès le redémarrage. Page
+   Vigie » quand Vigie relaie Météo-France (sa `weather_attribution` cite aussi Open-Meteo) ; « Données météo : MET Norway
+   (licences CC BY 4.0 et NLOD 2.0, données adaptées), via Vigie » quand elle relaie son secours MET Norway (mot pour mot la
+   licence du crédit direct de MET Norway, [ADR-0014](0014-met-norway-et-nws-comme-sources.md), lien vers api.met.no) ; sinon
+   « Données météo : Open-Meteo (licence CC BY 4.0), via Vigie ». Le nom montré n'a jamais les mots que Vigie ajoute pour dire
+   comment elle a eu la météo, « (fallback) » et « (stale cache) » (`nom_relaye_affiche`, appliqué à la lecture) ; les parenthèses
+   qui nomment des modèles restent. Le nom relayé est gardé en NVS avec le relevé, pour créditer juste dès le redémarrage. Page
    « Sources », page de réglages de l'écran et page web disent la même chose (`credits.hpp`, `api_reglages.hpp`, `app.js`).
 
 ## Alternatives écartées
@@ -110,7 +114,3 @@ sur le fil** (gzip), 0,2 à 0,7 s d'aller-retour depuis le PC, `Cache-Control: p
 - **Crédit de la qualité de l'air** : `weather_attribution` cite CAMS (« Air quality: CAMS ENSEMBLE data provider ») ; aucune phrase de
   `credits.hpp` ne le nomme encore. À ajouter quand l'accueil montrera l'indice européen (`Previsions::aqi_eu`).
 - **Lien de la Licence Ouverte 2.0 sur la page web** : le nom n'y est pas un lien (adresse du texte de la licence non vérifiée).
-- **Crédit quand Vigie relaie MET Norway** : la phrase serait « Données météo : MET Norway (fallback) (licence CC BY 4.0), via
-  Vigie », avec le lien du site de Vigie (`attribution_vigie` ne connaît que Météo-France et Open-Meteo). Le crédit direct de MET
-  Norway ([ADR-0014](0014-met-norway-et-nws-comme-sources.md), `METEO_MET_NO`) cite « licences CC BY 4.0 et NLOD 2.0, données
-  adaptées » ; ce qu'il faut citer pour ses données relayées par Vigie n'a pas été vérifié.

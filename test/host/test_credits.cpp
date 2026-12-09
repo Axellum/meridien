@@ -117,6 +117,14 @@ constexpr int la_meteo_de_vigie_credite_le_service_relaye() {
              sv(l.ligne[rang_de(l, Rubrique::Meteo)].lien) == "Open-Meteo");
     VERIFIER(contient(METEO_VIGIE, "CC BY 4.0") && contient(METEO_VIGIE, "Vigie") &&
              !contient(METEO_VIGIE, "Licence Ouverte"));
+    // son secours MET Norway : la licence de MET Norway, mot pour mot celle de son crédit direct, puis « via Vigie »
+    p.fournisseur = "MET Norway";
+    l = composer(p);
+    VERIFIER(phrase_de(l, Rubrique::Meteo, METEO_VIGIE_MET_NO) &&
+             sv(l.ligne[rang_de(l, Rubrique::Meteo)].lien) == "MET Norway");
+    VERIFIER(sv(METEO_VIGIE_MET_NO).substr(0, sv(METEO_MET_NO).size()) == sv(METEO_MET_NO) &&
+             sv(METEO_VIGIE_MET_NO).substr(sv(METEO_MET_NO).size()) == ", via Vigie");
+    VERIFIER(rang_de(l, Rubrique::MeteoNws) == -1);
     // la réponse ne nommait pas le service : Vigie elle-même ; et jamais l'avertissement du NWS
     p.fournisseur = "";
     l = composer(p);

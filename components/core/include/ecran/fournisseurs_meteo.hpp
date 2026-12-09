@@ -159,9 +159,32 @@ constexpr bool commence_par(std::string_view texte, std::string_view debut) noex
 }
 } // namespace detail
 
+// Les suffixes que Vigie ajoute au nom du service relayé pour dire COMMENT elle a eu la météo, pas QUI l'a produite : « (fallback) »
+// pour son secours MET Norway, « (stale cache) » quand elle sert un cache périmé (lus dans le code de vigie_api le 09/12/2026,
+// app/collectors/weather.py). Des mots techniques : jamais montrés. Les parenthèses qui nomment des modèles restent
+// (« Météo-France (AROME, ARPEGE) », « Météo-France (AROME Outre-mer) », « Open-Meteo (DWD ICON-D2) »).
+inline constexpr std::string_view SUFFIXES_TECHNIQUES_VIGIE[] = {" (fallback)", " (stale cache)"};
+
+// Le nom du service relayé tel qu'on le montre : `fournisseur` sans ses suffixes techniques, quels que soient leur ordre et leur
+// nombre (« MET Norway (fallback) (stale cache) » -> « MET Norway »). Une vue sur le début de `fournisseur`.
+constexpr std::string_view nom_relaye_affiche(std::string_view fournisseur) noexcept {
+    for (bool retire = true; retire;) {
+        retire = false;
+        for (const std::string_view s : SUFFIXES_TECHNIQUES_VIGIE) {
+            if (fournisseur.size() >= s.size() && fournisseur.substr(fournisseur.size() - s.size()) == s) {
+                fournisseur.remove_suffix(s.size());
+                retire = true;
+            }
+        }
+    }
+    return fournisseur;
+}
+
 // Vigie relaie la météo d'un service qu'elle nomme dans sa réponse (`weather_provider` : « Météo-France (AROME, ARPEGE) »,
-// « Météo-France (AROME Outre-mer) », « Open-Meteo », vus le 09/12/2026). C'est lui que l'on crédite, avec le lien de son site ;
-// Vigie elle-même si la réponse ne le nommait pas. `nom` pointe dans `fournisseur` : il vit aussi longtemps que lui.
+// « Météo-France (AROME Outre-mer) », « Open-Meteo », vus le 09/12/2026 ; « MET Norway » pour son secours, lu dans son code).
+// C'est lui que l'on crédite, avec le lien de son site ; Vigie elle-même si la réponse ne le nommait pas. `fournisseur` est le nom
+// déjà montrable (nom_relaye_affiche, appliqué par le lecteur de Vigie). `nom` pointe dans `fournisseur` : il vit aussi longtemps
+// que lui.
 constexpr Attribution attribution_vigie(std::string_view fournisseur) noexcept {
     if (fournisseur.empty())
         return attribution_de(Famille::Vigie);
@@ -169,6 +192,8 @@ constexpr Attribution attribution_vigie(std::string_view fournisseur) noexcept {
         return {"vigie", fournisseur, "https://meteofrance.com/"};
     if (detail::commence_par(fournisseur, "Open-Meteo"))
         return {"vigie", fournisseur, "https://open-meteo.com/"};
+    if (detail::commence_par(fournisseur, "MET Norway"))
+        return {"vigie", fournisseur, attribution_de(Famille::MetNo).lien};
     return {"vigie", fournisseur, "https://vigie.auxfilsdesidees.fr/"};
 }
 
@@ -176,6 +201,12 @@ constexpr Attribution attribution_vigie(std::string_view fournisseur) noexcept {
 // de Vigie le dit dans `weather_attribution`).
 constexpr bool vigie_relaie_meteo_france(std::string_view fournisseur) noexcept {
     return detail::commence_par(fournisseur, "Météo-France");
+}
+
+// Vrai si la météo relayée par Vigie vient de MET Norway (son secours) : elle porte alors les licences de MET Norway, les mêmes
+// que quand l'écran l'interroge lui-même (credits.hpp).
+constexpr bool vigie_relaie_met_norway(std::string_view fournisseur) noexcept {
+    return detail::commence_par(fournisseur, "MET Norway");
 }
 
 // ---- ce qui est proposé -------------------------------------------------------------------------------------------------

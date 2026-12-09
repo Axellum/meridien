@@ -134,8 +134,10 @@ MUTATIONS_VIGIE_POINT = [
     # --- en-tête des prévisions ---
     (V, "    prev.source = visuel::SourcePrevisions::Vigie;", "    prev.source = visuel::SourcePrevisions::OpenMeteo;",
      T, "le_credit_est_celui_que_vigie_donne", "les prévisions de Vigie sont dites venir d'Open-Meteo"),
-    (V, "fournisseur.copier_texte(prev.source_texte, visuel::PREV_SOURCE_MAX) == 0) {", "true) {",
+    (V, "    if (long_nom == 0) {", "    if (true) {",
      T, "le_credit_est_celui_que_vigie_donne", "le crédit de la source réelle (Météo-France…) est remplacé par « Vigie »"),
+    (V, "    long_nom = meteo::fournisseurs::nom_relaye_affiche(std::string_view(prev.source_texte, long_nom)).size();\n", "",
+     T, "le_nom_montre_n_a_pas_de_mot_technique", "« MET Norway (fallback) » est montré tel quel"),
     # --- requête et rythme ---
     (Q, 'inline constexpr std::string_view REQUETE_FIN = "&compact=false";', 'inline constexpr std::string_view REQUETE_FIN = "";',
      T, "requete_lorient", "la réponse compacte (sans 72 heures ni 14 jours) est demandée"),

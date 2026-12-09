@@ -239,9 +239,11 @@ function carteVille() {
      « Automatique » est toujours là. Le modèle choisi est nommé à côté de l'attribution, là où la source est montrée. */
   const modele = h('span', { id: 'attribution-modele' });
   const PHRASES = { 'open-meteo': 'meteo.attribution', 'met-norway': 'meteo.attribution_metno', nws: 'meteo.attribution_nws', vigie: 'meteo.attribution_vigie' };
-  /* Météo reçue de Vigie (ADR-0031) : `nom` est le service qu'elle relaie ; Météo-France a sa propre licence en plus d'Open-Meteo.
-     L'appareil l'a déjà reconnu (attribution_vigie, fournisseurs_meteo.hpp) : son lien est alors le site de Météo-France. */
-  const phraseDe = (f) => (f.id === 'vigie' && f.lien === 'https://meteofrance.com/' ? 'meteo.attribution_vigie_mf' : PHRASES[f.id]);
+  /* Météo reçue de Vigie (ADR-0031) : `nom` est le service qu'elle relaie ; Météo-France a sa propre licence en plus d'Open-Meteo,
+     MET Norway (son secours) les siennes. L'appareil l'a déjà reconnu (attribution_vigie, fournisseurs_meteo.hpp) : son lien est
+     alors le site de ce service. */
+  const PHRASES_VIGIE = { 'https://meteofrance.com/': 'meteo.attribution_vigie_mf', 'https://api.met.no/': 'meteo.attribution_vigie_metno' };
+  const phraseDe = (f) => (f.id === 'vigie' && PHRASES_VIGIE[f.lien]) || PHRASES[f.id];
   const PAR_DEFAUT = { id: 'open-meteo', nom: 'Open-Meteo', lien: 'https://open-meteo.com/' };
   /* Les noms de licence de la phrase sont des liens vers leur texte : CC BY 4.0 demande le texte de la licence ou un lien vers elle, NLOD 2.0
      un lien vers la licence quand c'est possible (relu mot à mot le 08/11/2026). Ces deux noms s'écrivent pareil dans toutes les langues du
