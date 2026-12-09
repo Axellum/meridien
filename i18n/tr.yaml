@@ -674,3 +674,25 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "roue|Réglages": "Ayarlar"
 "roue|Alertes": "Uyarılar"
 "roue|Météo": "Hava"
+
+# --- Écran : accueil, frises et colonne de la pluie (ADR-0032, 09/12/2026 ; contexte « pluie » : la force sous « Il pleut ») ---
+"Auj.": "Bugün"
+"sec": "kuru"
+"nuages": "bulut"
+"%s de jour": "%s gün ışığı"
+"Pas de pluie": "Yağmur yok"
+"dans l'heure": "bu saat"
+"fin vers %s": "%s civarında biter"
+"pluie|faible": "hafif"
+"pluie|modérée": "orta"
+"pluie|forte": "kuvvetli"
+"raf. %d": "hamle %d"
+
+# --- Écran : la page 72 heures, le ciel dessiné (09/12/2026 ; contexte « ciel » : les trois rangées de nuages) ---
+"72 heures": "72 saat"
+"%d heures": "%d saat"
+"Accueil": "Ana sayfa"
+"ciel|nuages hauts": "yüksek bulutlar"
+"ciel|moyens": "orta"
+"ciel|bas": "alçak"
+"lumière": "ışık"

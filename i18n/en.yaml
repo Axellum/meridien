@@ -674,3 +674,25 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "roue|Réglages": "Settings"
 "roue|Alertes": "Alerts"
 "roue|Météo": "Weather"
+
+# --- Écran : accueil, frises et colonne de la pluie (ADR-0032, 09/12/2026 ; contexte « pluie » : la force sous « Il pleut ») ---
+"Auj.": "Today"
+"sec": "dry"
+"nuages": "clouds"
+"%s de jour": "%s of daylight"
+"Pas de pluie": "No rain"
+"dans l'heure": "this hour"
+"fin vers %s": "ends around %s"
+"pluie|faible": "light"
+"pluie|modérée": "moderate"
+"pluie|forte": "heavy"
+"raf. %d": "gust %d"
+
+# --- Écran : la page 72 heures, le ciel dessiné (09/12/2026 ; contexte « ciel » : les trois rangées de nuages) ---
+"72 heures": "72 hours"
+"%d heures": "%d hours"
+"Accueil": "Home"
+"ciel|nuages hauts": "high clouds"
+"ciel|moyens": "mid"
+"ciel|bas": "low"
+"lumière": "light"

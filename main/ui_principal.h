@@ -95,6 +95,11 @@ void ui_principal_sur_appui_long(void (*rappel)(int32_t x, int32_t y));
 // ecran_principal.cpp. nullptr : la pastille est dessinée mais ne fait rien.
 void ui_principal_sur_alertes(void (*rappel)());
 
+// Appui court sur la frise des heures de l'accueil B (ADR-0032) : `rappel(previsions)` est appelé dans la tâche LVGL avec les
+// prévisions que l'écran affiche (EntreesPrincipal::previsions, nullptr s'il n'en a pas). ecran_principal.cpp y branche la page
+// « 72 heures » (`ui_ciel72_ouvrir`, ADR-0033) ; le banc le vérifie avec un vrai doigt (scene_toucher_heures.cpp). nullptr : rien.
+void ui_principal_sur_toucher_heures(void (*rappel)(const ecran::visuel::Previsions *previsions));
+
 // Pour les essais : nombre d'objets LVGL de l'écran (racine comprise) et de polices créées, afin de mesurer ce que l'écran coûte
 // en mémoire interne (chaque objet est alloué en RAM interne).
 struct CoutEcran {

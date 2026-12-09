@@ -201,8 +201,8 @@ void dessiner_bandeau(const Ctx &c) {
     const VueMeteo &m = g.e.meteo;
     const Alerte al = alerte_du_jour();
     if (g.composition == accueil::Composition::AlerteAgrandie) {
-        // La grande carte d'alerte est l'objet g.pastille (elle reçoit l'appui) ; ici, la tuile à côté d'elle.
-        dessiner_tuile(c);
+        // La grande carte d'alerte est l'objet g.pastille (elle reçoit l'appui) ; la tuile de pluie à côté d'elle est retirée
+        // (ADR-0032).
         return;
     }
     const accueil::ContenuBandeau cb =
@@ -292,6 +292,8 @@ void texte_officielle(const vigie::Bandeau &b, int largeur, char *sortie, std::s
     }
 }
 
+} // namespace
+
 // La grande carte d'alerte (composition d'alerte, ADR-0015 règle 1) : le titre de l'émetteur sur deux lignes au plus, la fenêtre sur la
 // sienne. Les positions sont calculées au dessin (sur_dessin_pastille) ; ici seulement le texte, coupé par « … » s'il est trop long.
 PlaceOfficielle placer_carte_alerte(const Rect &r) {
@@ -319,7 +321,6 @@ PlaceOfficielle placer_carte_alerte(const Rect &r) {
     p.ok = p.w > 0 && p.h > 0;
     return p;
 }
-} // namespace
 
 PlaceOfficielle placer_puce_officielle() {
     PlaceOfficielle p;

@@ -647,6 +647,12 @@ constexpr int un_theme_grise_n_a_plus_de_couleur_mais_reste_lisible() {
             VERIFIER(ecart_de_teinte(g.metrique[i]) <= 12);
         for (int i = 0; i < 5; ++i)
             VERIFIER(ecart_de_teinte(g.rampe.teinte[i]) <= 12 && ecart_de_teinte(g.officielle[i]) <= 12);
+        // les rôles des frises aussi (accueil B, ADR-0032)
+        for (int i = 0; i < 8; ++i)
+            VERIFIER(ecart_de_teinte(g.radar[i]) <= 12);
+        VERIFIER(ecart_de_teinte(g.pluie_claire) <= 12 && ecart_de_teinte(g.lueur_soleil) <= 12);
+        VERIFIER(ecart_de_teinte(g.lueur_nuage) <= 12 && ecart_de_teinte(g.lueur_nuit) <= 12);
+        VERIFIER(ecart_de_teinte(g.texte_4) <= 12 && ecart_de_teinte(g.creux) <= 12);
         // à demi effacé mais lisible (3:1 pour le texte principal et le secondaire)
         VERIFIER(contraste(g.texte, t->carte) >= 3.0 && contraste(g.texte_2, t->carte) >= 3.0);
         // et différent de l'original : un texte grisé n'est plus le texte

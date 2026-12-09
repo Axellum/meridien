@@ -1,0 +1,172 @@
+// Briques des FRISES (ADR-0032) : la frise des heures, celle des jours et leurs petits dessins (lueur, traits des nuages, points de
+// la lumière, bâtonnets de pluie, flèches). Une seule source pour l'accueil B et, plus tard, les pages « 72 heures » et « 14 jours ».
+// LVGL pur (aucun en-tête ESP-IDF) : compilé tel quel par le banc de rendu du PC.
+//
+// Deux sortes de dessins :
+//   - les FORMES (rectangles arrondis à dégradé d'opacité, cadres, disques, lune) ne changent qu'avec les données : elles sont
+//     peintes une fois dans l'image du fond (ui_fond_cuit.cpp), tramées, au lieu d'être refondues à chaque repeint ;
+//   - le reste (texte, icônes, courbes des températures, flèches du vent) est dessiné par LVGL dans la zone, comme avant.
+// Les deux se calculent à partir de la même géométrie (geometrie_*) : les bâtonnets et les étiquettes ne peuvent pas se décaler.
+//
+// Les règles (couleurs, hauteurs, opacités) sont dans le noyau pur, ecran/accueil_frises.hpp ; les positions des rangées sont celles
+// de l'esquisse, en unités de la 7B (`Rangs*`), mises à l'échelle par `k_pm`.
+#pragma once
+
+#include <cstdint>
+
+#include "ecran/accueil.hpp"
+#include "ecran/accueil_frises.hpp"
+#include "ui_meteo_dessin.h"
+
+namespace ecran::frises_ui {
+
+namespace dz = ecran::dessin;
+using frises::ColonneHeure;
+using frises::ColonneJour;
+using frises::PaletteFrises;
+
+// ---- formes peintes dans le fond -----------------------------------------------------------------------------------------------
+
+struct Forme {
+    enum Type : std::uint8_t { RECT, CADRE, DISQUE, LUNE };
+    Type type = RECT;
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0; // la boîte (disque, lune : centre ± rayon), en pixels de l'écran
+    float rayon = 0;                      // rayon des coins (rect, cadre) ou du disque
+    float epaisseur = 0;                  // cadre : épaisseur du trait, dedans
+    std::uint32_t rgb = 0;
+    std::uint8_t a_haut = 255, a_milieu = 255, a_bas = 255; // opacité en haut, à `milieu` (0 à 1) et en bas (rect)
+    float milieu = 0.5F;
+    std::uint32_t rgb_ombre = 0; // lune : la part dans l'ombre (rgb : la part éclairée)
+    int eclairement_pm = 0;      // lune : part éclairée, 0 à 1000
+    bool croissante = true;      // lune : éclairée à droite (hémisphère nord)
+};
+
+struct Formes {
+    Forme *f = nullptr;
+    int n = 0;
+    int cap = 0;
+    bool plein = false; // une forme n'a pas trouvé de place (le journal le dit, le dessin reste juste mais incomplet)
+    void ajouter(const Forme &forme) {
+        if (n < cap) {
+            f[n++] = forme;
+        } else {
+            plein = true;
+        }
+    }
+};
+
+void rect(Formes &fs, float x, float y, float w, float h, float rayon, std::uint32_t rgb, std::uint8_t opa);
+void cadre(Formes &fs, float x, float y, float w, float h, float rayon, float epaisseur, std::uint32_t rgb,
+           std::uint8_t opa);
+void disque(Formes &fs, float cx, float cy, float r, std::uint32_t rgb, std::uint8_t opa);
+void lueur(Formes &fs, float x, float y, float w, float h, float rayon, const visuel::Lueur &l);
+void lune(Formes &fs, float cx, float cy, float r, int eclairement_pm, bool croissante, std::uint32_t claire,
+          std::uint32_t ombre);
+// Les bâtonnets de pluie de `n` intensités (mm/h × 100) posés sur la ligne `base`, dans [x, x + w), hauts d'au plus `zone`.
+void batons(Formes &fs, float x, float w, float base, float zone, const int *cent_mm_h, int n, float ecart, int k_pm,
+            const visuel::ThemePrincipal &t, bool filet = true);
+// Les trois traits des nuages (hauts, moyens, bas) d'un pas centré sur `cx`, larges de `w`, à partir de `haut`.
+void traits_nuages(Formes &fs, float cx, float w, float haut, const int *pct, float epaisseur, float pas,
+                   std::uint32_t rgb);
+// La ligne de la lumière : `n` points (x, W/m²), un point tous les `pas` pixels, de rayon `r`.
+void ligne_lumiere(Formes &fs, const float *x, const int *wm2, int n, int sommet, float y0, float hauteur, float pas,
+                   float r, const visuel::ThemePrincipal &t);
+
+// Dessine les formes avec LVGL : dans l'image du fond (cuisson) ou en direct (premier écran, image absente), par les MÊMES appels
+// pour que les deux donnent le même pixel. Un dégradé à trois arrêts est fait de deux dégradés coupés à `milieu` (LVGL n'en a que deux).
+void dessiner_formes(const dz::Pinceau &pc, const Forme *f, int n);
+// La lune ligne par ligne (la part éclairée bord à bord, bords adoucis) : `eclairement_pm` 0 à 1000, éclairée à droite ou à gauche.
+void lune_directe(const dz::Pinceau &pc, int cx, int cy, int r, int eclairement_pm, bool a_droite, std::uint32_t claire,
+                  std::uint32_t ombre);
+
+// ---- petits dessins directs ----------------------------------------------------------------------------------------------------
+
+// Flèche du vent (pointe, deux ailes, un creux), qui pointe VERS `angle_deg` (0 en haut, sens horaire).
+void fleche_vent(const dz::Pinceau &pc, int cx, int cy, int taille, int angle_deg, std::uint32_t rgb);
+// Petite flèche à tige (lever, coucher, tendance de la pression) : 0 = vers le haut, 45 = en hausse, 180 = vers le bas.
+void petite_fleche(const dz::Pinceau &pc, int cx, int cy, int angle_deg, int taille, int epaisseur, std::uint32_t rgb);
+// Un petit soleil (disque et huit rayons) de rayon extérieur `r`.
+void petit_soleil(const dz::Pinceau &pc, int cx, int cy, int r, std::uint32_t rgb);
+// Une courbe monotone d'une seule couleur, en petits traits arrondis.
+void trace_courbe(const dz::Pinceau &pc, const accueil::CourbeMonotone &c, std::uint32_t rgb, int epaisseur, int pas);
+// Un point de courbe : un disque du fond cerclé de la couleur du texte (l'esquisse).
+void point_cercle(const dz::Pinceau &pc, int cx, int cy, int r, int epaisseur, std::uint32_t fond, std::uint32_t bord);
+
+// ---- frises ---------------------------------------------------------------------------------------------------------------------
+
+struct Boite {
+    int x = 0, y = 0, w = 0, h = 0;
+};
+
+// Les rangées de la frise des heures, en unités de la 7B depuis le haut de la frise (l'esquisse : friseHeures).
+struct RangsHeures {
+    float ico, ico_s, nua, t_haut, t_bas, t_s, lum_y, lum_h, pl_base, pl_zone, vent, heure;
+    float nua_ep = 3.6F, nua_pas = 5.4F;
+};
+inline constexpr RangsHeures RANGS_HEURES_ACCUEIL = {22, 36, 42, 86, 108, 19, 112, 18, 148, 16, 170, 189};
+
+// Les rangées de la frise des jours (l'esquisse : friseJours). Celles qui dépendent de la hauteur sont données depuis le BAS.
+struct RangsJours {
+    float nom, nom_s, ico, ico_s, nua, t_haut;
+    float t_bas_depuis_bas, lum_depuis_bas, lum_h, pl_base_depuis_bas, pl_zone, bas1_depuis_bas, bas2_depuis_bas;
+    float t_s, bas_s;
+};
+inline constexpr RangsJours RANGS_JOURS_PAYSAGE = {26, 18, 66, 56, 102, 156, 150, 110, 22, 46, 24, 26, 7, 24, 15};
+inline constexpr RangsJours RANGS_JOURS_PORTRAIT = {24, 16, 62, 48, 94, 148, 150, 110, 22, 46, 24, 26, 7, 22, 14};
+
+// Les polices d'une frise (déjà à l'échelle de l'écran).
+struct PolicesFrise {
+    const dz::Police *temp;   // températures des heures (19)
+    const dz::Police *petit;  // vent, heures, cumul, soleil (15)
+    const dz::Police *nom;    // nom des jours (18)
+    const dz::Police *max;    // maximales (24)
+    const dz::Police *min;    // minimales (22)
+    const dz::Police *unite;  // « km/h » (13)
+    const dz::Police *soleil; // heures de soleil sous la ligne de la lumière (14)
+};
+
+// Ce qui se calcule une fois pour une frise des heures : les bords des colonnes, l'ordonnée de chaque température, la courbe.
+struct GeoHeures {
+    Boite b;
+    int n = 0;
+    int bord[frises::COLONNES_HEURES_MAX + 1] = {};
+    int y_temp[frises::COLONNES_HEURES_MAX] = {}; // INT32_MIN : température inconnue
+    accueil::CourbeMonotone courbe;
+};
+
+GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const RangsHeures &r, int k_pm);
+// `nouveau_jour[i]` : la colonne i commence un jour (séparateur pointillé, nom du jour au lieu de l'heure).
+void formes_heures(Formes &fs, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
+                   const RangsHeures &r, int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t,
+                   const PaletteFrises &p);
+// `etiquette[i]` : « 11h » ou le nom du jour.
+void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
+                     const char (*etiquette)[16], const RangsHeures &r, int k_pm, const visuel::ThemePrincipal &t,
+                     const PaletteFrises &p, const PolicesFrise &f);
+
+struct GeoJours {
+    Boite b;
+    int n = 0;
+    int bord[frises::COLONNES_JOURS_MAX + 1] = {};
+    int y_max[frises::COLONNES_JOURS_MAX] = {}; // INT32_MIN : inconnue
+    int y_min[frises::COLONNES_JOURS_MAX] = {};
+    accueil::CourbeMonotone haut, bas; // vides si une seule valeur connue
+};
+
+GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm);
+// `premier_aujourdhui` : la première colonne est aujourd'hui (cadre de l'accent).
+void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui, const RangsJours &r,
+                  int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t, const PaletteFrises &p);
+// `nom[i]` : « Auj. », « Jeu 10 ». Le voile entre les deux courbes est posé par l'appelant (il garde l'image cuite).
+void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui,
+                    const char (*nom)[16], const RangsJours &r, int k_pm, const visuel::ThemePrincipal &t,
+                    const PaletteFrises &p, const PolicesFrise &f);
+
+// Une longueur de l'esquisse (unités de la 7B) -> pixels.
+inline int u(float unites, int k_pm) {
+    const float v = unites * static_cast<float>(k_pm) / 1000.0F;
+    return static_cast<int>(v >= 0 ? v + 0.5F : v - 0.5F);
+}
+inline float uf(float unites, int k_pm) { return unites * static_cast<float>(k_pm) / 1000.0F; }
+
+} // namespace ecran::frises_ui

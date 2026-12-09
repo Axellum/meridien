@@ -587,6 +587,15 @@ constexpr visuel::ThemePrincipal theme_grise(const visuel::ThemePrincipal &t) no
         c = griser(c, f);
     for (std::uint32_t &c : g.rampe.teinte)
         c = griser(c, f);
+    // Les rôles des frises (visuel_frises.hpp) : bâtonnets, pluie proche, lueurs, lumière, rails.
+    for (std::uint32_t &c : g.radar)
+        c = griser(c, f);
+    g.pluie_claire = griser(t.pluie_claire, f);
+    g.lueur_soleil = griser(t.lueur_soleil, f);
+    g.lueur_nuage = griser(t.lueur_nuage, f);
+    g.lueur_nuit = griser(t.lueur_nuit, f);
+    g.texte_4 = griser(t.texte_4, f);
+    g.creux = griser(t.creux, f);
     return g;
 }
 

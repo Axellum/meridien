@@ -37,7 +37,7 @@ target_sources(${COMPONENT_LIB} PRIVATE "ecran_principal.cpp" "ui_principal.cpp"
 target_sources(${COMPONENT_LIB} PRIVATE "ui_principal_outils.cpp" "ui_principal_donnees.cpp" "ui_principal_disposition.cpp"
                "ui_principal_barre.cpp" "ui_principal_horloge.cpp" "ui_principal_voiles.cpp" "ui_principal_carte_heure.cpp"
                "ui_principal_heures.cpp" "ui_principal_bandeau.cpp" "ui_principal_mode_auto.cpp" "ui_principal_jours.cpp"
-               "ui_principal_dessin.cpp" "ui_principal_toucher.cpp" "ui_principal_ciel.cpp")
+               "ui_principal_dessin.cpp" "ui_principal_toucher.cpp" "ui_principal_ciel.cpp" "ui_principal_b.cpp" "ui_frises.cpp")
 # Les fichiers de l'ecran principal sont compiles ensemble, en un seul fichier genere (UNITY_BUILD, mode GROUP : seuls ceux du
 # groupe ; les autres sources du composant restent compilees une par une). Separes, -O2 garde un exemplaire hors ligne de chaque
 # fonction partagee en plus de ses copies recopiees dans les appelants : environ 18 Ko de plus (CI de la PR #52). Ensemble, le
@@ -45,7 +45,7 @@ target_sources(${COMPONENT_LIB} PRIVATE "ui_principal_outils.cpp" "ui_principal_
 set(ui_principal_groupe "ui_principal.cpp" "ui_principal_outils.cpp" "ui_principal_donnees.cpp" "ui_principal_disposition.cpp"
     "ui_principal_barre.cpp" "ui_principal_horloge.cpp" "ui_principal_voiles.cpp" "ui_principal_carte_heure.cpp"
     "ui_principal_heures.cpp" "ui_principal_bandeau.cpp" "ui_principal_mode_auto.cpp" "ui_principal_jours.cpp"
-    "ui_principal_dessin.cpp" "ui_principal_toucher.cpp" "ui_principal_ciel.cpp")
+    "ui_principal_dessin.cpp" "ui_principal_toucher.cpp" "ui_principal_ciel.cpp" "ui_principal_b.cpp" "ui_frises.cpp")
 set_source_files_properties(${ui_principal_groupe} TARGET_DIRECTORY ${COMPONENT_LIB} PROPERTIES UNITY_GROUP "ui_principal")
 set_target_properties(${COMPONENT_LIB} PROPERTIES UNITY_BUILD ON UNITY_BUILD_MODE GROUP)
 # Registre des polices partagees par toutes les pages (une instance TinyTTF par taille) : LVGL pur, compile aussi par le banc de rendu.
@@ -53,6 +53,9 @@ target_sources(${COMPONENT_LIB} PRIVATE "ui_ressources.cpp")
 # Page "Details" (session page-details, ADR-0020) : les sept grandeurs retirees de l'accueil, sur une page plein ecran. ui_details.cpp est
 # du LVGL pur (rendu aussi sur le PC) ; ui_details_ouvrir.cpp est la colle de l'appareil. La roue d'appui long l'ouvre (ecran_principal.cpp).
 target_sources(${COMPONENT_LIB} PRIVATE "ui_details.cpp" "ui_details_ouvrir.cpp")
+# Page "72 heures" en ciel dessine (ADR-0033) : trois jours heure par heure sur un seul ciel. ui_ciel72.cpp est du LVGL pur (rendu aussi sur
+# le PC) ; ui_ciel72_ouvrir.cpp est la colle de l'appareil. L'accueil l'ouvre au toucher de la frise des heures.
+target_sources(${COMPONENT_LIB} PRIVATE "ui_ciel72.cpp" "ui_ciel72_ouvrir.cpp")
 # Alertes officielles de Vigie (session alertes-vigie) : client reseau, etat partage, reglages. Meme raison : target_sources() et non la
 # liste SRCS. Le client ne depend ni de meteo_client.cpp ni du client HTTPS commun.
 target_sources(${COMPONENT_LIB} PRIVATE "vigie_etat.cpp" "vigie_client.cpp" "reglages_alertes.cpp" "ui_alertes.cpp")

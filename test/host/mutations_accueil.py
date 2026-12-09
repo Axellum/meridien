@@ -141,6 +141,8 @@ MUTATIONS_ACCUEIL = [
      "le texte principal garde sa couleur"),
     (F, "for (std::uint32_t &c : g.rampe.teinte)\n        c = griser(c, f);", "", ACCUEIL,
      "un_theme_grise_n_a_plus_de_couleur_mais_reste_lisible", "la rampe de températures reste en couleur"),
+    (F, "for (std::uint32_t &c : g.radar)\n        c = griser(c, f);", "", ACCUEIL,
+     "un_theme_grise_n_a_plus_de_couleur_mais_reste_lisible", "les bâtonnets de pluie d'une météo périmée restent en couleur"),
     (F, "(2126 * c.r + 7152 * c.g + 722 * c.b + 5000) / 10000", "(c.r + c.g + c.b) / 3", ACCUEIL,
      "griser_garde_la_luminance_a_60_pour_cent", "un rouge pur et un vert pur ont le même gris"),
     (F, "visuel::Rgb{l, l, l}, 600)", "visuel::Rgb{l, l, l}, 500)", ACCUEIL, "griser_garde_la_luminance_a_60_pour_cent",
