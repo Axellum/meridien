@@ -12,10 +12,17 @@
 // CONVENTIONS DE VIGIE (vérifiées sur les captures réelles du 09/12/2026, test/host/donnees/vigie_point_*.json, et dans le code de
 // vigie_api) :
 //   - `hourly[i].time_utc` est le début d'une heure ; les valeurs instantanées (température, vent, nuages, `is_day`) sont celles de
-//     cet instant. Mais `precipitation_mm`, `precipitation_probability_pct`, `uv_index` et `shortwave_wm2` sont les colonnes
-//     d'Open-Meteo recopiées sans recalage : la valeur à l'étiquette t porte sur l'heure qui PRÉCÈDE t. Le noyau les recale comme
-//     meteo_riche.hpp : l'heure [t, t + 1 h) prend la valeur de l'étiquette suivante ; la dernière heure les a inconnues.
-//   - `rain_hourly.mm_per_step` suit la même convention (ses premières valeurs sont celles de `hourly`) : recalé de même.
+//     cet instant. Mais `precipitation_mm`, `precipitation_probability_pct`, `uv_index` et `shortwave_wm2` sont recopiées du
+//     service relayé sans recalage, et leur sens dépend de lui (`weather_provider`, cumuls_en_fin_d_heure) :
+//       · Open-Meteo et Météo-France (servi au format d'Open-Meteo) : la valeur à l'étiquette t porte sur l'heure qui PRÉCÈDE t. Le
+//         noyau les recale comme meteo_riche.hpp : l'heure [t, t + 1 h) prend la valeur de l'étiquette suivante ; la dernière heure
+//         les a inconnues ;
+//       · MET Norway (le secours de Vigie, `next_1_hours`) : la valeur à l'étiquette t porte sur l'heure qui COMMENCE à t ; lue telle
+//         quelle.
+//     RECALAGE PROVISOIRE : juste pour la Vigie en service le 09/12/2026. Vigie datera elle-même chaque heure par son début, quel
+//     que soit le service relayé (décision d'Axel du 09/12/2026) ; ce jour-là ce recalage (cumuls_en_fin_d_heure et ses usages)
+//     disparaîtra, et les captures de test/host/donnees/vigie_point_* seront à refaire (ADR-0031, point 5).
+//   - `rain_hourly.mm_per_step` suit la convention de `hourly` (ses premières valeurs sont celles de `hourly`) : recalé de même.
 //   - `sky_hourly` est déjà recalé par Vigie (rayonnement de l'heure qui commence à t, nuages à l'instant t) : lu tel quel.
 //   - `rain_nowcast.start_utc` est déjà le début du premier pas (radar PIAF : douze intensités de 5 min ; radar des Antilles : six ;
 //     sinon quatre cumuls de 15 min d'Open-Meteo dont le premier est déjà écoulé) : lu tel quel, rien n'est retiré.
@@ -66,12 +73,13 @@ struct Lieu {
 };
 
 // Une heure de `hourly`, telle que Vigie l'écrit (sans recalage). Inconnu : INCONNU_DIX (dixièmes, centièmes) ou -1 (entiers).
+// « cumul » : l'heure qui précède t ou celle qui commence à t, selon le service relayé (cumuls_en_fin_d_heure).
 struct HeureLue {
     std::int64_t t = 0;
     std::int16_t temp_dix = meteo::INCONNU_DIX;
     std::int16_t ressentie_dix = meteo::INCONNU_DIX;
-    std::int16_t pluie_dix = meteo::INCONNU_DIX;  // heure qui PRÉCÈDE t
-    std::int16_t pluie_cent = meteo::INCONNU_DIX; // la même, en centièmes
+    std::int16_t pluie_dix = meteo::INCONNU_DIX;  // cumul
+    std::int16_t pluie_cent = meteo::INCONNU_DIX; // le même, en centièmes
     std::int16_t proba_pct = meteo::INCONNU_ENTIER;
     std::int16_t vent_dix = meteo::INCONNU_DIX;
     std::int16_t rafales_dix = meteo::INCONNU_DIX;
@@ -80,8 +88,8 @@ struct HeureLue {
     std::int16_t bas_pct = meteo::INCONNU_ENTIER;
     std::int16_t moyens_pct = meteo::INCONNU_ENTIER;
     std::int16_t hauts_pct = meteo::INCONNU_ENTIER;
-    std::int16_t uv_dix = meteo::INCONNU_DIX;         // heure qui PRÉCÈDE t
-    std::int16_t lumiere_wm2 = meteo::INCONNU_ENTIER; // heure qui PRÉCÈDE t
+    std::int16_t uv_dix = meteo::INCONNU_DIX;         // cumul
+    std::int16_t lumiere_wm2 = meteo::INCONNU_ENTIER; // cumul
     std::int16_t code = meteo::INCONNU_ENTIER;
     std::int8_t jour = -1; // `is_day` : 1, 0, -1 inconnu
 };
@@ -553,8 +561,29 @@ constexpr void lire_proche(const json::Valeur &racine, meteo::Riche &q, visuel::
     p.proche_source = radar ? visuel::SourcePluieProche::Radar : visuel::SourcePluieProche::Modele;
 }
 
-// `rain_hourly` -> serie_pluie_cent_mm (recalée d'une étiquette). Rend le nombre d'heures remplies (0 : section refusée).
-constexpr int lire_pluie_14j(const json::Valeur &racine, visuel::Previsions &p, Diagnostic &diag) noexcept {
+// Vrai si les cumuls de `hourly` (pluie, probabilité, UV, lumière) et de `rain_hourly` portent sur l'heure qui FINIT à leur
+// étiquette (à recaler), faux s'ils portent sur celle qui COMMENCE à leur étiquette (à lire tels quels). Le service relayé le
+// dit : `weather_provider`, lu dans le code de vigie_api le 09/12/2026 (origin/main daa55f9) :
+//   - « Open-Meteo » et « Open-Meteo (<modèle>) » (app/collectors/weather.py, named_models.py) : `precipitation` d'Open-Meteo,
+//     « the sum of the preceding hour », recopiée à `time_utc` ;
+//   - « Météo-France (AROME, ARPEGE) » (meteofrance_weather.py) : le même format, servi par un Open-Meteo à Vigie ;
+//   - « Météo-France (AROME Outre-mer) » (meteofrance_overseas.py) : « a step is the hour that ENDS at its time » ;
+//   - « MET Norway (fallback) » (weather.py, MetNorwayCollector) : `next_1_hours`, l'heure qui COMMENCE à `time_utc` ; sa
+//     réponse n'a que ces heures-là, `rain_hourly` compris (aucune heure d'Open-Meteo n'y est ajoutée).
+// Une réponse servie depuis un cache périmé ajoute « (stale cache) » au nom (weather.py, as_stale_bundle) : seul le début compte.
+// Un autre nom, ou pas de nom, est lu comme Open-Meteo, le service principal de Vigie.
+inline constexpr std::string_view FOURNISSEUR_CUMULS_EN_DEBUT = "MET Norway";
+constexpr bool cumuls_en_fin_d_heure(const json::Valeur &fournisseur) noexcept {
+    char nom[visuel::PREV_SOURCE_MAX] = {};
+    if (fournisseur.genre() != json::Genre::Chaine || fournisseur.copier_texte(nom, sizeof nom) == 0)
+        return true;
+    return std::string_view(nom).substr(0, FOURNISSEUR_CUMULS_EN_DEBUT.size()) != FOURNISSEUR_CUMULS_EN_DEBUT;
+}
+
+// `rain_hourly` -> serie_pluie_cent_mm, recalée d'une étiquette si `recaler` (cumuls_en_fin_d_heure). Rend le nombre d'heures
+// remplies (0 : section refusée).
+constexpr int lire_pluie_14j(const json::Valeur &racine, bool recaler, visuel::Previsions &p,
+                             Diagnostic &diag) noexcept {
     const json::Valeur b = racine.champ("rain_hourly");
     diag = bloc(b, json::Genre::Objet, "rain_hourly");
     if (!diag.ok())
@@ -578,8 +607,9 @@ constexpr int lire_pluie_14j(const json::Valeur &racine, visuel::Previsions &p, 
         return 0;
     json::Parcours pc(valeurs);
     json::Valeur v;
-    int k = 0; // rang dans la réponse ; la valeur k porte sur l'heure k - 1
-    while (k <= visuel::PREV_SERIE_MAX && pc.suivant(v)) {
+    const int d = recaler ? 1 : 0;
+    int k = 0; // rang dans la réponse ; la valeur k porte sur l'heure k - d
+    while (k < visuel::PREV_SERIE_MAX + d && pc.suivant(v)) {
         const std::int16_t c = fixe_ou_inconnu(v, 2, "rain_hourly.mm_per_step", diag);
         if (!diag.ok())
             break;
@@ -587,11 +617,11 @@ constexpr int lire_pluie_14j(const json::Valeur &racine, visuel::Previsions &p, 
             diag = echec(Erreur::HorsPlage, "rain_hourly.mm_per_step");
             break;
         }
-        if (k > 0)
-            p.serie_pluie_cent_mm[k - 1] = c;
+        if (k >= d)
+            p.serie_pluie_cent_mm[k - d] = c;
         ++k;
     }
-    if (diag.ok() && k < 2)
+    if (diag.ok() && k < 1 + d)
         diag = echec(Erreur::ChampAbsent, "rain_hourly.mm_per_step");
     if (!diag.ok()) {
         for (std::int16_t &c : p.serie_pluie_cent_mm)
@@ -599,7 +629,7 @@ constexpr int lire_pluie_14j(const json::Valeur &racine, visuel::Previsions &p, 
         return 0;
     }
     p.serie_debut_s = debut;
-    return k - 1;
+    return k - d;
 }
 
 // `sky_hourly` -> les séries de nuages et de lumière, placées sur `p.serie_debut_s` (posé par la pluie, sinon ici). Rend le
@@ -776,6 +806,9 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
     q.nuages_pct = INCONNU_ENTIER;
 
     // ---- les heures lues (même source pour l'écran actuel et les prévisions) ----
+    // Les cumuls de l'heure [t, t + 1 h) sont à l'étiquette t + d : d = 1 si le service relayé les étiquette par la fin de l'heure.
+    const bool recaler = detail::cumuls_en_fin_d_heure(racine.champ("weather_provider"));
+    const std::size_t d = recaler ? 1 : 0;
     const bool heures_lues = detail::lire_heures(racine, w, a.diag_heures);
     a.diag_frise_heures = a.diag_heures;
     // La première heure gardée est celle en cours à la réception (les heures finies sont sautées).
@@ -786,8 +819,8 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
     if (heures_lues && heure_en_cours) {
         const HeureLue &h = w.heures[i0];
         q.nuages_pct = h.nuages_pct;
-        if (i0 + 1 < w.nb_heures)
-            r.proba_precip_pct = static_cast<std::int8_t>(w.heures[i0 + 1].proba_pct);
+        if (i0 + d < w.nb_heures)
+            r.proba_precip_pct = static_cast<std::int8_t>(w.heures[i0 + d].proba_pct);
         prev.nuages_bas_pct = h.bas_pct;
         prev.nuages_moyens_pct = h.moyens_pct;
         prev.nuages_hauts_pct = h.hauts_pct;
@@ -817,8 +850,8 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
             const HeureLue &h = w.heures[i0 + n];
             if (h.temp_dix == INCONNU_DIX || h.code == INCONNU_ENTIER)
                 break;
-            const bool suivante = i0 + n + 1 < w.nb_heures;
-            const HeureLue &s = suivante ? w.heures[i0 + n + 1] : h;
+            const bool suivante = i0 + n + d < w.nb_heures; // l'étiquette qui porte les cumuls de cette heure existe
+            const HeureLue &s = suivante ? w.heures[i0 + n + d] : h;
             meteo::HeureRiche &c = q.heures[n];
             c.debut_s = h.t;
             c.temperature_dixiemes = h.temp_dix;
@@ -910,7 +943,7 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
     }
 
     // ---- séries de 14 jours (avant les heures : la lumière d'une heure vient de `sky_hourly` quand il la donne) ----
-    const int nb_pluie = detail::lire_pluie_14j(racine, prev, a.diag_pluie_14j);
+    const int nb_pluie = detail::lire_pluie_14j(racine, recaler, prev, a.diag_pluie_14j);
     const int nb_ciel = detail::lire_ciel_14j(racine, nb_pluie > 0, prev, a.diag_ciel_14j);
     prev.nb_serie = nb_pluie > nb_ciel ? nb_pluie : nb_ciel;
     if (prev.nb_serie > visuel::PREV_SERIE_MAX)
@@ -924,27 +957,28 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
         while (n < visuel::PREV_HEURES_MAX && i0 + static_cast<std::size_t>(n) < w.nb_heures) {
             const std::size_t i = i0 + static_cast<std::size_t>(n);
             const HeureLue &h = w.heures[i];
-            const bool suivante = i + 1 < w.nb_heures;
+            const std::size_t ic = i + d; // l'étiquette qui porte les cumuls de cette heure
+            const bool suivante = ic < w.nb_heures;
             visuel::HeureFrise &f = prev.heures[n];
             f.instant_s = h.t;
             f.temp_dix = h.temp_dix;
             f.code = h.code;
             f.jour = h.jour >= 0 ? h.jour : (soleil::est_leve_e5(h.t, lieu.latitude_e5, lieu.longitude_e5) ? 1 : 0);
-            f.pluie_cent_mm = suivante ? w.heures[i + 1].pluie_cent : visuel::INCONNU_DIX;
-            f.proba_pct = suivante ? w.heures[i + 1].proba_pct : visuel::INCONNU;
+            f.pluie_cent_mm = suivante ? w.heures[ic].pluie_cent : visuel::INCONNU_DIX;
+            f.proba_pct = suivante ? w.heures[ic].proba_pct : visuel::INCONNU;
             f.vent_dix_kmh = h.vent_dix;
             f.rafales_dix_kmh = h.rafales_dix;
             f.direction_deg = h.direction_deg;
             f.nuages_bas_pct = h.bas_pct;
             f.nuages_moyens_pct = h.moyens_pct;
             f.nuages_hauts_pct = h.hauts_pct;
-            f.lumiere_wm2 = suivante ? w.heures[i + 1].lumiere_wm2 : visuel::INCONNU;
+            f.lumiere_wm2 = suivante ? w.heures[ic].lumiere_wm2 : visuel::INCONNU;
             if (nb_ciel > 0 && h.t >= prev.serie_debut_s && (h.t - prev.serie_debut_s) % PAS_HEURE_S == 0) {
                 const std::int64_t k = (h.t - prev.serie_debut_s) / PAS_HEURE_S;
                 if (k < prev.nb_serie && prev.serie_lumiere_wm2[k] != visuel::INCONNU)
                     f.lumiere_wm2 = prev.serie_lumiere_wm2[k];
             }
-            f.uv_dix = suivante ? w.heures[i + 1].uv_dix : visuel::INCONNU_DIX;
+            f.uv_dix = suivante ? w.heures[ic].uv_dix : visuel::INCONNU_DIX;
             ++n;
         }
         prev.nb_heures = n;

@@ -5,3 +5,4 @@
 {"oslo", 1796806662LL, 5991390, 1075220, "Europe/Oslo", "Open-Meteo"},
 {"adelaide", 1796806670LL, -3492850, 13860070, "Australia/Adelaide", "Open-Meteo"},
 {"fort_de_france", 1796806678LL, 1461610, -6105880, "America/Martinique", "Météo-France (AROME Outre-mer)"},
+{"oslo_metno_modifiee", 1796806662LL, 5991390, 1075220, "Europe/Oslo", "MET Norway (fallback)"},

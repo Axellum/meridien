@@ -32,7 +32,10 @@ Open-Meteo répond.
 **Conventions relevées sur ces réponses** (recoupées par le contrôle Python indépendant) : les cumuls de `hourly` (pluie, probabilité,
 UV) et `rain_hourly` portent sur l'heure qui **précède** leur étiquette, comme chez Open-Meteo, alors que le schéma de Vigie écrit
 « start of the hour » ; `sky_hourly` est déjà recalé ; `rain_nowcast.start_utc` est le début du premier pas. Le lecteur recale donc les
-cumuls d'une heure. L'application Android de Vigie ne les recale pas (lu dans son code, non vérifié sur un téléphone).
+cumuls d'une heure, sauf quand Vigie relaie son secours MET Norway (`next_1_hours` : l'heure qui commence à l'étiquette, lu dans le
+code de vigie_api ; aucune vraie réponse de ce secours capturée). L'application Android de Vigie ne les recale pas (lu dans son code,
+non vérifié sur un téléphone). Recalage provisoire : Vigie datera ses heures par leur début (décision d'Axel du 09/12/2026) ; il
+disparaîtra alors, et ces captures seront à refaire ([ADR-0031](../decisions/0031-vigie-source-meteo-de-l-ecran.md)).
 
 ## 2. Lecture sur le PC
 

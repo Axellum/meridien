@@ -5,7 +5,8 @@
     python test/host/controle_python_vigie_point.py --verifier   # ne modifie rien : échoue si un .inc n'est pas à jour
 
 Entrées : les réponses RÉELLES de `GET /v1/point?…&compact=false` capturées par test/host/capturer_vigie_point.py
-(donnees/vigie_point_<lieu>.json, index donnees/vigie_point_captures.json, voir donnees/LISEZMOI_vigie_point.md).
+(donnees/vigie_point_<lieu>.json, index donnees/vigie_point_captures.json, voir donnees/LISEZMOI_vigie_point.md), plus les
+réponses MODIFIÉES de MODIFIEES (une capture réelle dont un seul texte est remplacé, ici et nulle part ailleurs : aucun .json).
 Sorties (générées, ne pas modifier à la main) :
   vigie_point_<lieu>.inc            la réponse en littéraux bruts C++ (morceaux recollés par joindre() du test)
   attendu_vigie_point_<lieu>.inc    ce que le lecteur doit produire (la météo de l'écran actuel puis les prévisions riches),
@@ -39,6 +40,13 @@ DIX = lf.DIX_INCONNU  # -32768
 ENT = lf.ENT_INCONNU  # -1
 PCT = 255
 LIEUX = ["lorient", "strasbourg", "oslo", "adelaide", "fort_de_france"]
+# Réponses MODIFIÉES (pas des réponses réelles) : une capture réelle dont un seul texte est remplacé, octet pour octet. Aucune
+# vraie réponse « MET Norway » n'a été capturée : Vigie ne relaie son secours que quand Open-Meteo ne lui répond pas. Celle-ci
+# vérifie que ses cumuls horaires sont lus sans recalage (voir LISEZMOI_vigie_point.md).
+# nom -> (capture réelle d'origine, texte remplacé, remplaçant)
+MODIFIEES = {
+    "oslo_metno_modifiee": ("oslo", b'"weather_provider":"Open-Meteo"', b'"weather_provider":"MET Norway (fallback)"'),
+}
 HEURES_ECRAN, JOURS_ECRAN, QUARTS_MAX = 24, 7, 9
 HEURES_FRISE, JOURS_FRISE, SERIE_MAX, PROCHE_MAX = 72, 14, 336, 12
 DIRECTION_HEURES_MIN = 12
@@ -99,7 +107,12 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
     n = len(heures)
     i0 = next((i for i, h in enumerate(heures) if h["time_utc"] + 3600 > recu), n)
     en_cours = i0 < n and heures[i0]["time_utc"] <= recu
-    suiv = lambda i: heures[i + 1] if i + 1 < n else None  # noqa: E731
+    # Les cumuls (pluie, probabilité, UV, lumière ; `rain_hourly`) de l'heure qui commence à l'étiquette t : à l'étiquette t + 1
+    # quand Vigie relaie Open-Meteo ou Météo-France (« the sum of the preceding hour »), à l'étiquette t quand elle relaie son
+    # secours MET Norway (`next_1_hours`). Noms lus dans le code de vigie_api le 09/12/2026 ; « (stale cache) » en suffixe.
+    service = str(doc.get("weather_provider") or "").removesuffix(" (stale cache)").split(" (")[0]
+    decale = 0 if service == "MET Norway" else 1
+    suiv = lambda i: heures[i + decale] if i + decale < n else None  # noqa: E731
 
     def jour_de(h):
         if h.get("is_day") is not None:
@@ -216,9 +229,9 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
     if rain:
         assert rain["interval_minutes"] == 60
         valeurs = rain["mm_per_step"]
-        for i in range(min(len(valeurs) - 1, SERIE_MAX)):  # la valeur i + 1 porte sur l'heure i
-            pluie[i] = ou(valeurs[i + 1], 2)
-        nb_pluie = min(len(valeurs) - 1, SERIE_MAX)
+        for i in range(min(len(valeurs) - decale, SERIE_MAX)):  # la valeur i + decale porte sur l'heure i
+            pluie[i] = ou(valeurs[i + decale], 2)
+        nb_pluie = min(len(valeurs) - decale, SERIE_MAX)
     ciel = {"bas": [PCT] * SERIE_MAX, "moyens": [PCT] * SERIE_MAX, "hauts": [PCT] * SERIE_MAX, "lumiere": [ENT] * SERIE_MAX}
     nb_ciel = 0
     if sky:
@@ -299,7 +312,13 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
 
 
 def inc_litteral(nom, brut):
-    lignes = [ENTETE, f"// Réponse réelle de Vigie GET /v1/point?…&compact=false ({nom}), voir donnees/LISEZMOI_vigie_point.md.\n",
+    if nom in MODIFIEES:
+        origine, ancien, nouveau = MODIFIEES[nom]
+        quoi = (f"// Réponse MODIFIÉE, pas une réponse réelle : celle de {origine} où {ancien.decode()} devient {nouveau.decode()},\n"
+                "// voir donnees/LISEZMOI_vigie_point.md.\n")
+    else:
+        quoi = f"// Réponse réelle de Vigie GET /v1/point?…&compact=false ({nom}), voir donnees/LISEZMOI_vigie_point.md.\n"
+    lignes = [ENTETE, quoi,
               f"// {len(brut)} octets en {len(cpf.morceaux(brut))} morceau(x) de {cpf.TAILLE_MORCEAU} octets au plus.\n"]
     for m in cpf.morceaux(brut):
         texte = m.decode("utf-8")
@@ -321,9 +340,14 @@ def sorties():
     s = {}
     resume = []
     lieux = [ENTETE, "// {nom, reçu à (UNIX, = server_utc), latitude e5, longitude e5, fuseau, crédit attendu} de chaque capture.\n"]
-    for nom in LIEUX:
-        m = index[nom]
-        brut = (DONNEES / f"vigie_point_{nom}.json").read_bytes()
+    for nom in [*LIEUX, *MODIFIEES]:
+        origine = MODIFIEES[nom][0] if nom in MODIFIEES else nom
+        m = index[origine]
+        brut = (DONNEES / f"vigie_point_{origine}.json").read_bytes()
+        if nom in MODIFIEES:
+            _, ancien, nouveau = MODIFIEES[nom]
+            assert brut.count(ancien) == 1, f"{nom} : « {ancien.decode()} » doit figurer une fois dans la capture {origine}"
+            brut = brut.replace(ancien, nouveau)
         doc = json.loads(brut.decode("utf-8"), parse_float=Decimal)
         recu = m["serveur_utc"]
         assert doc["server_utc"] == recu

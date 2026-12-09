@@ -50,6 +50,11 @@ constexpr sv P_FORT_DE_FRANCE[] = {
 #include "donnees/vigie_point_fort_de_france.inc"
 };
 constexpr auto J_FORT_DE_FRANCE = joindre<longueur_totale(P_FORT_DE_FRANCE)>(P_FORT_DE_FRANCE);
+// Réponse MODIFIÉE (pas réelle) : celle d'Oslo, relayée comme si elle venait du secours MET Norway de Vigie (MODIFIEES).
+constexpr sv P_OSLO_METNO[] = {
+#include "donnees/vigie_point_oslo_metno_modifiee.inc"
+};
+constexpr auto J_OSLO_METNO = joindre<longueur_totale(P_OSLO_METNO)>(P_OSLO_METNO);
 
 constexpr long long ATT_LORIENT[][2] = {
 #include "donnees/attendu_vigie_point_lorient.inc"
@@ -66,6 +71,9 @@ constexpr long long ATT_ADELAIDE[][2] = {
 constexpr long long ATT_FORT_DE_FRANCE[][2] = {
 #include "donnees/attendu_vigie_point_fort_de_france.inc"
 };
+constexpr long long ATT_OSLO_METNO[][2] = {
+#include "donnees/attendu_vigie_point_oslo_metno_modifiee.inc"
+};
 
 // {nom, reçu à, latitude e5, longitude e5, fuseau, crédit}, dans l'ordre de LIEUX (controle_python_vigie_point.py).
 struct Lieu {
@@ -79,8 +87,9 @@ struct Lieu {
 constexpr Lieu LIEUX[] = {
 #include "donnees/lieux_vigie_point.inc"
 };
-constexpr std::size_t I_LORIENT = 0, I_STRASBOURG = 1, I_OSLO = 2, I_ADELAIDE = 3, I_FORT_DE_FRANCE = 4;
-static_assert(sizeof LIEUX / sizeof LIEUX[0] == 5, "lieux_vigie_point.inc : cinq lieux");
+constexpr std::size_t I_LORIENT = 0, I_STRASBOURG = 1, I_OSLO = 2, I_ADELAIDE = 3, I_FORT_DE_FRANCE = 4,
+                      I_OSLO_METNO = 5;
+static_assert(sizeof LIEUX / sizeof LIEUX[0] == 6, "lieux_vigie_point.inc : cinq lieux et une réponse modifiée");
 
 struct Resultat {
     vp::Lecture lecture{};
@@ -101,6 +110,7 @@ constexpr Resultat R_STRASBOURG = lire(J_STRASBOURG.vue(), LIEUX[I_STRASBOURG]);
 constexpr Resultat R_OSLO = lire(J_OSLO.vue(), LIEUX[I_OSLO]);
 constexpr Resultat R_ADELAIDE = lire(J_ADELAIDE.vue(), LIEUX[I_ADELAIDE]);
 constexpr Resultat R_FORT_DE_FRANCE = lire(J_FORT_DE_FRANCE.vue(), LIEUX[I_FORT_DE_FRANCE]);
+constexpr Resultat R_OSLO_METNO = lire(J_OSLO_METNO.vue(), LIEUX[I_OSLO_METNO]);
 
 // ---- la météo lue en une liste de nombres, dans l'ordre de `lire()` de controle_python_vigie_point.py -------------------------
 
@@ -277,10 +287,12 @@ constexpr int strasbourg_identique_a_python() { return comparer(R_STRASBOURG, AT
 constexpr int oslo_identique_a_python() { return comparer(R_OSLO, ATT_OSLO); }
 constexpr int adelaide_identique_a_python() { return comparer(R_ADELAIDE, ATT_ADELAIDE); }
 constexpr int fort_de_france_identique_a_python() { return comparer(R_FORT_DE_FRANCE, ATT_FORT_DE_FRANCE); }
+// MET Norway : les cumuls horaires lus sans recalage (la valeur de l'étiquette t porte sur l'heure qui commence à t).
+constexpr int oslo_relayee_par_met_norway_identique_a_python() { return comparer(R_OSLO_METNO, ATT_OSLO_METNO); }
 
 constexpr int le_credit_est_celui_que_vigie_donne() {
-    const Resultat *r[] = {&R_LORIENT, &R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE};
-    for (std::size_t i = 0; i < 5; ++i) {
+    const Resultat *r[] = {&R_LORIENT, &R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE, &R_OSLO_METNO};
+    for (std::size_t i = 0; i < 6; ++i) {
         VERIFIER(egal(r[i]->prev.source_texte, LIEUX[i].credit));
         VERIFIER(r[i]->prev.source == vis::SourcePrevisions::Vigie);
         VERIFIER(r[i]->prev.version == 0); // posée à la publication, pas par la lecture
@@ -554,6 +566,34 @@ constexpr int les_cumuls_de_hourly_sont_recales_sur_l_heure_qu_ils_decrivent() {
     VERIFIER(r.prev.serie_pluie_cent_mm[2] == vis::INCONNU_DIX && r.prev.serie_pluie_cent_mm[3] == 50);
     VERIFIER(r.prev.serie_nuages_bas_pct[0] == 1 && r.prev.serie_nuages_hauts_pct[2] == 9);
     VERIFIER(r.prev.serie_lumiere_wm2[2] == vis::INCONNU && r.prev.serie_nuages_bas_pct[3] == vis::PCT_INCONNU);
+    return 0;
+}
+
+constexpr int les_cumuls_de_met_norway_ne_sont_pas_recales() {
+    // Le secours MET Norway de Vigie (`next_1_hours`) étiquette chaque cumul par le DÉBUT de son heure, même servi depuis un cache
+    // périmé : l'heure 0 [08:00, 09:00) UTC prend la pluie, la probabilité et l'UV de l'étiquette 08:00 (rang 0).
+    Morceaux m;
+    m.racine =
+        R"J("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":"MET Norway (fallback) (stale cache)",)J";
+    const Resultat r = lire_mini(m);
+    VERIFIER(r.lecture.ok() && r.lecture.diag_heures.ok() && r.lecture.diag_pluie_14j.ok());
+    const HeureRiche &h = r.meteo.riche.heures[0];
+    VERIFIER(h.debut_s == T0 && h.precip_dixiemes_mm == 10 && h.proba_pct == 0 && h.uv_dixiemes == 0);
+    VERIFIER(r.meteo.releve.proba_precip_pct == 0); // celle de l'heure en cours
+    const vis::HeureFrise &f = r.prev.heures[5];
+    VERIFIER(f.pluie_cent_mm == 600 && f.proba_pct == 5 && f.uv_dix == 50 && f.lumiere_wm2 == 50);
+    // la dernière heure a ses cumuls : ils sont à sa propre étiquette
+    VERIFIER(r.prev.nb_heures == 30 && r.prev.heures[29].pluie_cent_mm == 3000);
+    // la série de pluie : la valeur 0 porte sur l'heure 0, rien n'est retiré ; `sky_hourly` ne change pas
+    VERIFIER(r.prev.serie_debut_s == T0 && r.prev.nb_serie == 5 && r.prev.serie_pluie_cent_mm[0] == 10);
+    VERIFIER(r.prev.serie_pluie_cent_mm[3] == vis::INCONNU_DIX && r.prev.serie_pluie_cent_mm[4] == 50);
+    VERIFIER(r.prev.heures[0].lumiere_wm2 == 501);
+    // Open-Meteo servi depuis un cache périmé reste recalé : seul le nom du service compte, pas le suffixe
+    Morceaux o;
+    o.racine = R"J("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":"Open-Meteo (stale cache)",)J";
+    const Resultat ro = lire_mini(o);
+    VERIFIER(ro.meteo.riche.heures[0].precip_dixiemes_mm == 20 && ro.prev.serie_pluie_cent_mm[0] == 20);
+    VERIFIER(ro.prev.nb_serie == 4 && ro.meteo.releve.proba_precip_pct == 1);
     return 0;
 }
 
@@ -1056,6 +1096,7 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(oslo_identique_a_python)                                                                                         \
     X(adelaide_identique_a_python)                                                                                     \
     X(fort_de_france_identique_a_python)                                                                               \
+    X(oslo_relayee_par_met_norway_identique_a_python)                                                                  \
     X(le_credit_est_celui_que_vigie_donne)                                                                             \
     X(ce_que_vigie_ne_donne_pas_reste_inconnu)                                                                         \
     X(lorient_n_a_ni_probabilite_ni_uv_par_heure)                                                                      \
@@ -1067,6 +1108,7 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(le_contrat_de_l_ecran_actuel_recoit_la_meteo_de_vigie)                                                           \
     X(une_reponse_minimale_se_lit_en_entier)                                                                           \
     X(les_cumuls_de_hourly_sont_recales_sur_l_heure_qu_ils_decrivent)                                                  \
+    X(les_cumuls_de_met_norway_ne_sont_pas_recales)                                                                    \
     X(les_heures_finies_sont_sautees)                                                                                  \
     X(un_null_reste_inconnu_jamais_zero)                                                                               \
     X(une_heure_invraisemblable_vide_les_heures_seulement)                                                             \

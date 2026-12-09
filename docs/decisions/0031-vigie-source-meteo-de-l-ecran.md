@@ -60,11 +60,17 @@ sur le fil** (gzip), 0,2 à 0,7 s d'aller-retour depuis le PC, `Cache-Control: p
    `Previsions`. Tolérant section par section : une section absente ou invraisemblable est vidée seule et dit pourquoi (dix
    diagnostics, journalisés) ; un `null` reste inconnu ; sans `current` lisible rien n'est publié. Mémoire de travail 3,7 Ko et
    prévisions 7,8 Ko en PSRAM (≈ 11,7 Ko alloués à la première requête, jamais libérés), hors de la pile de la tâche.
-5. **Conventions de Vigie, appliquées telles quelles** (recoupées sur les cinq réponses et dans le contrôle Python) : les cumuls de
-   `hourly` (pluie, probabilité, UV) et de `rain_hourly` couvrent l'heure qui **précède** leur étiquette (convention d'Open-Meteo,
-   que Vigie garde même si son schéma écrit « start of the hour ») : ils sont recalés d'une heure ; `sky_hourly` l'est déjà ;
-   `RainNowcast.start_utc` est le début du premier pas. La pluie proche est toujours une **intensité** (mm/h × 100) : un cumul de
-   15 min est multiplié par 4.
+5. **Conventions de Vigie, appliquées telles quelles** (recoupées sur les cinq réponses, dans le contrôle Python et dans le code de
+   vigie_api) : le sens des cumuls de `hourly` (pluie, probabilité, UV, lumière) et de `rain_hourly` dépend du service relayé,
+   que `weather_provider` nomme. Open-Meteo et Météo-France (servi au format d'Open-Meteo) couvrent l'heure qui **précède** leur
+   étiquette, même si le schéma de Vigie écrit « start of the hour » : ils sont recalés d'une heure. Le secours MET Norway
+   (« MET Norway (fallback) », `next_1_hours`) couvre l'heure qui **commence** à l'étiquette : rien n'est recalé. Le suffixe
+   « (stale cache) » ne change rien. `sky_hourly` est déjà recalé ; `RainNowcast.start_utc` est le début du premier pas. La pluie
+   proche est toujours une **intensité** (mm/h × 100) : un cumul de 15 min est multiplié par 4.
+   **Ce recalage est provisoire** : il est juste pour la Vigie en service le 09/12/2026, mais Axel a décidé le même jour que Vigie
+   datera elle-même chaque heure par son début. Quand cette correction sera en service, le recalage disparaîtra du lecteur et du
+   contrôle Python, et il faudra refaire les captures de `test/host/donnees/vigie_point_*` et leurs attendus (celles d'aujourd'hui
+   portent l'ancienne datation). Rien ne sera flashé entre les deux.
 6. **Publication** : `meteo_etat_publier(meteo, origine, previsions)` garde les prévisions (7,8 Ko, PSRAM) avec la météo, sous le
    même verrou et le même numéro de version ; l'écran les lit par `meteo_previsions_lire()` (copie seulement quand la version change) et
    passe `entrees.previsions` (nul s'il n'y a rien : l'accueil se rabat sur la météo du moment).
@@ -89,13 +95,22 @@ sur le fil** (gzip), 0,2 à 0,7 s d'aller-retour depuis le PC, `Cache-Control: p
 ## Ce qui remettrait la décision en cause
 
 - Une limite de l'instance publique plus basse que 144 requêtes par jour et par écran, ou des 429 relevés au journal.
-- Un changement du schéma de `/v1/point` ou de ses conventions (en particulier si Vigie recale un jour les cumuls de `hourly` sur
-  le début de l'heure : le lecteur décalerait alors d'une heure de trop ; les tests comparent aux captures du 09/12/2026, pas au
-  service vivant).
+- Un changement du schéma de `/v1/point` ou de ses conventions. C'est prévu pour les cumuls de `hourly` et de `rain_hourly`,
+  que Vigie datera par le début de leur heure (point 5) : ce jour-là le recalage du lecteur décalerait d'une heure de trop, il
+  faut le retirer et refaire les captures. Un service relayé renommé décalerait aussi d'une heure de trop ou pas assez. Les tests
+  comparent aux captures du 09/12/2026, pas au service vivant. Le cas MET Norway n'est testé que sur une réponse **modifiée**
+  (la capture d'Oslo renommée), aucune vraie réponse de ce secours n'ayant été capturée.
 - Une mesure sur la carte : durée d'analyse, pic de RAM interne pendant la requête, ou un repli qui dure.
 
 ## Reste ouvert
 
+- **Retirer le recalage des cumuls horaires** quand Vigie datera ses heures par leur début (décision d'Axel du 09/12/2026) :
+  `detail::cumuls_en_fin_d_heure()` et ses usages dans `vigie_point.hpp`, la même règle dans `controle_python_vigie_point.py`, la
+  réponse modifiée MET Norway (elle n'aura plus d'objet), puis refaire les captures et leurs attendus.
 - **Crédit de la qualité de l'air** : `weather_attribution` cite CAMS (« Air quality: CAMS ENSEMBLE data provider ») ; aucune phrase de
   `credits.hpp` ne le nomme encore. À ajouter quand l'accueil montrera l'indice européen (`Previsions::aqi_eu`).
 - **Lien de la Licence Ouverte 2.0 sur la page web** : le nom n'y est pas un lien (adresse du texte de la licence non vérifiée).
+- **Crédit quand Vigie relaie MET Norway** : la phrase serait « Données météo : MET Norway (fallback) (licence CC BY 4.0), via
+  Vigie », avec le lien du site de Vigie (`attribution_vigie` ne connaît que Météo-France et Open-Meteo). Le crédit direct de MET
+  Norway ([ADR-0014](0014-met-norway-et-nws-comme-sources.md), `METEO_MET_NO`) cite « licences CC BY 4.0 et NLOD 2.0, données
+  adaptées » ; ce qu'il faut citer pour ses données relayées par Vigie n'a pas été vérifié.
