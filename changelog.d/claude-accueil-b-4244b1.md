@@ -12,7 +12,8 @@
   landscape, the seven days in portrait, where the clock and the weather move down). In the worst case (paused mode, record heat,
   « Example », stale data) some text is still cut by « … » in landscape (52 px in French, 12 px in German at 1024 x 600); nothing is
   cut in portrait. In the enlarged orange or red alert layout, the big alert card takes the place of the
-  four tiles. A short tap on the hours frieze calls a hook ready for the future 72-hour page (not wired yet). Eleven phrases are added to the seven-language table (**German, Dutch, Spanish, Italian and Turkish are written
+  four tiles. A short tap on the hours frieze opens the 72-hour page, and « ‹ Accueil » brings the home screen back; a swipe or a tap
+  elsewhere opens nothing (on a board the page says « Météo indisponible » until the rich forecasts are filled on the device). Eleven phrases are added to the seven-language table (**German, Dutch, Spanish, Italian and Turkish are written
   by the AI, not checked by a native speaker**). See [ADR-0032](../docs/decisions/0032-accueil-b-la-colonne-de-gauche.md) and
   [the measures](../docs/mesures/accueil-b.md). Seen on: PC renders (LVGL 9.5.0) at 1024 x 600, 1280 x 720, 720 x 1280 and 600 x 1024,
   2026-12-09; **not flashed, not tested on board**.

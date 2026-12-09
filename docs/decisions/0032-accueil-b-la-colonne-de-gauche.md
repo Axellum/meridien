@@ -59,8 +59,8 @@ des frises ([visuel_frises.hpp](../../components/core/include/ecran/visuel_frise
    de l'heure (`ciel_clair_wm2`, `part_ciel_clair_pm`) ; sans lieu, la nuit ou sans lumière, la part de soleil est inconnue et la
    lueur prend 300 ‰ comme l'esquisse. Le sommet de la ligne de la lumière est le ciel clair du midi solaire au lieu. Les pages
    « 72 heures » et « 14 jours » (et le glissement qui les ouvrirait) ne sont **pas** faites ici ; un appui court sur la frise des
-   heures appelle `ui_principal_sur_toucher_heures(rappel)`, de la même signature que `ui_ciel72_ouvrir` (ADR-0033, autre branche) :
-   rien ne s'y branche tant que cette page n'est pas sur `main`.
+   heures appelle `ui_principal_sur_toucher_heures(rappel)` ; `main/ecran_principal.cpp` y branche la page « 72 heures »
+   (`ui_ciel72_ouvrir`, ADR-0033) avec les prévisions que l'écran affiche. Un glissé ou un appui hors de la frise n'ouvre rien.
 4. **Les formes sont cuites dans l'image du fond** (verre des cartes, cadres des tuiles, lueurs des colonnes, traits des nuages, points
    de la lumière, bâtonnets) : peintes une fois quand leurs données changent, elles ne coûtent plus rien au repeint des zones. Tant
    qu'elles ne sont pas cuites (premier rendu, image absente), le même dessin est fait en direct à la fin du dessin du fond ; le banc

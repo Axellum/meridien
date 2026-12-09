@@ -47,7 +47,8 @@ void sur_toucher(lv_event_t *evenement) {
         }
         break;
     case LV_EVENT_SHORT_CLICKED:
-        // Un appui court sur la frise des heures de l'accueil B (ADR-0032) : la page « 72 heures » quand elle est branchée.
+        // Un appui court sur la frise des heures de l'accueil B (ADR-0032) : la page « 72 heures » (ADR-0033, branchée dans
+        // ecran_principal.cpp).
         if (g.est_accueil && g.toucher_heures != nullptr) {
             lv_point_t p = g.appui_depart;
             if (lv_indev_t *indev = lv_indev_active(); indev != nullptr) {
