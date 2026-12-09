@@ -42,5 +42,8 @@ void definir_duree_demarrage_ms(int32_t ms);
 // d'usine de l'appareil (Lyon, Europe/Paris), donc les scènes qui ne l'appellent pas rendent comme avant. `fuseau_iana` : un nom
 // de la table du noyau (« Asia/Tokyo »). À appeler au début de la scène, avant de construire l'écran.
 void definir_zone(const char *nom, float latitude, float longitude, const char *fuseau_iana);
+// L'instant que rend std::time(nullptr) à l'interface (la page « 72 heures » le lit) : par défaut celui de --instant. Une scène dont
+// les données sont datées (une réponse capturée) le fixe au début de sa variante, avant de construire l'écran.
+void definir_instant(int64_t instant_utc_s);
 
 } // namespace banc
