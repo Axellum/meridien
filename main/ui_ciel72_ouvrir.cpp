@@ -9,8 +9,8 @@
 // (ecran::visuel::Previsions, en PSRAM, remplie dans la tâche LVGL). La page relit cette série deux fois par seconde : si une nouvelle réponse
 // arrive pendant qu'elle est ouverte (`version` change), le ciel est recalculé.
 //
-// Appelé dans la tâche LVGL, verrou d'affichage déjà pris. RIEN ne l'appelle encore : l'accueil (session meridien-accueil-b) y branchera le toucher
-// de la frise des heures.
+// Appelé dans la tâche LVGL, verrou d'affichage déjà pris : par l'accueil, sur un appui court sur la frise des heures (branché dans
+// ecran_principal.cpp ; vérifié au banc avec un vrai doigt par tools/rendu/scenes/scene_toucher_heures.cpp, qui compile ce fichier).
 #include "ui_ciel72.h"
 
 #include <cmath>

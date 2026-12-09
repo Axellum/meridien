@@ -1,0 +1,372 @@
+// Tests des frises de l'accueil B : accueil_frises.hpp (ADR-0032) — la force de la pluie, la part de soleil d'une colonne, le
+// sommet de la ligne de la lumière, la pluie de l'heure (« Il pleut », la fin, « dans 15 min ») et le passage des prévisions (ou, à
+// défaut, de la météo de l'accueil) aux colonnes. Les échelles communes (bâtonnets, lueur, nuages, lumière) sont testées avec
+// visuel_frises.hpp (test_visuel_frises.cpp).
+//
+// Les pas de 5 min du cas principal sont ceux de l'esquisse validée (brouillons/meridien-refonte/donnees.js, `pluie5`) ; les autres
+// valeurs sont écrites à la main. Les nombres attendus des formules (Haurwitz) ont été calculés à la main et
+// sont rappelés en commentaire. Chaque test est évalué à la compilation ET à l'exécution.
+#include <cstdint>
+
+#include "ecran/accueil_frises.hpp"
+#include "mini.hpp"
+
+using namespace ecran::frises;
+using ecran::visuel::HeurePrevue;
+using ecran::visuel::JourPrevu;
+using ecran::visuel::PCT_INCONNU;
+using ecran::visuel::Previsions;
+using ecran::visuel::VueMeteo;
+
+namespace {
+
+// 9 décembre 2026, minuit à Paris (UTC+1).
+constexpr std::int64_t MINUIT = 1'796'770'800;
+constexpr std::int64_t T(int h, int m, int s = 0) { return MINUIT + h * 3600 + m * 60 + s; }
+constexpr int X = INCONNU_DIX;
+
+// ---- la pluie : seuil et force ----------------------------------------------------------------------------------------------
+
+constexpr int la_force_d_une_pluie() {
+    VERIFIER(!pluvieux(9) && !pluvieux(5) && pluvieux(10)); // le seuil du bâtonnet : 0,1 mm/h
+    VERIFIER(!pluvieux(X) && !pluvieux(INCONNU));
+    VERIFIER(force_pluie(99) == Force::Faible);
+    VERIFIER(force_pluie(100) == Force::Moderee);
+    VERIFIER(force_pluie(299) == Force::Moderee);
+    VERIFIER(force_pluie(300) == Force::Forte);
+    VERIFIER(mot_force(Force::Moderee)[6] == 'm'); // « pluie|modérée »
+    VERIFIER(mot_force(Force::Forte)[6] == 'f');
+    VERIFIER(mot_force(Force::Faible)[7] == 'a');
+    return 0;
+}
+
+// ---- part de soleil, sommet de la lumière ---------------------------------------------------------------------------------
+
+constexpr int la_part_de_soleil() {
+    VERIFIER(soleil_du_code(0) == 900);
+    VERIFIER(soleil_du_code(1) == 750);
+    VERIFIER(soleil_du_code(2) == 500);
+    VERIFIER(soleil_du_code(3) == 120);
+    VERIFIER(soleil_du_code(45) == 100);
+    VERIFIER(soleil_du_code(61) == 60);
+    VERIFIER(soleil_du_code(INCONNU) == 300);
+    // Une heure : sa lumière sur le ciel clair du milieu de l'heure, à Lorient (47,75° N, 3,37° O) ; inconnue sans lieu ou la nuit.
+    const Lieu lorient{true, 47.75, -3.37};
+    const int midi =
+        soleil_de_l_heure(150, T(12, 0), lorient); // milieu de l'heure 11 h 30 UTC : la moitié du ciel clair
+    VERIFIER(midi == ecran::visuel::part_ciel_clair_pm(
+                         150, ecran::visuel::ciel_clair_wm2(ecran::soleil::hauteur_deg(T(12, 30), 47.75, -3.37))));
+    VERIFIER(midi >= 480 && midi <= 530);
+    VERIFIER(soleil_de_l_heure(150, T(12, 0), Lieu{}) == INCONNU);
+    VERIFIER(soleil_de_l_heure(0, T(22, 0), lorient) == INCONNU); // la nuit : pas de ciel clair à comparer
+    VERIFIER(soleil_de_l_heure(INCONNU, T(12, 0), lorient) == INCONNU);
+    VERIFIER(soleil_du_jour(186, 511, 61) == 363);
+    VERIFIER(soleil_du_jour(INCONNU, 511, 0) == 900);
+    VERIFIER(soleil_du_jour(186, 0, 3) == 120);
+    VERIFIER(soleil_du_jour(900, 511, 0) == 1000);
+    return 0;
+}
+
+constexpr int le_sommet_de_la_lumiere() {
+    // Lorient (47,75° N, 3,37° O) le 9 décembre à son midi solaire (12 h 06 UTC) : déclinaison -23,0°, soleil à 19,3°,
+    // 1098 × 0,330 × e^(-0,179) = 303 W/m².
+    const int hiver = sommet_lumiere(T(13, 6), 47.75, -3.37);
+    VERIFIER(hiver >= 295 && hiver <= 310);
+    // Le 21 juin 2026 à 12 h 15 UTC : déclinaison 23,4°, soleil à 65,7° : 1098 × 0,911 × e^(-0,065) = 938 W/m².
+    const int ete = sommet_lumiere(1'782'044'100, 47.75, -3.37);
+    VERIFIER(ete >= 925 && ete <= 950);
+    VERIFIER(sommet_lumiere(T(13, 6), 80.0, -3.37) == SOMMET_LUMIERE_MIN); // nuit polaire
+    VERIFIER(sommet_lumiere(T(13, 6), -47.75, -3.37) > 900);               // l'été austral
+    return 0;
+}
+
+// ---- la pluie de l'heure ---------------------------------------------------------------------------------------------------
+
+// L'esquisse : 2,1 2,8 3,4 2,6 1,6 0,9 0,5 0,2 0,1 puis sec, par 5 min à partir de 10 h 40.
+constexpr std::int16_t ESQUISSE[12] = {210, 280, 340, 260, 160, 90, 50, 20, 10, 0, 0, 0};
+
+constexpr int la_pluie_en_cours_a_sa_force_et_sa_fin() {
+    const PluieHeure r = pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(10, 40));
+    VERIFIER(r.genre == Genre::EnCours);
+    VERIFIER(r.force == Force::Moderee);
+    VERIFIER(r.fin_s == T(11, 25)); // le premier pas sec ; 0,1 mm/h est encore de la pluie
+    VERIFIER(r.n == 12 && r.pas_s == 300);
+    VERIFIER(r.debut_s == T(10, 40));
+    VERIFIER(r.cent_mm_h[2] == 340 && r.cent_mm_h[11] == 0);
+    // Deux minutes plus tard : même pas en cours, même fenêtre.
+    const PluieHeure s = pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(10, 42));
+    VERIFIER(s.debut_s == T(10, 40) && s.fin_s == T(11, 25));
+    return 0;
+}
+
+constexpr int la_fenetre_avance_avec_le_pas_en_cours() {
+    const PluieHeure r = pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(10, 50));
+    VERIFIER(r.debut_s == T(10, 50));
+    VERIFIER(r.cent_mm_h[0] == 340);
+    VERIFIER(r.cent_mm_h[9] == 0);
+    VERIFIER(r.cent_mm_h[10] == X && r.cent_mm_h[11] == X); // au-delà de la série : inconnu, jamais 0
+    VERIFIER(r.genre == Genre::EnCours);
+    VERIFIER(r.force == Force::Forte);
+    return 0;
+}
+
+constexpr int une_pluie_a_venir_dit_dans_combien_de_minutes() {
+    constexpr std::int16_t v[12] = {0, 0, 0, 50, 120, 0, 0, 0, 0, 0, 0, 0};
+    const PluieHeure r = pluie_de_l_heure(v, 12, T(10, 40), 300, T(10, 40));
+    VERIFIER(r.genre == Genre::Bientot);
+    VERIFIER(r.dans_min == 15);
+    VERIFIER(r.force == Force::Faible); // celle du premier pas pluvieux
+    const PluieHeure s = pluie_de_l_heure(v, 12, T(10, 40), 300, T(10, 41, 1));
+    VERIFIER(s.dans_min == 14); // 13 min 59 s : arrondi au-dessus
+    return 0;
+}
+
+constexpr int une_heure_seche_ou_inconnue() {
+    constexpr std::int16_t sec[12] = {};
+    VERIFIER(pluie_de_l_heure(sec, 12, T(10, 40), 300, T(10, 40)).genre == Genre::Rien);
+    constexpr std::int16_t trou[12] = {X, X, X, X, X, X, X, X, X, X, X, X};
+    VERIFIER(pluie_de_l_heure(trou, 12, T(10, 40), 300, T(10, 40)).genre == Genre::Inconnu);
+    VERIFIER(pluie_de_l_heure(ESQUISSE, 0, T(10, 40), 300, T(10, 40)).genre == Genre::Inconnu);
+    VERIFIER(pluie_de_l_heure(nullptr, 12, T(10, 40), 300, T(10, 40)).genre == Genre::Inconnu);
+    VERIFIER(pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 0, T(10, 40)).genre == Genre::Inconnu);
+    VERIFIER(pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(10, 39)).genre == Genre::Inconnu); // pas encore commencée
+    VERIFIER(pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(11, 40)).genre == Genre::Inconnu); // toute passée
+    VERIFIER(pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(11, 40)).n == 0);                  // et sans fenêtre
+    return 0;
+}
+
+constexpr int un_trou_ne_dit_pas_que_la_pluie_finit() {
+    constexpr std::int16_t v[4] = {210, 100, X, 0};
+    const PluieHeure r = pluie_de_l_heure(v, 4, T(10, 0), 900, T(10, 5));
+    VERIFIER(r.genre == Genre::EnCours);
+    VERIFIER(r.fin_s == 0);
+    VERIFIER(r.n == 4 && r.pas_s == 900); // les modèles : quatre quarts d'heure font l'heure
+    constexpr std::int16_t jusqu_au_bout[12] = {210, 210, 210, 210, 210, 210, 210, 210, 210, 210, 210, 210};
+    VERIFIER(pluie_de_l_heure(jusqu_au_bout, 12, T(10, 40), 300, T(10, 40)).fin_s == 0);
+    return 0;
+}
+
+constexpr int sans_pas_ce_que_dit_l_appareil() {
+    VERIFIER(pluie_sans_pas(-1, X).genre == Genre::Rien);
+    VERIFIER(pluie_sans_pas(-2, 300).genre == Genre::Inconnu);
+    VERIFIER(pluie_sans_pas(61, X).genre == Genre::Rien); // dans plus d'une heure : rien dans l'heure
+    const PluieHeure dans_une_heure = pluie_sans_pas(60, X);
+    VERIFIER(dans_une_heure.genre == Genre::Bientot && dans_une_heure.dans_min == 60);
+    VERIFIER(!dans_une_heure.force_connue);
+    const PluieHeure maintenant = pluie_sans_pas(0, 350);
+    VERIFIER(maintenant.genre == Genre::EnCours && maintenant.force_connue && maintenant.force == Force::Forte);
+    VERIFIER(maintenant.n == 0 && maintenant.fin_s == 0); // pas de bâtonnets, pas de fin inventée
+    VERIFIER(!pluie_sans_pas(0, 5).force_connue);         // l'heure n'est pas pluvieuse : la force n'est pas dite
+    VERIFIER(!pluie_sans_pas(0, X).force_connue);
+    // Avec des pas, la force est connue.
+    VERIFIER(pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(10, 40)).force_connue);
+    constexpr std::int16_t v[12] = {0, 0, 0, 0, 120};
+    VERIFIER(pluie_de_l_heure(v, 12, T(10, 40), 300, T(10, 40)).force_connue);
+    return 0;
+}
+
+constexpr int les_quarts_et_la_neige() {
+    VERIFIER(quart_en_cent_mm_h(1) == 40);
+    VERIFIER(quart_en_cent_mm_h(0) == 0);
+    VERIFIER(quart_en_cent_mm_h(X) == X);
+    VERIFIER(quart_en_cent_mm_h(-3) == X);
+    VERIFIER(code_de_neige(71) && code_de_neige(77) && code_de_neige(85) && code_de_neige(86));
+    VERIFIER(!code_de_neige(70) && !code_de_neige(78) && !code_de_neige(80) && !code_de_neige(INCONNU));
+    return 0;
+}
+
+// ---- des prévisions aux colonnes -------------------------------------------------------------------------------------------
+
+constexpr Previsions previsions_d_exemple() {
+    Previsions p;
+    p.version = 1;
+    p.nb_heures = 5;
+    for (int i = 0; i < 5; ++i) {
+        ecran::visuel::HeureFrise &h = p.heures[i];
+        h.instant_s = T(10 + i, 0);
+        h.temp_dix = 110 + i * 5;
+        h.code = 80;
+        h.jour = 1;
+        h.pluie_cent_mm = i == 1 ? 260 : 0;
+        h.vent_dix_kmh = 240;
+        h.rafales_dix_kmh = 410;
+        h.direction_deg = 280;
+        h.nuages_bas_pct = 90;
+        h.nuages_moyens_pct = 60;
+        h.nuages_hauts_pct = 40;
+        h.lumiere_wm2 = 120;
+    }
+    p.nb_jours = 3;
+    for (int i = 0; i < 3; ++i) {
+        p.jours[i].date_s = MINUIT + i * 86400;
+        p.jours[i].code = 80;
+        p.jours[i].min_dix = 60;
+        p.jours[i].max_dix = 130;
+        p.jours[i].pluie_dix_mm = 40;
+        p.jours[i].ensoleillement_min = 186;
+        p.jours[i].vent_max_dix_kmh = 300;
+        p.jours[i].direction_deg = 285;
+    }
+    // Série d'une heure : le premier jour seulement (24 h), les nuages bas montent de 10 en 10 %, la lumière à midi.
+    p.nb_serie = 24;
+    p.serie_debut_s = MINUIT;
+    for (int i = 0; i < 24; ++i) {
+        p.serie_pluie_cent_mm[i] = static_cast<std::int16_t>(i == 10 ? 260 : 0);
+        p.serie_nuages_bas_pct[i] = static_cast<std::uint8_t>(i * 4);
+        p.serie_nuages_moyens_pct[i] = PCT_INCONNU;
+        p.serie_nuages_hauts_pct[i] = 30;
+        p.serie_lumiere_wm2[i] = static_cast<std::int16_t>(i == 12 ? 250 : 0);
+    }
+    return p;
+}
+
+constexpr int la_frise_des_heures_commence_apres_l_heure_en_cours() {
+    const Previsions p = previsions_d_exemple();
+    VueMeteo m;
+    ColonneHeure c[8] = {};
+    const Lieu lorient{true, 47.75, -3.37};
+    const int n = colonnes_heures(&p, m, T(10, 40), lorient, c, 8);
+    VERIFIER(n == 4); // 10 h est l'heure en cours : 11 h, 12 h, 13 h, 14 h
+    VERIFIER(c[0].instant_s == T(11, 0));
+    VERIFIER(c[0].pluie_cent_mm_h == 260);
+    VERIFIER(c[0].nuages_pct[0] == 40 && c[0].nuages_pct[1] == 60 && c[0].nuages_pct[2] == 90); // haut, moyen, bas
+    VERIFIER(c[0].soleil_pm ==
+             soleil_de_l_heure(120, T(11, 0), lorient)); // la lumière sur le ciel clair, pas les nuages
+    VERIFIER(c[0].soleil_pm > 0);
+    VERIFIER(c[0].lumiere_wm2 == 120);
+    VERIFIER(c[0].vent_dix_kmh == 240 && c[0].rafales_dix_kmh == 410 && c[0].direction_deg == 280);
+    VERIFIER(c[3].temp_dix == 130);
+    VERIFIER(colonnes_heures(&p, m, T(10, 40), lorient, c, 2) == 2); // au plus n_max
+    colonnes_heures(&p, m, T(10, 40), Lieu{}, c, 8);
+    VERIFIER(c[0].soleil_pm == INCONNU); // sans lieu : pas de ciel clair (la lueur prend 300 ‰)
+    return 0;
+}
+
+constexpr int sans_previsions_les_heures_de_l_accueil() {
+    VueMeteo m;
+    m.nb_heures = 3;
+    for (int i = 0; i < 3; ++i) {
+        m.heures[i] = HeurePrevue{T(10 + i, 0), 100 + i, 3, true, 20, i == 2 ? 7 : 0};
+    }
+    ColonneHeure c[8] = {};
+    const int n = colonnes_heures(nullptr, m, T(10, 40), Lieu{true, 47.75, -3.37}, c, 8);
+    VERIFIER(n == 2);
+    VERIFIER(c[0].instant_s == T(11, 0) && c[0].temp_dix == 101);
+    VERIFIER(c[1].pluie_cent_mm_h == 70);                                     // 0,7 mm sur l'heure
+    VERIFIER(c[0].nuages_pct[0] == INCONNU && c[0].nuages_pct[2] == INCONNU); // pas de traits inventés
+    VERIFIER(c[0].lumiere_wm2 == INCONNU);
+    VERIFIER(c[0].vent_dix_kmh == X && c[0].direction_deg == INCONNU);
+    VERIFIER(c[0].soleil_pm == 120); // celle du temps (couvert)
+    Previsions vide;
+    VERIFIER(colonnes_heures(&vide, m, T(10, 40), Lieu{}, c, 8) == 2); // prévisions vides : même repli
+    return 0;
+}
+
+constexpr int la_frise_des_jours_lit_les_series_d_une_heure() {
+    const Previsions p = previsions_d_exemple();
+    VueMeteo m;
+    ColonneJour c[7] = {};
+    const int n = colonnes_jours(&p, m, T(10, 40), 511, c, 7);
+    VERIFIER(n == 3);
+    VERIFIER(c[0].date_s == MINUIT);
+    VERIFIER(c[0].soleil_pm == 363); // 3 h 06 de soleil sur 8 h 31 de jour
+    VERIFIER(c[0].nuages_connus);
+    VERIFIER(c[0].nuages_pct[0][0] == 30);      // hauts
+    VERIFIER(c[0].nuages_pct[0][1] == INCONNU); // moyens : inconnus
+    VERIFIER(c[0].nuages_pct[0][2] == 4);       // bas : 0, 4, 8 -> 4
+    VERIFIER(c[0].nuages_pct[7][2] == 88);      // 84, 88, 92
+    VERIFIER(c[0].lumiere_connue);
+    VERIFIER(c[0].lumiere_wm2[12 - HEURE_LUMIERE_DEBUT] == 250);
+    VERIFIER(c[0].lumiere_wm2[0] == 0);
+    VERIFIER(c[0].pluie_horaire && c[0].pluie_cent_mm_h[10] == 260 && c[0].pluie_cent_mm_h[9] == 0);
+    // Le lendemain n'a pas de série : ni traits, ni lumière, ni bâtonnets (jamais des 0 inventés).
+    VERIFIER(!c[1].nuages_connus && !c[1].lumiere_connue && !c[1].pluie_horaire);
+    VERIFIER(c[1].nuages_pct[3][2] == INCONNU);
+    VERIFIER(c[1].pluie_cent_mm_h[10] == X);
+    // Le lendemain à 1 h, aujourd'hui est fini : la frise commence au jour suivant.
+    VERIFIER(colonnes_jours(&p, m, T(25, 0), 511, c, 7) == 2);
+    VERIFIER(c[0].date_s == MINUIT + 86400);
+    return 0;
+}
+
+constexpr int sans_previsions_les_jours_de_l_accueil() {
+    VueMeteo m;
+    m.nb_jours = 2;
+    m.jours[0] = JourPrevu{MINUIT, 61, 60, 130, 80, 44, 10, 300, 285};
+    m.jours[1] = JourPrevu{MINUIT + 86400, 0, 50, 120, 10, 0, 20, 150, 10};
+    ColonneJour c[7] = {};
+    const int n = colonnes_jours(nullptr, m, T(10, 40), 511, c, 7);
+    VERIFIER(n == 2);
+    VERIFIER(c[0].pluie_dix_mm == 44 && c[0].vent_dix_kmh == 300 && c[0].direction_deg == 285);
+    VERIFIER(c[0].soleil_pm == 60); // celle du temps : pas d'ensoleillement connu
+    VERIFIER(c[1].soleil_pm == 900);
+    VERIFIER(!c[0].nuages_connus && !c[0].lumiere_connue && !c[0].pluie_horaire);
+    VERIFIER(c[0].ensoleillement_min == INCONNU);
+    return 0;
+}
+
+constexpr int le_cumul_d_un_jour() {
+    VERIFIER(cumul_du_jour(X) == Cumul::Inconnu);
+    VERIFIER(cumul_du_jour(-1) == Cumul::Inconnu);
+    VERIFIER(cumul_du_jour(0) == Cumul::Sec);
+    VERIFIER(cumul_du_jour(4) == Cumul::Sec);
+    VERIFIER(cumul_du_jour(5) == Cumul::Millimetres);
+    VERIFIER(millimetres_arrondis(5) == 1);
+    VERIFIER(millimetres_arrondis(44) == 4);
+    VERIFIER(millimetres_arrondis(45) == 5);
+    return 0;
+}
+
+constexpr int la_palette_suit_le_fond_du_theme() {
+    VERIFIER(&palette_de(ecran::visuel::kThemeCiel) == &PALETTE_SOMBRE);
+    VERIFIER(&palette_de(ecran::visuel::kThemeTableauSombre) == &PALETTE_SOMBRE);
+    VERIFIER(&palette_de(ecran::visuel::kThemeClair) == &PALETTE_CLAIRE);
+    VERIFIER(SEUIL_RAFALES_FORTES_DIX == 600);
+    return 0;
+}
+
+constexpr int une_meteo_perimee_grise_la_palette() {
+    constexpr std::uint32_t fond = 0x1B2A3D;
+    constexpr PaletteFrises g = palette_grisee(PALETTE_SOMBRE, fond);
+    VERIFIER(g.courbe_max == ecran::accueil::griser(PALETTE_SOMBRE.courbe_max, fond));
+    VERIFIER(g.courbe_min == ecran::accueil::griser(PALETTE_SOMBRE.courbe_min, fond));
+    VERIFIER(g.lune == ecran::accueil::griser(PALETTE_SOMBRE.lune, fond));
+    VERIFIER(g.trait_nuage == ecran::accueil::griser(PALETTE_SOMBRE.trait_nuage, fond));
+    VERIFIER(g.cadre_vent.rgb == ecran::accueil::griser(PALETTE_SOMBRE.cadre_vent.rgb, fond));
+    VERIFIER(g.cadre_vent.opa == PALETTE_SOMBRE.cadre_vent.opa);
+    VERIFIER(g.jauge[0] == ecran::accueil::griser(PALETTE_SOMBRE.jauge[0], fond));
+    VERIFIER(g.jauge[4] == ecran::accueil::griser(PALETTE_SOMBRE.jauge[4], fond));
+    VERIFIER(g.courbe_max != PALETTE_SOMBRE.courbe_max);
+    // Le verre et le texte des pastilles pleines restent.
+    VERIFIER(g.verre.rgb == PALETTE_SOMBRE.verre.rgb && g.verre.opa == PALETTE_SOMBRE.verre.opa);
+    VERIFIER(g.pilule_texte == PALETTE_SOMBRE.pilule_texte);
+    return 0;
+}
+
+#define LISTE(X)                                                                                                       \
+    X(la_force_d_une_pluie)                                                                                            \
+    X(la_part_de_soleil)                                                                                               \
+    X(le_sommet_de_la_lumiere)                                                                                         \
+    X(la_pluie_en_cours_a_sa_force_et_sa_fin)                                                                          \
+    X(la_fenetre_avance_avec_le_pas_en_cours)                                                                          \
+    X(une_pluie_a_venir_dit_dans_combien_de_minutes)                                                                   \
+    X(une_heure_seche_ou_inconnue)                                                                                     \
+    X(un_trou_ne_dit_pas_que_la_pluie_finit)                                                                           \
+    X(sans_pas_ce_que_dit_l_appareil)                                                                                  \
+    X(les_quarts_et_la_neige)                                                                                          \
+    X(la_frise_des_heures_commence_apres_l_heure_en_cours)                                                             \
+    X(sans_previsions_les_heures_de_l_accueil)                                                                         \
+    X(la_frise_des_jours_lit_les_series_d_une_heure)                                                                   \
+    X(sans_previsions_les_jours_de_l_accueil)                                                                          \
+    X(le_cumul_d_un_jour)                                                                                              \
+    X(la_palette_suit_le_fond_du_theme)                                                                                \
+    X(une_meteo_perimee_grise_la_palette)
+
+TESTS_A_LA_COMPILATION(LISTE)
+
+} // namespace
+
+int main() {
+    static const Cas cas[] = {LISTE(CAS)};
+    return lancer_tous(cas);
+}

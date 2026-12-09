@@ -12,6 +12,7 @@
 #include <string_view>
 
 #include "ecran/accueil.hpp"
+#include "ecran/accueil_b.hpp"
 #include "ecran/accueil_bande_pluie.hpp"
 #include "ecran/accueil_cartes.hpp"
 #include "ecran/heure_lieu.hpp"
@@ -34,7 +35,9 @@ using namespace visuel;
 namespace dz = dessin;
 using dz::Police;
 
-enum Zone { Z_BARRE, Z_HORLOGE, Z_MAINTENANT, Z_HEURES, Z_BANDEAU, Z_SEMAINE, Z_NOMBRE };
+// Les zones de l'écran. L'accueil B (ADR-0032) ajoute les tuiles, la carte du soleil et la colonne de la pluie de l'heure ; il laisse
+// le bandeau vide (caché). L'horloge en vedette n'utilise que les six premières.
+enum Zone { Z_BARRE, Z_HORLOGE, Z_MAINTENANT, Z_HEURES, Z_BANDEAU, Z_SEMAINE, Z_TUILES, Z_SOLEIL, Z_PLUIE, Z_NOMBRE };
 
 struct Rect {
     int x = 0, y = 0, w = 0, h = 0;
@@ -74,6 +77,8 @@ struct Vue {
     Police heure, temperature, titre, corps, petit, mini;
     Police
         micro; // le plus petit : seulement la pastille « sur la normale » (ADR-0029), pour tenir à côté de celle du mode
+    // Accueil B (ADR-0032) : les tailles de l'esquisse qui n'ont pas de nom au-dessus (voir creer_polices_b).
+    Police b22, b18, b16, b10;
     lv_obj_t *ecran = nullptr;
     lv_obj_t *zone[Z_NOMBRE] = {};
     lv_obj_t *pastille =
@@ -104,8 +109,7 @@ struct Vue {
     accueil::Presentation mode;
     accueil::Composition composition = accueil::Composition::Normale;
     std::uint32_t cle_disposition =
-        0;                           // composition + alerte + tuile : quand elle change, les rectangles sont recalculés
-    accueil::CartePluie carte_pluie; // le contenu de la carte pluie (ou de la tuile de pluie) ; `presente` faux : rien
+        0; // composition + alerte + tuile : quand elle change, les rectangles sont recalculés
     accueil::BandePluie
         bande; // la bande de pluie de la ligne centrale (ADR-0027) : une barre par quart d'heure ; `presente` faux : rien
     Rect rect_alerte;                 // la grande carte d'alerte (composition d'alerte) ; vide sinon
@@ -114,10 +118,16 @@ struct Vue {
     bool alerte_dans_bandeau = false; // une alerte (officielle, ou déduite de la météo) occupe le bandeau
     bool tuile_dit_quelque_chose =
         false; // la composition d'alerte a de quoi remplir la tuile (pluie, ou données périmées)
+    // Accueil B (ADR-0032) : la mise en page en pixels (noyau pur accueil_b::disposer), son échelle (millièmes : 1000 sur la 7B) et
+    // si l'image du fond porte déjà les formes (lueurs, cadres, traits des nuages, bâtonnets ; voir cuire_verre).
+    accueil_b::Disposition b;
+    bool b_cuit = false;
     int diametre_anneau = 88;
     int objets = 0;
     void (*appui_long)(int32_t x, int32_t y) = nullptr;
     void (*ouvrir_alertes)() = nullptr;
+    void (*toucher_heures)(const visuel::Previsions *previsions) =
+        nullptr; // appui court sur la frise des heures (accueil B)
     bool appui_long_fait = false;
     lv_point_t appui_depart = {0, 0}; // où le doigt s'est posé : un doigt qui a glissé depuis n'ouvre pas la roue
     int seuil_glissement = 0;         // en pixels de l'écran réel (roue_commande.hpp : glissement)
@@ -244,17 +254,32 @@ void puce(const dz::Pinceau &pc, const ThemePrincipal &t, const Rect &r, std::ui
 void texte_de_pluie(char *sortie, std::size_t n, bool avec_cumul);
 void dessiner_bandeau(const Ctx &c);
 PlaceOfficielle placer_puce_officielle();
+PlaceOfficielle placer_carte_alerte(const Rect &r); // la grande carte de l'alerte orange ou rouge (ADR-0015 règle 1)
 
 // ui_principal_mode_auto.cpp
 int dessiner_pastille_mode(const Ctx &c, int x, int largeur_max);
 int dessiner_pastille_normale(const Ctx &c, int x, int largeur_max);
+std::uint32_t teinte_du_mode(const ThemePrincipal &t);
+bool phrase_normale(char *phrase, std::size_t n, std::uint32_t *teinte); // faux : pas de verdict (pas de pastille)
 const char *texte_force_pluie(accueil::NiveauPluie n);
-void dessiner_carte_pluie(const Ctx &c);
-void dessiner_tuile(const Ctx &c);
 void dessiner_bande_jours(const Ctx &c);
 
 // ui_principal_jours.cpp
 void dessiner_jours(const Ctx &c);
+
+// ui_principal_b.cpp (l'accueil B, ADR-0032)
+int ub(float unites_7b); // une longueur de l'esquisse (unités de la 7B) en pixels de cet écran
+bool creer_polices_b(const std::uint8_t *ttf, std::size_t taille);
+void disposer_b(); // les rectangles des zones (appelée par appliquer_disposition)
+// Le nombre de rangées de pastilles (mode, normale, données périmées, exemple) : 0 si rien à dire, 2 quand une ne suffit pas.
+int rangees_b(accueil::Composition composition);
+void preparer_b(std::uint32_t *neuf); // les colonnes, les formes à cuire et l'empreinte de chaque zone
+void dessiner_b(int zone, const Ctx &c);
+void sur_dessin_fond_b(lv_event_t *evenement); // les formes dessinées en direct tant qu'elles ne sont pas cuites
+bool cuire_formes_b();                         // peint les formes dans l'image du fond ; vrai si l'image a changé
+PlaceOfficielle placer_pastille_b();
+bool dans_les_heures_b(int x, int y); // le point (pixels de l'écran) est sur la carte de la frise des heures
+void dessiner_pastille_b(const dz::Pinceau &pc, lv_obj_t *objet, const lv_area_t &a);
 
 // ui_principal_dessin.cpp
 void sur_dessin(lv_event_t *evenement);
@@ -266,6 +291,8 @@ void sur_toucher(lv_event_t *evenement);
 lv_obj_t *creer_zone(lv_obj_t *parent);
 
 // ui_principal_ciel.cpp
+void remplir_fond(lv_draw_buf_t *buf, std::uint32_t haut,
+                  std::uint32_t bas); // le dégradé tramé, du haut au bas de l'image
 void cuire_verre();
 void appliquer_ciel();
 

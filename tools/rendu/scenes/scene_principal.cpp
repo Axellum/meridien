@@ -5,14 +5,18 @@
 // -Instant 2026-11-08T07:45:00Z.
 //
 // Directives lues par tools/rendu/rendre.py (une scène = ce seul fichier ; voir docs/outils.md) :
-// rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_meteo_icones.cpp main/horloge.cpp
+// rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_principal_b.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp
 // rendu-langues: fr en de nl es it tr
 // rendu-langues-defaut: fr de tr
-// rendu-tailles: 1280x720 1024x600 720x1280
+// rendu-tailles: 1280x720 1024x600 720x1280 600x1024
 // rendu-sequence: principal
 //
-// L'écran est dessiné pour 1280x720 (paysage) ou 720x1280 (portrait) et mis à l'échelle sur les autres tailles (1024x600 de la 7B) :
-// la 7B n'a pas été essayée, ce rendu n'est qu'une simulation de sa taille.
+// L'accueil B (ADR-0032) est mis en page en unités de la 7B (1024 x 600) mises à l'échelle par min(largeur / 1024, hauteur / 600),
+// la place en plus allant aux frises ; ce rendu n'est qu'une simulation de chaque taille, pas une photo de la carte.
+//
+// Les variantes « refonte » et « refonte-sans-previsions » reprennent les données de l'esquisse validée (Lorient, mercredi
+// 9 décembre, 10 h 40 ; scene_principal_previsions.hpp) avec et sans les prévisions riches : les rendre avec
+// -Instant 2026-12-09T09:40:00Z.
 //
 // Fixtures (inventées, pas des mesures). « donnees-minimales » montre ce que l'appareil reçoit aujourd'hui du client météo (ni
 // heure par heure, ni tendance, ni cumul de pluie) ; les autres variantes, les données complètes demandées à la session météo.
@@ -25,6 +29,7 @@
 #include "banc.h"
 #include "lvgl.h"
 #include "scenes/scene_principal_donnees.hpp"
+#include "scenes/scene_principal_previsions.hpp"
 #include "ui_principal.h"
 
 // La police du firmware (symboles posés par le banc, comme EMBED_FILES dans main/CMakeLists.txt).
@@ -176,6 +181,47 @@ void normale_record_froid(const banc::Contexte &c) {
     afficher(c, avec_normale(c, ecran::climat::Etat::RecordFroid, 0));
 }
 // Aucun jugement (hors couverture, réponse d'un autre mois, rien en mémoire) : l'accueil de l'esquisse, sans pastille de plus.
+// L'esquisse de l'accueil B : les prévisions riches (72 heures, 14 jours, nuages par étage, lumière, pluie par 5 min) et l'alerte
+// « Vent » jaune ; puis les mêmes données sans les prévisions riches (24 heures, 7 jours, quarts d'heure : ce qu'a l'appareil tant
+// que le lot « données » n'est pas branché).
+ecran::visuel::Previsions s_previsions;
+void refonte(const banc::Contexte &c) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.previsions = &s_previsions;
+    e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    afficher(c, e);
+}
+void refonte_sans_previsions(const banc::Contexte &c) {
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    afficher(c, e);
+}
+
+// La rangée des pastilles de l'accueil B (ADR-0032) : le cas courant (« Auto · Météo » et la normale), puis le pire cas (mode en
+// pause, la normale la plus longue, « Exemple », données périmées). Rien n'est masqué : Axel tranchera sur les images.
+void refonte_pastilles(const banc::Contexte &c) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.previsions = &s_previsions;
+    e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    e.normale = {ecran::climat::Etat::AuDessus, 10};
+    afficher(c, e);
+}
+void refonte_pastilles_pires(const banc::Contexte &c) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    VueMeteo v = donnees_b::vue(c.instant_utc_s);
+    v.exemple = true;
+    v.perimee = true;
+    v.instant_s = c.instant_utc_s - 53 * 60;
+    ecran::EntreesPrincipal e = entrees(c, 0, v);
+    e.previsions = &s_previsions;
+    e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    e.mode_auto.epingle = true;
+    e.normale = {ecran::climat::Etat::RecordChaud, 0};
+    afficher(c, e);
+}
+
 void normale_aucune(const banc::Contexte &c) { afficher(c, avec_normale(c, ecran::climat::Etat::Aucun, 0)); }
 // Pire cas de place : la ville la plus longue, la pastille du mode épinglée (« Auto en pause »), « Exemple » et la normale la plus longue.
 void normale_pires_cas(const banc::Contexte &c) {
@@ -225,6 +271,11 @@ const Scene kScenes[] = {
     {"normale-aucune", "Normales : aucun jugement, pas de pastille (esquisse)", normale_aucune},
     {"normale-pires-cas", "Normales : ville longue, mode épinglé, « Exemple » et record battu", normale_pires_cas},
     {"normale-pires-cas-ecart", "Normales : ville longue et -14,2° sous la normale", normale_pires_cas_ecart},
+    {"refonte", "Accueil B, esquisse : Lorient, mercredi 10 h 40 (-Instant 2026-12-09T09:40:00Z)", refonte},
+    {"refonte-sans-previsions", "Accueil B, esquisse sans prévisions riches (24 h, 7 jours)", refonte_sans_previsions},
+    {"refonte-pastilles", "Accueil B, pastilles : « Auto · Météo » et la normale", refonte_pastilles},
+    {"refonte-pastilles-pires", "Accueil B, pastilles : mode en pause, normale, « Exemple », données périmées",
+     refonte_pastilles_pires},
 };
 const std::size_t kNombreScenes = sizeof(kScenes) / sizeof(kScenes[0]);
 

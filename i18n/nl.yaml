@@ -671,6 +671,19 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "roue|Alertes": "Alarmen"
 "roue|Météo": "Weer"
 
+# --- Écran : accueil, frises et colonne de la pluie (ADR-0032, 09/12/2026 ; contexte « pluie » : la force sous « Il pleut ») ---
+"Auj.": "Vandaag"
+"sec": "droog"
+"nuages": "wolken"
+"%s de jour": "%s daglicht"
+"Pas de pluie": "Geen regen"
+"dans l'heure": "dit uur"
+"fin vers %s": "stopt rond %s"
+"pluie|faible": "licht"
+"pluie|modérée": "matig"
+"pluie|forte": "zwaar"
+"raf. %d": "vlagen %d"
+
 # --- Écran : la page 72 heures, le ciel dessiné (09/12/2026 ; contexte « ciel » : les trois rangées de nuages) ---
 "72 heures": "72 uur"
 "%d heures": "%d uur"

@@ -9,8 +9,9 @@
 > dotted light curve, and every three hours the wind (arrow and speed, gusts of 60 km/h or more in yellow) and the hour. A value the source does not
 > give is **drawn as nothing** (no clear sky, no dry hour, no 0 km/h). The sky is rasterised **once** per series of forecasts into one
 > RGB565 buffer in PSRAM (integer maths, 4 x 4 ordered dither) and laid down with one image draw; text, lines and bars are LVGL
-> primitives in one `LV_EVENT_DRAW_MAIN` handler. The rules live in two tested pure-core files. **Nothing opens the page yet**: the home
-> screen session wires `ui_ciel72_ouvrir()`. Status: **proposed**; seen on PC renders (9 variants, 2 sizes, 3 languages) and unit tests;
+> primitives in one `LV_EVENT_DRAW_MAIN` handler. The rules live in two tested pure-core files. A **short tap on the hours frieze** of
+> the home screen B opens the page (`ui_ciel72_ouvrir()`, wired in `main/ecran_principal.cpp` on 2026-12-09; checked on the PC bench with
+> a real LVGL pointer, scene `toucher_heures`). Status: **proposed**; seen on PC renders (9 variants, 2 sizes, 3 languages) and unit tests;
 > **the ESP-IDF build, the raster time and the picture on a board are not checked**.
 
 - **Statut** : **proposée**, écrite le 09/12/2026 à la demande d'Axel (« vas y code le ciel des 72 heures »), après qu'il a choisi l'esquisse
@@ -69,8 +70,11 @@ retenue par Axel (« D1a · ciel continu 72 h », parmi trois essais) pose le te
    rendus essayés : un peu plus bas puis estompée, ou jusqu'en bas de la page ; **il garde jusqu'en bas**, point 6) ; la pluie en bas sur sa ligne de base
    (point 5). Le format de l'heure (« 17:21 », « 12h ») n'a pas changé. La teinte ne dépasse pas 60/256 à l'horizon : au-delà, le rouge d'une forte
    chaleur passe sous le contraste de 4,5:1 sur le bleu du jour (test `les_textes_sous_l_horizon_se_lisent_sur_la_teinte_prolongee`).
-11. **Rien n'ouvre encore la page.** `ui_ciel72_ouvrir(const ecran::visuel::Previsions *)` est prête ; c'est la session de l'accueil qui la branche
-   (toucher de la frise des heures) et qui donne le pointeur sur la série publiée par le client météo (en PSRAM, remplie dans la tâche LVGL).
+11. **Un appui court sur la frise des heures de l'accueil B ouvre la page** (branché le 09/12/2026 dans `main/ecran_principal.cpp` :
+   `ui_principal_sur_toucher_heures(ui_ciel72_ouvrir)`). L'accueil donne le pointeur des prévisions qu'il affiche
+   (`EntreesPrincipal::previsions`) ; tant que le client qui remplit les prévisions riches n'est pas branché sur l'appareil, ce pointeur est
+   nul et la page dit « Météo indisponible ». Vérifié au banc du PC avec un vrai pointeur LVGL (scène `toucher_heures`, qui compile
+   `ui_ciel72_ouvrir.cpp` tel quel) ; pas encore sur une carte.
 
 ## Alternatives écartées
 

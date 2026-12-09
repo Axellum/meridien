@@ -671,6 +671,19 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "roue|Alertes": "Allerte"
 "roue|Météo": "Meteo"
 
+# --- Écran : accueil, frises et colonne de la pluie (ADR-0032, 09/12/2026 ; contexte « pluie » : la force sous « Il pleut ») ---
+"Auj.": "Oggi"
+"sec": "asciutto"
+"nuages": "nuvole"
+"%s de jour": "%s di luce"
+"Pas de pluie": "Niente pioggia"
+"dans l'heure": "in quest'ora"
+"fin vers %s": "finisce verso %s"
+"pluie|faible": "debole"
+"pluie|modérée": "moderata"
+"pluie|forte": "forte"
+"raf. %d": "raff. %d"
+
 # --- Écran : la page 72 heures, le ciel dessiné (09/12/2026 ; contexte « ciel » : les trois rangées de nuages) ---
 "72 heures": "72 ore"
 "%d heures": "%d ore"

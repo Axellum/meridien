@@ -9,6 +9,6 @@
   of 60 km/h or more in yellow) and the hour. A value the weather source does not give is drawn as nothing, never as a clear sky, a dry hour or
   0 km/h. The sky is computed once per series of forecasts into one picture in PSRAM; the rules are in two tested pure-core files
   (`visuel_ciel72.hpp`, `visuel_ciel72_trame.hpp`). A source that gives fewer than 72 hours (24 hours on the fallback providers, 35 in the French overseas departments) gets a title that says so ("24 hours"). Seven phrases are added to the seven-language table (**German, Dutch, Spanish, Italian and
-  Turkish are written by the AI, not checked by a native speaker**). See ADR-0033. **Nothing opens the page yet** (the home screen will);
+  Turkish are written by the AI, not checked by a native speaker**). See ADR-0033. A short tap on the hours frieze of the home screen opens it;
   seen on PC renders (LVGL 9.5.0, 1280x720 and 1024x600, French, English, Turkish) on invented forecasts; **the ESP-IDF build, the drawing
   time and the picture on a board are not checked; not flashed, not tested on board**.

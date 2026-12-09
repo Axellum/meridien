@@ -1,0 +1,71 @@
+"""Mutations des frises de l'accueil B (components/core/include/ecran/accueil_frises.hpp, ADR-0032), lues par lancer.py --mutations.
+
+Même format que MUTATIONS_ACCUEIL_CARTES : (fichier du noyau, texte exact à remplacer — il doit apparaître UNE fois —, remplacement, test qui
+doit échouer, nom de la fonction de test qui doit être citée, ce que la mutation simule). Une mutation « non détectée » ou « détectée par
+autre chose » fait échouer le lanceur.
+
+Chaque mutation casse UNE règle de l'en-tête du fichier et de l'ADR-0032 : le seuil et la force de la pluie, la part de soleil, le
+sommet de la lumière, la pluie de l'heure (fenêtre, fin, trou, minutes) et le passage aux colonnes (l'heure en cours exclue, rien
+d'inventé sans données). Les échelles communes (hauteur et couleur d'un bâtonnet, lueur, nuages, lumière) sont mutées avec
+visuel_frises.hpp (mutations_visuel.py). Choisies à la main : elles ne disent pas que « tout »
+est testé, seulement que ces règles-là le sont.
+"""
+
+T = "test_accueil_frises.cpp"
+A = "accueil_frises.hpp"
+
+MUTATIONS_ACCUEIL_FRISES = [
+    # --- la pluie de l'heure sans pas (repli sur VueMeteo::pluie_dans_min) ---
+    (A, "    if (dans_min == -1 || dans_min > HEURE_S / 60) {", "    if (dans_min == -1) {", T, "sans_pas_ce_que_dit_l_appareil",
+     "une pluie dans 90 min est annoncée comme pluie de l'heure"),
+    (A, "    if (pluvieux(cent_mm_h_heure)) {\n        r.force = force_pluie(cent_mm_h_heure);",
+     "    {\n        r.force = force_pluie(cent_mm_h_heure);", T, "sans_pas_ce_que_dit_l_appareil",
+     "une force est dite sans intensité connue"),
+    # --- la pluie : seuil, force ---
+    (A, "constexpr bool pluvieux(int cent_mm_h) noexcept { return visuel::connu(cent_mm_h) && visuel::pluie_visible(cent_mm_h); }",
+     "constexpr bool pluvieux(int cent_mm_h) noexcept { return visuel::connu(cent_mm_h) && cent_mm_h > 0; }", T, "la_force_d_une_pluie",
+     "une pluie de 0,05 mm/h compte comme pluie"),
+    (A, "return cent_mm_h >= 300 ? Force::Forte", "return cent_mm_h >= 400 ? Force::Forte", T, "la_force_d_une_pluie",
+     "une pluie de 3 mm/h n'est plus forte"),
+    # --- part de soleil, sommet de la lumière ---
+    (A, "inline constexpr int SOLEIL_INCONNU_PM = 300;", "inline constexpr int SOLEIL_INCONNU_PM = 0;", T, "la_part_de_soleil",
+     "un temps inconnu devient un ciel sans soleil"),
+    (A, "    if (!lieu.connu) {\n        return INCONNU;", "    if (false) {\n        return INCONNU;", T, "la_part_de_soleil",
+     "sans lieu, le ciel clair d'un lieu inventé (0°, 0°)"),
+    (A, "soleil::hauteur_deg(debut_s + 1800, lieu.latitude_deg", "soleil::hauteur_deg(debut_s, lieu.latitude_deg", T,
+     "la_part_de_soleil", "le ciel clair du début de l'heure au lieu de son milieu"),
+    (A, "            c.soleil_pm = soleil_de_l_heure(h.lumiere_wm2, h.instant_s, lieu);",
+     "            c.soleil_pm = soleil_de_l_heure(h.lumiere_wm2, h.instant_s, Lieu{});", T,
+     "la_frise_des_heures_commence_apres_l_heure_en_cours", "la lueur d'une heure oublie le lieu"),
+    (A, "    return v < SOMMET_LUMIERE_MIN ? SOMMET_LUMIERE_MIN : v;", "    return v;", T, "le_sommet_de_la_lumiere",
+     "la nuit polaire n'a plus de sommet minimal (une échelle nulle)"),
+    # --- la pluie de l'heure ---
+    (A, "    int fenetre = HEURE_S / pas_s;", "    int fenetre = PAS_PROCHE_MAX;", T, "un_trou_ne_dit_pas_que_la_pluie_finit",
+     "la fenêtre des modèles (15 min) couvre trois heures au lieu d'une"),
+    (A, "        if (!visuel::connu(cent_mm_h[k])) {\n            break; // un trou : on ne sait pas si elle s'arrête",
+     "        if (false) {\n            break; // un trou : on ne sait pas si elle s'arrête", T,
+     "un_trou_ne_dit_pas_que_la_pluie_finit", "un trou de données est pris pour la fin de la pluie"),
+    (A, "        r.dans_min = static_cast<int>((attente + 59) / 60);", "        r.dans_min = static_cast<int>(attente / 60);", T,
+     "une_pluie_a_venir_dit_dans_combien_de_minutes", "l'attente est arrondie vers le bas"),
+    (A, "        const int v = k < nb_utile ? cent_mm_h[k] : INCONNU_DIX;", "        const int v = k < nb_utile ? cent_mm_h[k] : 0;", T,
+     "la_fenetre_avance_avec_le_pas_en_cours", "au-delà de la série, les pas deviennent secs"),
+    (A, "    if (courant_64 >= nb) {\n        return r; // tous les pas sont passés", "    if (courant_64 > nb) {\n        return r; // tous les pas sont passés",
+     T, "une_heure_seche_ou_inconnue", "une série toute passée dit encore quelque chose"),
+    # --- les colonnes ---
+    (A, "            if (h.instant_s <= maintenant_s) {\n                continue;\n            }\n            ColonneHeure c;\n            c.instant_s = h.instant_s;\n            c.temp_dix = h.temp_dix;\n            c.code = h.code;\n            c.jour = h.jour != 0;",
+     "            if (h.instant_s < maintenant_s - HEURE_S) {\n                continue;\n            }\n            ColonneHeure c;\n            c.instant_s = h.instant_s;\n            c.temp_dix = h.temp_dix;\n            c.code = h.code;\n            c.jour = h.jour != 0;",
+     T, "la_frise_des_heures_commence_apres_l_heure_en_cours", "l'heure en cours est répétée dans la frise"),
+    (A, "            c.nuages_pct[0] = h.nuages_hauts_pct;", "            c.nuages_pct[0] = h.nuages_bas_pct;", T,
+     "la_frise_des_heures_commence_apres_l_heure_en_cours", "les traits des nuages hauts montrent les nuages bas"),
+    (A, "                c.pluie_cent_mm_h[h] = visuel::connu(v) && v >= 0 ? v : INCONNU_DIX;",
+     "                c.pluie_cent_mm_h[h] = visuel::connu(v) && v >= 0 ? v : 0;", T, "la_frise_des_jours_lit_les_series_d_une_heure",
+     "une heure hors de la série devient une heure sèche"),
+    (A, "                    c.nuages_pct[s][e] = compte > 0 ? (somme + compte / 2) / compte : INCONNU;",
+     "                    c.nuages_pct[s][e] = compte > 0 ? (somme + compte / 2) / compte : 0;", T,
+     "la_frise_des_jours_lit_les_series_d_une_heure", "un étage sans valeur devient un ciel clair"),
+    (A, "            const bool fini =\n                i + 1 < nb ? p->jours[i + 1].date_s <= maintenant_s : j.date_s + 24 * HEURE_S <= maintenant_s;\n            if (fini) {",
+     "            const bool fini = false;\n            if (fini) {", T,
+     "la_frise_des_jours_lit_les_series_d_une_heure", "la frise commence à un jour déjà fini"),
+    (A, "    return pluie_dix_mm >= 5 ? Cumul::Millimetres : Cumul::Sec;", "    return pluie_dix_mm > 5 ? Cumul::Millimetres : Cumul::Sec;", T,
+     "le_cumul_d_un_jour", "0,5 mm devient « sec »"),
+]

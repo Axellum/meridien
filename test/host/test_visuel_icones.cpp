@@ -175,7 +175,9 @@ constexpr int une_taille_absente_du_binaire_est_une_erreur_et_jamais_une_autre_t
     VERIFIER(taille_info(22) == 28 && taille_info(38) == 28 && taille_info(48) == 40 && taille_info(56) == 56);
     VERIFIER(taille_lune(38) == 64 && taille_lune(48) == 64);
     // Tailles retirées du binaire : une place qui les choisirait obtient 0, jamais une image plus petite en silence.
-    VERIFIER(taille_meteo(60) == 0 && taille_meteo(84) == 0 && taille_meteo(232) == 0 && taille_meteo(10000) == 0);
+    VERIFIER(taille_meteo(84) == 0 && taille_meteo(232) == 0 && taille_meteo(10000) == 0);
+    // 60 px est embarquée depuis l'accueil B (ADR-0032) : servie à sa taille.
+    VERIFIER(taille_meteo(60) == 60);
     VERIFIER(taille_info(80) == 0 && taille_lune(112) == 0);
     VERIFIER(taille_servie(TAILLES_METEO, NM, nullptr, 0, 100) == 0);
     return 0;
