@@ -19,6 +19,7 @@
 #include "ecran/climat_normales.hpp"
 #include "ecran/heure_fr.hpp"
 #include "ecran/vigie_bandeau.hpp"
+#include "ecran/visuel_previsions.hpp"
 #include "ecran/visuel_themes.hpp"
 #include "ecran/visuel_vue.hpp"
 #include "lvgl.h"
@@ -55,6 +56,11 @@ struct EntreesPrincipal {
     // « +1,0° sur la normale » (ADR-0029) : le jugement du maximum prévu du jour contre la normale du mois, fait par le noyau pur
     // (climat_normales.hpp) ; `Etat::Aucun` (valeur par défaut) = pas de pastille.
     climat::Verdict normale;
+    // Les prévisions riches du nouvel accueil (contrat ecran/visuel_previsions.hpp, 09/12/2026) : 72 heures, 14 jours, nuages par
+    // étage, lumière, pluie proche. Nul (valeur par défaut) = aucune : l'écran se rabat sur `meteo`. Pointe sur un tampon en PSRAM
+    // rempli dans la tâche LVGL juste avant cet appel ; il reste valable et inchangé jusqu'à l'appel suivant, l'écran peut donc
+    // garder le pointeur pour ses dessins. Ajouté en fin de structure.
+    const visuel::Previsions *previsions;
 };
 
 // Données du jeu d'icônes et de la police : octets embarqués, qui doivent vivre aussi longtemps que l'écran.
