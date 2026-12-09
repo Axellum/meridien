@@ -189,3 +189,18 @@ bool meteo_detail_lire(MeteoDetail *sortie);
 // changement de numéro, y compris vers 0, veut dire « relire ». Une nouvelle réponse prend toujours un numéro encore jamais
 // utilisé. Permet à l'interface de ne lire et ne redessiner que quand la météo a changé.
 uint32_t meteo_detail_version();
+
+// ---- prévisions riches du nouvel accueil (ADR-0031) ---------------------------------------------------------------------------
+
+namespace ecran::visuel {
+struct Previsions; // contrat ecran/visuel_previsions.hpp (noyau pur)
+}
+
+// Copie des prévisions riches : 72 heures, 14 jours, nuages par étage, lumière, qualité de l'air, pluie proche (7 800 octets : en
+// PSRAM, jamais sur une pile). Elles viennent de Vigie (`GET /v1/point`), ou sont tirées de la météo ci-dessus quand elle vient
+// d'Open-Meteo, de MET Norway, du NWS ou du cache (ecran/previsions_repli.hpp : 24 heures et 7 jours, le reste inconnu). Rend faux
+// tant qu'aucune météo n'est connue, et alors `*sortie` n'est pas touchée : l'appelant passe un pointeur nul à l'écran. Si
+// `sortie->version` est déjà celle de la dernière publication, seule `perimee` est remise à jour (pas de copie de 7,8 Ko à chaque
+// passage) ; une version 0 (tampon neuf, mis à zéro) est toujours recopiée. `perimee` suit la même règle que `MeteoDetail::perime`.
+// `sortie` nul : rend faux. Sûre depuis n'importe quelle tâche (verrou, jamais depuis une interruption).
+bool meteo_previsions_lire(ecran::visuel::Previsions *sortie);

@@ -26,11 +26,16 @@
 #include "ecran/meteo_riche.hpp"
 #include "ecran/meteo_rythme_natif.hpp"
 #include "ecran/meteo_synthese.hpp"
+#include "ecran/reglages_alertes.hpp"
+#include "ecran/vigie_point.hpp"
+#include "ecran/vigie_point_requete.hpp"
+#include "ecran/visuel_previsions.hpp"
 #include "horloge.h"
 #include "http_commun.h"
 #include "meteo_etat.h"
 #include "meteo_interne.h"
 #include "reglages.h"
+#include "reglages_alertes.h"
 #include "reseau.h"
 #include "tache_donnees.h"
 
@@ -46,10 +51,14 @@ constexpr const char *kEspaceNvs = "meteo";
 constexpr const char *kCleCache = "cache";
 // Le service qui a donné le relevé gardé (une valeur de `Famille`, un octet) : écrit avec lui, dans la même validation.
 constexpr const char *kCleOrigine = "origine";
+// Origine Vigie : le service qu'elle relayait (« Météo-France (AROME, ARPEGE) »), pour le créditer dès le redémarrage (ADR-0031).
+constexpr const char *kCleFournisseur = "fournisseur";
 // L'aller-retour HTTPS (tampons en PSRAM, gzip, verrou TLS, taille maximale d'une réponse) est dans main/http_commun.{h,cpp}.
 // User-Agent : un nom fixe, sans version ni identifiant (rien à formater sur la pile de 12 Ko, rien de variable envoyé) ; Open-Meteo
 // n'exige pas de contact dans le User-Agent (MET Norway l'exige : son appelant donnera le sien).
 constexpr const char *kAgentUtilisateur = "Meridien/ESP32-P4 (open-meteo-client)";
+// Vigie (`GET /v1/point`, ADR-0031) : même règle, un nom fixe sans version ni identifiant.
+constexpr const char *kAgentVigie = "Meridien/ESP32-P4 (meteo)";
 constexpr uint32_t kAttenteVerrouTlsMs = 40000; // une recherche de ville tient le verrou 8 s au plus (geocodage.cpp)
 constexpr int kDelaiHttpMs = 15000;             // connexion, TLS et lecture : au-delà, l'essai est un échec
 constexpr uint32_t kPasAttenteMs = 2000;        // contrôle de l'IP et de l'heure avant le premier essai
@@ -128,6 +137,35 @@ Natif *natif() {
     }
     return g_natif;
 }
+
+// Espace de travail de la lecture de Vigie (ADR-0031) : la mémoire de l'analyse (≈ 3,7 Ko), les prévisions riches lues (7,8 Ko) et
+// le résultat. En PSRAM, alloué à la première requête à Vigie, jamais libéré ; hors de la pile de 12 Ko.
+struct VigieTravail {
+    vigie_point::Travail w;
+    visuel::Previsions prev;
+    vigie_point::Lecture lecture;
+    int64_t duree_analyse_us = 0;
+};
+
+VigieTravail *g_vigie = nullptr;
+
+VigieTravail *vigie_travail() {
+    if (g_vigie == nullptr) {
+        void *place = heap_caps_calloc(1, sizeof(VigieTravail), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (place == nullptr) {
+            ESP_LOGE(TAG, "pas de place en PSRAM pour la lecture de Vigie (%u octets) : Open-Meteo à sa place",
+                     static_cast<unsigned>(sizeof(VigieTravail)));
+            return nullptr;
+        }
+        g_vigie = new (place) VigieTravail();
+    }
+    return g_vigie;
+}
+
+// Pas de requête à Vigie avant cet instant (UNIX) : posé après un échec (5, 10, 20 puis 30 minutes ; 30 minutes au moins après un
+// HTTP 429 ou 503, vigie_point_requete.hpp), pendant que la météo vient d'Open-Meteo. Remis à zéro quand la zone ou la source change.
+std::atomic<int64_t> g_vigie_pas_avant_s{0};
+std::atomic<int> g_vigie_echecs{0};
 
 // L'adresse de grille du NWS (réponse de /points) pour la position actuelle, gardée en RAM 24 h (meteo_rythme_natif.hpp). Lue et écrite
 // par la seule tâche météo.
@@ -222,6 +260,7 @@ struct Lecture {
     std::string_view iana;                         // MET Norway : fuseau de la ville
     const meteo::nws::Maille *maille = nullptr;    // NWS, grille : la maille demandée
     meteo::nws::Maille *maille_a_ecrire = nullptr; // NWS, /points : où écrire la maille lue
+    VigieTravail *vigie = nullptr;                 // Vigie : où écrire les prévisions et le résultat de la lecture
 };
 
 // Appelées par le client commun avec le texte DÉCOMPRESSÉ de la réponse 200, une fois la connexion fermée (hors du verrou TLS).
@@ -235,6 +274,21 @@ bool lire_corps_metno(std::string_view corps, void *utilisateur) {
     auto *lecture = static_cast<Lecture *>(utilisateur);
     const int64_t maintenant = static_cast<int64_t>(std::time(nullptr));
     return lire_reponse_metno(corps, maintenant, lecture->position, lecture->iana, *lecture->sortie);
+}
+
+// Vigie : une seule lecture remplit la météo de l'écran actuel ET les prévisions riches (vigie_point.hpp). Sa durée est mesurée
+// (journal) : 0,42 à 0,46 ms sur le PC pour les cinq réponses réelles du 09/12/2026, non mesurée sur l'appareil.
+bool lire_corps_vigie(std::string_view corps, void *utilisateur) {
+    auto *lecture = static_cast<Lecture *>(utilisateur);
+    VigieTravail &v = *lecture->vigie;
+    const int64_t maintenant = static_cast<int64_t>(std::time(nullptr));
+    const int64_t debut_us = esp_timer_get_time();
+    v.lecture = vigie_point::analyser_point(
+        corps, maintenant,
+        vigie_point::Lieu{lecture->position.latitude_e5, lecture->position.longitude_e5, lecture->iana}, v.w,
+        *lecture->sortie, v.prev);
+    v.duree_analyse_us = esp_timer_get_time() - debut_us;
+    return v.lecture.ok();
 }
 
 bool lire_corps_points(std::string_view corps, void *utilisateur) {
@@ -383,6 +437,66 @@ Essai interroger_nws(const PositionE5 &position, meteo::Meteo &sortie) {
     return e;
 }
 
+// Vigie, `GET /v1/point?lat=…&lon=…&compact=false` (ADR-0031), à l'adresse des réglages des alertes (l'instance publique si elle est
+// vide). La réponse pèse 31 à 63 Ko décompressée, 5,5 à 11,4 Ko en gzip sur le fil (relevé du 09/12/2026) : borne de 160 Ko, deux
+// tampons en PSRAM le temps de la requête (http_commun.h). La position part au millième de degré.
+Essai interroger_vigie(const PositionE5 &position, const char *fuseau, meteo::Meteo &sortie, VigieTravail &v) {
+    char adresse[vigie::ADRESSE_MAX + 1] = {};
+    reglages::adresse_utilisee(reglages_alertes(), adresse, sizeof adresse);
+    char url[vigie_point::TAILLE_REQUETE_MAX];
+    v.lecture = vigie_point::Lecture{};
+    v.duree_analyse_us = 0;
+    if (vigie_point::construire_requete(adresse, position.latitude_e5, position.longitude_e5, url, sizeof url) == 0) {
+        Essai e;
+        e.issue = Issue::Requete;
+        return e;
+    }
+    Lecture lecture;
+    lecture.sortie = &sortie;
+    lecture.position = position;
+    lecture.iana = fuseau != nullptr ? std::string_view(fuseau) : std::string_view();
+    lecture.vigie = &v;
+    return aller_retour(url, kAgentVigie, "application/json", vigie_point::TAILLE_REPONSE_MAX, lire_corps_vigie,
+                        lecture);
+}
+
+void journaliser_diagnostic(const char *section, const meteo::Diagnostic &d) {
+    if (!d.ok()) {
+        ESP_LOGW(TAG, "Vigie : %s vide : %.*s (champ %.*s)", section,
+                 static_cast<int>(meteo::message_court(d.erreur).size()), meteo::message_court(d.erreur).data(),
+                 static_cast<int>(d.champ.size()), d.champ.data());
+    }
+}
+
+// Ce que la lecture de Vigie a donné : le service relayé, les tailles des séries, la durée de l'analyse, et chaque section vide avec
+// sa raison (une section absente ou invraisemblable est vidée seule, le reste reste utilisable).
+void journaliser_vigie(const VigieTravail &v, const Essai &e) {
+    const visuel::Previsions &p = v.prev;
+    if (!v.lecture.ok()) {
+        journaliser_diagnostic("la réponse entière", v.lecture.diag);
+        return;
+    }
+    ESP_LOGI(TAG,
+             "Vigie : %u octets lus en %d ms, analysés en %lld µs ; service relayé « %s » ; %d heures, %d jours, série "
+             "de %d "
+             "heures, pluie proche %d pas de %d s (%s), qualité de l'air %d",
+             static_cast<unsigned>(e.octets), e.duree_ms, static_cast<long long>(v.duree_analyse_us), p.source_texte,
+             p.nb_heures, p.nb_jours, p.nb_serie, p.nb_proche, p.proche_pas_s,
+             p.proche_source == visuel::SourcePluieProche::Radar    ? "radar"
+             : p.proche_source == visuel::SourcePluieProche::Modele ? "modèle"
+                                                                    : "aucune",
+             p.aqi_eu);
+    journaliser_diagnostic("les 24 heures", v.lecture.diag_heures);
+    journaliser_diagnostic("les 7 jours", v.lecture.diag_jours);
+    journaliser_diagnostic("les quarts d'heure", v.lecture.diag_quarts);
+    journaliser_diagnostic("les 72 heures", v.lecture.diag_frise_heures);
+    journaliser_diagnostic("les 14 jours", v.lecture.diag_frise_jours);
+    journaliser_diagnostic("la pluie proche", v.lecture.diag_proche);
+    journaliser_diagnostic("la série de pluie", v.lecture.diag_pluie_14j);
+    journaliser_diagnostic("la série du ciel", v.lecture.diag_ciel_14j);
+    journaliser_diagnostic("la qualité de l'air", v.lecture.diag_air);
+}
+
 // Le service direct demandé par la source choisie.
 Essai interroger_natif(meteo::fournisseurs::Famille famille, const PositionE5 &position, const char *fuseau,
                        meteo::Meteo &sortie) {
@@ -394,7 +508,8 @@ Essai interroger_natif(meteo::fournisseurs::Famille famille, const PositionE5 &p
 
 // Le cache est VERSIONNÉ (format v2, ecran/meteo_riche.hpp) : un cache d'un autre format (le v1 écrit par les firmwares d'avant la
 // météo riche) est reconnu à sa version avant toute lecture, ignoré, et remplacé à la première réponse.
-void enregistrer_cache(const meteo::Meteo &meteo, const PositionE5 &position, meteo::fournisseurs::Famille origine) {
+void enregistrer_cache(const meteo::Meteo &meteo, const PositionE5 &position, meteo::fournisseurs::Famille origine,
+                       const char *fournisseur) {
     uint8_t brut[meteo::TAILLE_CACHE_RICHE_MAX]; // ≈ 860 octets
     const size_t n =
         meteo::serialiser_cache_meteo(meteo, position.latitude_e5, position.longitude_e5, brut, sizeof(brut));
@@ -408,6 +523,14 @@ void enregistrer_cache(const meteo::Meteo &meteo, const PositionE5 &position, me
         err = nvs_set_blob(h, kCleCache, brut, n);
         if (err == ESP_OK) {
             err = nvs_set_u8(h, kCleOrigine, static_cast<uint8_t>(origine)); // avec le relevé, dans la même validation
+        }
+        if (err == ESP_OK) {
+            if (origine == meteo::fournisseurs::Famille::Vigie && fournisseur != nullptr && fournisseur[0] != '\0') {
+                err = nvs_set_str(h, kCleFournisseur, fournisseur);
+            } else {
+                const esp_err_t eff = nvs_erase_key(h, kCleFournisseur);
+                err = eff == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : eff;
+            }
         }
         if (err == ESP_OK) {
             err = nvs_commit(h);
@@ -437,8 +560,15 @@ __attribute__((noinline)) void relire_cache() {
     // Le service qui a donné ce relevé. Absent (relevé écrit avant ce réglage) ou inconnu : Open-Meteo, la seule source d'alors.
     uint8_t origine_brute = 0;
     if (nvs_get_u8(h, kCleOrigine, &origine_brute) != ESP_OK ||
-        origine_brute > static_cast<uint8_t>(meteo::fournisseurs::Famille::Nws)) {
+        origine_brute > static_cast<uint8_t>(meteo::fournisseurs::Famille::Vigie)) {
         origine_brute = static_cast<uint8_t>(meteo::fournisseurs::Famille::OpenMeteo);
+    }
+    // Le service que Vigie relayait : absent ou illisible, la page « Sources » nomme Vigie jusqu'à la réponse suivante.
+    char fournisseur[visuel::PREV_SOURCE_MAX] = {};
+    size_t taille_fournisseur = sizeof fournisseur;
+    if (origine_brute != static_cast<uint8_t>(meteo::fournisseurs::Famille::Vigie) ||
+        nvs_get_str(h, kCleFournisseur, fournisseur, &taille_fournisseur) != ESP_OK) {
+        fournisseur[0] = '\0';
     }
     nvs_close(h);
     if (err == ESP_ERR_NVS_NOT_FOUND) {
@@ -470,7 +600,7 @@ __attribute__((noinline)) void relire_cache() {
         ESP_LOGI(TAG, "cache météo d'un autre lieu que la zone actuelle : ignoré");
         return;
     }
-    if (!meteo_etat_publier(lu.meteo, static_cast<meteo::fournisseurs::Famille>(origine_brute))) {
+    if (!meteo_etat_publier(lu.meteo, static_cast<meteo::fournisseurs::Famille>(origine_brute), nullptr, fournisseur)) {
         ESP_LOGE(TAG, "cache relu mais non publié : pas de place pour l'état de la météo");
         return;
     }
@@ -760,10 +890,42 @@ int64_t pas_meteo(bool reveillee) {
              meteo_etat_echecs());
     Travail *tr = travail();
     Essai e = Essai{Issue::Memoire};
-    // Le service qui donne VRAIMENT la météo : la source choisie, ou Open-Meteo quand le service direct a échoué (repli, ADR-0014).
+    // Le service qui donne VRAIMENT la météo : Vigie pour « Automatique » (ADR-0031), la source choisie, ou Open-Meteo quand l'une
+    // ou l'autre a échoué (repli, ADR-0014).
     meteo::fournisseurs::Famille origine = meteo::fournisseurs::Famille::OpenMeteo;
+    const bool automatique = std::string_view(source) == meteo::fournisseurs::TABLE[0].id;
+    const visuel::Previsions *previsions = nullptr; // celles de Vigie quand elle a répondu
     if (tr != nullptr) {
-        if (choisie != meteo::fournisseurs::Famille::OpenMeteo) {
+        if (automatique) {
+            const int64_t maintenant_s = static_cast<int64_t>(std::time(nullptr));
+            const int64_t pause_s = g_vigie_pas_avant_s.load() - maintenant_s;
+            VigieTravail *vt = pause_s <= 0 ? vigie_travail() : nullptr;
+            if (pause_s > 0) {
+                ESP_LOGI(TAG, "Vigie en pause après %d échec(s) (encore %lld s) : Open-Meteo « Automatique »",
+                         g_vigie_echecs.load(), static_cast<long long>(pause_s));
+            } else if (vt != nullptr) {
+                e = interroger_vigie(position, zone.fuseau, tr->meteo, *vt);
+                journaliser_vigie(*vt, e);
+                if (e.issue == Issue::Ok) {
+                    origine = meteo::fournisseurs::Famille::Vigie;
+                    previsions = &vt->prev;
+                    g_vigie_echecs.store(0);
+                    g_vigie_pas_avant_s.store(0);
+                } else {
+                    const int echecs = g_vigie_echecs.load() < 1000 ? g_vigie_echecs.load() + 1 : 1000;
+                    g_vigie_echecs.store(echecs);
+                    const bool trop = e.issue == Issue::TropDeRequetes || e.statut_http == 503;
+                    const int64_t attente_s =
+                        vigie_point::delai_avant_essai_s(echecs, trop, static_cast<uint8_t>(esp_random() & 0xFFU));
+                    g_vigie_pas_avant_s.store(maintenant_s + attente_s);
+                    ESP_LOGW(
+                        TAG,
+                        "Vigie : essai raté (%s, HTTP %d), %d de suite ; repli sur Open-Meteo « Automatique », Vigie "
+                        "redemandée dans %lld s au plus tôt",
+                        nom_issue(e.issue), e.statut_http, echecs, static_cast<long long>(attente_s));
+                }
+            }
+        } else if (choisie != meteo::fournisseurs::Famille::OpenMeteo) {
             const int64_t maintenant_s = static_cast<int64_t>(std::time(nullptr));
             const int64_t pause_s = g_natif_pas_avant_s.load() - maintenant_s;
             if (pause_s <= 0) {
@@ -792,6 +954,7 @@ int64_t pas_meteo(bool reveillee) {
 
     bool immediat = false;
     bool direct_reussi = false;
+    bool vigie_reussie = false;
     if (e.issue == Issue::Ok) {
         PositionE5 maintenant = {};
         zone_lire_e5(nullptr, &maintenant);
@@ -806,16 +969,17 @@ int64_t pas_meteo(bool reveillee) {
                      "la source a changé pendant la requête (« %s » -> « %s ») : réponse écartée, nouvelle requête",
                      source, source_apres);
             immediat = true;
-        } else if (!meteo_etat_publier(tr->meteo, origine)) {
+        } else if (!meteo_etat_publier(tr->meteo, origine, previsions)) {
             ESP_LOGE(TAG, "réponse lue mais non publiée : pas de place pour l'état de la météo");
             meteo_etat_compter_echec();
         } else {
-            enregistrer_cache(tr->meteo, position, origine);
+            enregistrer_cache(tr->meteo, position, origine, previsions != nullptr ? previsions->source_texte : nullptr);
             journaliser_releve(zone, tr->meteo.releve, e, origine);
             journaliser_contrat("après la réponse");
             journaliser_detail("après la réponse");
             et.trop_de_requetes = false;
-            direct_reussi = origine != meteo::fournisseurs::Famille::OpenMeteo;
+            vigie_reussie = origine == meteo::fournisseurs::Famille::Vigie;
+            direct_reussi = !vigie_reussie && origine != meteo::fournisseurs::Famille::OpenMeteo;
         }
     } else {
         meteo_etat_compter_echec();
@@ -830,7 +994,10 @@ int64_t pas_meteo(bool reveillee) {
     }
     const uint8_t alea = static_cast<uint8_t>(esp_random() & 0xFFU);
     int64_t delai_s = 0;
-    if (direct_reussi) {
+    if (vigie_reussie) {
+        // Vigie : une requête toutes les 10 minutes, plus au plus un dixième d'aléa (vigie_point_requete.hpp).
+        delai_s = vigie_point::delai_avant_essai_s(0, false, alea);
+    } else if (direct_reussi) {
         // Un service lu directement : pas avant son plancher ni son `Expires`, loin de l'heure ronde (meteo_rythme_natif.hpp).
         const int64_t maintenant_s = static_cast<int64_t>(std::time(nullptr));
         delai_s = meteo::fournisseurs::delai_apres_succes_s(origine, maintenant_s, e.expires_s, alea);
@@ -856,6 +1023,8 @@ int64_t pas_meteo(bool reveillee) {
 void meteo_client_zone_changee() {
     g_natif_pas_avant_s.store(
         0); // un autre lieu (ou une autre source) : le service direct est de nouveau permis tout de suite
+    g_vigie_pas_avant_s.store(0); // de même pour Vigie
+    g_vigie_echecs.store(0);
     meteo_etat_oublier();
     tache_donnees_reveiller(ordonnanceur::Source::Meteo);
 }
@@ -866,7 +1035,8 @@ void meteo_client_source_changee() {
     nvs_handle_t h = 0;
     if (nvs_open(kEspaceNvs, NVS_READWRITE, &h) == ESP_OK) {
         const esp_err_t err = nvs_erase_key(h, kCleCache);
-        nvs_erase_key(h, kCleOrigine); // l'origine n'a de sens qu'avec son relevé
+        nvs_erase_key(h, kCleOrigine);     // l'origine n'a de sens qu'avec son relevé
+        nvs_erase_key(h, kCleFournisseur); // ni le service que Vigie relayait
         if (err == ESP_OK) {
             nvs_commit(h);
         } else if (err != ESP_ERR_NVS_NOT_FOUND) {
@@ -890,10 +1060,13 @@ void meteo_client_demarrer() {
     ESP_LOGI(
         TAG,
         "tailles : météo %u o, contrat v2 %u o, cache NVS au plus %u o, tampon de réception %u o (PSRAM), espace de "
-        "travail des services directs %u o (PSRAM, à la première utilisation)",
+        "travail des services directs %u o (PSRAM, à la première utilisation), lecture de Vigie %u o dont prévisions "
+        "%u o "
+        "(PSRAM, à la première requête ; réponse au plus %u o)",
         static_cast<unsigned>(sizeof(meteo::Meteo)), static_cast<unsigned>(sizeof(MeteoDetail)),
         static_cast<unsigned>(meteo::TAILLE_CACHE_RICHE_MAX), static_cast<unsigned>(client_http::kTailleTampon),
-        static_cast<unsigned>(sizeof(Natif)));
+        static_cast<unsigned>(sizeof(Natif)), static_cast<unsigned>(sizeof(VigieTravail)),
+        static_cast<unsigned>(sizeof(visuel::Previsions)), static_cast<unsigned>(vigie_point::TAILLE_REPONSE_MAX));
     meteo_client_relire_cache(); // déjà fait avant la première image par main.cpp ; sinon (autre appelant) fait ici
     journaliser_contrat("au démarrage, depuis le cache");
     journaliser_detail("au démarrage, depuis le cache");

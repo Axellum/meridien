@@ -116,6 +116,7 @@ class HoteAppareil {
         m.code_wmo = e.code_wmo;
         m.jour = e.jour;
         m.origine = meteo_etat_origine();
+        meteo_etat_fournisseur(m.fournisseur, sizeof m.fournisseur);
         return true;
     }
 
