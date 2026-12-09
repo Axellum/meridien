@@ -93,6 +93,14 @@ hash per zone), so the clock alone is redrawn each minute.
 > date 36 px, the day texts 32 and 28 px, the small text 24 px; the table above counts the old composition's 7). The Clock theme
 > is unchanged. The cost rows marked *board* above describe the old home screen: the new one has **not been measured on a board**.
 
+> **Update 2026-12-09 — home screen B, « left column »** (themes Sky, Dark board, Light; [ADR-0032](../decisions/0032-accueil-b-la-colonne-de-gauche.md),
+> numbers in [mesures/accueil-b.md](../mesures/accueil-b.md)). Redrawn after the sketch the owner validated on 2026-12-09: a « now » card,
+> four tiles and a sun card on the left; the frieze of the hours (its first column is the rain of the hour, which replaces the rain strip)
+> and the frieze of seven days on the right. The sketch is in 7B units, scaled by `min(W/1024, H/600)`; the extra room goes to the friezes.
+> **Fonts: 11**, the sketch's sizes in 7B units (clock 50, temperature 60, 58 in portrait, then 24, 22, 19, 18, 16, 15, 14, 13, and 10
+> for the compass « N » and the H/M/B letters of the clouds tile, as in the sketch). The Clock theme is unchanged. **Not measured on a
+> board.**
+
 > **Update 2026-11-08 — no more Settings button** ([ADR-0021](../decisions/0021-roue-d-appui-long-sur-l-ecran-principal.md), numbers in [mesures/roue.md](../mesures/roue.md)). The round button at the right end of the place bar is gone, and so is its reserved space: the place now has the whole bar. **LVGL objects of the home screen: 9** (screen, six zones, alert chip, touch ring). A long press (400 ms) anywhere on the screen opens the wheel **at the finger**: « Settings » and, when the alerts page exists, « Alerts » (one more LVGL object while it is open, none otherwise). The diagnostic screen is reached through Settings > Device > Diagnostic. Seen on PC renders only; **not seen on a board**.
 
 **Seen on:** PC render (clang 23.1.5, LVGL 9.5.0), commits of branch `claude/ecran-visuel-ba722a`, 2026-11-07; the *board* rows:
@@ -205,6 +213,14 @@ contenu a changé (une empreinte par zone), donc seule l'heure est redessinée c
 > (l'heure 168 px, la température 54 px, la date 36 px, les textes des jours 32 et 28 px, le petit texte 24 px ; le tableau ci-dessus
 > compte 7 polices pour l'ancienne composition). Le thème Horloge ne change pas. Les lignes *carte* du coût ci-dessus décrivent
 > l'ancien accueil : le nouveau n'a **pas été mesuré sur une carte**.
+
+> **Mise à jour du 09/12/2026 — l'accueil B, « la colonne de gauche »** (thèmes Ciel, Tableau sombre, Clair ; [ADR-0032](../decisions/0032-accueil-b-la-colonne-de-gauche.md),
+> chiffres dans [mesures/accueil-b.md](../mesures/accueil-b.md)). Redessiné d'après l'esquisse validée par Axel le 09/12/2026 : à gauche une
+> carte du moment, quatre tuiles et une carte du soleil ; à droite la frise des heures (sa première colonne est la pluie de l'heure, qui
+> remplace la bande de pluie) et la frise des sept jours. L'esquisse est en unités de la 7B, mise à l'échelle par `min(L/1024, H/600)` ;
+> la place en plus va aux frises. **Polices : 11**, les tailles de l'esquisse en unités de la 7B (l'heure 50, la température 60, 58 en
+> portrait, puis 24, 22, 19, 18, 16, 15, 14, 13, et 10 pour le « N » de la boussole et les lettres H, M, B de la tuile des nuages, comme
+> l'esquisse). Le thème Horloge ne change pas. **Pas mesuré sur une carte.**
 
 > **Mise à jour du 08/11/2026 — plus de bouton Réglages** ([ADR-0021](../decisions/0021-roue-d-appui-long-sur-l-ecran-principal.md), chiffres dans [mesures/roue.md](../mesures/roue.md)). Le bouton rond au bout droit de la barre du lieu a disparu, et la place qu'il réservait aussi : le lieu a toute la barre. **Objets LVGL de l'accueil : 9** (écran, six zones, pastille d'alerte, anneau tactile). Un appui long (400 ms) n'importe où sur l'écran ouvre la roue **au doigt** : « Réglages » et, quand la page des alertes existe, « Alertes » (un objet LVGL de plus tant qu'elle est ouverte, aucun sinon). Le diagnostic s'atteint par Réglages > Appareil > Diagnostic. Vu sur des rendus du PC seulement ; **pas vu sur une carte**.
 
