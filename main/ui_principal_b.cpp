@@ -500,6 +500,11 @@ bool dans_les_heures_b(int x, int y) {
     return r.w > 0 && r.h > 0 && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
 
+bool dans_les_jours_b(int x, int y) {
+    const accueil_b::Rect &r = g.b.jours;
+    return r.w > 0 && r.h > 0 && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
 PlaceOfficielle placer_pastille_b() {
     const vigie::Bandeau &b = g.e.bandeau;
     if (!b.present) {
@@ -602,18 +607,8 @@ void preparer_colonnes(EtatB &e) {
     std::int64_t lever = 0, coucher = 0;
     const int duree_min = lever_coucher_du_jour(&lever, &coucher) ? static_cast<int>((coucher - lever) / 60) : -1;
     e.nj = (m.connue || p != nullptr) ? fr::colonnes_jours(p, m, maintenant, duree_min, e.jours, g.b.n_jours) : 0;
-    e.aujourdhui = e.nj > 0 && maintenant > 0 && jour_local(e.jours[0].date_s) == jour_local(maintenant);
-    for (int i = 0; i < e.nj; ++i) {
-        if (i == 0 && e.aujourdhui) {
-            std::snprintf(e.nom_jour[i], sizeof e.nom_jour[i], "%s", texte_principal::t("Auj."));
-            continue;
-        }
-        const ecran::heure::HeureLocale h = heure_du(e.jours[i].date_s + 12 * 3600);
-        char court[12] = {};
-        visuel::jour_court(i18n::langue_courante(), h.jour_semaine, court, sizeof court);
-        capitale(court);
-        std::snprintf(e.nom_jour[i], sizeof e.nom_jour[i], "%s %d", court, h.jour);
-    }
+    e.aujourdhui = fu::premier_est_aujourdhui(e.jours, e.nj, maintenant, fuseau());
+    fu::nommer_jours(e.jours, e.nj, e.aujourdhui, fuseau(), e.nom_jour);
     e.pluie = pluie_de_l_heure();
     // Le sommet de la ligne de la lumière : le ciel clair du midi solaire au lieu (le milieu du lever et du coucher ; sans eux, midi
     // UTC). Sans lieu : 45° N, 0° E, une échelle et pas une mesure.

@@ -35,17 +35,12 @@ namespace principal {
 bool s_verre_differe = false;
 
 Vue g;
-int images_voile = 0; // images de voile allouées et pas encore rendues (ui_principal_images_voile) : 2 au plus
 
 namespace {
 
 void rendre_voiles() {
     for (VoileCuit &v : g.voile) {
-        if (v.image != nullptr) {
-            lv_draw_buf_destroy(v.image);
-            --images_voile;
-        }
-        v = VoileCuit{};
+        frises_ui::rendre_voile(v);
     }
 }
 
@@ -375,9 +370,13 @@ void ui_principal_sur_toucher_heures(void (*rappel)(const ecran::visuel::Previsi
     g.toucher_heures = rappel;
 }
 
+void ui_principal_sur_toucher_jours(void (*rappel)(const ecran::visuel::Previsions *previsions)) {
+    g.toucher_jours = rappel;
+}
+
 CoutEcran ui_principal_cout() { return {g.objets, g.est_accueil ? 11 : 6}; }
 
-int ui_principal_images_voile() { return images_voile; }
+int ui_principal_images_voile() { return frises_ui::images_voile(); }
 
 EtatCiel ui_principal_ciel() {
     return {moment_du_jour(), ambiance_du_moment(), ambiance_observee(), g.changements_ciel};
