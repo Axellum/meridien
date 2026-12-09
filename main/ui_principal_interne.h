@@ -24,6 +24,7 @@
 #include "ecran/visuel_dates.hpp"
 #include "ecran/visuel_echelles.hpp"
 #include "textes_principal.h"
+#include "ui_frises.h"
 #include "ui_meteo_dessin.h"
 #include "ui_meteo_icones.h"
 #include "ui_ressources.h"
@@ -34,6 +35,12 @@ namespace principal {
 using namespace visuel;
 namespace dz = dessin;
 using dz::Police;
+
+// Briques partagées avec la page « 14 jours » (ui_frises.h) : l'empreinte, le dégradé global et le voile cuit entre deux courbes.
+using frises_ui::DegradeGlobal;
+using frises_ui::Empreinte;
+using frises_ui::voile_entre;
+using frises_ui::VoileCuit;
 
 // Les zones de l'écran. L'accueil B (ADR-0032) ajoute les tuiles, la carte du soleil et la colonne de la pluie de l'heure ; il laisse
 // le bandeau vide (caché). L'horloge en vedette n'utilise que les six premières.
@@ -57,14 +64,6 @@ struct PlaceOfficielle {
     // alors posé sur deux lignes au plus (`texte`), la fenêtre « 14–22 h » sur la sienne (`fenetre`).
     bool grande = false;
     char fenetre[24] = {};
-};
-
-// Un voile sous une courbe, cuit en image (voir voile_entre) : l'image, l'empreinte de ce qu'elle montre, sa place à l'écran.
-struct VoileCuit {
-    lv_draw_buf_t *image = nullptr;
-    std::uint32_t cle = 0;
-    int x = 0, y = 0;
-    std::uint32_t teinte = 0; // image A8 (une seule couleur) : la couleur à lui donner
 };
 
 enum : std::uint8_t { VOILE_HEURES, VOILE_JOURS, VOILE_NOMBRE };
@@ -128,6 +127,8 @@ struct Vue {
     void (*ouvrir_alertes)() = nullptr;
     void (*toucher_heures)(const visuel::Previsions *previsions) =
         nullptr; // appui court sur la frise des heures (accueil B)
+    void (*toucher_jours)(const visuel::Previsions *previsions) =
+        nullptr; // appui court sur la frise des jours (accueil B)
     bool appui_long_fait = false;
     lv_point_t appui_depart = {0, 0}; // où le doigt s'est posé : un doigt qui a glissé depuis n'ouvre pas la roue
     int seuil_glissement = 0;         // en pixels de l'écran réel (roue_commande.hpp : glissement)
@@ -142,21 +143,6 @@ struct Ajuste {
                4]; // le titre d'une alerte officielle est long (jusqu'à 191 octets), la ville bien moins
 };
 
-struct Empreinte {
-    std::uint32_t h = 2166136261U;
-    void u(std::uint32_t v) { h = (h ^ v) * 16777619U; }
-    void i(std::int64_t v) {
-        u(static_cast<std::uint32_t>(v));
-        u(static_cast<std::uint32_t>(v >> 32));
-    }
-    void s(const char *t) {
-        for (; t != nullptr && *t != '\0'; ++t) {
-            u(static_cast<unsigned char>(*t));
-        }
-        u(0xFF);
-    }
-};
-
 struct Ctx {
     dz::Pinceau pc;
     int x, y, w, h; // la zone, en coordonnées d'écran
@@ -168,23 +154,9 @@ constexpr int COLONNES_JOURS = 5;
 
 constexpr const char *POINT_MEDIAN = " \xC2\xB7 "; // « · » entre deux morceaux d'une phrase
 
-// Un dégradé vertical GLOBAL : couleur et opacité (0 à 255) valent `c0`, `a0` à l'ordonnée `y0` et `c1`, `a1` à `y1`, linéairement.
-struct DegradeGlobal {
-    std::uint32_t c0, c1;
-    int a0, a1;
-    int y0, y1;
-    void en(int y, std::uint32_t *rgb, std::uint8_t *opa) const {
-        int pm = y1 != y0 ? (y - y0) * 1000 / (y1 - y0) : 0;
-        pm = std::max(0, std::min(1000, pm));
-        *rgb = en_hex(melanger(depuis_hex(c0), depuis_hex(c1), pm));
-        *opa = static_cast<std::uint8_t>(a0 + (a1 - a0) * pm / 1000);
-    }
-};
-
 // ui_principal.cpp
 extern bool s_verre_differe;
 extern Vue g;
-extern int images_voile;
 inline int px(int reference) {
     return std::max(1, static_cast<int>(std::lround(static_cast<float>(reference) * g.echelle)));
 }
@@ -234,8 +206,6 @@ void carte_de_verre(const Ctx &c, int rayon);
 void point_de_courbe(const dz::Pinceau &pc, const ThemePrincipal &t, int x, int y, int rayon_halo, int rayon);
 void tracer_courbe(const dz::Pinceau &pc, const accueil::CourbeMonotone &courbe, const std::uint32_t *teintes,
                    int epaisseur, int pas);
-void voile_entre(const dz::Pinceau &pc, const accueil::CourbeMonotone &haut, const accueil::CourbeMonotone &bas,
-                 int x_debut, int x_fin, int pas, const DegradeGlobal &d, VoileCuit &v);
 
 // ui_principal_carte_heure.cpp
 void dessiner_barre_accueil(const Ctx &c);
@@ -279,6 +249,7 @@ void sur_dessin_fond_b(lv_event_t *evenement); // les formes dessinées en direc
 bool cuire_formes_b();                         // peint les formes dans l'image du fond ; vrai si l'image a changé
 PlaceOfficielle placer_pastille_b();
 bool dans_les_heures_b(int x, int y); // le point (pixels de l'écran) est sur la carte de la frise des heures
+bool dans_les_jours_b(int x, int y);  // le point (pixels de l'écran) est sur la frise des jours
 void dessiner_pastille_b(const dz::Pinceau &pc, lv_obj_t *objet, const lv_area_t &a);
 
 // ui_principal_dessin.cpp

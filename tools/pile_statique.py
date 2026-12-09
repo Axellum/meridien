@@ -97,6 +97,35 @@ CHEMINS = (
             "ecran::principal::sur_dessin(_lv_event_t*)",
         ),
     ),
+    # Un toucher de la frise des jours qui ouvre la page « 14 jours » (ADR-0034) : composition des colonnes, calcul du soleil, formes.
+    Chemin(
+        "tâche LVGL, toucher vers la page 14 jours",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_event_send",
+            "ecran::principal::sur_toucher(_lv_event_t*)",
+            "ui_jours14_ouvrir(ecran::visuel::Previsions const*)",
+        ),
+    ),
+    # Les dessins de la page « 14 jours » : formes, voile, courbes, icônes, textes.
+    Chemin(
+        "tâche LVGL, dessins de la page 14 jours",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_timer_handler",
+            "lv_display_refr_timer",
+            "lv_event_send",
+            "ecran::jours14::(anonymous namespace)::dessiner_page(_lv_event_t*)",
+        ),
+    ),
+    # Le minuteur de la page « 14 jours » (deux fois par seconde) : lecture du lieu et de l'heure, recomposition à une nouvelle réponse.
+    Chemin(
+        "tâche LVGL, minuteur de la page 14 jours",
+        "lvgl",
+        ("lvgl_port_task", "lv_timer_handler", "ecran::(anonymous namespace)::rafraichir_page(_lv_timer_t*)"),
+    ),
 )
 
 _FONCTION = re.compile(r"^([0-9a-f]{8}) <([^>]+)>:$")

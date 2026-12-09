@@ -35,4 +35,10 @@ struct PoliceCreee {
 int nombre_polices();
 PoliceCreee police_n(int n);
 
+// Les images des glyphes de TinyTTF vont en PSRAM (lv_malloc : la PSRAM d'abord, main/lvgl_memoire.cpp), sinon la RAM interne, la seule
+// qui manque, les paie (mesure du 07/11/2026 : ui_reglages_ouvrir.cpp). Le gestionnaire est GLOBAL (toutes les polices de l'appareil) ;
+// l'appeler plusieurs fois ne fait rien de plus. La page « 14 jours » s'en sert ; Détails, Réglages et « 72 heures » en ont encore chacune
+// une copie.
+void glyphes_en_psram();
+
 } // namespace ecran::ressources

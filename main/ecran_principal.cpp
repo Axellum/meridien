@@ -40,6 +40,7 @@
 #include "ui_bonjour.h"
 #include "ui_ciel72.h"
 #include "ui_details.h"
+#include "ui_jours14.h"
 #include "ui_mer_ouvrir.h"
 #include "ui_principal.h"
 #include "ui_reglages.h"
@@ -626,6 +627,8 @@ void ecran_principal_creer(const BootInfo &boot) {
     // ADR-0032 et ADR-0033 : un appui court sur la frise des heures de l'accueil B ouvre la page « 72 heures », avec les prévisions que
     // l'écran affiche ; sans prévisions riches, la page dit « Météo indisponible ».
     ui_principal_sur_toucher_heures(ui_ciel72_ouvrir);
+    // ADR-0034 : un appui court sur la frise des jours ouvre la page « 14 jours », avec les mêmes prévisions.
+    ui_principal_sur_toucher_jours(ui_jours14_ouvrir);
 
     // Une première mise à jour avant d'afficher : jamais d'écran vide, même une demi-seconde.
     rafraichir(nullptr);
