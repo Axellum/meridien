@@ -670,3 +670,12 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "roue|Réglages": "Settings"
 "roue|Alertes": "Alerts"
 "roue|Météo": "Weather"
+
+# --- Écran : la page 72 heures, le ciel dessiné (09/12/2026 ; contexte « ciel » : les trois rangées de nuages) ---
+"72 heures": "72 hours"
+"%d heures": "%d hours"
+"Accueil": "Home"
+"ciel|nuages hauts": "high clouds"
+"ciel|moyens": "mid"
+"ciel|bas": "low"
+"lumière": "light"

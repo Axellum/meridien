@@ -2,11 +2,14 @@
 // {clé française, {en, de, nl, es, it, tr}}, trié par octets UTF-8 sur la clé
 // (recherche dichotomique de ecran/i18n.hpp). "" = pas de traduction : repli sur l'anglais, puis sur le français.
 // clang-format off
+{"%d heures", {"%d hours", "%d Stunden", "%d uur", "%d horas", "%d ore", "%d saat"}},
 {"%s mm en tout", {"%s mm in total", "%s mm gesamt", "%s mm in totaal", "%s mm en total", "%s mm in tutto", "toplam %s mm"}},
 {"%s° sous la normale", {"%s° below normal", "%s° unter Normal", "%s° onder normaal", "%s° bajo lo normal", "%s° sotto la norma", "Normalin %s° altında"}},
 {"%s° sur la normale", {"%s° above normal", "%s° über Normal", "%s° boven normaal", "%s° sobre lo normal", "%s° sopra la norma", "Normalin %s° üstünde"}},
 {"-- h --", {"--:--", "--:--", "--:--", "--:--", "--:--", "--:--"}},
+{"72 heures", {"72 hours", "72 Stunden", "72 uur", "72 horas", "72 ore", "72 saat"}},
 {"8 caractères au moins, ou rien pour un réseau ouvert.", {"At least 8 characters, or nothing for an open network.", "Mindestens 8 Zeichen, oder leer für ein offenes Netzwerk.", "Minstens 8 tekens, of niets voor een open netwerk.", "Mínimo 8 caracteres, o nada para una red abierta.", "Almeno 8 caratteri, oppure niente per una rete aperta.", "En az 8 karakter; açık bir ağ için boş bırak."}},
+{"Accueil", {"Home", "Start", "Start", "Inicio", "Home", "Ana sayfa"}},
 {"Adresse : {ip}", {"Address: {ip}", "Adresse: {ip}", "Adres: {ip}", "Dirección: {ip}", "Indirizzo: {ip}", "Adres: {ip}"}},
 {"Adresse de Vigie", {"Vigie address", "Vigie-Adresse", "Vigie-adres", "Dirección de Vigie", "Indirizzo di Vigie", "Vigie adresi"}},
 {"Adresse de la page", {"Page address", "Adresse der Seite", "Adres van de pagina", "Dirección de la página", "Indirizzo della pagina", "Sayfa adresi"}},
@@ -489,6 +492,9 @@
 {"cause inconnue", {"unknown cause", "Ursache unbekannt", "oorzaak onbekend", "causa desconocida", "causa sconosciuta", "neden bilinmiyor"}},
 {"chien de garde", {"watchdog", "Watchdog", "watchdog", "watchdog", "watchdog", "watchdog"}},
 {"chute de tension", {"brownout", "Spannungseinbruch", "spanningsval", "caída de tensión", "calo di tensione", "gerilim düşüşü"}},
+{"ciel|bas", {"low", "tief", "laag", "bajas", "basse", "alçak"}},
+{"ciel|moyens", {"mid", "mittel", "midden", "medias", "medie", "orta"}},
+{"ciel|nuages hauts", {"high clouds", "hohe Wolken", "hoge wolken", "nubes altas", "nubi alte", "yüksek bulutlar"}},
 {"coefficient|faible", {"small", "niedrig", "laag", "bajo", "basso", "düşük"}},
 {"coefficient|fort", {"large", "hoch", "hoog", "alto", "alto", "yüksek"}},
 {"coup de vent ou plus", {"gale or more", "Sturm oder mehr", "storm of meer", "temporal o más", "burrasca o più", "fırtına ya da daha fazla"}},
@@ -527,6 +533,7 @@
 {"juillet", {"July", "Juli", "juli", "julio", "luglio", "Temmuz"}},
 {"juin", {"June", "Juni", "juni", "junio", "giugno", "Haziran"}},
 {"longue", {"long", "lang", "lang", "largo", "lungo", "uzun"}},
+{"lumière", {"light", "Licht", "licht", "luz", "luce", "ışık"}},
 {"lundi", {"Monday", "Montag", "maandag", "lunes", "lunedì", "Pazartesi"}},
 {"mai", {"May", "Mai", "mei", "mayo", "maggio", "Mayıs"}},
 {"mardi", {"Tuesday", "Dienstag", "dinsdag", "martes", "martedì", "Salı"}},
