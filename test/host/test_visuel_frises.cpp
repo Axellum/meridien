@@ -139,6 +139,35 @@ constexpr int chaque_theme_a_des_couleurs_de_frise() {
     return 0;
 }
 
+constexpr int le_ciel_clair_suit_le_modele_de_haurwitz() {
+    VERIFIER(ciel_clair_wm2(-10.0) == 0); // soleil couché
+    VERIFIER(ciel_clair_wm2(0.0) == 0);
+    VERIFIER(ciel_clair_wm2(3.0) == 0); // trop bas : pas de comparaison
+    VERIFIER(ciel_clair_wm2(4.99) == 0);
+    VERIFIER(ciel_clair_wm2(5.0) >= 44 && ciel_clair_wm2(5.0) <= 52);       // 1098 × sin 5° × exp(-0,059 / sin 5°) ≈ 47
+    VERIFIER(ciel_clair_wm2(30.0) >= 484 && ciel_clair_wm2(30.0) <= 492);   // ≈ 487
+    VERIFIER(ciel_clair_wm2(90.0) >= 1030 && ciel_clair_wm2(90.0) <= 1040); // ≈ 1035 au zénith
+    int avant = 0;
+    for (int deg = 5; deg <= 90; ++deg) { // plus le soleil monte, plus le ciel clair éclaire
+        const int g = ciel_clair_wm2(static_cast<double>(deg));
+        VERIFIER(g >= avant);
+        avant = g;
+    }
+    return 0;
+}
+
+constexpr int la_part_de_ciel_clair_compare_la_lumiere_mesuree() {
+    VERIFIER(part_ciel_clair_pm(500, 1000) == 500);
+    VERIFIER(part_ciel_clair_pm(0, 1000) == 0); // nuit ou très couvert : une mesure
+    VERIFIER(part_ciel_clair_pm(1000, 1000) == 1000);
+    VERIFIER(part_ciel_clair_pm(1200, 1000) == 1000); // au-dessus du ciel clair : borné
+    VERIFIER(part_ciel_clair_pm(INCONNU, 1000) == INCONNU);
+    VERIFIER(part_ciel_clair_pm(-1, 1000) == INCONNU);
+    VERIFIER(part_ciel_clair_pm(500, 0) == INCONNU); // pas de ciel clair à comparer (soleil bas)
+    VERIFIER(part_ciel_clair_pm(500, -5) == INCONNU);
+    return 0;
+}
+
 } // namespace
 
 #define LISTE(X)                                                                                                       \
@@ -148,7 +177,9 @@ constexpr int chaque_theme_a_des_couleurs_de_frise() {
     X(les_traits_de_nuages_vont_du_rail_au_plein)                                                                      \
     X(la_lumiere_monte_et_vire_a_l_or)                                                                                 \
     X(la_lueur_suit_le_soleil_le_jour_et_reste_bleue_la_nuit)                                                          \
-    X(chaque_theme_a_des_couleurs_de_frise)
+    X(chaque_theme_a_des_couleurs_de_frise)                                                                            \
+    X(le_ciel_clair_suit_le_modele_de_haurwitz)                                                                        \
+    X(la_part_de_ciel_clair_compare_la_lumiere_mesuree)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

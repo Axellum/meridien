@@ -5,13 +5,15 @@
 // `texte_4`, `creux`) ; ici, seulement des hauteurs, des indices, des opacités et des mélanges. La température garde sa rampe
 // (`couleur_temperature`, visuel_echelles.hpp, mêmes repères -10, 0, 12, 24, 36 °C que l'appli).
 //
-// C++17 standard, aucun include ESP-IDF ni LVGL, entiers seulement : évaluable à la compilation (test/host/test_visuel_frises.cpp).
+// C++17 standard, aucun include ESP-IDF ni LVGL, entiers seulement (sauf `ciel_clair_wm2`, qui prend une hauteur de soleil en degrés
+// comme ecran/soleil.hpp) : évaluable à la compilation (test/host/test_visuel_frises.cpp).
 // Les intensités de pluie sont en mm/h × 100 (centièmes), comme `Previsions` (visuel_previsions.hpp) ; un cumul horaire en
 // centièmes de mm EST une intensité moyenne en centièmes de mm/h. Inconnu (négatif, INCONNU_DIX) : rien n'est dessiné.
 #pragma once
 
 #include <cstdint>
 
+#include "ecran/soleil.hpp"
 #include "ecran/visuel_echelles.hpp"
 #include "ecran/visuel_previsions.hpp"
 #include "ecran/visuel_themes.hpp"
@@ -140,6 +142,32 @@ constexpr Lueur lueur(const ThemePrincipal &t, bool jour, int soleil_pm, int ren
         return static_cast<std::uint8_t>(borner((milliemes * 255 + 500) / 1000, 0, 255));
     };
     return {teinte, opa(haut), opa(a * 9 / 10), opa(30)};
+}
+
+// ---- ciel clair : la lumière qu'un ciel sans nuage laisserait passer ---------------------------------------------------
+
+// Puissance (W/m²) d'un ciel clair pour un soleil à `hauteur_deg` au-dessus de l'horizon : modèle de Haurwitz,
+// G = 1098 × μ × exp(-0,059 / μ), μ = sin(hauteur). exp(-0,059 / μ) ≈ 1 - x + x²/2 - x³/6 avec x = 0,059 / μ (écart sous 2 % dès
+// 5°). Sous 5° la lumière est trop faible pour qu'une comparaison ait un sens : 0 (pas de ciel clair à comparer). Le soleil de
+// `soleil::hauteur_deg` (ecran/soleil.hpp) donne la hauteur à l'endroit et à l'instant voulus.
+constexpr int ciel_clair_wm2(double hauteur_deg) noexcept {
+    if (hauteur_deg < 5.0) {
+        return 0;
+    }
+    const double mu = soleil::detail::sinus(hauteur_deg * soleil::detail::RAD);
+    const double x = 0.059 / mu;
+    const double e = 1.0 - x + x * x / 2.0 - x * x * x / 6.0;
+    return static_cast<int>(1098.0 * mu * e);
+}
+
+// Part (‰, 0..1000) du ciel clair que la lumière MESURÉE `lumiere_wm2` laisse passer : 1000 = grand soleil, 0 = nuit ou très
+// couvert. INCONNU si la lumière est inconnue (négative) ou s'il n'y a pas de ciel clair à comparer (`ciel_clair_wm2` ≤ 0 : soleil
+// bas ou couché) : jamais un 0 inventé. Un pic de lumière au-dessus du ciel clair (nuages qui réfléchissent) est borné à 1000.
+constexpr int part_ciel_clair_pm(int lumiere_wm2, int ciel_clair) noexcept {
+    if (lumiere_wm2 < 0 || ciel_clair <= 0) {
+        return INCONNU;
+    }
+    return borner(static_cast<int>(static_cast<std::int64_t>(lumiere_wm2) * 1000 / ciel_clair), 0, 1000);
 }
 
 } // namespace ecran::visuel
