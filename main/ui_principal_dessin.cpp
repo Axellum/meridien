@@ -47,9 +47,7 @@ void sur_dessin(lv_event_t *evenement) {
         break;
     case Z_SEMAINE:
         if (g.est_accueil) {
-            if (g.composition == accueil::Composition::CartePluie) {
-                dessiner_carte_pluie(c);
-            } else if (g.bas_en_bande) {
+            if (g.bas_en_bande) {
                 dessiner_bande_jours(c);
             } else {
                 dessiner_jours(c);

@@ -170,7 +170,6 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
     const Alerte al_jour = alerte_du_jour();
     const accueil::ContenuBandeau cb =
         accueil::composer_bandeau(m.connue, m.perimee, g.pluie.genre, g.e.bandeau.present, al_jour != Alerte::AUCUNE);
-    g.carte_pluie = accueil::composer_carte_pluie(g.pluie, m.heures, m.nb_heures, g.e.maintenant_s, g.portrait ? 8 : 9);
     // La bande de pluie de la ligne centrale (ADR-0027) : les quarts d'heure ne couvrent le moment que si la météo n'est pas périmée.
     g.bande = (m.connue && !m.perimee)
                   ? accueil::composer_bande_pluie(m.quarts_debut_s, m.quarts_dix_mm, m.nb_quarts, g.e.maintenant_s)
@@ -179,8 +178,7 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
     if (composition == accueil::Composition::AlerteAgrandie && !g.e.bandeau.present) {
         composition = g.mode.carte_pluie ? accueil::Composition::CartePluie : accueil::Composition::Normale;
     }
-    // La grande carte qui recouvrait les cinq jours n'est plus choisie (ADR-0027) : la pluie est dite par la bande de la ligne
-    // centrale, les cinq jours restent visibles. (La carte et son dessin ne sont pas encore retirés du code.)
+    // La grande carte qui recouvrait les cinq jours n'est plus choisie (ADR-0027) ; son contenu et son dessin sont retirés (ADR-0032).
     if (composition == accueil::Composition::CartePluie) {
         composition = accueil::Composition::Normale;
     }
@@ -208,26 +206,6 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
     // Le lieu change de fuseau (autre ville choisie sur l'écran ou sur la page web) : les heures, les jours et le soleil se redessinent.
     const std::uint32_t cle_fuseau = ecran::heure::cle_du_fuseau(fuseau());
     std::uint32_t neuf[Z_NOMBRE] = {};
-    // La carte pluie et la tuile : tout ce qu'elles dessinent (le genre de pluie, les minutes, les barres, la durée, le cumul).
-    const auto carte = [&](Empreinte &e) {
-        const accueil::CartePluie &cp = g.carte_pluie;
-        e.u(g.cle_disposition);
-        e.u(cp.presente);
-        e.u(static_cast<std::uint32_t>(cp.genre));
-        e.u(cp.dans_min);
-        e.u(cp.duree_h);
-        e.u(cp.cumul_dix_mm);
-        e.u(cp.force_connue);
-        e.u(static_cast<std::uint32_t>(cp.force));
-        e.u(cp.plus_forte_plus_tard);
-        e.i(cp.pic_s);
-        e.u(cp.echelle_dix);
-        for (int i = 0; i < cp.n; ++i) {
-            e.i(cp.barre[i].instant_s);
-            e.u(cp.barre[i].dix_mm);
-        }
-        e.u(g.pluie.cumul_dix_mm); // le cumul d'une pluie plus tardive, dit par la tuile
-    };
     if (g.est_accueil) {
         preparer_b(neuf); // l'accueil B : ses colonnes, ses formes et l'empreinte de chacune de ses zones
     } else {
@@ -309,7 +287,6 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
             e.u(static_cast<std::uint32_t>(alerte_du_jour()));
             e.u(g.e.bandeau.present);
             e.u(g.e.bandeau.empreinte);
-            carte(e); // la tuile de pluie de la composition d'alerte
             neuf[Z_BANDEAU] = e.h;
         }
         {
@@ -329,7 +306,6 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
                 e.u(m.jours[i].vent_dix_kmh);
                 e.u(m.jours[i].direction_deg);
             }
-            carte(e); // la carte pluie recouvre cette zone ; la composition d'alerte la réduit à une bande
             neuf[Z_SEMAINE] = e.h;
         }
     }

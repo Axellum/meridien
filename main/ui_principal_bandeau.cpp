@@ -201,8 +201,8 @@ void dessiner_bandeau(const Ctx &c) {
     const VueMeteo &m = g.e.meteo;
     const Alerte al = alerte_du_jour();
     if (g.composition == accueil::Composition::AlerteAgrandie) {
-        // La grande carte d'alerte est l'objet g.pastille (elle reçoit l'appui) ; ici, la tuile à côté d'elle.
-        dessiner_tuile(c);
+        // La grande carte d'alerte est l'objet g.pastille (elle reçoit l'appui) ; la tuile de pluie à côté d'elle est retirée
+        // (ADR-0032).
         return;
     }
     const accueil::ContenuBandeau cb =

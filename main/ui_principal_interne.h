@@ -109,8 +109,7 @@ struct Vue {
     accueil::Presentation mode;
     accueil::Composition composition = accueil::Composition::Normale;
     std::uint32_t cle_disposition =
-        0;                           // composition + alerte + tuile : quand elle change, les rectangles sont recalculés
-    accueil::CartePluie carte_pluie; // le contenu de la carte pluie (ou de la tuile de pluie) ; `presente` faux : rien
+        0; // composition + alerte + tuile : quand elle change, les rectangles sont recalculés
     accueil::BandePluie
         bande; // la bande de pluie de la ligne centrale (ADR-0027) : une barre par quart d'heure ; `presente` faux : rien
     Rect rect_alerte;                 // la grande carte d'alerte (composition d'alerte) ; vide sinon
@@ -264,8 +263,6 @@ int dessiner_pastille_normale(const Ctx &c, int x, int largeur_max);
 std::uint32_t teinte_du_mode(const ThemePrincipal &t);
 bool phrase_normale(char *phrase, std::size_t n, std::uint32_t *teinte); // faux : pas de verdict (pas de pastille)
 const char *texte_force_pluie(accueil::NiveauPluie n);
-void dessiner_carte_pluie(const Ctx &c);
-void dessiner_tuile(const Ctx &c);
 void dessiner_bande_jours(const Ctx &c);
 
 // ui_principal_jours.cpp
