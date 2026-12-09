@@ -134,4 +134,16 @@ EtatCiel ui_principal_ciel();
 void ui_principal_differer_verre(bool differer);
 void ui_principal_cuire_verre_differe();
 
+// Pour la mesure du glissé des frises sur la carte (commande série « frises », main/mesure_frises.cpp). À appeler dans la tâche
+// LVGL, verrou pris.
+// Le rectangle de la frise des heures (`frise` 0) ou des jours (1) de l'accueil B, en pixels de l'écran ; faux sans accueil B.
+bool ui_principal_rect_frise(int frise, lv_area_t *zone);
+// Vrai : les formes de l'accueil B sont AUSSI dessinées en direct à chaque repeint (le coût d'une frise décalée, dont les formes ne
+// seraient plus dans l'image du fond). Les pixels sont faux (formes en double) tant que c'est vrai : repeindre l'écran après.
+void ui_principal_formes_en_direct(bool oui);
+// Vrai : le voile des jours est recuit à chaque dessin (le coût d'un voile qui change à chaque mouvement).
+void ui_principal_voile_a_chaque_dessin(bool oui);
+// Recuit toutes les formes de l'accueil B dans l'image du fond (le coût d'un alignement qui les recuirait) ; faux sans image.
+bool ui_principal_recuire_formes();
+
 } // namespace ecran

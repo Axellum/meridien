@@ -869,8 +869,13 @@ void preparer_b(std::uint32_t *neuf) {
 
 // ---- les formes : dessin direct et cuisson -----------------------------------------------------------------------------------
 
+namespace {
+bool s_formes_en_direct = false;      // mesure : formes dessinées en direct en plus de l'image cuite
+bool s_voile_a_chaque_dessin = false; // mesure : voile des jours recuit à chaque dessin
+} // namespace
+
 void sur_dessin_fond_b(lv_event_t *evenement) {
-    if (g.b_cuit || !g.est_accueil) {
+    if ((g.b_cuit && !s_formes_en_direct) || !g.est_accueil) {
         return;
     }
     const EtatB *e = s_etat;
@@ -1545,6 +1550,9 @@ void dessiner_jours_b(const Ctx &c) {
             gj.b.y + gj.b.h -
             fu::u((g.b.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE).t_bas_depuis_bas, g.b.k_pm);
         const DegradeGlobal d = {p.courbe_max, p.courbe_min, 89, 31, y0, y1};
+        if (s_voile_a_chaque_dessin) {
+            g.voile[VOILE_JOURS].cle = 0;
+        }
         voile_entre(c.pc, gj.haut, gj.bas, std::max(gj.haut.p[0].x, gj.bas.p[0].x),
                     std::min(gj.haut.p[gj.haut.n - 1].x, gj.bas.p[gj.bas.n - 1].x), std::max(2, ub(4)), d,
                     g.voile[VOILE_JOURS]);
@@ -1588,4 +1596,33 @@ void dessiner_b(int zone, const Ctx &c) {
 }
 
 } // namespace principal
+
+// ---- mesure du glissé des frises (commande série « frises ») --------------------------------------------------------------------
+
+bool ui_principal_rect_frise(int frise, lv_area_t *zone) {
+    using namespace principal;
+    if (!g.est_accueil || g.ecran == nullptr || zone == nullptr || lv_screen_active() != g.ecran) {
+        return false;
+    }
+    const Rect &r = g.rect[frise == 0 ? Z_HEURES : Z_SEMAINE];
+    if (r.w <= 0 || r.h <= 0) {
+        return false;
+    }
+    *zone = {r.x, r.y, r.x + r.w - 1, r.y + r.h - 1};
+    return true;
+}
+
+void ui_principal_formes_en_direct(bool oui) { principal::s_formes_en_direct = oui; }
+
+void ui_principal_voile_a_chaque_dessin(bool oui) { principal::s_voile_a_chaque_dessin = oui; }
+
+bool ui_principal_recuire_formes() {
+    using namespace principal;
+    if (s_etat == nullptr) {
+        return false;
+    }
+    g.b_cuit = false; // la cuisson suivante repart du fond nu et repeint toutes les formes
+    return cuire_formes_b();
+}
+
 } // namespace ecran
