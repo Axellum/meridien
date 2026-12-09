@@ -13,6 +13,10 @@ void sur_dessin(lv_event_t *evenement) {
     lv_area_t a;
     lv_obj_get_coords(objet, &a);
     const Ctx c = {{couche, g.theme}, a.x1, a.y1, lv_area_get_width(&a), lv_area_get_height(&a)};
+    if (g.est_accueil) {
+        dessiner_b(zone, c); // l'accueil B (ADR-0032)
+        return;
+    }
     switch (zone) {
     case Z_BARRE:
         if (g.est_accueil) {
@@ -73,6 +77,10 @@ void sur_dessin_pastille(lv_event_t *evenement) {
     const dz::Pinceau pc = {couche, g.theme};
     const ThemePrincipal &t = *g.theme;
     const int centre = a.y1 + p.h / 2;
+    if (g.est_accueil && !p.grande) {
+        dessiner_pastille_b(pc, objet, a); // en haut à droite de la carte « maintenant » (accueil B)
+        return;
+    }
     if (g.est_accueil && p.grande) {
         // Le bandeau AGRANDI (alerte orange ou rouge, ADR-0015 règle 1) : une grande carte de verre teinté du niveau, jamais grisée. En
         // haut l'icône, le niveau en mots et le « +N » ; dessous le titre de l'émetteur (deux lignes au plus) puis la fenêtre horaire.

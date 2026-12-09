@@ -96,7 +96,7 @@ PlaceOfficielle placer_pastille_officielle() {
 // Met l'objet de la pastille à sa place (ou le cache). À appeler quand l'alerte, la langue, les indications d'état ou la disposition
 // changent : la zone de la barre est redessinée au même moment (empreinte).
 void positionner_pastille_officielle() {
-    g.officielle = g.est_accueil ? placer_puce_officielle() : placer_pastille_officielle();
+    g.officielle = g.est_accueil ? placer_pastille_b() : placer_pastille_officielle();
     if (g.pastille == nullptr) {
         return;
     }

@@ -670,3 +670,16 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "roue|Réglages": "Settings"
 "roue|Alertes": "Alerts"
 "roue|Météo": "Weather"
+
+# --- Écran : accueil, frises et colonne de la pluie (ADR-0032, 09/12/2026 ; contexte « pluie » : la force sous « Il pleut ») ---
+"Auj.": "Today"
+"sec": "dry"
+"nuages": "clouds"
+"%s de jour": "%s of daylight"
+"Pas de pluie": "No rain"
+"dans l'heure": "this hour"
+"fin vers %s": "ends around %s"
+"pluie|faible": "light"
+"pluie|modérée": "moderate"
+"pluie|forte": "heavy"
+"raf. %d": "gust %d"

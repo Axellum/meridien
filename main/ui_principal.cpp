@@ -86,13 +86,10 @@ bool ui_principal_creer(lv_obj_t *ecran, const RessourcesPrincipal &ressources, 
     g.est_accueil = theme.disposition != Disposition::HORLOGE;
     g.theme_gris = accueil::theme_grise(theme);
     if (g.est_accueil) {
-        g.heure = creer_police(ressources.ttf, ressources.ttf_taille, 168);
-        g.temperature = creer_police(ressources.ttf, ressources.ttf_taille, 54);
-        g.titre = creer_police(ressources.ttf, ressources.ttf_taille, 36);
-        g.corps = creer_police(ressources.ttf, ressources.ttf_taille, 32);
-        g.petit = creer_police(ressources.ttf, ressources.ttf_taille, 28);
-        g.mini = creer_police(ressources.ttf, ressources.ttf_taille, 24);
-        g.micro = creer_police(ressources.ttf, ressources.ttf_taille, 20);
+        // L'accueil B (ADR-0032) : les tailles de l'esquisse, en unités de la 7B (ui_principal_b.cpp).
+        if (!creer_polices_b(ressources.ttf, ressources.ttf_taille)) {
+            return false;
+        }
     } else {
         g.heure = creer_police(ressources.ttf, ressources.ttf_taille, g.portrait ? 250 : 270);
         g.temperature = creer_police(ressources.ttf, ressources.ttf_taille, g.portrait ? 128 : 124);
@@ -111,6 +108,10 @@ bool ui_principal_creer(lv_obj_t *ecran, const RessourcesPrincipal &ressources, 
     lv_obj_add_flag(ecran, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(ecran, LV_OBJ_FLAG_SCROLLABLE); // un glissement ne doit pas faire défiler l'écran
     lv_obj_add_event_cb(ecran, sur_toucher, LV_EVENT_ALL, nullptr);
+    if (g.est_accueil) {
+        // Les formes de l'accueil B (lueurs, verre, nuages, bâtonnets) dessinées sur le fond tant qu'elles ne sont pas cuites dans son image.
+        lv_obj_add_event_cb(ecran, sur_dessin_fond_b, LV_EVENT_DRAW_MAIN_END, nullptr);
+    }
     g.objets = 1;
 
     for (int z = 0; z < Z_NOMBRE; ++z) {
@@ -185,8 +186,10 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
     }
     const bool alerte_bandeau = g.e.bandeau.present || cb.droite == accueil::Puce::ALERTE_METEO;
     const bool tuile = cb.gauche == accueil::Puce::PLUIE || cb.gauche == accueil::Puce::PERIMEE;
+    // L'accueil B (ADR-0032) ne change de mise en page que pour la grande carte d'alerte et la rangée des pastilles.
     const std::uint32_t cle_disposition =
-        static_cast<std::uint32_t>(composition) | (alerte_bandeau ? 4U : 0U) | (tuile ? 8U : 0U);
+        g.est_accueil ? static_cast<std::uint32_t>(composition) | (pastilles_b() ? 16U : 0U)
+                      : static_cast<std::uint32_t>(composition) | (alerte_bandeau ? 4U : 0U) | (tuile ? 8U : 0U);
     if (cle_disposition != g.cle_disposition) {
         g.cle_disposition = cle_disposition;
         g.composition = composition;
@@ -204,7 +207,7 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
     };
     // Le lieu change de fuseau (autre ville choisie sur l'écran ou sur la page web) : les heures, les jours et le soleil se redessinent.
     const std::uint32_t cle_fuseau = ecran::heure::cle_du_fuseau(fuseau());
-    std::uint32_t neuf[Z_NOMBRE];
+    std::uint32_t neuf[Z_NOMBRE] = {};
     // La carte pluie et la tuile : tout ce qu'elles dessinent (le genre de pluie, les minutes, les barres, la durée, le cumul).
     const auto carte = [&](Empreinte &e) {
         const accueil::CartePluie &cp = g.carte_pluie;
@@ -225,104 +228,110 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
         }
         e.u(g.pluie.cumul_dix_mm); // le cumul d'une pluie plus tardive, dit par la tuile
     };
-    {
-        Empreinte e;
-        base(e);
-        e.s(m.ville);
-        e.u(m.exemple);
-        e.u(static_cast<std::uint32_t>(g.mode.raison)); // la pastille du mode : sa phrase, sa teinte
-        e.u(static_cast<std::uint32_t>(g.mode.profil));
-        e.u(g.mode.epingle);
-        e.u(g.e.bandeau.present ? static_cast<std::uint32_t>(g.e.bandeau.niveau)
-                                : 0U); // la teinte d'une pastille d'alerte
-        if (!g.est_accueil) {          // la composition de l'horloge dit encore l'alerte et la fraîcheur dans sa barre
+    if (g.est_accueil) {
+        preparer_b(neuf); // l'accueil B : ses colonnes, ses formes et l'empreinte de chacune de ses zones
+    } else {
+        {
+            Empreinte e;
+            base(e);
+            e.s(m.ville);
+            e.u(m.exemple);
+            e.u(static_cast<std::uint32_t>(g.mode.raison)); // la pastille du mode : sa phrase, sa teinte
+            e.u(static_cast<std::uint32_t>(g.mode.profil));
+            e.u(g.mode.epingle);
+            e.u(g.e.bandeau.present ? static_cast<std::uint32_t>(g.e.bandeau.niveau)
+                                    : 0U); // la teinte d'une pastille d'alerte
+            if (!g.est_accueil) { // la composition de l'horloge dit encore l'alerte et la fraîcheur dans sa barre
+                e.u(static_cast<std::uint32_t>(alerte_du_jour()));
+                e.u(g.e.bandeau.present);
+                e.u(g.e.bandeau
+                        .empreinte); // texte, niveau et nombre d'autres alertes (noyau : vigie::composer_bandeau)
+            }
+            neuf[Z_BARRE] = e.h;
+        }
+        {
+            Empreinte e;
+            base(e);
+            e.u(g.e.heure_connue);
+            e.s(g.e.heure);
+            e.s(g.e.date);
+            e.s(g.e.date_attente);
+            neuf[Z_HORLOGE] = e.h;
+        }
+        {
+            Empreinte e;
+            base(e);
+            e.u(m.code);
+            e.u(m.jour);
+            e.u(m.temp_dix);
+            e.u(m.ressenti_dix);
+            e.u(m.min_dix);
+            e.u(m.max_dix);
+            neuf[Z_MAINTENANT] = e.h;
+        }
+        {
+            Empreinte e;
+            base(e);
+            e.u(cle_fuseau); // l'étiquette de chaque colonne est l'heure locale de son instant
+            e.u(premiere_heure());
+            for (int i = 0; i < m.nb_heures; ++i) {
+                e.i(m.heures[i].instant_s);
+                e.u(m.heures[i].temp_dix);
+                e.u(m.heures[i].code);
+                e.u(m.heures[i].jour);
+                e.u(m.heures[i].pluie_dix_mm);
+            }
+            neuf[Z_HEURES] = e.h;
+        }
+        {
+            // Le bandeau : ce que dit la pluie (genre, minutes, heure de début, cumul), l'heure du relevé périmé, l'alerte déduite, l'alerte
+            // officielle (dessinée par la pastille, que le changement de ce bandeau repositionne).
+            Empreinte e;
+            base(e);
+            e.u(cle_fuseau);
+            e.u(static_cast<std::uint32_t>(g.pluie.genre));
+            e.u(g.pluie.genre == accueil::GenrePluie::BIENTOT ? g.pluie.dans_min
+                                                              : 0); // « dans N min » change à la minute
+            e.i(g.pluie.genre == accueil::GenrePluie::PLUS_TARD ? g.pluie.debut_s / 60 : 0);
+            e.u(g.pluie.cumul_dix_mm);
+            // La bande de pluie : les barres, et la minute (« fin dans N min », « Pluie dans N min » et le repère « maintenant » avancent).
+            e.u(g.bande.presente);
+            if (g.bande.presente) {
+                e.i(g.e.maintenant_s / 60);
+                e.u(static_cast<std::uint32_t>(g.bande.n));
+                e.u(static_cast<std::uint32_t>(g.bande.echelle_dix_h));
+                for (int i = 0; i < g.bande.n; ++i) {
+                    e.i(g.bande.barre[i].debut_s);
+                    e.u(static_cast<std::uint32_t>(g.bande.barre[i].dix_mm));
+                }
+            }
+            e.i(m.perimee ? m.instant_s / 60 : 0); // « Données de 07:52 »
             e.u(static_cast<std::uint32_t>(alerte_du_jour()));
             e.u(g.e.bandeau.present);
-            e.u(g.e.bandeau.empreinte); // texte, niveau et nombre d'autres alertes (noyau : vigie::composer_bandeau)
+            e.u(g.e.bandeau.empreinte);
+            carte(e); // la tuile de pluie de la composition d'alerte
+            neuf[Z_BANDEAU] = e.h;
         }
-        neuf[Z_BARRE] = e.h;
-    }
-    {
-        Empreinte e;
-        base(e);
-        e.u(g.e.heure_connue);
-        e.s(g.e.heure);
-        e.s(g.e.date);
-        e.s(g.e.date_attente);
-        neuf[Z_HORLOGE] = e.h;
-    }
-    {
-        Empreinte e;
-        base(e);
-        e.u(m.code);
-        e.u(m.jour);
-        e.u(m.temp_dix);
-        e.u(m.ressenti_dix);
-        e.u(m.min_dix);
-        e.u(m.max_dix);
-        neuf[Z_MAINTENANT] = e.h;
-    }
-    {
-        Empreinte e;
-        base(e);
-        e.u(cle_fuseau); // l'étiquette de chaque colonne est l'heure locale de son instant
-        e.u(premiere_heure());
-        for (int i = 0; i < m.nb_heures; ++i) {
-            e.i(m.heures[i].instant_s);
-            e.u(m.heures[i].temp_dix);
-            e.u(m.heures[i].code);
-            e.u(m.heures[i].jour);
-            e.u(m.heures[i].pluie_dix_mm);
-        }
-        neuf[Z_HEURES] = e.h;
-    }
-    {
-        // Le bandeau : ce que dit la pluie (genre, minutes, heure de début, cumul), l'heure du relevé périmé, l'alerte déduite, l'alerte
-        // officielle (dessinée par la pastille, que le changement de ce bandeau repositionne).
-        Empreinte e;
-        base(e);
-        e.u(cle_fuseau);
-        e.u(static_cast<std::uint32_t>(g.pluie.genre));
-        e.u(g.pluie.genre == accueil::GenrePluie::BIENTOT ? g.pluie.dans_min : 0); // « dans N min » change à la minute
-        e.i(g.pluie.genre == accueil::GenrePluie::PLUS_TARD ? g.pluie.debut_s / 60 : 0);
-        e.u(g.pluie.cumul_dix_mm);
-        // La bande de pluie : les barres, et la minute (« fin dans N min », « Pluie dans N min » et le repère « maintenant » avancent).
-        e.u(g.bande.presente);
-        if (g.bande.presente) {
-            e.i(g.e.maintenant_s / 60);
-            e.u(static_cast<std::uint32_t>(g.bande.n));
-            e.u(static_cast<std::uint32_t>(g.bande.echelle_dix_h));
-            for (int i = 0; i < g.bande.n; ++i) {
-                e.i(g.bande.barre[i].debut_s);
-                e.u(static_cast<std::uint32_t>(g.bande.barre[i].dix_mm));
+        {
+            Empreinte e;
+            base(e);
+            e.u(cle_fuseau); // les noms des jours sont ceux du lieu
+            e.u(premier_jour());
+            // « aujourd'hui » change à minuit LOCAL, pas à une heure ronde de l'UTC (Kolkata : 18 h 30 UTC) : on range le numéro du jour local
+            e.i(ecran::heure::numero_jour_local(g.e.maintenant_s, fuseau()));
+            for (int i = 0; i < m.nb_jours; ++i) {
+                e.i(m.jours[i].date_s);
+                e.u(m.jours[i].code);
+                e.u(m.jours[i].min_dix);
+                e.u(m.jours[i].max_dix);
+                e.u(m.jours[i].proba_pct);
+                e.u(m.jours[i].pluie_dix_mm);
+                e.u(m.jours[i].vent_dix_kmh);
+                e.u(m.jours[i].direction_deg);
             }
+            carte(e); // la carte pluie recouvre cette zone ; la composition d'alerte la réduit à une bande
+            neuf[Z_SEMAINE] = e.h;
         }
-        e.i(m.perimee ? m.instant_s / 60 : 0); // « Données de 07:52 »
-        e.u(static_cast<std::uint32_t>(alerte_du_jour()));
-        e.u(g.e.bandeau.present);
-        e.u(g.e.bandeau.empreinte);
-        carte(e); // la tuile de pluie de la composition d'alerte
-        neuf[Z_BANDEAU] = e.h;
-    }
-    {
-        Empreinte e;
-        base(e);
-        e.u(cle_fuseau); // les noms des jours sont ceux du lieu
-        e.u(premier_jour());
-        // « aujourd'hui » change à minuit LOCAL, pas à une heure ronde de l'UTC (Kolkata : 18 h 30 UTC) : on range le numéro du jour local
-        e.i(ecran::heure::numero_jour_local(g.e.maintenant_s, fuseau()));
-        for (int i = 0; i < m.nb_jours; ++i) {
-            e.i(m.jours[i].date_s);
-            e.u(m.jours[i].code);
-            e.u(m.jours[i].min_dix);
-            e.u(m.jours[i].max_dix);
-            e.u(m.jours[i].proba_pct);
-            e.u(m.jours[i].pluie_dix_mm);
-            e.u(m.jours[i].vent_dix_kmh);
-            e.u(m.jours[i].direction_deg);
-        }
-        carte(e); // la carte pluie recouvre cette zone ; la composition d'alerte la réduit à une bande
-        neuf[Z_SEMAINE] = e.h;
     }
     Empreinte ciel_e;
     ciel_e.u(static_cast<std::uint32_t>(moment_du_jour()));
@@ -339,13 +348,16 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
             if (g.zone[z] != nullptr) {
                 lv_obj_invalidate(g.zone[z]);
             }
-            if (z == (g.est_accueil ? Z_BANDEAU : Z_BARRE)) {
+            if (z == Z_BARRE) {
                 positionner_pastille_officielle(); // l'alerte, la langue ou une indication d'état a changé
             }
         }
     }
     if (tout) {
         lv_obj_invalidate(g.ecran);
+    }
+    if (g.est_accueil) {
+        cuire_verre(); // les formes de l'accueil B ont pu changer : l'image du fond est repeinte (rien si elles sont les mêmes)
     }
 }
 
@@ -376,7 +388,11 @@ void ui_principal_sur_appui_long(void (*rappel)(int32_t x, int32_t y)) { g.appui
 
 void ui_principal_sur_alertes(void (*rappel)()) { g.ouvrir_alertes = rappel; }
 
-CoutEcran ui_principal_cout() { return {g.objets, 6}; }
+void ui_principal_sur_toucher_heures(void (*rappel)(const ecran::visuel::Previsions *previsions)) {
+    g.toucher_heures = rappel;
+}
+
+CoutEcran ui_principal_cout() { return {g.objets, g.est_accueil ? 11 : 6}; }
 
 int ui_principal_images_voile() { return images_voile; }
 

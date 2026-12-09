@@ -6,8 +6,6 @@ namespace principal {
 
 // ---- le mode automatique : la pastille, la carte pluie, la tuile, la bande des jours (ADR-0023) ----------------------------------
 
-namespace {
-
 // La teinte de la pastille du mode : un RÔLE du thème (le noyau dit le ton, jamais une couleur).
 std::uint32_t teinte_du_mode(const ThemePrincipal &t) {
     switch (accueil::ton_de(g.mode.raison)) {
@@ -22,7 +20,6 @@ std::uint32_t teinte_du_mode(const ThemePrincipal &t) {
     }
     return t.texte_3;
 }
-} // namespace
 
 // La pastille « Auto · pluie proche » à côté du lieu, suivie de « Auto en pause » quand un profil est épinglé. Rend le bord droit de ce
 // qui a été dessiné (0 : rien, faute de place). Le texte est coupé par « … » plutôt que de déborder.
@@ -58,32 +55,47 @@ int dessiner_pastille_mode(const Ctx &c, int x, int largeur_max) {
 // La pastille « +1,0° sur la normale » (ADR-0029) à droite de celle du mode. Rend le bord droit de ce qui a été dessiné (0 : rien, faute
 // de verdict ou de place). Jamais coupée par « … » : une phrase de normale tronquée dirait autre chose ; si même la plus petite police (20 px de référence) ne
 // tient pas, elle n'est pas dessinée (le lieu et le mode passent avant).
-int dessiner_pastille_normale(const Ctx &c, int x, int largeur_max) {
+bool phrase_normale(char *phrase, std::size_t n, std::uint32_t *teinte) {
     const climat::Verdict &v = g.e.normale;
     if (v.etat == climat::Etat::Aucun) {
-        return 0;
+        return false;
     }
     char ecart[16];
-    char phrase[96];
     const char sep = i18n::langue_courante() == i18n::Langue::En ? '.' : ',';
     switch (v.etat) {
     case climat::Etat::AuDessus:
     case climat::Etat::EnDessous:
         climat::ecrire_ecart(v.ecart_dix, sep, ecart, sizeof ecart);
         std::snprintf(
-            phrase, sizeof phrase,
+            phrase, n,
             texte_principal::t(v.etat == climat::Etat::AuDessus ? "%s° sur la normale" : "%s° sous la normale"), ecart);
         break;
     case climat::Etat::Normal:
-        std::snprintf(phrase, sizeof phrase, "%s", texte_principal::t("Dans la normale"));
+        std::snprintf(phrase, n, "%s", texte_principal::t("Dans la normale"));
         break;
     case climat::Etat::RecordChaud:
-        std::snprintf(phrase, sizeof phrase, "%s", texte_principal::t("Record de chaleur battu"));
+        std::snprintf(phrase, n, "%s", texte_principal::t("Record de chaleur battu"));
         break;
     case climat::Etat::RecordFroid:
-        std::snprintf(phrase, sizeof phrase, "%s", texte_principal::t("Record de froid battu"));
+        std::snprintf(phrase, n, "%s", texte_principal::t("Record de froid battu"));
         break;
     case climat::Etat::Aucun:
+        return false;
+    }
+    const ThemePrincipal &t = *g.theme;
+    *teinte = t.texte_3;
+    if (v.etat == climat::Etat::AuDessus || v.etat == climat::Etat::RecordChaud) {
+        *teinte = t.avertissement;
+    } else if (v.etat == climat::Etat::EnDessous || v.etat == climat::Etat::RecordFroid) {
+        *teinte = t.pluie;
+    }
+    return true;
+}
+
+int dessiner_pastille_normale(const Ctx &c, int x, int largeur_max) {
+    char phrase[96];
+    std::uint32_t teinte = 0;
+    if (!phrase_normale(phrase, sizeof phrase, &teinte)) {
         return 0;
     }
     const int h = px(32);
@@ -101,12 +113,6 @@ int dessiner_pastille_normale(const Ctx &c, int x, int largeur_max) {
         return 0;
     }
     const ThemePrincipal &t = *g.theme;
-    std::uint32_t teinte = t.texte_3;
-    if (v.etat == climat::Etat::AuDessus || v.etat == climat::Etat::RecordChaud) {
-        teinte = t.avertissement;
-    } else if (v.etat == climat::Etat::EnDessous || v.etat == climat::Etat::RecordFroid) {
-        teinte = t.pluie;
-    }
     const int centre = c.y + c.h / 2;
     const int w = w_texte + 2 * pad;
     fond_de_puce(c.pc, x, centre - h / 2, w, h, teinte, 51, 166);

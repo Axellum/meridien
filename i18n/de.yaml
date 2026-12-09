@@ -670,3 +670,16 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "roue|Réglages": "Optionen"
 "roue|Alertes": "Warnung"
 "roue|Météo": "Wetter"
+
+# --- Écran : accueil, frises et colonne de la pluie (ADR-0032, 09/12/2026 ; contexte « pluie » : la force sous « Il pleut ») ---
+"Auj.": "Heute"
+"sec": "trocken"
+"nuages": "Wolken"
+"%s de jour": "%s Tageslicht"
+"Pas de pluie": "Kein Regen"
+"dans l'heure": "diese Stunde"
+"fin vers %s": "endet gegen %s"
+"pluie|faible": "leicht"
+"pluie|modérée": "mäßig"
+"pluie|forte": "stark"
+"raf. %d": "Böen %d"

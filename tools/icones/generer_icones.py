@@ -57,7 +57,7 @@ TAILLES_LUNE = (64, 112)  # phases de lune : un disque entier, donc moins de tai
 # 56, lune 64. Les autres (60, 84, 232, 80, 112 : 486 Ko) ne sont plus générées. Une place qui choisirait une taille absente
 # n'affiche rien et le dit : visuel::taille_* rend 0 (test_visuel_icones), main/ui_meteo_icones.cpp écrit « ICONE_ABSENTE » dans le
 # journal et le banc de rendu échoue sur ce mot. Remettre la taille ici, régénérer, et c'est réparé.
-EMBARQUEES_METEO = (44, 120, 168)
+EMBARQUEES_METEO = (44, 60, 120, 168)
 EMBARQUEES_INFO = (28, 40, 56)
 EMBARQUEES_LUNE = (64,)
 

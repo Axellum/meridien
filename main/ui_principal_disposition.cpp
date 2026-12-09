@@ -28,6 +28,10 @@ Rect en_pixels(const accueil::Rect &r) {
 
 void calculer_disposition() {
     if (g.est_accueil) {
+        disposer_b(); // l'accueil B (ADR-0032) : noyau pur accueil_b::disposer
+        return;
+    }
+    if (g.est_accueil) {
         const int ref_l = std::max(1, static_cast<int>(std::lround(static_cast<float>(g.largeur) / g.echelle)));
         const int ref_h = std::max(1, static_cast<int>(std::lround(static_cast<float>(g.hauteur) / g.echelle)));
         const accueil::Zones z = accueil::disposer(ref_l, ref_h, g.portrait);

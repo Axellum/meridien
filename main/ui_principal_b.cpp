@@ -1,0 +1,1517 @@
+// Écran principal, accueil B « la colonne de gauche » (ADR-0032, esquisse validée par Axel le 09/12/2026).
+//
+//   +-- maintenant ----------+-- pluie de l'heure --+-- heures : une colonne par heure -----------------------+
+//   | lieu          [alerte] |  Il pleut, modérée   |  icône, traits des nuages, température, lumière,       |
+//   | 10:40  mercredi        |  bâtonnets 5 min     |  pluie, vent, heure                                    |
+//   | (icône) 11°  Averse    |  fin vers 11 h 20    |                                                        |
+//   | [pastilles]            +----------------------+--------------------------------------------------------+
+//   +-- vent --+-- pression --+  sept jours : nom, icône, nuages par 3 h, max / min et bande, lumière,            |
+//   +-- humid.-+-- nuages ----+  heures de soleil, pluie heure par heure, cumul, vent                              |
+//   +-- soleil : arc, lever, coucher, UV | lune ---------------------------------------------------------------------+
+//
+// En portrait, la colonne de gauche passe en haut (maintenant, tuiles, soleil), puis les heures et les jours. La mise en page est
+// calculée par le noyau pur (accueil_b::disposer, testé sur le PC) en unités de la 7B (1024 x 600), mises à l'échelle par
+// min(largeur / 1024, hauteur / 600) ; la place en plus va aux frises. Positions et tailles de texte : celles de l'esquisse.
+//
+// Deux sortes de dessins (ui_frises.h) : les FORMES (verre des cartes, cadres des tuiles, lueurs des colonnes, traits des nuages,
+// points de la lumière, bâtonnets de pluie) sont peintes une fois dans l'image du fond (cuire_formes_b) et ne coûtent plus rien au
+// repeint ; le reste (texte, icônes, courbes, flèches, arc du soleil) est dessiné par chaque zone. Rien n'est animé. Une valeur
+// inconnue n'est pas dessinée (ou « — ») : rien n'est inventé.
+#include "ui_principal_interne.h"
+
+#include <cstdlib>
+#include <cstring>
+#include <new>
+
+#include "ecran/accueil_frises.hpp"
+#include "ecran/grandeurs.hpp"
+#include "ui_frises.h"
+
+namespace ecran {
+namespace principal {
+
+namespace fu = frises_ui;
+namespace fr = frises;
+
+namespace {
+
+// Les formes de tout l'accueil : environ 1 100 sur la 7B (sept jours de 24 bâtonnets, 24 traits de nuages et une trentaine de points
+// de lumière chacun). Au-delà, le journal le dit et le dessin reste juste mais incomplet.
+constexpr int FORMES_MAX = 2400;
+
+// L'état de l'accueil B qui ne tient pas dans la RAM interne : alloué une fois (malloc de plus de 256 octets : la PSRAM), jamais rendu
+// (une reconstruction de l'écran le réutilise).
+struct EtatB {
+    fr::ColonneHeure heures[fr::COLONNES_HEURES_MAX];
+    int nh = 0;
+    bool nouveau_jour[fr::COLONNES_HEURES_MAX] = {};
+    char etiquette[fr::COLONNES_HEURES_MAX][16] = {};
+    fr::ColonneJour jours[fr::COLONNES_JOURS_MAX];
+    int nj = 0;
+    bool aujourdhui = false; // la première colonne des jours est aujourd'hui
+    char nom_jour[fr::COLONNES_JOURS_MAX][16] = {};
+    fr::PluieHeure pluie;
+    int sommet_lumiere = fr::SOMMET_LUMIERE_MIN;
+    fu::GeoHeures geo_h;
+    fu::GeoJours geo_j;
+    fu::Forme formes[FORMES_MAX];
+    int nb_formes = 0;
+    bool formes_pleines = false;
+    std::uint32_t cle_formes = 0; // ce que montrent les formes (recalculée à chaque préparation)
+    std::uint32_t cle_cuite = 0;  // ce que montre l'image du fond
+    std::uint32_t groupe[5] = {}; // empreinte des formes par carte (maintenant, tuiles, soleil, heures, jours)
+    std::uint32_t groupe_cuit[5] = {};
+};
+
+EtatB *s_etat = nullptr;
+
+EtatB *etat() {
+    if (s_etat == nullptr) {
+        void *m = std::malloc(sizeof(EtatB));
+        if (m != nullptr) {
+            s_etat = new (m) EtatB();
+        } else {
+            LV_LOG_WARN("ACCUEIL_B : pas de mémoire pour l'état (%u octets)", static_cast<unsigned>(sizeof(EtatB)));
+        }
+    }
+    return s_etat;
+}
+
+// La palette des frises ; grisée quand la météo est périmée, comme le thème de la météo (accueil::theme_grise).
+const fr::PaletteFrises &palette() {
+    static fr::PaletteFrises grisee = {};
+    static const fr::PaletteFrises *source = nullptr;
+    static std::uint32_t fond = 0;
+    const fr::PaletteFrises &p = fr::palette_de(*g.theme);
+    if (!g.e.meteo.perimee) {
+        return p;
+    }
+    if (source != &p || fond != g.theme->carte) {
+        grisee = fr::palette_grisee(p, g.theme->carte);
+        source = &p;
+        fond = g.theme->carte;
+    }
+    return grisee;
+}
+
+Rect en_rect(const accueil_b::Rect &r) { return {r.x, r.y, r.w, r.h}; }
+
+bool vide(const Rect &r) { return r.w <= 0 || r.h <= 0; }
+
+// Texte posé par sa ligne de base et centré sur `cx`.
+void texte_centre(const dz::Pinceau &pc, const Police &p, const char *s, int cx, int base, int w, std::uint32_t rgb) {
+    texte_base(pc, p, s, cx - w / 2, base, w, LV_TEXT_ALIGN_CENTER, rgb);
+}
+
+// Texte posé par sa ligne de base et aligné à droite sur `x_droite`.
+void texte_droite(const dz::Pinceau &pc, const Police &p, const char *s, int x_droite, int base, int w,
+                  std::uint32_t rgb) {
+    texte_base(pc, p, s, x_droite - w, base, w, LV_TEXT_ALIGN_RIGHT, rgb);
+}
+
+// Valeur et unité (« 24 km/h ») posées par leur ligne de base à partir de `x` ; rend le bord droit.
+int valeur_unite(const dz::Pinceau &pc, const Police &pv, const char *valeur, const Police &pu, const char *unite,
+                 int x, int base, std::uint32_t rgb) {
+    const int wv = dz::largeur_texte(pv, valeur);
+    texte_base(pc, pv, valeur, x, base, wv + ub(4), LV_TEXT_ALIGN_LEFT, rgb);
+    int fin = x + wv;
+    if (unite != nullptr && unite[0] != '\0') {
+        const int wu = dz::largeur_texte(pu, unite);
+        texte_base(pc, pu, unite, fin + ub(3), base, wu + ub(4), LV_TEXT_ALIGN_LEFT, rgb);
+        fin += ub(3) + wu;
+    }
+    return fin;
+}
+
+std::int64_t jour_local(std::int64_t instant_s) { return ecran::heure::numero_jour_local(instant_s, fuseau()); }
+
+// L'heure dans une phrase : « 11 h 20 » en français, « 11:20 » ailleurs.
+void heure_phrase(char *sortie, std::size_t n, std::int64_t instant_s) {
+    accueil::formater_heure_phrase(heure_du(instant_s), en_francais(), sortie, n);
+}
+
+// Première lettre en capitale (ASCII seulement : « jeu » -> « Jeu » ; « Çar » l'est déjà).
+void capitale(char *s) {
+    if (s[0] >= 'a' && s[0] <= 'z') {
+        s[0] = static_cast<char>(s[0] - 'a' + 'A');
+    }
+}
+
+} // namespace
+
+int ub(float unites_7b) { return fu::u(unites_7b, g.b.k_pm); }
+
+// ---- polices --------------------------------------------------------------------------------------------------------------------
+//
+// Les tailles de l'esquisse (unités de la 7B) : l'heure 50, la température 60 (58 en portrait), les valeurs 24 et 22, le lieu, le
+// texte du moment et les températures des heures 19, la date et les noms des jours 18, l'arc du soleil 16, le petit texte 15, 14 et
+// 13, les lettres de la boussole et des étages de nuages 10. Onze polices, partagées avec les autres pages quand la taille est la même.
+
+namespace {
+Police police_b(const std::uint8_t *ttf, std::size_t taille, float unites) {
+    Police p;
+    p.px = std::max(6, ub(unites));
+    p.f = ressources::police(ttf, taille, p.px);
+    return p;
+}
+} // namespace
+
+bool creer_polices_b(const std::uint8_t *ttf, std::size_t taille) {
+    g.b.k_pm = accueil_b::disposer(g.largeur, g.hauteur, true).k_pm;
+    g.heure = police_b(ttf, taille, 50);
+    g.temperature = police_b(ttf, taille, g.portrait ? 58 : 60);
+    g.titre = police_b(ttf, taille, 24);
+    g.corps = police_b(ttf, taille, 19);
+    g.petit = police_b(ttf, taille, 15);
+    g.mini = police_b(ttf, taille, 14);
+    g.micro = police_b(ttf, taille, 13);
+    g.b22 = police_b(ttf, taille, 22);
+    g.b18 = police_b(ttf, taille, 18);
+    g.b16 = police_b(ttf, taille, 16);
+    g.b10 = police_b(ttf, taille, 10);
+    return g.heure.f != nullptr && g.temperature.f != nullptr && g.titre.f != nullptr && g.corps.f != nullptr &&
+           g.petit.f != nullptr && g.mini.f != nullptr && g.micro.f != nullptr && g.b22.f != nullptr &&
+           g.b18.f != nullptr && g.b16.f != nullptr && g.b10.f != nullptr;
+}
+
+// ---- mise en page ---------------------------------------------------------------------------------------------------------------
+
+bool pastilles_b() {
+    // La pastille du mode dit toujours quelque chose (« Auto · Météo » par défaut) : la rangée est là dès que le mode est connu.
+    const char *mode = accueil::phrase_pastille(g.mode.raison, g.mode.profil);
+    return (mode != nullptr && mode[0] != '\0') || g.e.normale.etat != climat::Etat::Aucun || g.e.meteo.exemple ||
+           g.e.meteo.perimee;
+}
+
+void disposer_b() {
+    g.b_pastilles = pastilles_b();
+    g.b = accueil_b::disposer(g.largeur, g.hauteur, g.b_pastilles);
+    const accueil_b::Disposition &d = g.b;
+    const Rect carte = en_rect(d.carte);
+    // La carte « maintenant » en trois zones qui la pavent : le lieu (36 unités), l'heure et la date, la météo du moment (et la rangée
+    // des pastilles en paysage). En portrait l'heure est à gauche, la météo à droite.
+    const int y_lieu = carte.y + ub(36);
+    g.rect[Z_BARRE] = {carte.x, carte.y, carte.w, y_lieu - carte.y};
+    if (d.portrait) {
+        const int x_milieu = carte.x + ub(286);
+        g.rect[Z_HORLOGE] = {carte.x, y_lieu, x_milieu - carte.x, carte.y + carte.h - y_lieu};
+        g.rect[Z_MAINTENANT] = {x_milieu, y_lieu, carte.x + carte.w - x_milieu, carte.y + carte.h - y_lieu};
+    } else {
+        const int y_meteo = carte.y + ub(94);
+        g.rect[Z_HORLOGE] = {carte.x, y_lieu, carte.w, y_meteo - y_lieu};
+        g.rect[Z_MAINTENANT] = {carte.x, y_meteo, carte.w, carte.y + carte.h - y_meteo};
+    }
+    g.rect[Z_TUILES] = en_rect(d.bloc_tuiles);
+    g.rect[Z_SOLEIL] = en_rect(d.soleil);
+    g.rect[Z_PLUIE] = en_rect(d.colonne);
+    g.rect[Z_HEURES] = en_rect(d.frise);
+    g.rect[Z_SEMAINE] = en_rect(d.jours);
+    g.rect[Z_BANDEAU] = {};
+    g.extra_h = 0;
+    g.bas_en_bande = false;
+    // L'alerte orange ou rouge (ADR-0015 règle 1) prend la place des quatre tuiles : une grande carte qui reçoit l'appui.
+    g.rect_alerte = g.composition == accueil::Composition::AlerteAgrandie ? g.rect[Z_TUILES] : Rect{};
+    g.rect_tuile = {};
+}
+
+// ---- pastilles -------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// Une pastille de verre teinté (fond 20 %, filet 65 %) avec son texte en `petit`, jamais réduit (consigne du 09/12/2026) : coupé par
+// « … » si `largeur` ne suffit pas. Rend le bord droit (`x` si rien n'a été dessiné).
+int pilule(const dz::Pinceau &pc, int x, int cy, int largeur, const char *texte, std::uint32_t teinte) {
+    const int h = ub(26);
+    const int pad = ub(10);
+    if (texte == nullptr || texte[0] == '\0' || largeur <= 2 * pad) {
+        return x;
+    }
+    const Ajuste a = ajuster({&g.petit}, texte, largeur - 2 * pad);
+    const int w_texte = std::min(largeur - 2 * pad, dz::largeur_texte(*a.police, a.texte));
+    const int w = w_texte + 2 * pad;
+    fond_de_puce(pc, x, cy - h / 2, w, h, teinte, 51, 166);
+    dz::texte(pc, *a.police, a.texte, x + pad, cy - dz::hauteur_ligne(*a.police) / 2, w_texte + ub(4),
+              LV_TEXT_ALIGN_LEFT, g.theme->texte);
+    return x + w;
+}
+
+int largeur_pilule(const char *texte) {
+    return texte == nullptr || texte[0] == '\0' ? 0 : dz::largeur_texte(g.petit, texte) + 2 * ub(10);
+}
+
+// La rangée des pastilles, de `x` à `x_fin`, centrée sur `cy` : à gauche le mode (et « Auto en pause »), puis la normale ; à droite
+// les données périmées et « Exemple ». RIEN n'est masqué et aucune police n'est réduite (consigne du 09/12/2026, en attendant le choix
+// d'Axel sur les images) : quand tout ne tient pas, les données périmées prennent leur forme courte, puis le mode et la normale sont
+// coupés par « … » au prorata de leur longueur, enfin les données périmées, jamais sous deux lettres.
+void dessiner_rangee(const dz::Pinceau &pc, int x, int x_fin, int cy) {
+    const ThemePrincipal &t = *g.theme;
+    const VueMeteo &m = g.e.meteo;
+    const int ecart = ub(6);
+    const char *mode = texte_principal::t(accueil::phrase_pastille(g.mode.raison, g.mode.profil));
+    const char *pause = g.mode.epingle ? texte_principal::t(accueil::PHRASE_AUTO_EN_PAUSE) : "";
+    char normale[96] = {};
+    std::uint32_t teinte_normale = 0;
+    if (!phrase_normale(normale, sizeof normale, &teinte_normale)) {
+        normale[0] = '\0';
+    }
+    char perimee[96] = {};
+    if (m.perimee) {
+        char hhmm[16];
+        fmt_hhmm(hhmm, sizeof hhmm, m.instant_s);
+        std::snprintf(perimee, sizeof perimee, texte_principal::t("Données de %s · périmées"), hhmm);
+    }
+    const char *exemple = m.exemple ? texte_principal::t(texte_principal::kExemple) : "";
+    const int w_pause = pause[0] != '\0' ? dz::largeur_texte(g.mini, pause) : 0;
+    const int w_exemple = largeur_pilule(exemple);
+    int w[3] = {largeur_pilule(mode), largeur_pilule(normale), largeur_pilule(perimee)}; // celles qu'on peut couper
+    const auto total = [&] {
+        int somme = w_pause + w_exemple;
+        int n = (w_pause > 0 ? 1 : 0) + (w_exemple > 0 ? 1 : 0);
+        for (const int v : w) {
+            somme += v;
+            n += v > 0 ? 1 : 0;
+        }
+        return somme + ecart * std::max(0, n - 1);
+    };
+    if (total() > x_fin - x && m.perimee) {
+        std::snprintf(perimee, sizeof perimee, "%s", texte_principal::t(texte_principal::kPerimee));
+        w[2] = largeur_pilule(perimee);
+    }
+    // Coupées d'abord : le mode et la normale (au prorata) ; puis seulement les données périmées, qui disent que les valeurs ne sont
+    // pas à croire. « Exemple » ne l'est jamais. Ce qui ne tient toujours pas déborde de la carte, et le banc le signale.
+    const int plancher = 2 * ub(10) + ub(24); // deux lettres et « … »
+    for (const int premier : {0, 2}) {
+        const int dernier = premier == 0 ? 1 : 2;
+        const int exces = total() - (x_fin - x);
+        int souple = 0;
+        for (int i = premier; i <= dernier; ++i) {
+            souple += std::max(0, w[i] - plancher);
+        }
+        for (int i = premier; i <= dernier && exces > 0 && souple > 0; ++i) {
+            if (w[i] > plancher) {
+                w[i] -= std::min(w[i] - plancher, ((w[i] - plancher) * exces + souple - 1) / souple);
+            }
+        }
+    }
+    int gauche = x;
+    if (w[0] > 0) {
+        gauche = pilule(pc, gauche, cy, w[0], mode, teinte_du_mode(t)) + ecart;
+    }
+    if (w_pause > 0) {
+        dz::texte(pc, g.mini, pause, gauche, cy - dz::hauteur_ligne(g.mini) / 2, w_pause + ub(4), LV_TEXT_ALIGN_LEFT,
+                  t.texte_3);
+        gauche += w_pause + ecart;
+    }
+    if (w[1] > 0) {
+        gauche = pilule(pc, gauche, cy, w[1], normale, teinte_normale) + ecart;
+    }
+    // À droite : les données périmées puis « Exemple », collées au bord ; jamais par-dessus la gauche.
+    int xd = std::max(gauche, x_fin - (w[2] + w_exemple + (w[2] > 0 && w_exemple > 0 ? ecart : 0)));
+    if (w[2] > 0) {
+        xd = pilule(pc, xd, cy, w[2], perimee, t.avertissement) + ecart;
+    }
+    if (w_exemple > 0) {
+        // « Exemple » : pleine, couleur d'avertissement (comme sur l'accueil d'avant).
+        dz::rect(pc, xd, cy - ub(13), w_exemple, ub(26), ub(13), t.avertissement);
+        dz::texte(pc, g.petit, exemple, xd, cy - dz::hauteur_ligne(g.petit) / 2, w_exemple, LV_TEXT_ALIGN_CENTER,
+                  t.texte_sur_couleur);
+    }
+}
+
+// Le triangle d'alerte d'une pastille pleine (la police n'a pas « ⚠ ») : `x`, `y` le coin haut gauche d'une boîte de 14 unités.
+void triangle_alerte(const dz::Pinceau &pc, int x, int y, std::uint32_t rgb, std::uint32_t fond) {
+    dz::triangle(pc, x + ub(7), y, x + ub(14), y + ub(13), x, y + ub(13), rgb);
+    const int tige = std::max(1, ub(1.6F));
+    dz::rect(pc, x + ub(6.3F), y + ub(4), tige, ub(5), 0, fond);
+    dz::rect(pc, x + ub(6.3F), y + ub(10.2F), tige, tige, 0, fond);
+}
+
+// La place de la pastille d'alerte en haut à droite de la carte « maintenant » pour le texte `texte` (et « +N ») : pleine, de la
+// couleur du niveau, comme l'esquisse. Le lieu garde au moins 35 % de la carte.
+PlaceOfficielle placer_pilule_alerte(const char *texte, unsigned autres) {
+    PlaceOfficielle p;
+    const Rect carte = en_rect(g.b.carte);
+    if (vide(carte)) {
+        return p;
+    }
+    p.h = ub(26);
+    p.y = carte.y + ub(8);
+    const int droite = carte.x + carte.w - ub(10);
+    const int largeur_max = carte.w - ub(10) - std::max(ub(36) + carte.w * 35 / 100, carte.w / 2);
+    int d_autres = 0;
+    if (autres > 0) {
+        std::snprintf(p.autres, sizeof p.autres, "+%u", autres);
+        d_autres = std::max(ub(20), dz::largeur_texte(g.micro, p.autres) + ub(8));
+    }
+    const int x_texte = ub(28);
+    const int fixe = x_texte + ub(10) + (d_autres > 0 ? d_autres + ub(6) : 0);
+    const int texte_max = largeur_max - fixe;
+    if (texte_max >= ub(30) && texte != nullptr && texte[0] != '\0') {
+        const Ajuste a = ajuster({&g.petit, &g.mini, &g.micro}, texte, texte_max);
+        std::snprintf(p.texte, sizeof p.texte, "%s", a.texte);
+        p.police = a.police;
+        p.w_texte = std::min(texte_max, dz::largeur_texte(*a.police, a.texte));
+        p.x_texte = x_texte;
+    }
+    p.w = (p.w_texte > 0 ? x_texte + p.w_texte : ub(24)) + ub(10) + (d_autres > 0 ? d_autres + ub(6) : 0);
+    if (d_autres > 0) {
+        p.d_autres = d_autres;
+        p.x_autres = p.w - ub(6) - d_autres;
+    }
+    p.x = droite - p.w;
+    p.ok = true;
+    return p;
+}
+
+void dessiner_pilule_alerte(const dz::Pinceau &pc, const PlaceOfficielle &p, int x, int y, std::uint32_t fond,
+                            bool appuyee) {
+    const ThemePrincipal &t = *g.theme;
+    const std::uint32_t encre = palette().pilule_texte;
+    dz::rect(pc, x, y, p.w, p.h, p.h / 2, fond);
+    if (appuyee) {
+        dz::rect(pc, x, y, p.w, p.h, p.h / 2, t.texte_sur_couleur, 70);
+    }
+    triangle_alerte(pc, x + ub(9), y + p.h / 2 - ub(7), encre, fond);
+    const int centre = y + p.h / 2;
+    if (p.w_texte > 0 && p.police != nullptr) {
+        dz::texte(pc, *p.police, p.texte, x + p.x_texte, centre - dz::hauteur_ligne(*p.police) / 2, p.w_texte + ub(4),
+                  LV_TEXT_ALIGN_LEFT, encre);
+    }
+    if (p.d_autres > 0) {
+        dz::disque(pc, x + p.x_autres + p.d_autres / 2, centre, p.d_autres / 2, encre);
+        dz::texte(pc, g.micro, p.autres, x + p.x_autres, centre - dz::hauteur_ligne(g.micro) / 2, p.d_autres,
+                  LV_TEXT_ALIGN_CENTER, fond);
+    }
+}
+
+// Le texte de l'alerte officielle : le titre de l'émetteur, suivi de la fenêtre « 14–22 h » quand l'alerte tient dans un jour.
+void texte_officielle_b(char *sortie, std::size_t n) {
+    const vigie::Bandeau &b = g.e.bandeau;
+    char fenetre[24] = {};
+    if (b.debut_s > 0 && b.fin_s > 0) {
+        accueil::formater_fenetre(heure_du(b.debut_s), heure_du(b.fin_s), en_francais(), fenetre, sizeof fenetre);
+    }
+    if (fenetre[0] != '\0') {
+        std::snprintf(sortie, n, "%s%s%s", b.texte, POINT_MEDIAN, fenetre);
+    } else {
+        std::snprintf(sortie, n, "%s", b.texte);
+    }
+}
+
+} // namespace
+
+bool dans_les_heures_b(int x, int y) {
+    const accueil_b::Rect &r = g.b.heures;
+    return r.w > 0 && r.h > 0 && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+PlaceOfficielle placer_pastille_b() {
+    const vigie::Bandeau &b = g.e.bandeau;
+    if (!b.present) {
+        return {};
+    }
+    if (g.composition == accueil::Composition::AlerteAgrandie && !vide(g.rect_alerte)) {
+        return placer_carte_alerte(g.rect_alerte);
+    }
+    char texte[vigie::BANDEAU_TEXTE_CAP + 32];
+    texte_officielle_b(texte, sizeof texte);
+    PlaceOfficielle p = placer_pilule_alerte(texte, b.autres);
+    if (p.ok && p.w_texte > 0 && std::strcmp(p.texte, texte) != 0) {
+        // Coupé : le titre seul, la fenêtre partira avant lui.
+        p = placer_pilule_alerte(b.texte, b.autres);
+    }
+    return p;
+}
+
+void dessiner_pastille_b(const dz::Pinceau &pc, lv_obj_t *objet, const lv_area_t &a) {
+    const PlaceOfficielle &p = g.officielle;
+    dessiner_pilule_alerte(pc, p, a.x1, a.y1, couleur_officielle(*g.theme, static_cast<int>(g.e.bandeau.niveau)),
+                           lv_obj_has_state(objet, LV_STATE_PRESSED));
+}
+
+// ---- les données des frises ---------------------------------------------------------------------------------------------------
+
+namespace {
+
+// Le lever et le coucher d'aujourd'hui : ceux de la météo s'ils sont du jour, sinon ceux calculés pour le lieu (soleil.hpp). Faux si
+// ni l'un ni l'autre (nuit ou jour polaire, lieu inconnu).
+bool lever_coucher_du_jour(std::int64_t *lever_s, std::int64_t *coucher_s) {
+    const VueMeteo &m = g.e.meteo;
+    const std::int64_t maintenant = g.e.maintenant_s;
+    if (m.lever_s > 0 && m.coucher_s > m.lever_s &&
+        (maintenant <= 0 || jour_local(m.lever_s) == jour_local(maintenant))) {
+        *lever_s = m.lever_s;
+        *coucher_s = m.coucher_s;
+        return true;
+    }
+    if (!g.e.position_connue || maintenant <= 0) {
+        return false;
+    }
+    const ecran::heure::HeureLocale h = heure_du(maintenant);
+    const soleil::LeverCoucher lc =
+        soleil::lever_coucher(g.e.latitude_deg, g.e.longitude_deg, h.an, h.mois, h.jour, h.decalage_s);
+    if (lc.situation != soleil::Situation::Normal) {
+        return false;
+    }
+    *lever_s = lc.lever_s;
+    *coucher_s = lc.coucher_s;
+    return true;
+}
+
+// La pluie de l'heure : la pluie proche des prévisions (radar par 5 min ou modèle par 15 min), sinon les quarts d'heure de la météo
+// (un cumul de 15 min fois 4 : la même intensité). Rien de connu : genre Inconnu.
+fr::PluieHeure pluie_de_l_heure() {
+    const visuel::Previsions *p = g.e.previsions;
+    const VueMeteo &m = g.e.meteo;
+    const std::int64_t maintenant = g.e.maintenant_s;
+    if (p != nullptr && p->nb_proche > 0 && p->proche_pas_s > 0) {
+        return fr::pluie_de_l_heure(p->proche_cent_mm_h, p->nb_proche, p->proche_debut_s, p->proche_pas_s, maintenant);
+    }
+    if (m.connue && !m.perimee && m.nb_quarts > 0) {
+        std::int16_t v[visuel::VUE_QUARTS_MAX];
+        const int n = std::min(m.nb_quarts, visuel::VUE_QUARTS_MAX);
+        for (int i = 0; i < n; ++i) {
+            v[i] = static_cast<std::int16_t>(fr::quart_en_cent_mm_h(m.quarts_dix_mm[i]));
+        }
+        const fr::PluieHeure r = fr::pluie_de_l_heure(v, n, m.quarts_debut_s, 900, maintenant);
+        if (r.genre != fr::Genre::Inconnu) {
+            return r;
+        }
+    }
+    if (m.connue && !m.perimee) {
+        // Ni radar ni quarts d'heure : la phrase de l'appareil (« il pleut », « dans 25 min », « rien dans 2 h ») et la force de
+        // l'heure en cours, sans bâtonnets.
+        int heure = INCONNU_DIX;
+        for (int i = 0; i < m.nb_heures && i < visuel::VUE_HEURES_MAX; ++i) {
+            const visuel::HeurePrevue &h = m.heures[i];
+            if (h.instant_s <= maintenant && maintenant < h.instant_s + fr::HEURE_S) {
+                heure = connu(h.pluie_dix_mm) && h.pluie_dix_mm >= 0 ? h.pluie_dix_mm * 10 : INCONNU_DIX;
+                break;
+            }
+        }
+        return fr::pluie_sans_pas(m.pluie_dans_min, heure);
+    }
+    return {};
+}
+
+void preparer_colonnes(EtatB &e) {
+    const VueMeteo &m = g.e.meteo;
+    const visuel::Previsions *p = g.e.previsions;
+    const std::int64_t maintenant = g.e.maintenant_s;
+    const fr::Lieu lieu{g.e.position_connue, g.e.latitude_deg, g.e.longitude_deg};
+    e.nh = (m.connue || p != nullptr) ? fr::colonnes_heures(p, m, maintenant, lieu, e.heures, g.b.n_heures) : 0;
+    for (int i = 0; i < e.nh; ++i) {
+        const ecran::heure::HeureLocale h = heure_du(e.heures[i].instant_s);
+        e.nouveau_jour[i] = h.heure == 0 && i > 0;
+        if (e.nouveau_jour[i]) {
+            visuel::jour_court(i18n::langue_courante(), h.jour_semaine, e.etiquette[i], sizeof e.etiquette[i]);
+            capitale(e.etiquette[i]);
+        } else {
+            accueil::formater_heure_phrase(h, en_francais(), e.etiquette[i], sizeof e.etiquette[i]);
+            // « 11 h 00 » n'arrive pas (heures rondes) ; en anglais « 11:00 ».
+        }
+    }
+    std::int64_t lever = 0, coucher = 0;
+    const int duree_min = lever_coucher_du_jour(&lever, &coucher) ? static_cast<int>((coucher - lever) / 60) : -1;
+    e.nj = (m.connue || p != nullptr) ? fr::colonnes_jours(p, m, maintenant, duree_min, e.jours, g.b.n_jours) : 0;
+    e.aujourdhui = e.nj > 0 && maintenant > 0 && jour_local(e.jours[0].date_s) == jour_local(maintenant);
+    for (int i = 0; i < e.nj; ++i) {
+        if (i == 0 && e.aujourdhui) {
+            std::snprintf(e.nom_jour[i], sizeof e.nom_jour[i], "%s", texte_principal::t("Auj."));
+            continue;
+        }
+        const ecran::heure::HeureLocale h = heure_du(e.jours[i].date_s + 12 * 3600);
+        char court[12] = {};
+        visuel::jour_court(i18n::langue_courante(), h.jour_semaine, court, sizeof court);
+        capitale(court);
+        std::snprintf(e.nom_jour[i], sizeof e.nom_jour[i], "%s %d", court, h.jour);
+    }
+    e.pluie = pluie_de_l_heure();
+    // Le sommet de la ligne de la lumière : le ciel clair du midi solaire au lieu (le milieu du lever et du coucher ; sans eux, midi
+    // UTC). Sans lieu : 45° N, 0° E, une échelle et pas une mesure.
+    const std::int64_t midi =
+        duree_min > 0 ? (lever + coucher) / 2 : (maintenant > 0 ? maintenant / 86400 * 86400 + 43200 : 43200);
+    e.sommet_lumiere = lieu.connu ? fr::sommet_lumiere(midi, lieu.latitude_deg, lieu.longitude_deg)
+                                  : fr::sommet_lumiere(midi, 45.0, 0.0);
+}
+
+// Le verre d'une carte : le fond et un filet de 1 unité dedans.
+void carte_verre(fu::Formes &fs, const Rect &r, float rayon, const fr::Teinte &fond) {
+    if (vide(r)) {
+        return;
+    }
+    const fr::PaletteFrises &p = palette();
+    const float k = static_cast<float>(g.b.k_pm) / 1000.0F;
+    fu::rect(fs, static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h),
+             rayon * k, fond.rgb, fond.opa);
+    fu::cadre(fs, static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w), static_cast<float>(r.h),
+              rayon * k, std::max(1.0F, k), p.filet_verre.rgb, p.filet_verre.opa);
+}
+
+enum Groupe { G_CARTE, G_TUILES, G_SOLEIL, G_HEURES, G_JOURS, G_NOMBRE };
+
+std::uint32_t empreinte_formes(const fu::Forme *f, int n) {
+    Empreinte e;
+    const auto *octets = reinterpret_cast<const unsigned char *>(f);
+    const std::size_t taille = static_cast<std::size_t>(n) * sizeof(fu::Forme);
+    for (std::size_t i = 0; i < taille; i += 4) {
+        std::uint32_t v = 0;
+        std::memcpy(&v, octets + i, std::min<std::size_t>(4, taille - i));
+        e.u(v);
+    }
+    return e.h;
+}
+
+void preparer_formes(EtatB &e) {
+    const fr::PaletteFrises &p = palette();
+    const ThemePrincipal &t = theme_meteo(); // grisé quand la météo est périmée
+    const accueil_b::Disposition &d = g.b;
+    const int k = d.k_pm;
+    const float kf = static_cast<float>(k) / 1000.0F;
+    fu::Formes fs{e.formes, 0, FORMES_MAX, false};
+    int debut[G_NOMBRE + 1] = {};
+    // La carte « maintenant ».
+    debut[G_CARTE] = fs.n;
+    carte_verre(fs, en_rect(d.carte), 14, p.verre);
+    // Les tuiles (cachées par la grande carte d'une alerte orange ou rouge).
+    debut[G_TUILES] = fs.n;
+    if (g.composition != accueil::Composition::AlerteAgrandie) {
+        const fr::Teinte cadres[4] = {p.cadre_vent, p.cadre_pression, p.cadre_humidite, p.cadre_nuages};
+        for (int i = 0; i < accueil_b::T_NOMBRE; ++i) {
+            const Rect r = en_rect(d.tuiles[i]);
+            fu::rect(fs, static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w),
+                     static_cast<float>(r.h), 12 * kf, p.verre_frise.rgb, p.verre.opa * 3 / 4);
+            fu::cadre(fs, static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w),
+                      static_cast<float>(r.h), 12 * kf, std::max(1.0F, 1.6F * kf), cadres[i].rgb, cadres[i].opa);
+        }
+    }
+    // Le soleil.
+    debut[G_SOLEIL] = fs.n;
+    carte_verre(fs, en_rect(d.soleil), 12, p.verre);
+    // La carte des heures : son verre, la colonne de la pluie de l'heure (fond et cadre de l'accent, bâtonnets), la frise.
+    debut[G_HEURES] = fs.n;
+    carte_verre(fs, en_rect(d.heures), 14, p.verre_frise);
+    const Rect col = en_rect(d.colonne);
+    if (!vide(col)) {
+        fu::rect(fs, static_cast<float>(col.x), static_cast<float>(col.y), static_cast<float>(col.w),
+                 static_cast<float>(col.h), 12 * kf, p.fond_maintenant.rgb, p.fond_maintenant.opa);
+        fu::cadre(fs, static_cast<float>(col.x), static_cast<float>(col.y), static_cast<float>(col.w),
+                  static_cast<float>(col.h), 12 * kf, std::max(1.0F, 2 * kf), p.accent, 255);
+        const fr::PluieHeure &ph = e.pluie;
+        if (ph.genre != fr::Genre::Inconnu && ph.n > 0) {
+            const float base = static_cast<float>(col.y + col.h) - 50 * kf;
+            const float haut = static_cast<float>(col.y) + 56 * kf;
+            int v[12];
+            for (int i = 0; i < ph.n && i < 12; ++i) {
+                v[i] = ph.cent_mm_h[i];
+            }
+            fu::batons(fs, static_cast<float>(col.x) + 12 * kf, static_cast<float>(col.w) - 24 * kf, base,
+                       base - haut - 4 * kf, v, std::min(ph.n, 12), 3 * kf, k, t);
+        }
+    }
+    e.geo_h =
+        fu::geometrie_heures({d.frise.x, d.frise.y, d.frise.w, d.frise.h}, e.heures, e.nh, fu::RANGS_HEURES_ACCUEIL, k);
+    fu::formes_heures(fs, e.geo_h, e.heures, e.nouveau_jour, fu::RANGS_HEURES_ACCUEIL, k, e.sommet_lumiere, t, p);
+    // Les jours.
+    debut[G_JOURS] = fs.n;
+    const fu::RangsJours &rj = d.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE;
+    e.geo_j = fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours, e.nj, rj, k);
+    fu::formes_jours(fs, e.geo_j, e.jours, e.aujourdhui, rj, k, e.sommet_lumiere, t, p);
+    debut[G_NOMBRE] = fs.n;
+    e.nb_formes = fs.n;
+    if (fs.plein && !e.formes_pleines) {
+        LV_LOG_WARN("ACCUEIL_B : plus de %d formes, les dernières ne sont pas dessinées", FORMES_MAX);
+    }
+    e.formes_pleines = fs.plein;
+    Empreinte tout;
+    for (int gr = 0; gr < G_NOMBRE; ++gr) {
+        e.groupe[gr] = empreinte_formes(e.formes + debut[gr], debut[gr + 1] - debut[gr]);
+        tout.u(e.groupe[gr]);
+    }
+    e.cle_formes = tout.h;
+}
+
+} // namespace
+
+void preparer_b(std::uint32_t *neuf) {
+    const VueMeteo &m = g.e.meteo;
+    EtatB *ep = etat();
+    if (ep != nullptr) {
+        preparer_colonnes(*ep);
+        preparer_formes(*ep);
+    }
+    const int langue = i18n::indice(i18n::langue_courante());
+    const std::uint32_t cle_fuseau = ecran::heure::cle_du_fuseau(fuseau());
+    const auto base = [&](Empreinte &e) {
+        e.u(static_cast<std::uint32_t>(langue));
+        e.u(m.connue);
+        e.u(m.perimee);
+        e.u(g.cle_disposition);
+    };
+    const auto rangee = [&](Empreinte &e) {
+        e.u(static_cast<std::uint32_t>(g.mode.raison));
+        e.u(static_cast<std::uint32_t>(g.mode.profil));
+        e.u(g.mode.epingle);
+        e.u(static_cast<std::uint32_t>(g.e.normale.etat));
+        e.u(static_cast<std::uint32_t>(g.e.normale.ecart_dix));
+        e.u(m.exemple);
+        e.i(m.perimee ? m.instant_s / 60 : 0);
+    };
+    {
+        Empreinte e;
+        base(e);
+        e.s(m.ville);
+        e.u(g.e.bandeau.present); // la pastille d'alerte réserve sa place à droite du lieu
+        e.u(g.e.bandeau.empreinte);
+        e.u(static_cast<std::uint32_t>(alerte_du_jour()));
+        if (g.b.portrait) {
+            rangee(e);
+        }
+        neuf[Z_BARRE] = e.h;
+    }
+    {
+        Empreinte e;
+        base(e);
+        e.u(g.e.heure_connue);
+        e.s(g.e.heure);
+        e.s(g.e.date);
+        e.s(g.e.date_attente);
+        e.i(g.e.maintenant_s > 0 ? jour_local(g.e.maintenant_s) : 0);
+        neuf[Z_HORLOGE] = e.h;
+    }
+    {
+        Empreinte e;
+        base(e);
+        e.u(m.code);
+        e.u(m.jour);
+        e.u(m.temp_dix);
+        e.u(m.ressenti_dix);
+        if (!g.b.portrait) {
+            rangee(e);
+        }
+        neuf[Z_MAINTENANT] = e.h;
+    }
+    {
+        Empreinte e;
+        base(e);
+        e.u(m.vent_dix_kmh);
+        e.u(m.rafales_dix_kmh);
+        e.u(m.direction_deg);
+        e.u(m.pression_dix_hpa);
+        e.u(m.tendance_dix_hpa_3h);
+        e.u(m.humidite_pct);
+        const visuel::Previsions *p = g.e.previsions;
+        e.u(p != nullptr ? static_cast<std::uint32_t>(p->nuages_total_pct) : 0xFFFFU);
+        e.u(p != nullptr ? static_cast<std::uint32_t>(p->nuages_bas_pct) : 0xFFFFU);
+        e.u(p != nullptr ? static_cast<std::uint32_t>(p->nuages_moyens_pct) : 0xFFFFU);
+        e.u(p != nullptr ? static_cast<std::uint32_t>(p->nuages_hauts_pct) : 0xFFFFU);
+        neuf[Z_TUILES] = e.h;
+    }
+    {
+        Empreinte e;
+        base(e);
+        e.u(cle_fuseau);
+        std::int64_t lever = 0, coucher = 0;
+        if (lever_coucher_du_jour(&lever, &coucher)) {
+            e.i(lever / 60);
+            e.i(coucher / 60);
+        }
+        e.u(m.uv_dix);
+        e.u(m.jour);
+        // Le point du soleil avance d'un pixel toutes les quelques minutes : la zone ne se repeint que quand il bouge.
+        const Rect &r = g.rect[Z_SOLEIL];
+        const int aw = std::max(1, r.w - ub(28) - ub(74));
+        if (g.e.maintenant_s > 0) {
+            const ecran::heure::HeureLocale h = heure_du(g.e.maintenant_s);
+            e.u(static_cast<std::uint32_t>((h.heure * 60 + h.minute) * aw / 1440));
+            e.u(static_cast<std::uint32_t>(visuel::phase_lune(g.e.maintenant_s).eclairement_pct));
+        }
+        neuf[Z_SOLEIL] = e.h;
+    }
+    {
+        Empreinte e;
+        base(e);
+        e.u(cle_fuseau);
+        if (ep != nullptr) {
+            const fr::PluieHeure &ph = ep->pluie;
+            e.u(static_cast<std::uint32_t>(ph.genre));
+            e.u(static_cast<std::uint32_t>(ph.force));
+            e.u(static_cast<std::uint32_t>(ph.dans_min));
+            e.i(ph.fin_s / 60);
+            e.i(ph.debut_s / 60);
+            e.u(static_cast<std::uint32_t>(ph.n));
+        }
+        neuf[Z_PLUIE] = e.h;
+    }
+    {
+        Empreinte e;
+        base(e);
+        e.u(cle_fuseau);
+        if (ep != nullptr) {
+            for (int i = 0; i < ep->nh; ++i) {
+                const fr::ColonneHeure &c = ep->heures[i];
+                e.i(c.instant_s);
+                e.u(c.temp_dix);
+                e.u(c.code);
+                e.u(c.jour);
+                e.u(c.vent_dix_kmh);
+                e.u(c.rafales_dix_kmh);
+                e.u(c.direction_deg);
+            }
+        }
+        neuf[Z_HEURES] = e.h;
+    }
+    {
+        Empreinte e;
+        base(e);
+        e.u(cle_fuseau);
+        if (ep != nullptr) {
+            e.u(ep->aujourdhui);
+            for (int i = 0; i < ep->nj; ++i) {
+                const fr::ColonneJour &c = ep->jours[i];
+                e.i(c.date_s);
+                e.u(c.code);
+                e.u(c.min_dix);
+                e.u(c.max_dix);
+                e.u(c.pluie_dix_mm);
+                e.u(c.ensoleillement_min);
+                e.u(c.vent_dix_kmh);
+                e.u(c.direction_deg);
+            }
+        }
+        neuf[Z_SEMAINE] = e.h;
+    }
+    neuf[Z_BANDEAU] = 0;
+}
+
+// ---- les formes : dessin direct et cuisson -----------------------------------------------------------------------------------
+
+void sur_dessin_fond_b(lv_event_t *evenement) {
+    if (g.b_cuit || !g.est_accueil) {
+        return;
+    }
+    const EtatB *e = s_etat;
+    if (e == nullptr) {
+        return;
+    }
+    const dz::Pinceau pc = {lv_event_get_layer(evenement), g.theme};
+    fu::dessiner_formes(pc, e->formes, e->nb_formes);
+}
+
+bool cuire_formes_b() {
+    EtatB *e = s_etat;
+    if (e == nullptr || g.ciel_image == nullptr) {
+        g.b_cuit = false;
+        return false;
+    }
+    Empreinte cle;
+    cle.u(e->cle_formes);
+    cle.u(g.ciel_haut);
+    cle.u(g.ciel_bas);
+    cle.u(static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(g.ciel_image)));
+    if (g.b_cuit && cle.h == e->cle_cuite) {
+        return false;
+    }
+    const bool deja = g.b_cuit;
+    e->cle_cuite = cle.h;
+    remplir_fond(g.ciel_image, g.ciel_haut, g.ciel_bas);
+    lv_layer_t couche;
+    lv_layer_init(&couche);
+    const lv_area_t tout = {0, 0, static_cast<int32_t>(g.ciel_image->header.w) - 1,
+                            static_cast<int32_t>(g.ciel_image->header.h) - 1};
+    couche.draw_buf = g.ciel_image;
+    couche.color_format = static_cast<lv_color_format_t>(g.ciel_image->header.cf);
+    couche.buf_area = tout;
+    couche._clip_area = tout;
+    couche.phy_clip_area = tout;
+    lv_draw_unit_send_event(nullptr, LV_EVENT_CHILD_CREATED, &couche);
+    fu::dessiner_formes({&couche, g.theme}, e->formes, e->nb_formes);
+    couche.all_tasks_added = true;
+    while (couche.draw_task_head != nullptr) {
+        lv_draw_dispatch_wait_for_request();
+        if (!lv_draw_dispatch_layer(lv_obj_get_display(g.ecran), &couche)) {
+            lv_draw_wait_for_finish();
+            lv_draw_dispatch_request();
+        }
+    }
+    lv_draw_unit_send_event(nullptr, LV_EVENT_SCREEN_LOAD_START, &couche);
+    lv_draw_unit_send_event(nullptr, LV_EVENT_CHILD_DELETED, &couche);
+    g.b_cuit = true;
+    // Seules les cartes dont les formes ont changé sont repeintes (le reste de l'image est retramé au même pixel). La première
+    // cuisson (après le premier écran dessiné en direct) ne change aucun pixel : rien à repeindre non plus... sauf si les formes
+    // ont changé entre-temps, ce que les empreintes disent.
+    const accueil_b::Disposition &d = g.b;
+    const Rect cartes[G_NOMBRE] = {en_rect(d.carte), en_rect(d.bloc_tuiles), en_rect(d.soleil), en_rect(d.heures),
+                                   en_rect(d.jours)};
+    for (int gr = 0; gr < G_NOMBRE; ++gr) {
+        if (!deja || e->groupe[gr] != e->groupe_cuit[gr]) {
+            if (deja && !vide(cartes[gr])) {
+                const lv_area_t zone = {cartes[gr].x, cartes[gr].y, cartes[gr].x + cartes[gr].w - 1,
+                                        cartes[gr].y + cartes[gr].h - 1};
+                lv_obj_invalidate_area(g.ecran, &zone);
+            }
+            e->groupe_cuit[gr] = e->groupe[gr];
+        }
+    }
+    return true;
+}
+
+// ---- zones ------------------------------------------------------------------------------------------------------------------
+
+namespace {
+
+// La carte « maintenant » : positions de l'esquisse, relatives au coin de la carte.
+void dessiner_lieu(const Ctx &c) {
+    const ThemePrincipal &t = *g.theme;
+    const VueMeteo &m = g.e.meteo;
+    const Rect carte = en_rect(g.b.carte);
+    // La place à droite : la pastille de l'alerte officielle (un objet à part) ou celle déduite de la météo (dessinée ici).
+    int droite = carte.x + carte.w - ub(10);
+    const Alerte al = alerte_du_jour();
+    PlaceOfficielle deduite;
+    if (g.e.bandeau.present && g.officielle.ok && !g.officielle.grande) {
+        droite = g.officielle.x - ub(8);
+    } else if (!g.e.bandeau.present && al != Alerte::AUCUNE) {
+        deduite = placer_pilule_alerte(texte_alerte(al), 0);
+        if (deduite.ok) {
+            dessiner_pilule_alerte(c.pc, deduite, deduite.x, deduite.y, couleur_alerte(t, al), false);
+            droite = deduite.x - ub(8);
+        }
+    }
+    const int cy = carte.y + ub(21);
+    int x_fin = carte.x + ub(10);
+    if (m.ville[0] != '\0') {
+        const int cote = ub(22);
+        icones::piece(c.pc.couche, Piece::epingle, cote, carte.x + ub(21) - cote / 2, cy - cote / 2, t.texte_2);
+        const int x_texte = carte.x + ub(36);
+        // En portrait la rangée des pastilles suit le lieu : il en garde au plus 40 %.
+        const int bord = g.b.portrait ? std::min(droite, x_texte + carte.w * 40 / 100) : droite;
+        const Ajuste a = ajuster({&g.corps, &g.petit}, m.ville, std::max(ub(30), bord - x_texte));
+        const int w = std::min(bord - x_texte, dz::largeur_texte(*a.police, a.texte));
+        texte_base(c.pc, *a.police, a.texte, x_texte, carte.y + ub(28), std::max(ub(30), w) + ub(4), LV_TEXT_ALIGN_LEFT,
+                   t.texte_2);
+        x_fin = x_texte + w;
+    }
+    if (g.b.portrait && g.b_pastilles) {
+        dessiner_rangee(c.pc, std::max(x_fin + ub(12), g.b.pastilles.x), droite, cy);
+    }
+}
+
+// Coupe `s` en deux lignes à un espace, chacune tenant dans `w` avec la police `p` ; la coupure la plus à droite qui tient. Faux si
+// aucune ne tient (un mot plus long que `w`, ou pas d'espace).
+bool couper_en_deux(const Police &p, const char *s, int w, char *l1, std::size_t n1, char *l2, std::size_t n2) {
+    const std::size_t n = std::strlen(s);
+    for (std::size_t i = n; i-- > 0;) {
+        if (s[i] != ' ') {
+            continue;
+        }
+        std::snprintf(l1, n1, "%.*s", static_cast<int>(i), s);
+        std::snprintf(l2, n2, "%s", s + i + 1);
+        if (dz::largeur_texte(p, l1) <= w) {
+            return dz::largeur_texte(p, l2) <= w;
+        }
+    }
+    return false;
+}
+
+// « mercredi » et « 9 décembre » : la date longue du lieu coupée après le nom du jour (avant lui en turc, où il vient à la fin).
+bool date_en_deux_lignes(char *l1, std::size_t n1, char *l2, std::size_t n2) {
+    if (!g.e.heure_connue || g.e.maintenant_s <= 0) {
+        return false;
+    }
+    const i18n::Langue langue = i18n::langue_courante();
+    const ecran::heure::HeureLocale h = heure_du(g.e.maintenant_s);
+    char complete[64];
+    if (visuel::formater_date(langue, h, complete, sizeof complete, false) == 0) {
+        return false;
+    }
+    const std::string_view jour = visuel::nom_jour_l(langue, h.jour_semaine);
+    std::snprintf(l1, n1, "%.*s", static_cast<int>(jour.size()), jour.data());
+    const std::string_view s(complete);
+    if (langue == i18n::Langue::Tr) {
+        // « 9 Aralık Çarşamba » : la date avant le nom du jour.
+        const std::size_t fin = s.size() > jour.size() + 1 ? s.size() - jour.size() - 1 : 0;
+        std::snprintf(l2, n2, "%.*s", static_cast<int>(fin), s.data());
+    } else {
+        std::size_t debut = std::min(jour.size(), s.size());
+        while (debut < s.size() && (s[debut] == ' ' || s[debut] == ',')) {
+            ++debut;
+        }
+        std::snprintf(l2, n2, "%.*s", static_cast<int>(s.size() - debut), s.data() + debut);
+    }
+    return l1[0] != '\0' && l2[0] != '\0';
+}
+
+void dessiner_horloge_b(const Ctx &c) {
+    const ThemePrincipal &t = *g.theme;
+    const Rect carte = en_rect(g.b.carte);
+    const bool portrait = g.b.portrait;
+    const char *heure = g.e.heure_connue ? g.e.heure : texte_principal::kHeureAbsente;
+    const int base_heure = carte.y + ub(portrait ? 102 : 86);
+    texte_base(c.pc, g.heure, heure, carte.x + ub(14), base_heure, ub(140), LV_TEXT_ALIGN_LEFT, t.texte);
+    const int x_date = carte.x + ub(156);
+    const int w_date = c.x + c.w - x_date - ub(6);
+    char l1[48], l2[64];
+    if (date_en_deux_lignes(l1, sizeof l1, l2, sizeof l2)) {
+        const Ajuste a1 = ajuster({&g.b18, &g.petit}, l1, w_date);
+        const Ajuste a2 = ajuster({&g.b18, &g.petit}, l2, w_date);
+        texte_base(c.pc, *a1.police, a1.texte, x_date, carte.y + ub(portrait ? 78 : 62), w_date + ub(4),
+                   LV_TEXT_ALIGN_LEFT, t.texte_3);
+        texte_base(c.pc, *a2.police, a2.texte, x_date, carte.y + ub(portrait ? 100 : 84), w_date + ub(4),
+                   LV_TEXT_ALIGN_LEFT, t.texte_3);
+        return;
+    }
+    // Pas d'heure sûre : la phrase d'attente, sur deux lignes au plus.
+    const char *attente = g.e.date_attente != nullptr && g.e.date_attente[0] != '\0'
+                              ? g.e.date_attente
+                              : texte_principal::t(texte_principal::kDateAttente);
+    dz::texte(c.pc, g.petit, attente, x_date, carte.y + ub(portrait ? 64 : 48), w_date, LV_TEXT_ALIGN_LEFT, t.texte_3,
+              LV_OPA_COVER, 2);
+}
+
+void dessiner_maintenant_b(const Ctx &c) {
+    const ThemePrincipal &t = theme_meteo();
+    const VueMeteo &m = g.e.meteo;
+    const Rect carte = en_rect(g.b.carte);
+    const bool portrait = g.b.portrait;
+    // Positions de l'esquisse (relatives à la carte) : icône, température, texte, ressenti.
+    const int ix = carte.x + ub(portrait ? 318 : 44);
+    const int iy = carte.y + ub(portrait ? 92 : 140);
+    const int cote = ub(portrait ? 62 : 66);
+    const int x_temp = carte.x + ub(portrait ? 352 : 84);
+    const int base_temp = carte.y + ub(portrait ? 116 : 164);
+    const int x_texte = carte.x + ub(portrait ? 456 : 196);
+    const int base_texte = carte.y + ub(portrait ? 88 : 134);
+    const int base_ressenti = carte.y + ub(portrait ? 112 : 158);
+    const int droite = carte.x + carte.w - ub(6);
+    if (!m.connue) {
+        icones::meteo(c.pc.couche, IdIcone::inconnue, cote, ix - cote / 2, iy - cote / 2, t, 110);
+        const int x = x_temp;
+        texte_ajuste(c.pc, {&g.corps, &g.petit, &g.micro}, texte_principal::t(texte_principal::kMeteoIndisponible), x,
+                     iy, droite - x, LV_TEXT_ALIGN_LEFT, t.texte_2);
+    } else {
+        icones::meteo(c.pc.couche, icone_pour_code(m.code, m.jour), cote, ix - cote / 2, iy - cote / 2, t);
+        char temp[24];
+        fmt_temp(temp, sizeof temp, m.temp_dix);
+        const int w_temp = dz::largeur_texte(g.temperature, temp);
+        texte_base(c.pc, g.temperature, temp, x_temp, base_temp, w_temp + ub(4), LV_TEXT_ALIGN_LEFT,
+                   connu(m.temp_dix) ? couleur_temperature(m.temp_dix, t.rampe) : t.texte);
+        // Le texte se décale si une température longue (« -12° ») dépasse sa place.
+        const int x_t = std::max(x_texte, x_temp + w_temp + ub(6));
+        const int w = droite - x_t;
+        if (w > ub(30)) {
+            char libelle[64];
+            libelle_meteo(libelle, sizeof libelle, m.code, m.jour);
+            // Une ligne si le libellé tient (19 puis 15) ; sinon deux lignes coupées à un espace (« Partiellement / nuageux »),
+            // le ressenti descend d'autant.
+            char l1[64] = {}, l2[64] = {};
+            const Police *p2 = nullptr;
+            if (dz::largeur_texte(g.petit, libelle) > w) {
+                for (const Police *pp : {&g.petit, &g.micro}) {
+                    if (couper_en_deux(*pp, libelle, w, l1, sizeof l1, l2, sizeof l2)) {
+                        p2 = pp;
+                        break;
+                    }
+                }
+                // Trop long même sur deux lignes et sur une seule en 13 (« Gewitter mit leichtem Hagel ») : la première ligne
+                // entière, la seconde abrégée, plutôt qu'une ligne coupée après deux mots.
+                if (p2 == nullptr && dz::largeur_texte(g.micro, libelle) > w) {
+                    l1[0] = l2[0] = '\0';
+                    couper_en_deux(g.petit, libelle, w, l1, sizeof l1, l2, sizeof l2);
+                    if (l2[0] != '\0' && dz::largeur_texte(g.petit, l1) <= w) {
+                        p2 = &g.petit;
+                    }
+                }
+            }
+            int b_ressenti = base_ressenti;
+            if (p2 != nullptr) {
+                const int pas = ub(18);
+                const Ajuste a2 = ajuster({p2}, l2, w);
+                texte_base(c.pc, *p2, l1, x_t, base_texte - ub(8), w + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_2);
+                texte_base(c.pc, *p2, a2.texte, x_t, base_texte - ub(8) + pas, w + ub(4), LV_TEXT_ALIGN_LEFT,
+                           t.texte_2);
+                b_ressenti = base_texte - ub(8) + pas + ub(20);
+            } else {
+                const Ajuste a = ajuster({&g.corps, &g.petit, &g.micro}, libelle, w);
+                texte_base(c.pc, *a.police, a.texte, x_t, base_texte, w + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_2);
+            }
+            if (connu(m.ressenti_dix)) {
+                char ressenti[24], mention[48];
+                fmt_temp(ressenti, sizeof ressenti, m.ressenti_dix);
+                std::snprintf(mention, sizeof mention, texte_principal::t("ressenti %s"), ressenti);
+                const Ajuste r = ajuster({&g.petit, &g.micro}, mention, w);
+                texte_base(c.pc, *r.police, r.texte, x_t, b_ressenti, w + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_3);
+            }
+        }
+    }
+    if (!portrait && g.b_pastilles) {
+        const Rect r = en_rect(g.b.pastilles);
+        dessiner_rangee(c.pc, r.x, r.x + r.w, r.y + r.h / 2);
+    }
+}
+
+// ---- tuiles ----
+
+void boussole(const dz::Pinceau &pc, int cx, int cy, int r, int fleche_deg, std::uint32_t rgb) {
+    const int ep = std::max(2, ub(2.4F));
+    dz::anneau(pc, cx, cy, r, ep, rgb);
+    for (int a = 0; a < 360; a += 90) {
+        const double t = a * 3.14159265358979 / 180.0;
+        dz::trait(pc, cx + static_cast<int>(std::lround(std::sin(t) * (r - ub(5)))),
+                  cy - static_cast<int>(std::lround(std::cos(t) * (r - ub(5)))),
+                  cx + static_cast<int>(std::lround(std::sin(t) * (r - ub(1.5F)))),
+                  cy - static_cast<int>(std::lround(std::cos(t) * (r - ub(1.5F)))), std::max(1, ub(2)), rgb);
+    }
+    texte_centre(pc, g.b10, "N", cx, cy - r + ub(13), ub(14), rgb);
+    if (fleche_deg != INCONNU) {
+        fu::fleche_vent(pc, cx, cy + ub(2), ub(19 * 1.15F), fleche_deg, rgb);
+    }
+}
+
+// Demi-cercle à cinq segments colorés et aiguille : `v_pm` de 0 (basse) à 1000 (haute) ; INCONNU : sans aiguille.
+void jauge(const dz::Pinceau &pc, int cx, int cy, int r, int v_pm, const fr::PaletteFrises &p, std::uint32_t aiguille) {
+    const int ep = std::max(2, r * 32 / 100);
+    for (int i = 0; i < 5; ++i) {
+        // LVGL : angles en degrés, 0 à droite, sens horaire ; le demi-cercle du haut va de 180 à 360.
+        const int a1 = 180 + i * 36 + 2;
+        const int a2 = 180 + (i + 1) * 36 - 2;
+        dz::arc(pc, cx, cy, r + ep / 2, ep, a1, a2, p.jauge[i]);
+    }
+    if (v_pm != INCONNU) {
+        const double a = 3.14159265358979 * (1.0 - std::max(0, std::min(1000, v_pm)) / 1000.0);
+        dz::trait(pc, cx, cy, cx + static_cast<int>(std::lround(std::cos(a) * r * 0.85)),
+                  cy - static_cast<int>(std::lround(std::sin(a) * r * 0.85)), std::max(2, ub(3)), aiguille);
+    }
+    dz::disque(pc, cx, cy, std::max(2, r / 5), aiguille);
+}
+
+// La goutte de l'humidité : un disque et une pointe (l'esquisse : boîte de 24).
+void goutte(const dz::Pinceau &pc, int cx, int cy, int s, std::uint32_t rgb) {
+    const int r = s * 85 / 240;
+    const int c_y = cy - s * 13 / 24 + s * 162 / 240;
+    dz::disque(pc, cx, c_y, r, rgb);
+    dz::triangle(pc, cx, cy - s * 13 / 24 + s * 15 / 240, cx + r, c_y - r / 4, cx - r, c_y - r / 4, rgb);
+}
+
+// Les trois étages de nuages en barres (H, M, B), larges de `w` à partir de `x`.
+void barres_nuages(const dz::Pinceau &pc, int x, int y, int w, const int *pct, const ThemePrincipal &t,
+                   const fr::PaletteFrises &p) {
+    static constexpr const char *LETTRES[3] = {"H", "M", "B"};
+    for (int i = 0; i < 3; ++i) {
+        const int yy = y + ub(i * 11.0F);
+        texte_base(pc, g.b10, LETTRES[i], x, yy + ub(8), ub(10), LV_TEXT_ALIGN_LEFT, t.texte_3);
+        const int bx = x + ub(10);
+        const int bw = w - ub(10);
+        dz::rect(pc, bx, yy + ub(1), bw, ub(7), ub(3.5F), t.creux);
+        if (pct[i] >= 0 && pct[i] <= 100) {
+            dz::rect(pc, bx, yy + ub(1), std::max(ub(7), bw * pct[i] / 100), ub(7), ub(3.5F), t.texte,
+                     static_cast<std::uint8_t>(89 + 153 * pct[i] / 100));
+        }
+    }
+}
+
+void dessiner_tuiles(const Ctx &c) {
+    if (g.composition == accueil::Composition::AlerteAgrandie) {
+        return; // la grande carte d'alerte (objet g.pastille) est posée ici
+    }
+    const ThemePrincipal &t = theme_meteo();
+    const fr::PaletteFrises &p = palette();
+    const VueMeteo &m = g.e.meteo;
+    const i18n::Langue langue = i18n::langue_courante();
+    const bool portrait = g.b.portrait;
+    const Police &pv = portrait ? g.titre : g.b22;
+    const Police &ps = portrait ? g.petit : g.mini;
+    const Police &pu_kmh = g.mini;
+    const Police &pu_pct = g.petit;
+    for (int i = 0; i < accueil_b::T_NOMBRE; ++i) {
+        const Rect r = en_rect(g.b.tuiles[i]);
+        const int cy = r.y + r.h / 2;
+        const int gx = r.x + ub(30);
+        const int vx = r.x + ub(60);
+        const int v1 = cy - ub(2);
+        const int v2 = cy + ub(19);
+        const int w_txt = r.x + r.w - ub(6) - vx;
+        switch (i) {
+        case accueil_b::T_VENT: {
+            const grandeurs::Tuile tv = grandeurs::tuile_vent(m, langue);
+            boussole(c.pc, gx, cy, ub(19), tv.fleche_deg, p.valeur_vent);
+            valeur_unite(c.pc, pv, tv.valeur, pu_kmh, tv.unite, vx, v1, tv.connue ? p.valeur_vent : t.texte_3);
+            char ligne[96];
+            if (tv.ligne1[0] != '\0' && tv.ligne2[0] != '\0') {
+                std::snprintf(ligne, sizeof ligne, "%s%s%s", tv.ligne1, POINT_MEDIAN, tv.ligne2);
+                // « O · Rafales 41 » trop long : « O · raf. 41 », comme l'esquisse.
+                if (dz::largeur_texte(ps, ligne) > w_txt && connu(m.rafales_dix_kmh) && m.rafales_dix_kmh > 0) {
+                    char raf[32];
+                    std::snprintf(raf, sizeof raf, texte_principal::t("raf. %d"),
+                                  visuel::arrondi_dix(m.rafales_dix_kmh));
+                    std::snprintf(ligne, sizeof ligne, "%s%s%s", tv.ligne1, POINT_MEDIAN, raf);
+                }
+                // Encore trop long (« NW · Böen 140 ») : les rafales seules, la boussole dit déjà d'où vient le vent.
+                if (dz::largeur_texte(ps, ligne) > w_txt) {
+                    std::snprintf(ligne, sizeof ligne, "%s", tv.ligne2);
+                }
+            } else {
+                std::snprintf(ligne, sizeof ligne, "%s", tv.ligne1[0] != '\0' ? tv.ligne1 : tv.ligne2);
+            }
+            const Ajuste a = ajuster({&ps, &g.micro}, ligne, w_txt);
+            texte_base(c.pc, *a.police, a.texte, vx, v2, w_txt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_2);
+            break;
+        }
+        case accueil_b::T_PRESSION: {
+            const grandeurs::Tuile tp = grandeurs::tuile_pression(m, langue);
+            const int v_pm = tp.connue ? (visuel::arrondi_dix(m.pression_dix_hpa) - 970) * 1000 / 70 : INCONNU;
+            jauge(c.pc, gx, cy + ub(7), ub(17), v_pm, p, t.texte);
+            const int fin =
+                valeur_unite(c.pc, pv, tp.valeur, pu_pct, "", vx, v1, tp.connue ? p.valeur_pression : t.texte_3);
+            int angle = INCONNU;
+            switch (tp.tendance) {
+            case visuel::TendancePression::HAUSSE:
+                angle = 45;
+                break;
+            case visuel::TendancePression::BAISSE:
+                angle = 135;
+                break;
+            case visuel::TendancePression::STABLE:
+                angle = 90;
+                break;
+            case visuel::TendancePression::INCONNUE:
+                break;
+            }
+            if (angle != INCONNU) {
+                fu::petite_fleche(c.pc, fin + ub(11), v1 - ub(8), angle, ub(12), std::max(2, ub(2.2F)),
+                                  p.valeur_pression);
+            }
+            const char *ligne = tp.ligne1[0] != '\0' ? tp.ligne1 : tp.unite;
+            const Ajuste a = ajuster({&ps, &g.micro}, ligne, w_txt);
+            texte_base(c.pc, *a.police, a.texte, vx, v2, w_txt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_2);
+            break;
+        }
+        case accueil_b::T_HUMIDITE: {
+            const grandeurs::Tuile th = grandeurs::tuile_humidite(m, langue);
+            goutte(c.pc, gx, cy, ub(34), t.pluie);
+            valeur_unite(c.pc, pv, th.valeur, pu_pct, th.unite, vx, v1, th.connue ? p.valeur_humidite : t.texte_3);
+            const Ajuste a = ajuster({&ps, &g.micro}, th.libelle, w_txt);
+            texte_base(c.pc, *a.police, a.texte, vx, v2, w_txt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_2);
+            break;
+        }
+        case accueil_b::T_NUAGES: {
+            const visuel::Previsions *pr = g.e.previsions;
+            const int etages[3] = {pr != nullptr ? pr->nuages_hauts_pct : INCONNU,
+                                   pr != nullptr ? pr->nuages_moyens_pct : INCONNU,
+                                   pr != nullptr ? pr->nuages_bas_pct : INCONNU};
+            barres_nuages(c.pc, r.x + ub(10), cy - ub(17), ub(42), etages, t, p);
+            const int total = pr != nullptr ? pr->nuages_total_pct : INCONNU;
+            char v[8];
+            const bool connue = total >= 0 && total <= 100;
+            std::snprintf(v, sizeof v, "%s", connue ? "" : TIRET);
+            if (connue) {
+                std::snprintf(v, sizeof v, "%d", total);
+            }
+            valeur_unite(c.pc, pv, v, pu_pct, connue ? "%" : "", vx, v1, connue ? t.texte : t.texte_3);
+            const Ajuste a = ajuster({&ps, &g.micro}, texte_principal::t("nuages"), w_txt);
+            texte_base(c.pc, *a.police, a.texte, vx, v2, w_txt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_2);
+            break;
+        }
+        default:
+            break;
+        }
+    }
+}
+
+// ---- soleil ----
+
+// L'élévation du soleil le jour (0 au lever et au coucher, 1 à midi solaire) et la courbe sous l'horizon la nuit (0 à -0,15).
+float elevation(float h, float lever, float coucher) {
+    constexpr float PI = 3.14159265F;
+    if (h > lever && h < coucher) {
+        return std::sin(PI * (h - lever) / (coucher - lever));
+    }
+    const float hh = h < lever ? h + 24.0F : h;
+    return -std::sin(PI * (hh - coucher) / (24.0F - coucher + lever)) * 0.15F;
+}
+
+void dessiner_soleil(const Ctx &c) {
+    const ThemePrincipal &t = theme_meteo();
+    const fr::PaletteFrises &p = palette();
+    const bool portrait = g.b.portrait;
+    const int x = c.x;
+    const int y = c.y;
+    const int w = c.w;
+    const int h = c.h;
+    const int lw = ub(74);
+    const int ax = x + ub(14);
+    const int aw = w - ub(28) - lw;
+    const int y_h = y + h * (portrait ? 60 : 56) / 100;
+    const int h_a = h * (portrait ? 30 : 26) / 100;
+    const auto X = [&](float heure) { return ax + static_cast<int>(std::lround(aw * heure / 24.0F)); };
+    std::int64_t lever_s = 0, coucher_s = 0;
+    const bool connu_ = lever_coucher_du_jour(&lever_s, &coucher_s);
+    // L'horizon et ses graduations (6, 12, 18 h).
+    dz::rect(c.pc, ax, y_h, aw, std::max(1, ub(1.2F)), 0, t.texte_4);
+    for (const int hh : {6, 12, 18}) {
+        dz::rect(c.pc, X(static_cast<float>(hh)), y_h - ub(3), std::max(1, ub(1.2F)), ub(6), 0, t.texte_4);
+    }
+    char s[48];
+    if (connu_) {
+        const ecran::heure::HeureLocale hl = heure_du(lever_s);
+        const ecran::heure::HeureLocale hc = heure_du(coucher_s);
+        const float lever = static_cast<float>(hl.heure) + static_cast<float>(hl.minute) / 60.0F;
+        const float coucher = static_cast<float>(hc.heure) + static_cast<float>(hc.minute) / 60.0F;
+        if (coucher > lever) {
+            // La nuit : deux arcs pointillés sous l'horizon (3 unités de trait, 4 de vide).
+            const int ep = std::max(1, ub(2));
+            const float tiret = static_cast<float>(ub(3));
+            const float vide_ = static_cast<float>(ub(4));
+            for (int morceau = 0; morceau < 2; ++morceau) {
+                const float a = morceau == 0 ? 0.0F : coucher;
+                const float b = morceau == 0 ? lever : 24.0F;
+                float reste = 0.0F;
+                bool trace = true;
+                float px_ = static_cast<float>(X(a));
+                float py_ = static_cast<float>(y_h) - elevation(a, lever, coucher) * static_cast<float>(h_a);
+                for (float hh = a + 0.05F; hh <= b + 0.001F; hh += 0.05F) {
+                    const float nx = static_cast<float>(ax) + static_cast<float>(aw) * hh / 24.0F;
+                    const float ny = static_cast<float>(y_h) - elevation(hh, lever, coucher) * static_cast<float>(h_a);
+                    reste += std::hypot(nx - px_, ny - py_);
+                    if (trace) {
+                        dz::trait(c.pc, static_cast<int>(std::lround(px_)), static_cast<int>(std::lround(py_)),
+                                  static_cast<int>(std::lround(nx)), static_cast<int>(std::lround(ny)), ep,
+                                  t.lueur_nuit, 204);
+                    }
+                    if (reste >= (trace ? tiret : vide_)) {
+                        reste = 0.0F;
+                        trace = !trace;
+                    }
+                    px_ = nx;
+                    py_ = ny;
+                }
+            }
+            // Le jour : l'arc d'or, son voile (un dégradé de 45 % à 4 %) et les points du lever et du coucher.
+            accueil::Pt pts[9];
+            for (int i = 0; i <= 8; ++i) {
+                const float hh = lever + (coucher - lever) * static_cast<float>(i) / 8.0F;
+                pts[i] = {static_cast<int>(std::lround(static_cast<float>(ax) + static_cast<float>(aw) * hh / 24.0F)),
+                          static_cast<int>(std::lround(static_cast<float>(y_h) -
+                                                       std::sin(3.14159265F * static_cast<float>(i) / 8.0F) *
+                                                           static_cast<float>(h_a)))};
+            }
+            const accueil::CourbeMonotone arc = accueil::courbe_monotone(pts, 9);
+            const accueil::Pt bord[2] = {pts[0], pts[8]};
+            const accueil::CourbeMonotone horizon = accueil::courbe_monotone(bord, 2);
+            const DegradeGlobal d = {t.lueur_soleil, t.lueur_soleil, 115, 10, y_h - h_a, y_h};
+            voile_entre(c.pc, arc, horizon, pts[0].x, pts[8].x, std::max(2, ub(3)), d, g.voile[VOILE_HEURES]);
+            fu::trace_courbe(c.pc, arc, t.lueur_soleil, std::max(2, ub(3)), std::max(3, ub(5)));
+            dz::disque(c.pc, pts[0].x, y_h, ub(4), t.lueur_soleil);
+            dz::disque(c.pc, pts[8].x, y_h, ub(4), t.lueur_soleil);
+            // Le soleil maintenant (sur l'arc le jour, sous l'horizon la nuit).
+            if (g.e.maintenant_s > 0) {
+                const ecran::heure::HeureLocale hm = heure_du(g.e.maintenant_s);
+                const float maintenant = static_cast<float>(hm.heure) + static_cast<float>(hm.minute) / 60.0F;
+                const float e = elevation(maintenant, lever, coucher);
+                const int sx = X(maintenant);
+                const int sy = e > 0 ? y_h - static_cast<int>(std::lround(e * static_cast<float>(h_a))) : y_h + ub(6);
+                dz::disque(c.pc, sx, sy, ub(9), t.lueur_soleil, 77);
+                dz::disque(c.pc, sx, sy, ub(6), t.lueur_soleil);
+            }
+            // « 8 h 31 de jour », lever et coucher avec leurs flèches.
+            const int duree = static_cast<int>((coucher_s - lever_s) / 60);
+            char d_txt[24];
+            std::snprintf(d_txt, sizeof d_txt, "%d h %02d", duree / 60, duree % 60);
+            std::snprintf(s, sizeof s, texte_principal::t("%s de jour"), d_txt);
+            texte_base(c.pc, g.b16, s, x + ub(14), y + ub(22), aw - ub(50), LV_TEXT_ALIGN_LEFT, t.texte);
+            const int ty = y_h + ub(25);
+            char hh_txt[16];
+            heure_phrase(hh_txt, sizeof hh_txt, lever_s);
+            const int xl = pts[0].x;
+            const int xc = pts[8].x;
+            const int wl = dz::largeur_texte(g.petit, hh_txt);
+            fu::petite_fleche(c.pc, xl + ub(4) - wl - ub(10), ty - ub(6), 0, ub(12), std::max(2, ub(2.2F)), t.texte_2);
+            texte_droite(c.pc, g.petit, hh_txt, xl + ub(4), ty, wl + ub(4), t.texte_2);
+            heure_phrase(hh_txt, sizeof hh_txt, coucher_s);
+            fu::petite_fleche(c.pc, xc + ub(2), ty - ub(6), 180, ub(12), std::max(2, ub(2.2F)), t.texte_2);
+            texte_base(c.pc, g.petit, hh_txt, xc + ub(12), ty, dz::largeur_texte(g.petit, hh_txt) + ub(4),
+                       LV_TEXT_ALIGN_LEFT, t.texte_2);
+        }
+    } else {
+        texte_base(c.pc, g.b16, TIRET, x + ub(14), y + ub(22), ub(40), LV_TEXT_ALIGN_LEFT, t.texte_3);
+    }
+    if (!portrait) {
+        for (const int hh : {6, 12, 18}) {
+            std::snprintf(s, sizeof s, en_francais() ? "%d h" : "%d:00", hh);
+            texte_centre(c.pc, g.micro, s, X(static_cast<float>(hh)), y_h + ub(46), ub(50), t.texte_4);
+        }
+    }
+    // L'indice UV en haut à droite de l'arc.
+    const VueMeteo &m = g.e.meteo;
+    if (m.connue && connu(m.uv_dix) && m.uv_dix >= 0) {
+        std::snprintf(s, sizeof s, "UV %d", visuel::arrondi_dix(m.uv_dix));
+        texte_droite(c.pc, g.petit, s, ax + aw - ub(2), y + ub(22), ub(60), p.rafales);
+    }
+    // La lune, à droite d'un filet.
+    const int xf = x + w - lw;
+    dz::rect(c.pc, xf, y + ub(10), std::max(1, ub(1.5F)), h - ub(20), 0, t.creux);
+    if (g.e.maintenant_s > 0) {
+        const visuel::PhaseLune pl = visuel::phase_lune(g.e.maintenant_s);
+        const int lx = x + w - lw / 2;
+        const int ly = y + h * 40 / 100;
+        const int r = std::min(ub(18), h * 20 / 100);
+        // La part éclairée, dessinée ligne par ligne (la police n'a pas la lune, les images de lune sont trop grandes ici).
+        const bool croissante = pl.indice >= 1 && pl.indice <= 3;
+        const bool sud = g.e.position_connue && g.e.latitude_deg < 0;
+        fu::lune_directe(c.pc, lx, ly, r, pl.eclairement_pct * 10, croissante != sud, p.lune, t.creux);
+        dz::anneau(c.pc, lx, ly, r, std::max(1, ub(1.2F)), t.texte_4); // le bord : la nouvelle lune reste visible
+        std::snprintf(s, sizeof s, "%d %%", pl.eclairement_pct);
+        texte_centre(c.pc, g.petit, s, lx, ly + ub(36), lw, t.texte_2);
+    }
+}
+
+// ---- la pluie de l'heure ----
+
+void dessiner_pluie(const Ctx &c) {
+    const ThemePrincipal &t = theme_meteo();
+    const fr::PaletteFrises &p = palette();
+    const EtatB *e = s_etat;
+    if (e == nullptr) {
+        return;
+    }
+    const fr::PluieHeure &ph = e->pluie;
+    const int x = c.x;
+    const int y = c.y;
+    const int w = c.w;
+    const int h = c.h;
+    char titre[64] = {};
+    char sous[64] = {};
+    std::uint32_t teinte = t.pluie;
+    switch (ph.genre) {
+    case fr::Genre::EnCours:
+        std::snprintf(titre, sizeof titre, "%s", texte_principal::t("Il pleut"));
+        if (ph.force_connue) {
+            std::snprintf(sous, sizeof sous, "%s", texte_principal::t(fr::mot_force(ph.force)));
+        }
+        break;
+    case fr::Genre::Bientot:
+        std::snprintf(titre, sizeof titre, "%s", texte_principal::t("Pluie"));
+        std::snprintf(sous, sizeof sous, texte_principal::t("dans %d min"), ph.dans_min);
+        break;
+    case fr::Genre::Rien:
+        std::snprintf(titre, sizeof titre, "%s", texte_principal::t("Pas de pluie"));
+        std::snprintf(sous, sizeof sous, "%s", texte_principal::t("dans l'heure"));
+        teinte = t.texte_3;
+        break;
+    case fr::Genre::Inconnu:
+        std::snprintf(titre, sizeof titre, "%s", texte_principal::t("Pluie"));
+        std::snprintf(sous, sizeof sous, "%s", TIRET);
+        teinte = t.texte_3;
+        break;
+    }
+    const int cote = ub(30);
+    icones::piece(c.pc.couche, Piece::parapluie, cote, x + ub(24) - cote / 2, y + ub(24) - cote / 2, teinte);
+    const int xt = x + ub(44);
+    const int wt = x + w - ub(6) - xt;
+    const Ajuste a1 = ajuster({&g.b18, &g.petit, &g.micro}, titre, wt);
+    texte_base(c.pc, *a1.police, a1.texte, xt, y + ub(23), wt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte);
+    const Ajuste a2 = ajuster({&g.petit, &g.micro}, sous, wt);
+    texte_base(c.pc, *a2.police, a2.texte, xt, y + ub(42), wt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_2);
+    if (ph.genre == fr::Genre::Inconnu || ph.n <= 0) {
+        return;
+    }
+    // Sous les bâtonnets (cuits dans le fond) : le début et la fin de l'heure, puis « fin vers 11 h 20 ».
+    const int base = y + h - ub(50);
+    char hh[16];
+    heure_phrase(hh, sizeof hh, ph.debut_s);
+    texte_base(c.pc, g.micro, hh, x + ub(12), base + ub(17), w / 2, LV_TEXT_ALIGN_LEFT, t.texte_3);
+    heure_phrase(hh, sizeof hh, ph.debut_s + fr::HEURE_S);
+    texte_droite(c.pc, g.micro, hh, x + w - ub(12), base + ub(17), w / 2, t.texte_3);
+    if (ph.fin_s > 0) {
+        char fin[16], phrase[48];
+        heure_phrase(fin, sizeof fin, ph.fin_s);
+        std::snprintf(phrase, sizeof phrase, texte_principal::t("fin vers %s"), fin);
+        const Ajuste a = ajuster({&g.b16, &g.petit, &g.micro}, phrase, w - ub(8));
+        texte_centre(c.pc, *a.police, a.texte, x + w / 2, base + ub(40), w - ub(4), t.pluie_claire);
+    }
+}
+
+fu::PolicesFrise polices_frise() {
+    const bool portrait = g.b.portrait;
+    fu::PolicesFrise f;
+    f.temp = &g.corps;
+    f.petit = portrait ? &g.mini : &g.petit;
+    f.nom = portrait ? &g.b16 : &g.b18;
+    f.max = portrait ? &g.b22 : &g.titre;
+    f.min = portrait ? &g.corps : &g.b22;
+    f.unite = &g.micro;
+    f.soleil = &g.mini;
+    return f;
+}
+
+void dessiner_heures_b(const Ctx &c) {
+    const EtatB *e = s_etat;
+    if (e == nullptr) {
+        return;
+    }
+    const fu::PolicesFrise f = polices_frise();
+    fu::PolicesFrise fh = f;
+    fh.petit = &g.petit;
+    fu::dessiner_heures(c.pc, e->geo_h, e->heures, e->nouveau_jour, e->etiquette, fu::RANGS_HEURES_ACCUEIL, g.b.k_pm,
+                        theme_meteo(), palette(), fh);
+}
+
+void dessiner_jours_b(const Ctx &c) {
+    const EtatB *e = s_etat;
+    if (e == nullptr) {
+        return;
+    }
+    const fr::PaletteFrises &p = palette();
+    const fu::GeoJours &gj = e->geo_j;
+    // La bande entre les maximales et les minimales (un dégradé de l'une à l'autre, 35 % puis 12 %), cuite dans son image.
+    if (gj.haut.n >= 2 && gj.bas.n >= 2) {
+        const int y0 =
+            gj.b.y + fu::u((g.b.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE).t_haut, g.b.k_pm);
+        const int y1 =
+            gj.b.y + gj.b.h -
+            fu::u((g.b.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE).t_bas_depuis_bas, g.b.k_pm);
+        const DegradeGlobal d = {p.courbe_max, p.courbe_min, 89, 31, y0, y1};
+        voile_entre(c.pc, gj.haut, gj.bas, std::max(gj.haut.p[0].x, gj.bas.p[0].x),
+                    std::min(gj.haut.p[gj.haut.n - 1].x, gj.bas.p[gj.bas.n - 1].x), std::max(2, ub(4)), d,
+                    g.voile[VOILE_JOURS]);
+    }
+    fu::dessiner_jours(c.pc, gj, e->jours, e->aujourdhui, e->nom_jour,
+                       g.b.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE, g.b.k_pm, theme_meteo(), p,
+                       polices_frise());
+}
+
+} // namespace
+
+void dessiner_b(int zone, const Ctx &c) {
+    switch (zone) {
+    case Z_BARRE:
+        dessiner_lieu(c);
+        break;
+    case Z_HORLOGE:
+        dessiner_horloge_b(c);
+        break;
+    case Z_MAINTENANT:
+        dessiner_maintenant_b(c);
+        break;
+    case Z_TUILES:
+        dessiner_tuiles(c);
+        break;
+    case Z_SOLEIL:
+        dessiner_soleil(c);
+        break;
+    case Z_PLUIE:
+        dessiner_pluie(c);
+        break;
+    case Z_HEURES:
+        dessiner_heures_b(c);
+        break;
+    case Z_SEMAINE:
+        dessiner_jours_b(c);
+        break;
+    default:
+        break;
+    }
+}
+
+} // namespace principal
+} // namespace ecran

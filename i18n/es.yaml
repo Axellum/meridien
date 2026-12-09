@@ -670,3 +670,16 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "roue|Réglages": "Ajustes"
 "roue|Alertes": "Avisos"
 "roue|Météo": "Tiempo"
+
+# --- Écran : accueil, frises et colonne de la pluie (ADR-0032, 09/12/2026 ; contexte « pluie » : la force sous « Il pleut ») ---
+"Auj.": "Hoy"
+"sec": "seco"
+"nuages": "nubes"
+"%s de jour": "%s de luz"
+"Pas de pluie": "Sin lluvia"
+"dans l'heure": "esta hora"
+"fin vers %s": "termina hacia %s"
+"pluie|faible": "débil"
+"pluie|modérée": "moderada"
+"pluie|forte": "fuerte"
+"raf. %d": "ráf. %d"

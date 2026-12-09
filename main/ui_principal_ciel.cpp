@@ -60,6 +60,8 @@ void remplir_ciel_trame(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t ba
 }
 } // namespace
 
+void remplir_fond(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas) { remplir_ciel_trame(buf, haut, bas); }
+
 // Cuit le verre des cartes des heures et des cinq jours (ou de la pluie) DANS l'image du ciel : chaque bande repeinte n'a plus qu'à
 // recopier des pixels au lieu de fondre un rectangle arrondi translucide (un tiers de l'écran). On les dessine avec le MÊME code que
 // le dessin direct (carte_de_verre) et le MÊME LVGL, sur l'image en RGB565 comme la dalle : le résultat est le même pixel pour pixel.
@@ -68,6 +70,10 @@ void remplir_ciel_trame(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t ba
 void cuire_verre() {
     if (s_verre_differe) {
         return; // première image : verre dessiné en direct ; ui_principal_cuire_verre_differe() le cuira juste après
+    }
+    if (g.est_accueil) {
+        cuire_formes_b(); // l'accueil B (ADR-0032) : toutes ses formes, pas seulement le verre
+        return;
     }
     Rect voulu[2];
     int n = 0;
@@ -154,6 +160,32 @@ void cuire_verre() {
 
 void appliquer_ciel() {
     const ThemePrincipal &t = *g.theme;
+    g.b_cuit = false; // une image neuve (ou plus d'image) : les formes de l'accueil B sont à recuire
+    if (!t.ciel_dynamique && g.est_accueil) {
+        // L'accueil B sur un thème uni : une image de la couleur du fond, pour y cuire les formes (1,8 Mo de PSRAM à 1280 x 720,
+        // comme le ciel). Sans elle, les formes se dessinent à chaque repeint (sur_dessin_fond_b) : plus lent, même pixel.
+        lv_obj_set_style_bg_color(g.ecran, dz::couleur(t.fond), 0);
+        lv_obj_set_style_bg_grad_dir(g.ecran, LV_GRAD_DIR_NONE, 0);
+        lv_draw_buf_t *uni = g.ciel_image;
+        if (uni == nullptr) {
+            uni = lv_draw_buf_create(static_cast<std::uint32_t>(g.largeur), static_cast<std::uint32_t>(g.hauteur),
+                                     LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+        }
+        if (uni != nullptr) {
+            remplir_ciel_trame(uni, t.fond, t.fond);
+            g.ciel_haut = t.fond;
+            g.ciel_bas = t.fond;
+            g.ciel_image = uni;
+            lv_obj_set_style_bg_image_src(g.ecran, nullptr, 0); // le style relit l'image (même adresse, pixels neufs)
+            lv_obj_set_style_bg_image_src(g.ecran, uni, 0);
+            lv_obj_set_style_bg_image_opa(g.ecran, LV_OPA_COVER, 0);
+        } else {
+            lv_obj_set_style_bg_image_src(g.ecran, nullptr, 0);
+        }
+        g.nb_verre = 0;
+        cuire_verre();
+        return;
+    }
     if (!t.ciel_dynamique) {
         lv_obj_set_style_bg_image_src(g.ecran, nullptr, 0);
         lv_obj_set_style_bg_color(g.ecran, dz::couleur(t.fond), 0);

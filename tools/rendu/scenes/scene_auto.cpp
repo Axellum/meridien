@@ -12,7 +12,7 @@
 // À rendre avec -Instant 2026-11-08T07:45:00Z (dimanche 08 h 45 en France), l'heure de l'esquisse. Fixtures inventées, pas des mesures.
 //
 // Directives lues par tools/rendu/rendre.py (une scène = ce seul fichier ; voir docs/outils.md) :
-// rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_roue.cpp
+// rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_principal_b.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_roue.cpp
 // rendu-langues: fr en de nl es it tr
 // rendu-langues-defaut: fr de tr
 // rendu-tailles: 1280x720 1024x600 720x1280
@@ -29,6 +29,7 @@
 #include "ecran/visuel_textes.hpp"
 #include "lvgl.h"
 #include "scenes/scene_principal_donnees.hpp"
+#include "scenes/scene_principal_previsions.hpp"
 #include "ui_principal.h"
 #include "ui_roue.h"
 #include "ui_roue_profil.h"
@@ -204,6 +205,23 @@ void alerte_rouge_et_pluie(const banc::Contexte &c) {
     ecran::EntreesPrincipal e = entrees(c, 0, avec_pluie_dans(c.instant_utc_s, 12));
     e.bandeau = alerte(c.instant_utc_s, Niveau::Rouge, "Orages violents", 2);
     afficher(c, decider(e));
+}
+
+// L'accueil B (ADR-0032) avec les données de son esquisse et une alerte orange, puis rouge (et deux autres) : la grande carte d'alerte
+// prend la place des tuiles ; la tuile de pluie et la bande réduite des jours de l'ancien accueil ne sont plus dessinées.
+ecran::visuel::Previsions s_previsions_b;
+ecran::EntreesPrincipal refonte_et_alerte(const banc::Contexte &c, Niveau niveau, const char *titre, int autres) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions_b);
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.previsions = &s_previsions_b;
+    e.bandeau = alerte(c.instant_utc_s, niveau, titre, autres);
+    return decider(e);
+}
+void refonte_alerte_orange(const banc::Contexte &c) {
+    afficher(c, refonte_et_alerte(c, Niveau::Orange, "Vent violent", 0));
+}
+void refonte_alerte_rouge(const banc::Contexte &c) {
+    afficher(c, refonte_et_alerte(c, Niveau::Rouge, "Orages violents", 2));
 }
 
 // Un titre d'émetteur très long : deux lignes au plus, coupé par « … ».
@@ -457,6 +475,8 @@ const Scene kScenes[] = {
     {"alerte-orange-sans-pluie", "Alerte orange, aucune pluie à dire", alerte_orange_sans_pluie},
     {"alerte-rouge-et-pluie", "Alerte rouge + 2 autres + pluie au prochain quart d'heure", alerte_rouge_et_pluie},
     {"alerte-titre-long", "Alerte orange, titre très long", alerte_titre_long},
+    {"refonte-alerte-orange", "Accueil B, esquisse + alerte orange : la grande carte d'alerte", refonte_alerte_orange},
+    {"refonte-alerte-rouge", "Accueil B, esquisse + alerte rouge et 2 autres", refonte_alerte_rouge},
     {"alerte-perimee", "Alerte orange, météo périmée", alerte_perimee},
     {"epingle", "Météo · épinglé + Auto en pause", epingle},
     {"epingle-et-alerte", "Épinglé + alerte orange", epingle_et_alerte},
