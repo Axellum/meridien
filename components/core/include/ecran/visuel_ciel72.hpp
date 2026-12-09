@@ -11,8 +11,9 @@
 //     (`nb == 0`) et la page le dit (« Météo indisponible »).
 //   - La part de soleil (`soleil_pm`) compare la lumière MESURÉE de l'heure à celle d'un ciel clair À CET ENDROIT (`visuel::part_ciel_clair_pm`,
 //     visuel_frises.hpp : modèle de Haurwitz, hauteur réelle du soleil de ecran/soleil.hpp) ; sans lumière, elle se déduit des nuages ; sans rien, 500 ‰ (ni clair ni couvert).
-//   - La courbe du soleil est une demi-sinusoïde de la même hauteur tous les jours (une image, pas une mesure : la hauteur réelle du
-//     soleil l'hiver est bien plus basse). Seuls le lever et le coucher sont vrais.
+//   - La courbe du soleil est une PETITE PARABOLE de la même hauteur tous les jours entre le lever et le coucher, prolongée la nuit par un
+//     creux peu profond sous l'horizon (`creux_nuit_pm` : 0 au coucher, le plus bas au milieu de la nuit, 0 au lever) : une image, pas une
+//     mesure (la hauteur réelle du soleil varie bien plus d'une saison à l'autre). Seuls le lever et le coucher sont vrais.
 #pragma once
 
 #include <cstddef>
@@ -101,6 +102,10 @@ struct Ciel {
     HeureCiel h[HEURES] = {};
     int nb_jours = 0;
     JourCiel jours[JOURS] = {};
+    soleil::LeverCoucher
+        soleil_avant; // le jour qui précède celui de la première heure et celui qui suit celui de la dernière : le creux
+    soleil::LeverCoucher
+        soleil_apres; // de la nuit d'une fenêtre qui part ou finit de nuit a besoin du coucher d'hier et du lever de demain
     int nb_pointes = 0;
     Pointe pointes[POINTES] = {};
     int temp_min_dix = visuel::INCONNU_DIX; // extrêmes des températures connues ; INCONNU_DIX sans aucune
@@ -138,6 +143,9 @@ constexpr std::int64_t minuit_suivant(std::int64_t instant_s, const heure::Fusea
     }
     return c > instant_s ? c : instant_s + 86400;
 }
+
+// La parabole du soleil, de 0 à 1000 ‰ : 0 aux deux bouts (x = 0 et x = 1), 1000 au milieu (x = 1/2).
+constexpr int parabole_pm(double x) noexcept { return static_cast<int>(4.0 * x * (1.0 - x) * 1000.0); }
 
 } // namespace detail
 
@@ -224,6 +232,15 @@ constexpr void composer(const Entrees &e, Ciel &c) noexcept {
         ++c.nb_jours;
         debut = detail::minuit_suivant(debut, *e.fuseau);
     }
+    if (c.nb_jours > 0) {
+        const std::int64_t minuit_1 = c.jours[0].debut_s - detail::seconde_du_jour(c.jours[0].debut_s, *e.fuseau);
+        const std::int64_t veille =
+            minuit_1 - 12 * 3600; // midi du jour d'avant : son minuit local est celui qu'on veut
+        c.soleil_avant = soleil::lever_coucher_e5(veille - detail::seconde_du_jour(veille, *e.fuseau), e.latitude_e5,
+                                                  e.longitude_e5);
+        c.soleil_apres = soleil::lever_coucher_e5(detail::minuit_suivant(c.jours[c.nb_jours - 1].debut_s, *e.fuseau),
+                                                  e.latitude_e5, e.longitude_e5);
+    }
 
     // les pointes de pluie : le sommet de chaque épisode (heures de pluie qui se suivent) s'il atteint SEUIL_POINTE_CENT
     int sommet = -1;
@@ -243,7 +260,7 @@ constexpr void composer(const Entrees &e, Ciel &c) noexcept {
     }
 }
 
-// Hauteur du soleil, de 0 à 1000 ‰ (0 : sur l'horizon, 1000 : à son sommet), ou -1 s'il est couché. Demi-sinusoïde entre le lever et le
+// Hauteur du soleil, de 0 à 1000 ‰ (0 : sur l'horizon, 1000 : à son sommet), ou -1 s'il est couché. PARABOLE 4 x (1 - x) entre le lever et le
 // coucher du jour qui les contient ; un jour sans lever ni coucher (polaire) n'a pas de courbe.
 constexpr int hauteur_soleil_pm(const Ciel &c, std::int64_t instant_s) noexcept {
     for (int i = 0; i < c.nb_jours; ++i) {
@@ -252,8 +269,35 @@ constexpr int hauteur_soleil_pm(const Ciel &c, std::int64_t instant_s) noexcept 
             continue;
         }
         if (instant_s > s.lever_s && instant_s < s.coucher_s) {
-            const double x = static_cast<double>(instant_s - s.lever_s) / static_cast<double>(s.coucher_s - s.lever_s);
-            return static_cast<int>(soleil::detail::sinus(soleil::detail::PI * x) * 1000.0);
+            return detail::parabole_pm(static_cast<double>(instant_s - s.lever_s) /
+                                       static_cast<double>(s.coucher_s - s.lever_s));
+        }
+    }
+    return -1;
+}
+
+// Profondeur du soleil sous l'horizon à `instant_s`, de 0 à 1000 ‰ (1000 : le plus bas de la nuit), ou -1 s'il est levé. Même parabole que
+// le jour, retournée : 0 au coucher, 1000 au milieu de la nuit, 0 au lever suivant (la nuit va du coucher d'un jour au lever du suivant, de la
+// veille de la fenêtre au lendemain de sa fin). En nuit polaire (le soleil ne se lève pas de la journée) : 1000, la nuit entière.
+constexpr int creux_nuit_pm(const Ciel &c, std::int64_t instant_s) noexcept {
+    for (int k = -1; k < c.nb_jours; ++k) {
+        const soleil::LeverCoucher &a = k < 0 ? c.soleil_avant : c.jours[k].soleil;
+        const soleil::LeverCoucher &b = k + 1 < c.nb_jours ? c.jours[k + 1].soleil : c.soleil_apres;
+        if (a.situation != soleil::Situation::Normal || b.situation != soleil::Situation::Normal ||
+            b.lever_s <= a.coucher_s) {
+            continue;
+        }
+        if (instant_s > a.coucher_s && instant_s < b.lever_s) {
+            return detail::parabole_pm(static_cast<double>(instant_s - a.coucher_s) /
+                                       static_cast<double>(b.lever_s - a.coucher_s));
+        }
+    }
+    for (int j = 0; j < c.nb_jours; ++j) {
+        const std::int64_t fin =
+            j + 1 < c.nb_jours ? c.jours[j + 1].debut_s : c.debut_s + static_cast<std::int64_t>(c.nb) * 3600;
+        if (c.jours[j].soleil.situation == soleil::Situation::NuitPolaire && instant_s >= c.jours[j].debut_s &&
+            instant_s < fin) {
+            return 1000;
         }
     }
     return -1;

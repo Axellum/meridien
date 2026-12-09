@@ -4,7 +4,7 @@
 // Les données sont INVENTÉES (aucune mesure) : un ciel de décembre à Lorient (47,75 N, 3,37 O, fuseau fixe +1 h) sur une fenêtre qui
 // part du minuit local du 9 décembre 2026. Les valeurs attendues sont celles du contrat de visuel_previsions.hpp et de la forme du
 // dessin choisi par Axel (esquisse D1a) : le lever et le coucher sont ceux de ecran/soleil.hpp (testé ailleurs, contre l'IMCCE), la
-// courbe du soleil est une demi-sinusoïde, l'épaisseur d'une nappe suit la couverture.
+// courbe du soleil est une petite parabole, l'épaisseur d'une nappe suit la couverture.
 //
 // Chaque test est évalué à la compilation (static_assert) ET à l'exécution (voir mini.hpp).
 #include <cstddef>
@@ -298,7 +298,7 @@ constexpr int l_heure_locale_de_chaque_colonne_suit_le_fuseau() {
 
 // ---- la courbe du soleil ---------------------------------------------------------------------------------------------------------
 
-constexpr int la_courbe_du_soleil_est_une_demi_sinusoide_entre_le_lever_et_le_coucher() {
+constexpr int la_courbe_du_soleil_est_une_parabole_entre_le_lever_et_le_coucher() {
     Banc b(72);
     b.composer();
     const soleil::LeverCoucher &s = b.c.jours[0].soleil;
@@ -307,11 +307,73 @@ constexpr int la_courbe_du_soleil_est_une_demi_sinusoide_entre_le_lever_et_le_co
     VERIFIER(hauteur_soleil_pm(b.c, s.lever_s - 3600) == -1); // avant le lever : couché
     VERIFIER(hauteur_soleil_pm(b.c, s.coucher_s + 60) == -1); // après le coucher
     VERIFIER(hauteur_soleil_pm(b.c, s.lever_s) <= 0 || hauteur_soleil_pm(b.c, s.lever_s) == -1); // sur l'horizon
-    const std::int64_t sixieme = s.lever_s + (s.coucher_s - s.lever_s) / 6;                      // sin(30°) = 500 ‰
-    VERIFIER(hauteur_soleil_pm(b.c, sixieme) >= 497 && hauteur_soleil_pm(b.c, sixieme) <= 503);
+    const std::int64_t sixieme = s.lever_s + (s.coucher_s - s.lever_s) / 6; // 4 x (1/6) x (5/6) = 556 ‰
+    VERIFIER(hauteur_soleil_pm(b.c, sixieme) >= 553 && hauteur_soleil_pm(b.c, sixieme) <= 558);
+    const std::int64_t quart = s.lever_s + (s.coucher_s - s.lever_s) /
+                                               4; // 4 x (1/4) x (3/4) = 750 ‰ : une parabole, pas une sinusoïde (707 ‰)
+    VERIFIER(hauteur_soleil_pm(b.c, quart) >= 747 && hauteur_soleil_pm(b.c, quart) <= 752);
     // le lendemain a sa propre courbe
     const soleil::LeverCoucher &s2 = b.c.jours[1].soleil;
     VERIFIER(hauteur_soleil_pm(b.c, s2.lever_s + (s2.coucher_s - s2.lever_s) / 2) >= 998);
+    return 0;
+}
+
+// ---- le creux de la nuit ---------------------------------------------------------------------------------------------------------
+
+constexpr int le_creux_de_nuit_va_du_coucher_au_lever_en_passant_par_son_point_bas() {
+    Banc b(72);
+    b.composer();
+    const soleil::LeverCoucher &j0 = b.c.jours[0].soleil;
+    const soleil::LeverCoucher &j1 = b.c.jours[1].soleil;
+    VERIFIER(creux_nuit_pm(b.c, j0.coucher_s + 1) >= 0 &&
+             creux_nuit_pm(b.c, j0.coucher_s + 1) <= 5); // au coucher : sur l'horizon
+    VERIFIER(creux_nuit_pm(b.c, j1.lever_s - 1) >= 0 && creux_nuit_pm(b.c, j1.lever_s - 1) <= 5); // au lever : de même
+    const std::int64_t milieu = j0.coucher_s + (j1.lever_s - j0.coucher_s) / 2;
+    VERIFIER(creux_nuit_pm(b.c, milieu) >= 998); // le plus bas, au milieu de la nuit
+    const std::int64_t quart = j0.coucher_s + (j1.lever_s - j0.coucher_s) / 4;
+    VERIFIER(creux_nuit_pm(b.c, quart) >= 747 &&
+             creux_nuit_pm(b.c, quart) <= 752);            // la même parabole que le jour, retournée
+    VERIFIER(creux_nuit_pm(b.c, j0.lever_s + 3600) == -1); // en plein jour : pas de creux
+    VERIFIER(creux_nuit_pm(b.c, j1.coucher_s - 60) == -1);
+    return 0;
+}
+
+// Une fenêtre qui part entre minuit et le lever (3 h) a besoin du coucher d'HIER pour son premier creux ; celle qui finit après le coucher
+// (20 h), du lever de DEMAIN pour le dernier. Chacun est le jour voisin : à 24 h près du lever du premier ou du dernier jour de la fenêtre.
+constexpr int le_creux_d_une_fenetre_qui_part_ou_finit_de_nuit_a_ses_deux_bouts() {
+    Banc tot(72);
+    for (int i = 0; i < 72; ++i) {
+        tot.p.heures[i].instant_s += 3 * 3600; // la fenêtre part à 3 h le 9 décembre : la nuit a commencé hier soir
+    }
+    tot.composer();
+    VERIFIER(tot.c.soleil_avant.situation == soleil::Situation::Normal);
+    const std::int64_t ecart_avant = tot.c.jours[0].soleil.lever_s - tot.c.soleil_avant.lever_s;
+    VERIFIER(ecart_avant > 86000 && ecart_avant < 87000);          // le lever d'hier, un jour avant celui d'aujourd'hui
+    VERIFIER(tot.c.soleil_avant.coucher_s < tot.c.debut_s);        // et son coucher est avant la fenêtre
+    const int au_debut = creux_nuit_pm(tot.c, tot.c.debut_s + 60); // 3 h 01 : la nuit a commencé hier à 17 h 20
+    VERIFIER(au_debut > 0 && au_debut < 1000);
+
+    Banc tard(72);
+    for (int i = 0; i < 72; ++i) {
+        tard.p.heures[i].instant_s += 20 * 3600; // la fenêtre part à 20 h le 9 décembre et finit à 20 h le 12
+    }
+    tard.composer();
+    VERIFIER(tard.c.soleil_apres.situation == soleil::Situation::Normal);
+    const std::int64_t ecart_apres = tard.c.soleil_apres.lever_s - tard.c.jours[tard.c.nb_jours - 1].soleil.lever_s;
+    VERIFIER(ecart_apres > 86000 && ecart_apres < 87000); // le lever de demain, un jour après celui du dernier jour
+    VERIFIER(tard.c.soleil_apres.lever_s > tard.c.debut_s + 72 * 3600); // et il est après la fin de la fenêtre
+    VERIFIER(creux_nuit_pm(tard.c, tard.c.debut_s + 72 * 3600 - 60) >
+             0); // à 20 h le dernier jour il fait nuit : le creux va jusqu'au bord
+    return 0;
+}
+
+constexpr int en_nuit_polaire_le_creux_est_au_plus_bas_toute_la_journee() {
+    Banc b(24);
+    ecran::ciel72::composer(Entrees{&b.p, &FUSEAU, 7800000, 1500000},
+                            b.c); // Svalbard en décembre : le soleil ne se lève pas
+    VERIFIER(b.c.jours[0].soleil.situation == soleil::Situation::NuitPolaire);
+    VERIFIER(creux_nuit_pm(b.c, b.c.debut_s + 3600) == 1000 && creux_nuit_pm(b.c, b.c.debut_s + 23 * 3600) == 1000);
+    VERIFIER(hauteur_soleil_pm(b.c, b.c.debut_s + 12 * 3600) == -1); // et il n'y a pas de parabole de jour
     return 0;
 }
 
@@ -636,6 +698,88 @@ constexpr double contraste(std::uint32_t a, std::uint32_t b) {
 }
 constexpr double TEXTE = 4.5;
 
+// La teinte du ciel prolongée sous l'horizon : un tampon plus haut que le ciel garde les rangées du ciel telles quelles, continue la teinte
+// de la colonne, et ses rangées les plus claires restent assez sombres pour les textes de la page.
+constexpr std::uint16_t sol_565() {
+    const std::uint32_t c = kPalette.sol;
+    return static_cast<std::uint16_t>((((c >> 16) & 255U) >> 3) << 11 | (((c >> 8) & 255U) >> 2) << 5 |
+                                      ((c & 255U) >> 3));
+}
+
+struct ImageHaute {
+    std::uint16_t px[48 * 70] = {};
+    constexpr std::uint16_t en(int x, int y) const { return px[y * 48 + x]; }
+};
+
+constexpr Trame trame_prolongee(int haut_256, int bas_256) {
+    Trame t = petite_trame();
+    t.hauteur = 70;
+    t.hauteur_ciel = 40;
+    t.prolongement_haut_256 = haut_256;
+    t.prolongement_bas_256 = bas_256;
+    return t;
+}
+
+constexpr std::uint32_t rvb888(std::uint16_t v) {
+    const int r = rouge5(v);
+    const int g = vert6(v);
+    const int b = bleu5(v);
+    return (static_cast<std::uint32_t>((r << 3) | (r >> 2)) << 16) |
+           (static_cast<std::uint32_t>((g << 2) | (g >> 4)) << 8) | static_cast<std::uint32_t>((b << 3) | (b >> 2));
+}
+
+constexpr int le_prolongement_continue_la_teinte_sans_toucher_au_ciel() {
+    Banc b(72);
+    b.composer();
+    Image court;
+    dessiner(b.c, petite_trame(), court.px, 48);
+    ImageHaute haute;
+    dessiner(b.c, trame_prolongee(PROLONGEMENT_HAUT_256, PROLONGEMENT_BAS_256), haute.px, 48);
+    for (int y = 0; y < 40; ++y) {
+        for (int x = 0; x < 48; ++x) {
+            VERIFIER(haute.en(x, y) == court.en(x, y)); // les rangées du ciel ne dépendent pas du prolongement
+        }
+    }
+    const int x_midi = 8; // la colonne de midi (12 h sur 72) : le ciel est bleu
+    VERIFIER(luminosite(haute.en(x_midi, 40)) > luminosite(haute.en(x_midi, 69))); // la teinte s'estompe vers le bas
+    VERIFIER(luminosite(haute.en(x_midi, 40)) >
+             luminosite(sol_565())); // et la première rangée est plus claire que le sol nu
+    // sans teinte (0 et 0) le prolongement est le sol, tel quel
+    ImageHaute nue;
+    dessiner(b.c, trame_prolongee(0, 0), nue.px, 48);
+    for (int x = 0; x < 48; ++x) {
+        const int ecart = luminosite(nue.en(x, 55)) - luminosite(sol_565());
+        VERIFIER(ecart >= -20 && ecart <= 20); // à un cran de tramage près (un cran par canal : 8 + 4 + 8)
+    }
+    return 0;
+}
+
+constexpr int les_textes_sous_l_horizon_se_lisent_sur_la_teinte_prolongee() {
+    const visuel::ThemePrincipal &th = visuel::kThemeCiel;
+    Banc b(72);
+    b.composer();
+    ImageHaute im;
+    dessiner(b.c, trame_prolongee(PROLONGEMENT_HAUT_256, PROLONGEMENT_HAUT_256), im.px,
+             48); // la plus forte teinte, sur toute la hauteur
+    std::uint32_t clair = 0;
+    int meilleur = -1;
+    for (int y = 40; y < 70; ++y) {
+        for (int x = 0; x < 48; ++x) {
+            if (luminosite(im.en(x, y)) > meilleur) {
+                meilleur = luminosite(im.en(x, y));
+                clair = rvb888(im.en(x, y));
+            }
+        }
+    }
+    VERIFIER(contraste(th.texte, clair) >= TEXTE && contraste(th.texte_2, clair) >= TEXTE);
+    VERIFIER(contraste(th.avertissement, clair) >= TEXTE);
+    VERIFIER(contraste(th.metrique[static_cast<int>(visuel::Metrique::VENT)], clair) >= TEXTE);
+    for (int i = 0; i < 5; ++i) {
+        VERIFIER(contraste(th.rampe.teinte[i], clair) >= TEXTE);
+    }
+    return 0;
+}
+
 constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
     const visuel::ThemePrincipal &th = visuel::kThemeCiel;
     // sur le ciel, chaque texte a un liseré sombre (halo) : c'est contre lui que se mesure sa lisibilité
@@ -679,7 +823,10 @@ constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
     X(sans_lumiere_la_part_de_soleil_vient_des_nuages)                                                                 \
     X(les_extremes_de_temperature_ignorent_les_valeurs_inconnues)                                                      \
     X(l_heure_locale_de_chaque_colonne_suit_le_fuseau)                                                                 \
-    X(la_courbe_du_soleil_est_une_demi_sinusoide_entre_le_lever_et_le_coucher)                                         \
+    X(la_courbe_du_soleil_est_une_parabole_entre_le_lever_et_le_coucher)                                               \
+    X(le_creux_de_nuit_va_du_coucher_au_lever_en_passant_par_son_point_bas)                                            \
+    X(le_creux_d_une_fenetre_qui_part_ou_finit_de_nuit_a_ses_deux_bouts)                                               \
+    X(en_nuit_polaire_le_creux_est_au_plus_bas_toute_la_journee)                                                       \
     X(le_ciel_de_nuit_est_sombre_et_celui_de_midi_est_bleu_avec_un_disque_dore)                                        \
     X(le_tampon_est_trame_donc_un_degrade_ne_fait_pas_de_bandes)                                                       \
     X(une_nappe_pleine_est_claire_et_une_couverture_inconnue_ne_dessine_rien)                                          \
@@ -695,6 +842,8 @@ constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
     X(le_tramage_alterne_les_deux_niveaux_de_chaque_canal)                                                             \
     X(un_pas_de_ligne_trop_court_est_refuse)                                                                           \
     X(les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere)                                                       \
+    X(le_prolongement_continue_la_teinte_sans_toucher_au_ciel)                                                         \
+    X(les_textes_sous_l_horizon_se_lisent_sur_la_teinte_prolongee)                                                     \
     X(la_palette_est_ordonnee)
 
 TESTS_A_LA_COMPILATION(LISTE)

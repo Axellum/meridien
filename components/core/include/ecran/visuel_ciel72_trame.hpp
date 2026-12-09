@@ -5,9 +5,12 @@
 // résultat d'un seul coup (une image). Entiers seulement, aucune allocation, évaluable à la compilation (test_visuel_ciel72.cpp) ;
 // C++17 standard, aucun include ESP-IDF ni LVGL. L'écran dessine le reste (pluie, textes, courbes) par-dessus, avec LVGL.
 //
-// Le tampon est le ciel SEUL, du haut de la zone à l'horizon (le bord bas du tampon). Format RGB565 (5-6-5) avec un tramage ordonné
-// 4 x 4 : sans lui, le dégradé du ciel de nuit (de 0x131D36 à 0x060A18) se lirait en bandes. Les quantités du dessin de référence
-// (rayons, épaisseurs) sont celles d'une zone de 276 pixels de haut ; `Trame::echelle_pm` les met à l'échelle de l'écran.
+// Le tampon est le ciel, du haut de la zone à l'horizon (`Trame::hauteur_ciel`), puis, s'il est plus haut, un PROLONGEMENT sous l'horizon :
+// la teinte jour ou nuit de chaque colonne continue derrière les rangées du bas (températures, lumière, pluie, vent), en s'estompant vers la
+// couleur du sol (`prolongement_haut_256` à l'horizon, `prolongement_bas_256` au bas du tampon). Les rangées du ciel ne dépendent pas du
+// prolongement. Format RGB565 (5-6-5) avec un tramage ordonné 4 x 4 : sans lui, le dégradé du ciel de nuit (de 0x131D36 à 0x060A18) se
+// lirait en bandes. Les quantités du dessin de référence (rayons, épaisseurs) sont celles d'une zone de 212 pixels de haut ;
+// `Trame::echelle_pm` les met à l'échelle de l'écran.
 #pragma once
 
 #include <cstdint>
@@ -16,17 +19,27 @@
 
 namespace ecran::ciel72 {
 
-inline constexpr int TRAME_H_MAX = 512; // hauteur maximale du tampon (au-delà, le bas n'est pas dessiné)
+inline constexpr int TRAME_H_MAX = 768; // hauteur maximale du tampon (au-delà, le bas n'est pas dessiné)
+
+// Choix d'Axel (09/12/2026) : la teinte jour ou nuit des colonnes descend jusqu'en bas de la page, derrière les rangées du bas (températures,
+// lumière, pluie, vent), en s'estompant. Part de la teinte, sur 256, à l'horizon puis au bas du tampon. 60/256 au plus à l'horizon : au-delà,
+// le rouge d'une forte chaleur passe sous 4,5:1 sur le bleu du jour (test_visuel_ciel72.cpp).
+inline constexpr int PROLONGEMENT_HAUT_256 = 60;
+inline constexpr int PROLONGEMENT_BAS_256 = 31;
 
 struct Trame {
-    int largeur = 0;              // pixels du tampon
-    int hauteur = 0;              // pixels du tampon : le ciel, jusqu'à l'horizon
-    int echelle_pm = 1000;        // 1000 : zone de référence de 276 pixels de haut ; rayons et épaisseurs en dépendent
-    int h_soleil = 165;           // hauteur de la courbe du soleil à son sommet, pixels
+    int largeur = 0;      // pixels du tampon
+    int hauteur = 0;      // pixels du tampon : le ciel, puis le prolongement sous l'horizon
+    int hauteur_ciel = 0; // pixels du ciel, de haut en bas jusqu'à l'horizon ; 0 (ou `hauteur`) : pas de prolongement
+    int prolongement_haut_256 =
+        0; // part de la teinte de la colonne à l'horizon (0 : le sol nu, 256 : la teinte entière)
+    int prolongement_bas_256 = 0; // la même, au bas du tampon
+    int echelle_pm = 1000;        // 1000 : zone de référence de 212 pixels de haut ; rayons et épaisseurs en dépendent
+    int h_soleil = 70;            // hauteur de la parabole du soleil à son sommet, pixels
     int rayon_disque = 10;        // rayon du disque du soleil à midi, pixels
     int epaisseur_courbe_16 = 54; // épaisseur de la courbe du soleil, seizièmes de pixel (3,4 px)
-    int centre_nappe[NB_ETAGES] = {52, 106, 166};  // ordonnée du centre de chaque nappe (haut, moyen, bas), pixels
-    int epaisseur_nappe[NB_ETAGES] = {34, 50, 66}; // épaisseur d'une nappe à pleine couverture, pixels
+    int centre_nappe[NB_ETAGES] = {38, 80, 124};   // ordonnée du centre de chaque nappe (haut, moyen, bas), pixels
+    int epaisseur_nappe[NB_ETAGES] = {26, 38, 50}; // épaisseur d'une nappe à pleine couverture, pixels
 };
 
 namespace detail {
@@ -185,7 +198,9 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
         return;
     }
     const int W = p.largeur;
-    const int H = p.hauteur < TRAME_H_MAX ? p.hauteur : TRAME_H_MAX;
+    const int Htot = p.hauteur < TRAME_H_MAX ? p.hauteur : TRAME_H_MAX; // le tampon entier
+    const int H = p.hauteur_ciel > 0 && p.hauteur_ciel < Htot ? p.hauteur_ciel
+                                                              : Htot; // le ciel seul : de là vient tout le dessin
     const int esc = p.echelle_pm;
     const std::int64_t duree_s = static_cast<std::int64_t>(c.nb) * 3600;
 
@@ -199,6 +214,7 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
         a_ombre[y] = static_cast<std::uint8_t>(f < 620 ? 400 * (620 - f) / 620 * 256 / 1000 : 0);
         a_voile[y] = static_cast<std::uint8_t>(f >= 620 ? 120 * (f - 620) / 380 * 256 / 1000 : 0);
     }
+    const Rvb sol = rvb(pal.sol);
     const Rvb nuit = rvb(pal.nuit), gris = rvb(pal.jour_gris), bleu = rvb(pal.jour_bleu), ombre = rvb(pal.ombre),
               voile = rvb(pal.voile);
     const Rvb etoile = rvb(pal.etoile), lueur = rvb(pal.lueur), pale = rvb(pal.soleil_pale), or_ = rvb(pal.soleil_or);
@@ -390,8 +406,18 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
             }
         }
 
+        // 6 bis. le prolongement sous l'horizon : la teinte de la colonne (le fond du ciel, sans les voiles) qui s'estompe vers le sol
+        for (int y = H; y < Htot; ++y) {
+            const int a_prolongement = p.prolongement_haut_256 + (p.prolongement_bas_256 - p.prolongement_haut_256) *
+                                                                     (y - H) / (Htot - H > 1 ? Htot - H - 1 : 1);
+            const Rvb teinte = entre(sol, fond, borne(a_prolongement, 0, 256));
+            cr[y] = static_cast<std::uint8_t>(teinte.r);
+            cv[y] = static_cast<std::uint8_t>(teinte.v);
+            cb[y] = static_cast<std::uint8_t>(teinte.b);
+        }
+
         // 7. le tampon : RGB565 tramé
-        for (int y = 0; y < H; ++y) {
+        for (int y = 0; y < Htot; ++y) {
             px[static_cast<std::size_t>(y) * static_cast<std::size_t>(stride) + static_cast<std::size_t>(x)] =
                 en_rgb565(cr[y], cv[y], cb[y], x, y);
         }

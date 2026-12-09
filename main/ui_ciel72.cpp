@@ -49,6 +49,20 @@ constexpr const char *DEGRE = "\xC2\xB0"; // °
 
 constexpr int kHautLumiereWm2 = 300; // haut de l'échelle de la ligne de lumière (la frise de l'accueil choisit le sien)
 
+// La mise en page, en unités du dessin de référence (1024 x 600). Le ciel est TASSÉ (212 au lieu de 276) ; la pluie est posée en bas, sur sa
+// ligne de base, au-dessus du vent ; le creux de nuit descend de 15 % de la hauteur de la parabole du soleil (comme la carte du soleil de l'accueil).
+constexpr float kHautCiel = 212.0F;
+constexpr float kHautSoleil = 70.0F;
+constexpr float kCreuxNuit = 0.15F;
+constexpr float kCentresNappes[3] = {38.0F, 80.0F, 124.0F};
+constexpr float kEpaisseursNappes[3] = {26.0F, 38.0F, 50.0F};
+constexpr float kBaseTemperature = 366.0F; // bas de la courbe des températures
+constexpr float kBaseLumiere = 426.0F;     // bas de la ligne de lumière (rien de mesuré : la ligne reste là)
+constexpr float kBasePluie = 502.0F;       // la ligne de base des barres de pluie, au-dessus de la rangée du vent
+constexpr float kHautPluie = 62.0F;        // hauteur d'une barre à 32 mm/h
+constexpr int kOpaciteSol =
+    230; // l'opacité du sol posé sous le ciel (sur 255) : le ciel s'estompe vers cette couleur-là
+
 // ---- l'état de la page -----------------------------------------------------------------------------------------------------------------
 
 struct Etat {
@@ -82,6 +96,8 @@ struct Etat {
     int U(float v) const { return static_cast<int>(std::lround(v * u)); }
     int largeur_ciel() const { return x1 - x0; }
     int hauteur_ciel() const { return y_hor - y_haut; }
+    // La hauteur du tampon : le ciel et la teinte qui descend jusqu'en bas de la carte (sans dépasser TRAME_H_MAX).
+    int hauteur_image() const { return std::min(y_bas - y_haut, cl::TRAME_H_MAX); }
 };
 
 Etat *courant = nullptr; // la page montrée la plus récente (ui_ciel72_mettre_a_jour)
@@ -103,16 +119,17 @@ int abscisse_heure(const Etat &E, int i) {
 cl::Trame trame_de(const Etat &E) {
     cl::Trame t;
     t.largeur = E.largeur_ciel();
-    t.hauteur = E.hauteur_ciel();
+    t.hauteur = E.hauteur_image();
+    t.hauteur_ciel = E.hauteur_ciel();
+    t.prolongement_haut_256 = cl::PROLONGEMENT_HAUT_256;
+    t.prolongement_bas_256 = cl::PROLONGEMENT_BAS_256;
     t.echelle_pm = static_cast<int>(std::lround(E.u * 1000.0F));
-    t.h_soleil = E.Y(165);
+    t.h_soleil = E.Y(kHautSoleil);
     t.rayon_disque = std::max(2, E.U(10));
     t.epaisseur_courbe_16 = std::max(16, static_cast<int>(std::lround(3.4F * E.u * 16.0F)));
-    const float centres[3] = {52.0F, 106.0F, 166.0F};
-    const float epaisseurs[3] = {34.0F, 50.0F, 66.0F};
     for (int k = 0; k < cl::NB_ETAGES; ++k) {
-        t.centre_nappe[k] = E.Y(centres[k]);
-        t.epaisseur_nappe[k] = E.Y(epaisseurs[k]);
+        t.centre_nappe[k] = E.Y(kCentresNappes[k]);
+        t.epaisseur_nappe[k] = E.Y(kEpaisseursNappes[k]);
     }
     return t;
 }
@@ -140,12 +157,18 @@ void construire_image(Etat &E) {
         return;
     }
     E.image = lv_draw_buf_create(static_cast<std::uint32_t>(E.largeur_ciel()),
-                                 static_cast<std::uint32_t>(E.hauteur_ciel()), LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+                                 static_cast<std::uint32_t>(E.hauteur_image()), LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
     if (E.image == nullptr) {
         return;
     }
+    // le ciel s'estompe vers le sol TEL QU'IL EST DESSINÉ : posé un peu transparent sur le fond de la page, puis tronqué à l'écran en RGB565
+    // (5-6-5 bits) ; le tampon, lui, est tramé, et tramer une couleur qui n'est pas exactement représentable laisserait un liseré au bord du sol
+    cl::Palette pal = cl::kPalette;
+    pal.sol = visuel::en_hex(visuel::melanger(visuel::depuis_hex(cl::kPalette.fond_page),
+                                              visuel::depuis_hex(cl::kPalette.sol), kOpaciteSol * 1000 / 255)) &
+              0xF8FCF8U;
     cl::dessiner(E.ciel, trame_de(E), reinterpret_cast<std::uint16_t *>(E.image->data),
-                 static_cast<int>(E.image->header.stride / sizeof(std::uint16_t)));
+                 static_cast<int>(E.image->header.stride / sizeof(std::uint16_t)), pal);
 }
 
 void copier_donnees(Etat &E, const DonneesCiel72 &d) {
@@ -277,7 +300,7 @@ void dessiner_vide(const dz::Pinceau &pc, const Etat &E) {
     txt(pc, E.p22, t(kIndisponible), (E.x0 + E.x1) / 2, (E.y_haut + E.y_bas) / 2, CENTRE, pc.theme->texte_2);
 }
 
-// Le tampon du ciel posé en haut de la carte, les coins du haut arrondis comme ceux de la carte.
+// Le tampon du ciel (et de la teinte qui descend sous l'horizon) posé en haut de la carte, les coins arrondis comme ceux de la carte.
 void poser_ciel(const dz::Pinceau &pc, const Etat &E) {
     if (E.image == nullptr) {
         return;
@@ -288,17 +311,19 @@ void poser_ciel(const dz::Pinceau &pc, const Etat &E) {
     d.clip_radius = E.U(14);
     d.image_area = {E.x0, E.y_haut, E.x1 - 1,
                     E.y_bas - 1}; // le rayon se mesure sur la carte entière, pas sur le seul ciel
-    const lv_area_t zone = {E.x0, E.y_haut, E.x1 - 1, E.y_hor - 1};
+    const lv_area_t zone = {E.x0, E.y_haut, E.x1 - 1, E.y_haut + E.hauteur_image() - 1};
     if (dz::hors_zone(pc, zone.x1, zone.y1, zone.x2, zone.y2, 0)) {
         return;
     }
     lv_draw_image(pc.couche, &d, &zone);
 }
 
-// La pluie : une barre par heure de pluie, qui tombe des nuages bas ; longueur = intensité (échelle logarithmique), couleur = échelle du radar.
+// La pluie : une barre par heure de pluie, posée sur sa ligne de base en bas (au-dessus du vent), qui monte avec l'intensité (échelle logarithmique,
+// couleur du radar) ; le sommet de chaque épisode assez fort est écrit au-dessus de sa barre (« 2,6 mm/h »).
 void dessiner_pluie(const dz::Pinceau &pc, const Etat &E) {
-    const int y0 = E.y_haut + E.Y(204);
-    const int pleine = E.y_hor - 3 * E.U(1) - y0;
+    const int base = E.Y(kBasePluie);
+    const int pleine = E.Y(kHautPluie);
+    dz::trait(pc, E.x0 + E.U(8), base, E.x1 - E.U(8), base, std::max(1, E.U(1.4F)), pc.theme->creux, 255, false);
     const float cw = static_cast<float>(E.largeur_ciel()) / static_cast<float>(E.ciel.nb);
     const float ecart = std::min(2.0F * E.u, cw * 0.18F);
     const float largeur = std::min(cw - ecart, 11.0F * E.u);
@@ -310,12 +335,51 @@ void dessiner_pluie(const dz::Pinceau &pc, const Etat &E) {
         const int longueur =
             visuel::hauteur_pluie_px(h.pluie_cent, pleine); // échelle de l'accueil (visuel_frises.hpp), 3 px au moins
         const int x = E.x0 + static_cast<int>(std::lround(cw * static_cast<float>(i) + (cw - largeur) / 2.0F));
-        dz::rect(pc, x, y0, std::max(1, static_cast<int>(std::lround(largeur))), longueur,
+        dz::rect(pc, x, base - longueur, std::max(1, static_cast<int>(std::lround(largeur))), longueur,
                  largeur > 6.0F * E.u ? E.U(2) : 1, visuel::couleur_pluie(*pc.theme, h.pluie_cent));
+    }
+    const char sep = i18n::langue_courante() == i18n::Langue::En ? '.' : ',';
+    for (int k = 0; k < E.ciel.nb_pointes; ++k) {
+        const cl::Pointe &p = E.ciel.pointes[k];
+        char nombre[12] = {};
+        cl::formater_mm_h(p.cent_mm_h, sep, nombre, sizeof nombre);
+        char texte[32];
+        std::snprintf(texte, sizeof texte, "%s mm/h", nombre);
+        const std::uint32_t radar = visuel::couleur_pluie(*pc.theme, p.cent_mm_h);
+        txt(pc, E.p15, texte, abscisse_heure(E, p.heure),
+            base - visuel::hauteur_pluie_px(p.cent_mm_h, pleine) - E.Y(11), CENTRE,
+            melange(radar, cl::kPalette.blanc, 350));
     }
 }
 
-// Le sol et la ligne d'horizon, les minuits (trait pointillé et nom du jour), les étages de nuages, le lever et le coucher du soleil, les pointes de pluie.
+// Le creux de la nuit : la courbe du soleil continue SOUS l'horizon entre son coucher et son lever, en pointillé bleu, un creux peu profond
+// (15 % de la hauteur de la parabole du jour, au milieu de la nuit) ; plus la nuit est longue, plus il est large. Même style que la carte du
+// soleil de l'accueil : les deux écrans parlent la même langue.
+void dessiner_creux_nuit(const dz::Pinceau &pc, const Etat &E) {
+    const int profondeur =
+        std::max(2, static_cast<int>(std::lround(kCreuxNuit * static_cast<float>(E.Y(kHautSoleil)))));
+    const std::int64_t duree = static_cast<std::int64_t>(E.ciel.nb) * 3600;
+    const int largeur = std::max(1, E.largeur_ciel());
+    const auto creux_en = [&](int x) {
+        const std::int64_t t = E.ciel.debut_s + (static_cast<std::int64_t>(x - E.x0) * 2 + 1) * duree / (2LL * largeur);
+        return cl::creux_nuit_pm(E.ciel, t);
+    };
+    const int periode = std::max(4, E.U(7.4F));
+    const int trait = std::max(2, E.U(3.4F));
+    const int epaisseur = std::max(1, E.U(2.0F));
+    for (int x = E.x0; x < E.x1; x += periode) {
+        const int xe = std::min(x + trait, E.x1);
+        const int a = creux_en(x);
+        const int b = creux_en(xe);
+        if (a < 0 || b < 0) {
+            continue;
+        }
+        dz::trait(pc, x, E.y_hor + a * profondeur / 1000, xe, E.y_hor + b * profondeur / 1000, epaisseur,
+                  pc.theme->lueur_nuit, 204, false);
+    }
+}
+
+// Les minuits (trait pointillé et nom du jour), les étages de nuages, la ligne d'horizon, le lever et le coucher du soleil.
 void dessiner_reperes(const dz::Pinceau &pc, const Etat &E) {
     const visuel::ThemePrincipal &th = *pc.theme;
     const int haut_trait = E.y_haut + E.Y(8);
@@ -338,11 +402,10 @@ void dessiner_reperes(const dz::Pinceau &pc, const Etat &E) {
         txt_halo(pc, E.p18, nom, x, E.y_haut + E.Y(20), GAUCHE, cl::kPalette.accent, std::max(1, E.U(1.6F)));
     }
     // les trois étages de nuages, nommés à droite
-    const float centres[3] = {52.0F, 106.0F, 166.0F};
     const char *noms[3] = {t(kNuagesHauts), t(kNuagesMoyens), t(kNuagesBas)};
     for (int k = 0; k < cl::NB_ETAGES; ++k) {
         if (E.ciel.nuages_connus) {
-            txt_halo(pc, E.p15, noms[k], E.x1 - E.U(8), E.y_haut + E.Y(centres[k]), DROITE, th.texte,
+            txt_halo(pc, E.p15, noms[k], E.x1 - E.U(8), E.y_haut + E.Y(kCentresNappes[k]), DROITE, th.texte,
                      std::max(1, E.U(1.4F)));
         }
     }
@@ -378,18 +441,6 @@ void dessiner_reperes(const dz::Pinceau &pc, const Etat &E) {
             }
         }
     }
-    // les pointes de pluie sous l'horizon : « 2,6 mm/h »
-    const char sep = i18n::langue_courante() == i18n::Langue::En ? '.' : ',';
-    for (int k = 0; k < E.ciel.nb_pointes; ++k) {
-        const cl::Pointe &p = E.ciel.pointes[k];
-        char nombre[12] = {};
-        cl::formater_mm_h(p.cent_mm_h, sep, nombre, sizeof nombre);
-        char texte[32];
-        std::snprintf(texte, sizeof texte, "%s mm/h", nombre);
-        const std::uint32_t radar = visuel::couleur_pluie(th, p.cent_mm_h);
-        txt(pc, E.p15, texte, abscisse_heure(E, p.heure), E.y_hor + E.Y(15), CENTRE,
-            melange(radar, cl::kPalette.blanc, 350));
-    }
 }
 
 // La courbe des températures (une courbe lisse, Catmull-Rom) et ses valeurs toutes les trois heures.
@@ -399,7 +450,7 @@ void dessiner_temperatures(const dz::Pinceau &pc, const Etat &E) {
         return;
     }
     const int amplitude = std::max(40, c.temp_max_dix - c.temp_min_dix); // une courbe presque plate reste presque plate
-    const int base = E.Y(448);
+    const int base = E.Y(kBaseTemperature);
     const int hauteur = E.Y(60);
     float px[cl::HEURES];
     float py[cl::HEURES];
@@ -453,7 +504,7 @@ void dessiner_temperatures(const dz::Pinceau &pc, const Etat &E) {
 // La lumière : un fin pointillé qui monte avec le rayonnement du soleil (gris sans lumière, or au grand soleil).
 void dessiner_lumiere(const dz::Pinceau &pc, const Etat &E) {
     const cl::Ciel &c = E.ciel;
-    const int bas = E.Y(466 + 46);
+    const int bas = E.Y(kBaseLumiere);
     const int haut = E.Y(46);
     float px[cl::HEURES];
     float py[cl::HEURES];
@@ -489,7 +540,7 @@ void dessiner_lumiere(const dz::Pinceau &pc, const Etat &E) {
                        r, visuel::couleur_lumiere(*pc.theme, visuel::part_lumiere_pm(v, kHautLumiereWm2)));
         }
     }
-    txt(pc, E.p15, t(kLumiere), E.x1 - E.U(12), E.Y(466 + 12), DROITE, gris, 170);
+    txt(pc, E.p15, t(kLumiere), E.x1 - E.U(12), bas - E.Y(34), DROITE, gris, 170);
 }
 
 // Le vent (flèche et vitesse) et l'heure, toutes les trois heures. Une rafale de 60 km/h ou plus se lit en jaune.
@@ -535,10 +586,11 @@ void sur_dessin(lv_event_t *evenement) {
     }
     // le sol d'abord (ses coins du bas sont ronds ; ceux du haut passent sous le ciel), puis le ciel, puis tout ce qui se pose dessus
     dz::rect(pc, E->x0, E->y_hor - E->U(14), E->largeur_ciel(), E->y_bas - E->y_hor + E->U(14), E->U(14),
-             cl::kPalette.sol, 230);
+             cl::kPalette.sol, kOpaciteSol);
     poser_ciel(pc, *E);
-    dessiner_pluie(pc, *E);
     dessiner_reperes(pc, *E);
+    dessiner_creux_nuit(pc, *E);
+    dessiner_pluie(pc, *E);
     dessiner_temperatures(pc, *E);
     dessiner_lumiere(pc, *E);
     dessiner_vent_et_heures(pc, *E);
@@ -628,7 +680,7 @@ bool ui_ciel72_creer(const ContexteCiel72 &ctx, const DonneesCiel72 &donnees) {
     E->x0 = E->X(12);
     E->x1 = E->X(1012);
     E->y_haut = E->Y(46);
-    E->y_hor = E->y_haut + E->Y(276);
+    E->y_hor = E->y_haut + E->Y(kHautCiel);
     E->y_bas = E->Y(594);
     copier_donnees(*E, donnees);
     composer_ciel(*E, donnees);

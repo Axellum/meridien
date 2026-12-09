@@ -1,8 +1,9 @@
 // Page « 72 heures » : trois jours de météo heure par heure, dessinés comme un CIEL (ADR-0033). Un seul ciel continu, de gauche à droite :
-// son fond passe de la nuit au jour selon la lumière, la courbe dorée du soleil monte et descend chaque jour entre son lever et son coucher,
-// trois nappes de nuages (hauts, moyens, bas) s'épaississent avec la couverture, la pluie tombe des nuages bas en barres dont la longueur
-// et la couleur disent l'intensité ; sous l'horizon, la température, la lumière, le vent et l'heure, toutes les trois heures. C'est le choix
-// d'Axel (esquisse D1a du 09/12/2026) ; les calculs sont dans le noyau pur (ecran/visuel_ciel72.hpp : la composition ; ecran/visuel_ciel72_trame.hpp :
+// son fond passe de la nuit au jour selon la lumière, la courbe dorée du soleil (une petite parabole) monte et descend chaque jour entre son
+// lever et son coucher puis creuse un peu sous l'horizon la nuit (pointillé bleu), trois nappes de nuages (hauts, moyens, bas) s'épaississent
+// avec la couverture ; sous l'horizon, la température, la lumière, la pluie (des barres posées sur une ligne de base en bas, longueur et couleur
+// disent l'intensité), le vent et l'heure, toutes les trois heures, sur la teinte du jour ou de la nuit qui descend jusqu'en bas de la page.
+// C'est le choix d'Axel (esquisse D1a du 09/12/2026, corrigée le même jour : ciel tassé, soleil bas, pluie en bas) ; les calculs sont dans le noyau pur (ecran/visuel_ciel72.hpp : la composition ; ecran/visuel_ciel72_trame.hpp :
 // le tampon du ciel), testés sur le PC. Rien ne se règle ici : un seul geste, « ‹ Accueil » en haut à gauche. Aucune animation.
 //
 // LVGL PUR, comme ui_details.h : ui_ciel72.cpp n'inclut aucun en-tête ESP-IDF, FreeRTOS ni journal ; le rendu PC (tools/rendu) le compile
@@ -11,7 +12,7 @@
 //
 // Deux objets LVGL en tout, sous l'écran : le fond (qui dessine TOUT dans LV_EVENT_DRAW_MAIN : le ciel est une image calculée une fois par
 // série de prévisions, le reste des formes et des textes) et le bouton de retour. L'état de la page vit en PSRAM le temps de l'ouverture
-// (LVGL alloue en PSRAM, lvgl_memoire.cpp), l'image du ciel aussi (≈ 0,7 Mo à 1280 x 720) ; seuls les pointeurs des polices restent en RAM
+// (LVGL alloue en PSRAM, lvgl_memoire.cpp), l'image du ciel aussi (≈ 1,6 Mo à 1280 x 720, 1,1 Mo à 1024 x 600 : elle va jusqu'en bas de la carte) ; seuls les pointeurs des polices restent en RAM
 // interne entre deux ouvertures. Faite pour un écran en paysage (1280 x 720 du Tab5, 1024 x 600 de la 7B).
 #pragma once
 
