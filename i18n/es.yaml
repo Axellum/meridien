@@ -670,3 +670,12 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "roue|Réglages": "Ajustes"
 "roue|Alertes": "Avisos"
 "roue|Météo": "Tiempo"
+
+# --- Écran : la page 72 heures, le ciel dessiné (09/12/2026 ; contexte « ciel » : les trois rangées de nuages) ---
+"72 heures": "72 horas"
+"%d heures": "%d horas"
+"Accueil": "Inicio"
+"ciel|nuages hauts": "nubes altas"
+"ciel|moyens": "medias"
+"ciel|bas": "bajas"
+"lumière": "luz"

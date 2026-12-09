@@ -670,3 +670,12 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "roue|Réglages": "Ayarlar"
 "roue|Alertes": "Uyarılar"
 "roue|Météo": "Hava"
+
+# --- Écran : la page 72 heures, le ciel dessiné (09/12/2026 ; contexte « ciel » : les trois rangées de nuages) ---
+"72 heures": "72 saat"
+"%d heures": "%d saat"
+"Accueil": "Ana sayfa"
+"ciel|nuages hauts": "yüksek bulutlar"
+"ciel|moyens": "orta"
+"ciel|bas": "alçak"
+"lumière": "ışık"
