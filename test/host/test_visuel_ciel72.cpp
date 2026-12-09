@@ -603,6 +603,153 @@ constexpr int les_nuages_ne_sont_connus_que_si_un_etage_l_est() {
     return 0;
 }
 
+// ---- la couverture TOTALE, seule connue (AROME Outre-mer) : UNE couche sur la rangée du milieu (ADR-0033, point 12) ------------------
+
+// Une source sans aucun étage de nuages : seule `nuages_total_pct` est remplie par le test.
+constexpr void sans_etages(Banc &b, int nb) {
+    for (int i = 0; i < nb; ++i) {
+        b.p.heures[i].nuages_bas_pct = visuel::INCONNU;
+        b.p.heures[i].nuages_moyens_pct = visuel::INCONNU;
+        b.p.heures[i].nuages_hauts_pct = visuel::INCONNU;
+    }
+}
+
+constexpr int sans_etage_la_couverture_totale_devient_une_couche_unique() {
+    Banc b(24);
+    sans_etages(b, 24);
+    for (int i = 0; i < 24; ++i) {
+        b.p.heures[i].nuages_total_pct = i * 4; // 0, 4 ... 92 %
+    }
+    b.p.heures[5].nuages_total_pct = visuel::INCONNU;
+    b.p.heures[6].nuages_total_pct = 101; // hors 0..100 : inconnue aussi
+    b.composer();
+    VERIFIER(b.c.couche_connue && !b.c.nuages_connus);
+    VERIFIER(b.c.h[0].couche == 0); // 0 % est une mesure (« ciel dégagé »), pas un manque
+    VERIFIER(b.c.h[1].couche == 4 && b.c.h[23].couche == 92);
+    VERIFIER(b.c.h[5].couche == -1 && b.c.h[6].couche == -1);
+    for (int i = 0; i < 24; ++i) {
+        VERIFIER(b.c.h[i].nuage[HAUT] == -1 && b.c.h[i].nuage[MOYEN] == -1 &&
+                 b.c.h[i].nuage[BAS] == -1); // jamais un étage inventé
+    }
+    // ni étage ni couverture totale : rien n'est connu, rien n'est dessiné
+    Banc rien(24);
+    sans_etages(rien, 24);
+    rien.composer();
+    VERIFIER(!rien.c.couche_connue && !rien.c.nuages_connus);
+    // seule la dernière heure donne sa couverture : la couche existe, pour cette heure-là
+    Banc une(24);
+    sans_etages(une, 24);
+    une.p.heures[23].nuages_total_pct = 55;
+    une.composer();
+    VERIFIER(une.c.couche_connue && une.c.h[23].couche == 55 && une.c.h[22].couche == -1);
+    return 0;
+}
+
+constexpr int des_qu_une_heure_donne_un_etage_la_couverture_totale_n_est_plus_dessinee() {
+    Banc b(24);
+    sans_etages(b, 24);
+    for (int i = 0; i < 24; ++i) {
+        b.p.heures[i].nuages_total_pct = 80;
+    }
+    b.p.heures[10].nuages_bas_pct = 30; // un seul étage, au milieu de la fenêtre
+    b.composer();
+    VERIFIER(b.c.nuages_connus && !b.c.couche_connue);
+    for (int i = 0; i < 24; ++i) {
+        VERIFIER(b.c.h[i].couche == -1); // pas une heure en couche : les étages parlent seuls, aucune étiquette ne ment
+    }
+    // l'étage de la toute dernière heure suffit aussi
+    Banc fin(24);
+    sans_etages(fin, 24);
+    for (int i = 0; i < 24; ++i) {
+        fin.p.heures[i].nuages_total_pct = 80;
+    }
+    fin.p.heures[23].nuages_hauts_pct = 0; // 0 % est une mesure
+    fin.composer();
+    VERIFIER(fin.c.nuages_connus && !fin.c.couche_connue && fin.c.h[0].couche == -1);
+    return 0;
+}
+
+constexpr int la_couche_unique_regle_le_soleil_comme_un_etage_moyen_ou_bas() {
+    Banc b(72);
+    sans_etages(b, 72);
+    b.p.heures[12].nuages_total_pct = 100; // 1 - 0,85 = 150 ‰
+    b.p.heures[13].nuages_total_pct = 40;  // 660 ‰
+    b.p.heures[14].nuages_total_pct = 0;   // un ciel dégagé mesuré : 1000 ‰
+    b.composer();                          // heures[15] : rien de connu, ni clair ni couvert
+    VERIFIER(b.c.h[12].soleil_pm == 150 && b.c.h[13].soleil_pm == 660 && b.c.h[14].soleil_pm == 1000);
+    VERIFIER(b.c.h[15].soleil_pm == 500);
+    // la lumière mesurée l'emporte toujours sur la couverture
+    Banc m(72);
+    sans_etages(m, 72);
+    m.p.heures[12].nuages_total_pct = 100;
+    m.p.heures[12].lumiere_wm2 = 120;
+    m.composer();
+    VERIFIER(m.c.h[12].soleil_pm == visuel::part_ciel_clair_pm(120, visuel::ciel_clair_wm2(soleil::hauteur_deg(
+                                                                        m.p.heures[12].instant_s + 1800,
+                                                                        soleil::detail::degres_depuis_e5(LAT_E5),
+                                                                        soleil::detail::degres_depuis_e5(LON_E5)))));
+    return 0;
+}
+
+constexpr int la_couche_unique_est_dessinee_comme_une_nappe_du_milieu_et_pas_comme_un_autre_etage() {
+    Banc couche(24);
+    sans_etages(couche, 24);
+    Banc moyen(
+        24); // les mêmes prévisions, avec la couverture donnée par l'étage du milieu (les hauts et les bas restent à 0 %)
+    Banc bas(24);
+    for (int i = 0; i < 24; ++i) {
+        couche.p.heures[i].nuages_total_pct = 100;
+        moyen.p.heures[i].nuages_moyens_pct = 100;
+        bas.p.heures[i].nuages_bas_pct = 100;
+    }
+    couche.composer();
+    moyen.composer();
+    bas.composer();
+    Image a, b, c;
+    dessiner(couche.c, petite_trame(), a.px, 48);
+    dessiner(moyen.c, petite_trame(), b.px, 48);
+    dessiner(bas.c, petite_trame(), c.px, 48);
+    // la couche unique est dessinée au pixel près comme la nappe du milieu pleine (fond, étoiles, lueurs et nappe) ...
+    bool pareil_que_le_milieu = true;
+    bool pareil_que_le_bas = true;
+    for (int i = 0; i < 48 * 40; ++i) {
+        pareil_que_le_milieu = pareil_que_le_milieu && a.px[i] == b.px[i];
+        pareil_que_le_bas = pareil_que_le_bas && a.px[i] == c.px[i];
+    }
+    VERIFIER(pareil_que_le_milieu);
+    // ... et pas comme celle du bas ou du haut : elle est sur la rangée du milieu (centre 16, demi-épaisseur 5,7 px à pleine couverture)
+    VERIFIER(!pareil_que_le_bas);
+    VERIFIER(luminosite(a.en(2, 16)) > 400 && luminosite(a.en(2, 16)) > luminosite(a.en(2, 8)) + 250);
+    VERIFIER(luminosite(a.en(2, 26)) <
+             250); // la rangée du bas reste un ciel nu : l'altitude des nuages n'est pas connue
+    return 0;
+}
+
+constexpr int la_couche_unique_voile_les_etoiles_et_pale_la_lueur_comme_un_etage_moyen() {
+    // Les étoiles de la nuit sont voilées par les nuages moyens et bas, et la lueur de l'aube pâlit : la couche unique (la couverture totale
+    // d'une source sans étages) fait pareil, à pixel près, à toute couverture. Sinon un ciel « couvert à 70 % » garderait ses étoiles.
+    for (const int pct : {30, 70}) {
+        Banc couche(24);
+        sans_etages(couche, 24);
+        Banc moyen(24);
+        for (int i = 0; i < 24; ++i) {
+            couche.p.heures[i].nuages_total_pct = pct;
+            moyen.p.heures[i].nuages_moyens_pct = pct;
+        }
+        couche.composer();
+        moyen.composer();
+        Image a, b;
+        dessiner(couche.c, petite_trame(), a.px, 48);
+        dessiner(moyen.c, petite_trame(), b.px, 48);
+        bool pareil = true;
+        for (int i = 0; i < 48 * 40; ++i) {
+            pareil = pareil && a.px[i] == b.px[i];
+        }
+        VERIFIER(pareil);
+    }
+    return 0;
+}
+
 constexpr int le_crepuscule_monte_sur_quarante_deux_minutes_de_chaque_cote_du_lever() {
     Banc b(24);
     b.composer();
@@ -873,6 +1020,11 @@ constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
     X(un_ciel_vide_ne_touche_pas_au_tampon)                                                                            \
     X(une_fenetre_qui_part_le_soir_change_de_jour_a_minuit)                                                            \
     X(les_nuages_ne_sont_connus_que_si_un_etage_l_est)                                                                 \
+    X(sans_etage_la_couverture_totale_devient_une_couche_unique)                                                       \
+    X(des_qu_une_heure_donne_un_etage_la_couverture_totale_n_est_plus_dessinee)                                        \
+    X(la_couche_unique_regle_le_soleil_comme_un_etage_moyen_ou_bas)                                                    \
+    X(la_couche_unique_voile_les_etoiles_et_pale_la_lueur_comme_un_etage_moyen)                                        \
+    X(la_couche_unique_est_dessinee_comme_une_nappe_du_milieu_et_pas_comme_un_autre_etage)                             \
     X(le_crepuscule_monte_sur_quarante_deux_minutes_de_chaque_cote_du_lever)                                           \
     X(la_nuit_noire_laisse_vingt_quatre_minutes_autour_du_lever_et_du_coucher)                                         \
     X(la_courbe_du_soleil_est_opaque_en_son_centre)                                                                    \

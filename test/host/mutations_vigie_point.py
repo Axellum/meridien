@@ -169,4 +169,13 @@ MUTATIONS_VIGIE_POINT = [
      T, "le_repli_d_un_modele_donne_la_pluie_proche_en_intensite", "une météo de MET Norway est donnée pour Open-Meteo"),
     (P, "        p.serie_nuages_bas_pct[i] = visuel::PCT_INCONNU;", "        p.serie_nuages_bas_pct[i] = 0;",
      T, "le_repli_garde_ce_que_la_meteo_contient", "la série des nuages bas, inconnue, devient 0 %"),
+    # --- la couverture TOTALE de chaque heure (AROME Outre-mer : la seule donnée de nuages) ---
+    (V, "f.nuages_total_pct = h.nuages_pct;", "f.nuages_total_pct = visuel::INCONNU;",
+     T, "fort_de_france_identique_a_python", "la couverture totale de chaque heure n'est plus lue : Fort-de-France a un ciel clair"),
+    (V, "f.nuages_total_pct = h.nuages_pct;", "f.nuages_total_pct = h.hauts_pct;",
+     T, "fort_de_france_identique_a_python", "la couverture totale est lue à la place des nuages hauts"),
+    (P, "f.nuages_total_pct = entier(h.nuages_pct);", "f.nuages_total_pct = visuel::INCONNU;",
+     T, "le_repli_garde_la_couverture_totale_de_chaque_heure", "le repli oublie la couverture totale de chaque heure"),
+    (P, "f.nuages_total_pct = entier(h.nuages_pct);", "f.nuages_total_pct = h.nuages_pct < 0 ? 0 : h.nuages_pct;",
+     T, "le_repli_garde_la_couverture_totale_de_chaque_heure", "une couverture inconnue devient un ciel dégagé de 0 %"),
 ]

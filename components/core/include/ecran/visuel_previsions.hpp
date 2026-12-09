@@ -16,7 +16,7 @@
 // INCONNU_DIX (-32768), un pourcentage d'une série vaut PCT_INCONNU (255). Jamais 0 : un 0 est toujours une mesure (« pas de
 // pluie », « ciel clair », « nuit »). Instants : secondes UNIX UTC ; l'écran les passe en heure locale avec le fuseau du lieu.
 //
-// Taille : 7 800 octets sur le PC (static_assert en bas). JAMAIS sur une pile ni en variable statique de RAM interne : en PSRAM, remplie et
+// Taille : 7 800 octets sur le PC (static_assert en bas ; la couverture totale par heure du 09/12/2026 n'y change rien). JAMAIS sur une pile ni en variable statique de RAM interne : en PSRAM, remplie et
 // lue dans la tâche LVGL (comme `MeteoDetail` dans ecran_principal.cpp), pas de copie par valeur.
 #pragma once
 
@@ -56,7 +56,14 @@ struct HeureFrise {
     int nuages_hauts_pct = INCONNU;
     int lumiere_wm2 = INCONNU; // rayonnement solaire moyen de l'heure, W/m² (0 la nuit) : la ligne pointillée gris → or
     int uv_dix = INCONNU_DIX;  // indice UV × 10
+    // Ajouté le 09/12/2026 (ADR-0033, point 12) : la couverture TOTALE de l'heure, 0..100, tous étages confondus (`cloud_cover_pct` de
+    // Vigie). Certains modèles ne donnent que celle-là (AROME Outre-mer : ni étages ni lumière). Elle ne dit RIEN de la hauteur des
+    // nuages : les écrans la dessinent comme une couche unique, jamais comme des nuages « bas », « moyens » ou « hauts »
+    // (visuel_frises.hpp : `couche_de_nuages_pct`). Elle ne remplace pas les étages : quand la fenêtre en donne, ils parlent seuls.
+    // Entier de 4 octets dans le remplissage de fin de structure : `sizeof(HeureFrise)` reste 64.
+    int nuages_total_pct = INCONNU;
 };
+static_assert(sizeof(HeureFrise) == 64, "HeureFrise : 64 octets, le champ de couverture totale n'ajoute rien");
 
 // Un jour local du lieu. `date_s` = minuit local du jour, en UTC (comme `JourPrevu`) ; un jour dure 23, 24 ou 25 h.
 struct JourFrise {

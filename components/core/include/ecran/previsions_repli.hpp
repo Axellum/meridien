@@ -5,9 +5,10 @@
 //
 // Ce que `Meteo` contient passe tel quel : 24 heures (température, code, jour, pluie, probabilité, vent, rafales, direction, UV),
 // 7 jours (code, minimum, maximum, pluie, probabilité, ensoleillement, vent maximal, vent dominant, UV, neige), la nébulosité du moment
-// et, pour un modèle, les quarts d'heure de pluie ramenés à une intensité (× 4). Ce qu'elle ne contient pas reste INCONNU, jamais 0 :
-// nuages par étage, lumière, qualité de l'air, séries de 14 jours, heures au-delà de 24 et jours au-delà de 7. L'accueil cache ou
-// se rabat sur `VueMeteo`, il n'invente rien.
+// et de chaque heure (la couverture TOTALE : `HeureFrise::nuages_total_pct`, que les écrans dessinent comme une couche unique, ADR-0033
+// point 12) et, pour un modèle, les quarts d'heure de pluie ramenés à une intensité (× 4). Ce qu'elle ne contient pas reste INCONNU,
+// jamais 0 : nuages par étage, lumière, qualité de l'air, séries de 14 jours, heures au-delà de 24 et jours au-delà de 7. L'accueil
+// cache ou se rabat sur `VueMeteo`, il n'invente rien.
 //
 // La pluie proche n'est remplie que pour une météo de modèle (Open-Meteo, MET Norway, NWS). Une météo de Vigie relue du cache n'a
 // gardé que des cumuls de quarts d'heure : on ne sait plus s'ils venaient du radar ou du modèle, la frise attend la réponse suivante
@@ -122,6 +123,8 @@ constexpr void previsions_depuis_meteo(const Meteo &m, fournisseurs::Famille ori
         f.rafales_dix_kmh = dix(h.rafales_dixiemes_kmh);
         f.direction_deg = entier(h.direction_deg);
         f.uv_dix = dix(h.uv_dixiemes);
+        f.nuages_total_pct =
+            entier(h.nuages_pct); // la couverture totale de l'heure ; les étages, eux, restent inconnus
     }
     p.nb_heures = nb_heures;
 

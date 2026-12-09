@@ -39,6 +39,8 @@ constexpr const char *kRetour = "Accueil";
 constexpr const char *kNuagesHauts = "ciel|nuages hauts";
 constexpr const char *kNuagesMoyens = "ciel|moyens";
 constexpr const char *kNuagesBas = "ciel|bas";
+constexpr const char *kNuages =
+    "nuages"; // la couverture totale d'une source sans étages : la clé de la tuile « nuages » de l'accueil
 constexpr const char *kLumiere = "lumière";
 constexpr const char *kIndisponible = "Météo indisponible";
 constexpr const char *kPerimee = "Données périmées";
@@ -410,6 +412,12 @@ void dessiner_reperes(const dz::Pinceau &pc, const Etat &E) {
             txt_halo(pc, E.p15, noms[k], E.x1 - E.U(8), E.y_haut + E.Y(kCentresNappes[k]), DROITE, th.texte,
                      std::max(1, E.U(1.4F)));
         }
+    }
+    // Pas d'étage, mais la couverture totale (AROME Outre-mer) : UNE couche, sur la rangée du milieu, nommée « nuages » tout court. Jamais
+    // « moyens » ni « bas » : on ne sait pas à quelle hauteur sont les nuages (ADR-0033, point 12).
+    if (!E.ciel.nuages_connus && E.ciel.couche_connue) {
+        txt_halo(pc, E.p15, t(kNuages), E.x1 - E.U(8), E.y_haut + E.Y(kCentresNappes[cl::MOYEN]), DROITE, th.texte,
+                 std::max(1, E.U(1.4F)));
     }
     // l'horizon et le lever et le coucher du soleil
     dz::trait(pc, E.x0, E.y_hor, E.x1, E.y_hor, std::max(1, E.U(1.5F)), cl::kPalette.soleil_or, 140, false);

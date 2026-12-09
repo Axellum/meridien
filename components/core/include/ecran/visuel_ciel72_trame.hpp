@@ -1,6 +1,7 @@
 // Noyau pur : le CIEL de la page « 72 heures » dessiné pixel par pixel dans un tampon RGB565 (ADR-0033). Le fond du ciel (jour ou nuit
 // selon la lumière), les étoiles voilées par les nuages, la lueur de l'aube et du crépuscule, la courbe du soleil et son disque de midi,
-// et les trois nappes de nuages (épaisseur = couverture) dont les bords suivent la couverture heure après heure : tout ce que LVGL
+// et les trois nappes de nuages (épaisseur = couverture ; une seule, celle du milieu, pour la couverture totale d'une source sans étages)
+// dont les bords suivent la couverture heure après heure : tout ce que LVGL
 // dessinerait en plusieurs centaines de formes se calcule ici colonne par colonne, dans l'ordre où on les empile, puis la page pose le
 // résultat d'un seul coup (une image). Entiers seulement, aucune allocation, évaluable à la compilation (test_visuel_ciel72.cpp) ;
 // C++17 standard, aucun include ESP-IDF ni LVGL. L'écran dessine le reste (pluie, textes, courbes) par-dessus, avec LVGL.
@@ -155,10 +156,22 @@ constexpr bool nuit_noire(const Ciel &c, std::int64_t t_s) noexcept {
     return true;
 }
 
-constexpr int couverture_basse_pm(const HeureCiel &h) noexcept { // max(moyens, bas), 0..1000 ; inconnu : 0
+// La couverture qui voile les étoiles et pâlit la lueur : max(moyens, bas), ou la couche unique (couverture totale) quand la fenêtre n'a
+// aucun étage ; 0..1000 ; inconnu : 0. La couche et un étage ne sont jamais connus dans la même fenêtre : un seul des deux compte.
+constexpr int couverture_basse_pm(const HeureCiel &h) noexcept {
     const int m = h.nuage[MOYEN] > 0 ? h.nuage[MOYEN] : 0;
     const int b = h.nuage[BAS] > 0 ? h.nuage[BAS] : 0;
-    return (m > b ? m : b) * 10;
+    const int t = h.couche > 0 ? h.couche : 0;
+    const int mb = m > b ? m : b;
+    return (mb > t ? mb : t) * 10;
+}
+
+// Couverture de la nappe `k`, 0..1000 ‰ (inconnu : 0) : celle de son étage ; la rangée du MILIEU porte aussi la couche unique, la
+// couverture totale d'une source sans étages (ADR-0033, point 12) : ni « haut » ni « bas », on ne sait pas à quelle hauteur.
+constexpr int nappe_pm(const HeureCiel &h, int k) noexcept {
+    const int v = h.nuage[k] > 0 ? h.nuage[k] : 0;
+    const int t = k == MOYEN && h.couche > 0 ? h.couche : 0;
+    return (v > t ? v : t) * 10;
 }
 
 constexpr int absolu(int v) noexcept { return v < 0 ? -v : v; }
@@ -227,7 +240,7 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
     for (int k = 0; k < NB_ETAGES; ++k) {
         int vmax = 0;
         for (int i = 0; i < c.nb; ++i) {
-            const int v = c.h[i].nuage[k] > 0 ? c.h[i].nuage[k] * 10 : 0;
+            const int v = nappe_pm(c.h[i], k);
             vmax = v > vmax ? v : vmax;
         }
         dem_max[k] = (vmax > 30 ? 11 : 0) + vmax * p.epaisseur_nappe[k] * 8 / 1000;
@@ -380,8 +393,8 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
             if (dem_max[k] <= 0) {
                 continue;
             }
-            const int a = c.h[e.i0].nuage[k] > 0 ? c.h[e.i0].nuage[k] * 10 : 0;
-            const int b = c.h[e.i1].nuage[k] > 0 ? c.h[e.i1].nuage[k] * 10 : 0;
+            const int a = nappe_pm(c.h[e.i0], k);
+            const int b = nappe_pm(c.h[e.i1], k);
             const int v = interpoler(a, b, e.f); // ‰
             const int dem =
                 (v > 30 ? 11 : 0) + v * p.epaisseur_nappe[k] * 8 / 1000; // demi-épaisseur, seizièmes de pixel

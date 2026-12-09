@@ -68,6 +68,10 @@ void batons(Formes &fs, float x, float w, float base, float zone, const int *cen
 // Les trois traits des nuages (hauts, moyens, bas) d'un pas centré sur `cx`, larges de `w`, à partir de `haut`.
 void traits_nuages(Formes &fs, float cx, float w, float haut, const int *pct, float epaisseur, float pas,
                    std::uint32_t rgb);
+// UN seul trait pour la couverture TOTALE (0..100) d'une source sans étages (AROME Outre-mer), sur la rangée du milieu : ni « haut » ni
+// « bas », on ne sait pas à quelle hauteur sont les nuages (ADR-0033, point 12). Même cadre que `traits_nuages` ; rien si inconnue.
+void trait_couverture(Formes &fs, float cx, float w, float haut, int pct, float epaisseur, float pas,
+                      std::uint32_t rgb);
 // La ligne de la lumière : `n` points (x, W/m²), un point tous les `pas` pixels, de rayon `r`.
 void ligne_lumiere(Formes &fs, const float *x, const int *wm2, int n, int sommet, float y0, float hauteur, float pas,
                    float r, const visuel::ThemePrincipal &t);
