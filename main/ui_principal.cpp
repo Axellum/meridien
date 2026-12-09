@@ -184,10 +184,11 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
     }
     const bool alerte_bandeau = g.e.bandeau.present || cb.droite == accueil::Puce::ALERTE_METEO;
     const bool tuile = cb.gauche == accueil::Puce::PLUIE || cb.gauche == accueil::Puce::PERIMEE;
-    // L'accueil B (ADR-0032) ne change de mise en page que pour la grande carte d'alerte et la rangée des pastilles.
+    // L'accueil B (ADR-0032) ne change de mise en page que pour la grande carte d'alerte et le nombre de rangées de pastilles.
     const std::uint32_t cle_disposition =
-        g.est_accueil ? static_cast<std::uint32_t>(composition) | (pastilles_b() ? 16U : 0U)
-                      : static_cast<std::uint32_t>(composition) | (alerte_bandeau ? 4U : 0U) | (tuile ? 8U : 0U);
+        g.est_accueil
+            ? static_cast<std::uint32_t>(composition) | (static_cast<std::uint32_t>(rangees_b(composition)) << 4U)
+            : static_cast<std::uint32_t>(composition) | (alerte_bandeau ? 4U : 0U) | (tuile ? 8U : 0U);
     if (cle_disposition != g.cle_disposition) {
         g.cle_disposition = cle_disposition;
         g.composition = composition;

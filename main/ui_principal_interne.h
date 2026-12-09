@@ -121,7 +121,6 @@ struct Vue {
     // Accueil B (ADR-0032) : la mise en page en pixels (noyau pur accueil_b::disposer), son échelle (millièmes : 1000 sur la 7B) et
     // si l'image du fond porte déjà les formes (lueurs, cadres, traits des nuages, bâtonnets ; voir cuire_verre).
     accueil_b::Disposition b;
-    bool b_pastilles = false;
     bool b_cuit = false;
     int diametre_anneau = 88;
     int objets = 0;
@@ -271,8 +270,9 @@ void dessiner_jours(const Ctx &c);
 // ui_principal_b.cpp (l'accueil B, ADR-0032)
 int ub(float unites_7b); // une longueur de l'esquisse (unités de la 7B) en pixels de cet écran
 bool creer_polices_b(const std::uint8_t *ttf, std::size_t taille);
-void disposer_b();  // les rectangles des zones (appelée par appliquer_disposition)
-bool pastilles_b(); // la rangée des pastilles a quelque chose à dire (mode, normale, données périmées, exemple)
+void disposer_b(); // les rectangles des zones (appelée par appliquer_disposition)
+// Le nombre de rangées de pastilles (mode, normale, données périmées, exemple) : 0 si rien à dire, 2 quand une ne suffit pas.
+int rangees_b(accueil::Composition composition);
 void preparer_b(std::uint32_t *neuf); // les colonnes, les formes à cuire et l'empreinte de chaque zone
 void dessiner_b(int zone, const Ctx &c);
 void sur_dessin_fond_b(lv_event_t *evenement); // les formes dessinées en direct tant qu'elles ne sont pas cuites

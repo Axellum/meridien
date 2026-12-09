@@ -8,8 +8,10 @@
   by 5 min, « It is raining · moderate », « ends around 11:20 »); a step without a value never says the rain stops. Text keeps the
   sketch's sizes; a bigger screen gets more hours and wider days, not bigger text. A value nobody gave is not drawn. Stale weather is
   greyed, as before. The glow of an hour follows its light against a clear sky (the shared `ciel_clair_wm2`). The pill row hides
-  nothing and shrinks no font for now: the worst case (paused mode, « normal », « Example », stale data) overflows at all four sizes,
-  shown to the owner on the renders. In the enlarged orange or red alert layout, the big alert card takes the place of the
+  nothing and shrinks no font: when the pills do not fit on one line they **wrap to a second row** (the sun card gives up 32 units in
+  landscape, the seven days in portrait, where the clock and the weather move down). In the worst case (paused mode, record heat,
+  « Example », stale data) some text is still cut by « … » in landscape (52 px in French, 12 px in German at 1024 x 600); nothing is
+  cut in portrait. In the enlarged orange or red alert layout, the big alert card takes the place of the
   four tiles. A short tap on the hours frieze calls a hook ready for the future 72-hour page (not wired yet). Eleven phrases are added to the seven-language table (**German, Dutch, Spanish, Italian and Turkish are written
   by the AI, not checked by a native speaker**). See [ADR-0032](../docs/decisions/0032-accueil-b-la-colonne-de-gauche.md) and
   [the measures](../docs/mesures/accueil-b.md). Seen on: PC renders (LVGL 9.5.0) at 1024 x 600, 1280 x 720, 720 x 1280 and 600 x 1024,

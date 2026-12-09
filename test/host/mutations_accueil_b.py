@@ -5,7 +5,8 @@ doit échouer, nom de la fonction de test qui doit être citée, ce que la mutat
 autre chose » fait échouer le lanceur.
 
 Chaque mutation casse UNE règle écrite dans l'en-tête du fichier et dans l'ADR-0032 : l'échelle par le plus petit des deux rapports, la
-rangée des pastilles prise sur le soleil, la largeur visée d'une colonne d'heure, les bords arrondis au plus proche, le portrait.
+rangée des pastilles prise sur le soleil, la largeur visée d'une colonne d'heure, les bords arrondis au plus proche, le portrait,
+la deuxième rangée (sa place, et le rangement : passer à la ligne plutôt que couper, la forme courte, qui descend).
 Choisies à la main : elles ne disent pas que « tout » est testé, seulement que ces règles-là le sont.
 """
 
@@ -31,4 +32,25 @@ MUTATIONS_ACCUEIL_B = [
      "les_colonnes_se_touchent_sans_trou", "les colonnes des heures laissent un trou à droite"),
     (A, "    if (largeur <= 0 || hauteur <= 0) {\n        return d;\n    }", "    if (largeur <= 0) {\n        return d;\n    }", T,
      "les_entrees_invalides_ne_donnent_rien", "une hauteur négative donne une mise en page"),
+    # La deuxième rangée (choix d'Axel du 09/12/2026).
+    (A, "inline constexpr int PAS_RANGEE = 32;", "inline constexpr int PAS_RANGEE = 26;", T,
+     "la_deuxieme_rangee_prend_sa_place_sur_le_soleil", "la deuxième rangée touche la première"),
+    (A, "const int bas = 208 + extra - 6 - (n - 1 - i) * PAS_RANGEE;", "const int bas = 208 + extra - 6 - i * PAS_RANGEE;", T,
+     "la_deuxieme_rangee_prend_sa_place_sur_le_soleil", "les deux rangées du paysage sont dans le désordre"),
+    (A, "const int dec = n > 1 ? (n - 1) * PAS_RANGEE : 0;", "const int dec = 0;", T,
+     "la_deuxieme_rangee_du_portrait_est_sous_le_lieu", "en portrait la deuxième rangée tombe sur l'heure et la météo"),
+    (A, "for (int nr = 1; nr <= max_r; ++nr) {", "for (int nr = 1; nr <= 1; ++nr) {", T, "ce_qui_ne_tient_pas_passe_a_la_ligne",
+     "les pastilles ne passent jamais à la ligne : elles sont coupées"),
+    (A, "const detail::Cout k{c.deborde, c.coupe, nr, forme, deplacees, poids};",
+     "const detail::Cout k{c.deborde, nr, c.coupe, forme, deplacees, poids};", T, "ce_qui_ne_tient_pas_passe_a_la_ligne",
+     "une ligne coupée est préférée à deux rangées entières"),
+    (A, "const detail::Cout k{c.deborde, c.coupe, nr, forme, deplacees, poids};",
+     "const detail::Cout k{c.deborde, c.coupe, nr, forme, poids, deplacees};", T, "ce_qui_ne_tient_pas_passe_a_la_ligne",
+     "« Exemple » descend avec la normale au lieu de rester en haut"),
+    (A, "poids += 4 >> j;", "poids += 1 << j;", T, "ce_qui_ne_tient_pas_passe_a_la_ligne",
+     "à place égale, la normale descend avant « Exemple »"),
+    (A, "c.w[P_PERIMEE] = m.perimee_courte;", "c.w[P_PERIMEE] = m.w[P_PERIMEE];", T, "ce_qui_tient_reste_sur_une_ligne",
+     "la forme courte des données périmées n'est jamais prise"),
+    (A, "constexpr int libres[3] = {P_NORMALE, P_PERIMEE, P_EXEMPLE};", "constexpr int libres[3] = {P_NORMALE, P_PERIMEE, P_PAUSE};",
+     T, "ce_qui_ne_tient_pas_passe_a_la_ligne", "« Exemple » ne descend jamais (« Auto en pause » peut quitter le mode)"),
 ]

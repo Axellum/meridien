@@ -157,7 +157,7 @@ Police police_b(const std::uint8_t *ttf, std::size_t taille, float unites) {
 } // namespace
 
 bool creer_polices_b(const std::uint8_t *ttf, std::size_t taille) {
-    g.b.k_pm = accueil_b::disposer(g.largeur, g.hauteur, true).k_pm;
+    g.b.k_pm = accueil_b::disposer(g.largeur, g.hauteur, 1).k_pm;
     g.heure = police_b(ttf, taille, 50);
     g.temperature = police_b(ttf, taille, g.portrait ? 58 : 60);
     g.titre = police_b(ttf, taille, 24);
@@ -176,27 +176,22 @@ bool creer_polices_b(const std::uint8_t *ttf, std::size_t taille) {
 
 // ---- mise en page ---------------------------------------------------------------------------------------------------------------
 
-bool pastilles_b() {
-    // La pastille du mode dit toujours quelque chose (« Auto · Météo » par défaut) : la rangée est là dès que le mode est connu.
-    const char *mode = accueil::phrase_pastille(g.mode.raison, g.mode.profil);
-    return (mode != nullptr && mode[0] != '\0') || g.e.normale.etat != climat::Etat::Aucun || g.e.meteo.exemple ||
-           g.e.meteo.perimee;
-}
-
 void disposer_b() {
-    g.b_pastilles = pastilles_b();
-    g.b = accueil_b::disposer(g.largeur, g.hauteur, g.b_pastilles);
+    g.b = accueil_b::disposer(g.largeur, g.hauteur, rangees_b(g.composition));
     const accueil_b::Disposition &d = g.b;
     const Rect carte = en_rect(d.carte);
-    // La carte « maintenant » en trois zones qui la pavent : le lieu (36 unités), l'heure et la date, la météo du moment (et la rangée
-    // des pastilles en paysage). En portrait l'heure est à gauche, la météo à droite.
+    // La carte « maintenant » en trois zones qui la pavent : le lieu (36 unités), l'heure et la date, la météo du moment (et les rangées
+    // des pastilles en paysage). En portrait l'heure est à gauche, la météo à droite ; la deuxième rangée de pastilles, sous le lieu,
+    // appartient à la zone du lieu et fait descendre les deux autres.
     const int y_lieu = carte.y + ub(36);
-    g.rect[Z_BARRE] = {carte.x, carte.y, carte.w, y_lieu - carte.y};
     if (d.portrait) {
+        const int y_corps = y_lieu + d.decalage;
         const int x_milieu = carte.x + ub(286);
-        g.rect[Z_HORLOGE] = {carte.x, y_lieu, x_milieu - carte.x, carte.y + carte.h - y_lieu};
-        g.rect[Z_MAINTENANT] = {x_milieu, y_lieu, carte.x + carte.w - x_milieu, carte.y + carte.h - y_lieu};
+        g.rect[Z_BARRE] = {carte.x, carte.y, carte.w, y_corps - carte.y};
+        g.rect[Z_HORLOGE] = {carte.x, y_corps, x_milieu - carte.x, carte.y + carte.h - y_corps};
+        g.rect[Z_MAINTENANT] = {x_milieu, y_corps, carte.x + carte.w - x_milieu, carte.y + carte.h - y_corps};
     } else {
+        g.rect[Z_BARRE] = {carte.x, carte.y, carte.w, y_lieu - carte.y};
         const int y_meteo = carte.y + ub(94);
         g.rect[Z_HORLOGE] = {carte.x, y_lieu, carte.w, y_meteo - y_lieu};
         g.rect[Z_MAINTENANT] = {carte.x, y_meteo, carte.w, carte.y + carte.h - y_meteo};
@@ -239,83 +234,40 @@ int largeur_pilule(const char *texte) {
     return texte == nullptr || texte[0] == '\0' ? 0 : dz::largeur_texte(g.petit, texte) + 2 * ub(10);
 }
 
-// La rangée des pastilles, de `x` à `x_fin`, centrée sur `cy` : à gauche le mode (et « Auto en pause »), puis la normale ; à droite
-// les données périmées et « Exemple ». RIEN n'est masqué et aucune police n'est réduite (consigne du 09/12/2026, en attendant le choix
-// d'Axel sur les images) : quand tout ne tient pas, les données périmées prennent leur forme courte, puis le mode et la normale sont
-// coupés par « … » au prorata de leur longueur, enfin les données périmées, jamais sous deux lettres.
-void dessiner_rangee(const dz::Pinceau &pc, int x, int x_fin, int cy) {
-    const ThemePrincipal &t = *g.theme;
-    const VueMeteo &m = g.e.meteo;
-    const int ecart = ub(6);
-    const char *mode = texte_principal::t(accueil::phrase_pastille(g.mode.raison, g.mode.profil));
-    const char *pause = g.mode.epingle ? texte_principal::t(accueil::PHRASE_AUTO_EN_PAUSE) : "";
+// Les textes des pastilles et leurs largeurs : le mode (et « Auto en pause »), la normale, les données périmées (forme longue et
+// courte), « Exemple ».
+struct TextesPastilles {
+    const char *mode = "";
+    const char *pause = "";
     char normale[96] = {};
     std::uint32_t teinte_normale = 0;
-    if (!phrase_normale(normale, sizeof normale, &teinte_normale)) {
-        normale[0] = '\0';
-    }
     char perimee[96] = {};
+    const char *courte = "";
+    const char *exemple = "";
+    accueil_b::Mesures m;
+};
+
+void textes_pastilles(TextesPastilles *t) {
+    const VueMeteo &m = g.e.meteo;
+    const char *mode = accueil::phrase_pastille(g.mode.raison, g.mode.profil);
+    t->mode = mode != nullptr && mode[0] != '\0' ? texte_principal::t(mode) : "";
+    t->pause = g.mode.epingle ? texte_principal::t(accueil::PHRASE_AUTO_EN_PAUSE) : "";
+    if (!phrase_normale(t->normale, sizeof t->normale, &t->teinte_normale)) {
+        t->normale[0] = '\0';
+    }
     if (m.perimee) {
         char hhmm[16];
         fmt_hhmm(hhmm, sizeof hhmm, m.instant_s);
-        std::snprintf(perimee, sizeof perimee, texte_principal::t("Données de %s · périmées"), hhmm);
+        std::snprintf(t->perimee, sizeof t->perimee, texte_principal::t("Données de %s · périmées"), hhmm);
+        t->courte = texte_principal::t(texte_principal::kPerimee);
     }
-    const char *exemple = m.exemple ? texte_principal::t(texte_principal::kExemple) : "";
-    const int w_pause = pause[0] != '\0' ? dz::largeur_texte(g.mini, pause) : 0;
-    const int w_exemple = largeur_pilule(exemple);
-    int w[3] = {largeur_pilule(mode), largeur_pilule(normale), largeur_pilule(perimee)}; // celles qu'on peut couper
-    const auto total = [&] {
-        int somme = w_pause + w_exemple;
-        int n = (w_pause > 0 ? 1 : 0) + (w_exemple > 0 ? 1 : 0);
-        for (const int v : w) {
-            somme += v;
-            n += v > 0 ? 1 : 0;
-        }
-        return somme + ecart * std::max(0, n - 1);
-    };
-    if (total() > x_fin - x && m.perimee) {
-        std::snprintf(perimee, sizeof perimee, "%s", texte_principal::t(texte_principal::kPerimee));
-        w[2] = largeur_pilule(perimee);
-    }
-    // Coupées d'abord : le mode et la normale (au prorata) ; puis seulement les données périmées, qui disent que les valeurs ne sont
-    // pas à croire. « Exemple » ne l'est jamais. Ce qui ne tient toujours pas déborde de la carte, et le banc le signale.
-    const int plancher = 2 * ub(10) + ub(24); // deux lettres et « … »
-    for (const int premier : {0, 2}) {
-        const int dernier = premier == 0 ? 1 : 2;
-        const int exces = total() - (x_fin - x);
-        int souple = 0;
-        for (int i = premier; i <= dernier; ++i) {
-            souple += std::max(0, w[i] - plancher);
-        }
-        for (int i = premier; i <= dernier && exces > 0 && souple > 0; ++i) {
-            if (w[i] > plancher) {
-                w[i] -= std::min(w[i] - plancher, ((w[i] - plancher) * exces + souple - 1) / souple);
-            }
-        }
-    }
-    int gauche = x;
-    if (w[0] > 0) {
-        gauche = pilule(pc, gauche, cy, w[0], mode, teinte_du_mode(t)) + ecart;
-    }
-    if (w_pause > 0) {
-        dz::texte(pc, g.mini, pause, gauche, cy - dz::hauteur_ligne(g.mini) / 2, w_pause + ub(4), LV_TEXT_ALIGN_LEFT,
-                  t.texte_3);
-        gauche += w_pause + ecart;
-    }
-    if (w[1] > 0) {
-        gauche = pilule(pc, gauche, cy, w[1], normale, teinte_normale) + ecart;
-    }
-    // À droite : les données périmées puis « Exemple », collées au bord ; jamais par-dessus la gauche.
-    int xd = std::max(gauche, x_fin - (w[2] + w_exemple + (w[2] > 0 && w_exemple > 0 ? ecart : 0)));
-    if (w[2] > 0) {
-        xd = pilule(pc, xd, cy, w[2], perimee, t.avertissement) + ecart;
-    }
-    if (w_exemple > 0) {
-        // « Exemple » : pleine, couleur d'avertissement (comme sur l'accueil d'avant).
-        dz::rect(pc, xd, cy - ub(13), w_exemple, ub(26), ub(13), t.avertissement);
-        dz::texte(pc, g.petit, exemple, xd, cy - dz::hauteur_ligne(g.petit) / 2, w_exemple, LV_TEXT_ALIGN_CENTER,
-                  t.texte_sur_couleur);
-    }
+    t->exemple = m.exemple ? texte_principal::t(texte_principal::kExemple) : "";
+    t->m.w[accueil_b::P_MODE] = largeur_pilule(t->mode);
+    t->m.w[accueil_b::P_PAUSE] = t->pause[0] != '\0' ? dz::largeur_texte(g.mini, t->pause) : 0;
+    t->m.w[accueil_b::P_NORMALE] = largeur_pilule(t->normale);
+    t->m.w[accueil_b::P_PERIMEE] = largeur_pilule(t->perimee);
+    t->m.perimee_courte = largeur_pilule(t->courte);
+    t->m.w[accueil_b::P_EXEMPLE] = largeur_pilule(t->exemple);
 }
 
 // Le triangle d'alerte d'une pastille pleine (la police n'a pas « ⚠ ») : `x`, `y` le coin haut gauche d'une boîte de 14 unités.
@@ -326,11 +278,10 @@ void triangle_alerte(const dz::Pinceau &pc, int x, int y, std::uint32_t rgb, std
     dz::rect(pc, x + ub(6.3F), y + ub(10.2F), tige, tige, 0, fond);
 }
 
-// La place de la pastille d'alerte en haut à droite de la carte « maintenant » pour le texte `texte` (et « +N ») : pleine, de la
-// couleur du niveau, comme l'esquisse. Le lieu garde au moins 35 % de la carte.
-PlaceOfficielle placer_pilule_alerte(const char *texte, unsigned autres) {
+// La place de la pastille d'alerte en haut à droite de la carte « maintenant » `carte` pour le texte `texte` (et « +N ») : pleine,
+// de la couleur du niveau, comme l'esquisse. Le lieu garde au moins 35 % de la carte.
+PlaceOfficielle placer_pilule_alerte(const Rect &carte, const char *texte, unsigned autres) {
     PlaceOfficielle p;
-    const Rect carte = en_rect(g.b.carte);
     if (vide(carte)) {
         return p;
     }
@@ -398,7 +349,151 @@ void texte_officielle_b(char *sortie, std::size_t n) {
     }
 }
 
+// La pastille de l'alerte officielle sur la ligne du lieu de `carte` (pas la grande carte d'une alerte orange ou rouge).
+PlaceOfficielle pilule_officielle(const Rect &carte) {
+    const vigie::Bandeau &b = g.e.bandeau;
+    char texte[vigie::BANDEAU_TEXTE_CAP + 32];
+    texte_officielle_b(texte, sizeof texte);
+    PlaceOfficielle p = placer_pilule_alerte(carte, texte, b.autres);
+    if (p.ok && p.w_texte > 0 && std::strcmp(p.texte, texte) != 0) {
+        // Coupé : le titre seul, la fenêtre partira avant lui.
+        p = placer_pilule_alerte(carte, b.texte, b.autres);
+    }
+    return p;
+}
+
+// La ligne du lieu de `carte` : la ville et la place qui reste à sa droite, avant la pastille d'alerte. Partagée par le dessin et par
+// le compte des rangées de pastilles (en portrait la première rangée suit la ville), qui tombent ainsi sur les mêmes bornes.
+struct LigneLieu {
+    int droite = 0;          // le bord droit libre (avant la pastille d'alerte)
+    bool a_ville = false;    // une ville est connue
+    int x_ville = 0;         // le texte de la ville...
+    int w_ville = 0;         // ... et sa largeur
+    Ajuste ville = {};       // le nom, coupé par « … » s'il le faut
+    PlaceOfficielle deduite; // la pastille d'alerte déduite de la météo, dessinée avec la ligne
+};
+
+LigneLieu ligne_lieu(const Rect &carte, bool portrait, accueil::Composition composition) {
+    LigneLieu l;
+    l.droite = carte.x + carte.w - ub(10);
+    if (g.e.bandeau.present) {
+        if (composition != accueil::Composition::AlerteAgrandie) {
+            const PlaceOfficielle p = pilule_officielle(carte);
+            if (p.ok) {
+                l.droite = p.x - ub(8);
+            }
+        }
+    } else {
+        const Alerte al = alerte_du_jour();
+        if (al != Alerte::AUCUNE) {
+            l.deduite = placer_pilule_alerte(carte, texte_alerte(al), 0);
+            if (l.deduite.ok) {
+                l.droite = l.deduite.x - ub(8);
+            }
+        }
+    }
+    l.x_ville = carte.x + ub(36);
+    const VueMeteo &m = g.e.meteo;
+    l.a_ville = m.ville[0] != '\0';
+    if (l.a_ville) {
+        // En portrait la rangée des pastilles suit le lieu : il en garde au plus 40 %.
+        const int bord = portrait ? std::min(l.droite, l.x_ville + carte.w * 40 / 100) : l.droite;
+        l.ville = ajuster({&g.corps, &g.petit}, m.ville, std::max(ub(30), bord - l.x_ville));
+        l.w_ville = std::min(bord - l.x_ville, dz::largeur_texte(*l.ville.police, l.ville.texte));
+    }
+    return l;
+}
+
+// Les bornes de chaque rangée de pastilles pour la disposition `d` : en paysage, ses rangées ; en portrait, la première commence
+// après la ville (la ligne du lieu), la deuxième est sous elle.
+struct BornesRangees {
+    int x[accueil_b::MAX_RANGEES] = {};
+    int x_fin[accueil_b::MAX_RANGEES] = {};
+    int cy[accueil_b::MAX_RANGEES] = {};
+};
+
+BornesRangees bornes_rangees(const accueil_b::Disposition &d, accueil::Composition composition) {
+    BornesRangees b;
+    for (int r = 0; r < accueil_b::MAX_RANGEES; ++r) {
+        const Rect rg = en_rect(d.rangee[r]);
+        b.x[r] = rg.x;
+        b.x_fin[r] = rg.x + rg.w;
+        b.cy[r] = rg.y + rg.h / 2;
+    }
+    if (d.portrait) {
+        const Rect carte = en_rect(d.carte);
+        const LigneLieu l = ligne_lieu(carte, true, composition);
+        const int fin_ville = l.a_ville ? l.x_ville + l.w_ville : carte.x + ub(10);
+        b.x[0] = std::max(fin_ville + ub(12), d.rangee[0].x);
+        b.x_fin[0] = l.droite;
+        b.cy[0] = carte.y + ub(21);
+    }
+    return b;
+}
+
+// Le rangement des pastilles sur au plus `max_rangees` rangées de la disposition `d`.
+accueil_b::Rangement ranger_pastilles(const TextesPastilles &t, const accueil_b::Disposition &d,
+                                      accueil::Composition composition, int max_rangees, BornesRangees *bornes) {
+    *bornes = bornes_rangees(d, composition);
+    const int largeur[accueil_b::MAX_RANGEES] = {bornes->x_fin[0] - bornes->x[0], bornes->x_fin[1] - bornes->x[1]};
+    return accueil_b::ranger(t.m, largeur, ub(6), 2 * ub(10) + ub(24) /* deux lettres et « … » */, max_rangees);
+}
+
+// Les rangées des pastilles : sur chacune, à gauche le mode (et « Auto en pause »), puis la normale ; à droite les données périmées
+// et « Exemple », collées au bord. Ce qui va sur quelle rangée, et ce qui est coupé, est décidé par le noyau (accueil_b::ranger).
+void dessiner_rangees(const dz::Pinceau &pc) {
+    if (g.b.rangees <= 0) {
+        return;
+    }
+    const ThemePrincipal &t = *g.theme;
+    TextesPastilles tx;
+    textes_pastilles(&tx);
+    BornesRangees b;
+    const accueil_b::Rangement rg = ranger_pastilles(tx, g.b, g.composition, g.b.rangees, &b);
+    const char *perimee = rg.courte ? tx.courte : tx.perimee;
+    const int ecart = ub(6);
+    for (int r = 0; r < rg.rangees; ++r) {
+        const int cy = b.cy[r];
+        const auto ici = [&](int p) { return rg.w[p] > 0 && rg.rangee[p] == r; };
+        int gauche = b.x[r];
+        if (ici(accueil_b::P_MODE)) {
+            gauche = pilule(pc, gauche, cy, rg.w[accueil_b::P_MODE], tx.mode, teinte_du_mode(t)) + ecart;
+        }
+        if (ici(accueil_b::P_PAUSE)) {
+            const int w = rg.w[accueil_b::P_PAUSE];
+            dz::texte(pc, g.mini, tx.pause, gauche, cy - dz::hauteur_ligne(g.mini) / 2, w + ub(4), LV_TEXT_ALIGN_LEFT,
+                      t.texte_3);
+            gauche += w + ecart;
+        }
+        if (ici(accueil_b::P_NORMALE)) {
+            gauche = pilule(pc, gauche, cy, rg.w[accueil_b::P_NORMALE], tx.normale, tx.teinte_normale) + ecart;
+        }
+        // À droite : les données périmées puis « Exemple », collées au bord ; jamais par-dessus la gauche.
+        const int w_per = ici(accueil_b::P_PERIMEE) ? rg.w[accueil_b::P_PERIMEE] : 0;
+        const int w_ex = ici(accueil_b::P_EXEMPLE) ? rg.w[accueil_b::P_EXEMPLE] : 0;
+        int xd = std::max(gauche, b.x_fin[r] - (w_per + w_ex + (w_per > 0 && w_ex > 0 ? ecart : 0)));
+        if (w_per > 0) {
+            xd = pilule(pc, xd, cy, w_per, perimee, t.avertissement) + ecart;
+        }
+        if (w_ex > 0) {
+            // « Exemple » : pleine, couleur d'avertissement (comme sur l'accueil d'avant).
+            dz::rect(pc, xd, cy - ub(13), w_ex, ub(26), ub(13), t.avertissement);
+            dz::texte(pc, g.petit, tx.exemple, xd, cy - dz::hauteur_ligne(g.petit) / 2, w_ex, LV_TEXT_ALIGN_CENTER,
+                      t.texte_sur_couleur);
+        }
+    }
+}
+
 } // namespace
+
+int rangees_b(accueil::Composition composition) {
+    TextesPastilles tx;
+    textes_pastilles(&tx);
+    // Les bornes ne dépendent pas du nombre de rangées (la carte garde sa place et sa largeur) : celles de la mise en page à deux.
+    const accueil_b::Disposition d = accueil_b::disposer(g.largeur, g.hauteur, accueil_b::MAX_RANGEES);
+    BornesRangees b;
+    return ranger_pastilles(tx, d, composition, accueil_b::MAX_RANGEES, &b).rangees;
+}
 
 bool dans_les_heures_b(int x, int y) {
     const accueil_b::Rect &r = g.b.heures;
@@ -413,14 +508,7 @@ PlaceOfficielle placer_pastille_b() {
     if (g.composition == accueil::Composition::AlerteAgrandie && !vide(g.rect_alerte)) {
         return placer_carte_alerte(g.rect_alerte);
     }
-    char texte[vigie::BANDEAU_TEXTE_CAP + 32];
-    texte_officielle_b(texte, sizeof texte);
-    PlaceOfficielle p = placer_pilule_alerte(texte, b.autres);
-    if (p.ok && p.w_texte > 0 && std::strcmp(p.texte, texte) != 0) {
-        // Coupé : le titre seul, la fenêtre partira avant lui.
-        p = placer_pilule_alerte(b.texte, b.autres);
-    }
-    return p;
+    return pilule_officielle(en_rect(g.b.carte));
 }
 
 void dessiner_pastille_b(const dz::Pinceau &pc, lv_obj_t *objet, const lv_area_t &a) {
@@ -863,37 +951,22 @@ namespace {
 // La carte « maintenant » : positions de l'esquisse, relatives au coin de la carte.
 void dessiner_lieu(const Ctx &c) {
     const ThemePrincipal &t = *g.theme;
-    const VueMeteo &m = g.e.meteo;
     const Rect carte = en_rect(g.b.carte);
     // La place à droite : la pastille de l'alerte officielle (un objet à part) ou celle déduite de la météo (dessinée ici).
-    int droite = carte.x + carte.w - ub(10);
-    const Alerte al = alerte_du_jour();
-    PlaceOfficielle deduite;
-    if (g.e.bandeau.present && g.officielle.ok && !g.officielle.grande) {
-        droite = g.officielle.x - ub(8);
-    } else if (!g.e.bandeau.present && al != Alerte::AUCUNE) {
-        deduite = placer_pilule_alerte(texte_alerte(al), 0);
-        if (deduite.ok) {
-            dessiner_pilule_alerte(c.pc, deduite, deduite.x, deduite.y, couleur_alerte(t, al), false);
-            droite = deduite.x - ub(8);
-        }
+    const LigneLieu l = ligne_lieu(carte, g.b.portrait, g.composition);
+    if (l.deduite.ok) {
+        dessiner_pilule_alerte(c.pc, l.deduite, l.deduite.x, l.deduite.y, couleur_alerte(t, alerte_du_jour()), false);
     }
     const int cy = carte.y + ub(21);
-    int x_fin = carte.x + ub(10);
-    if (m.ville[0] != '\0') {
+    if (l.a_ville) {
         const int cote = ub(22);
         icones::piece(c.pc.couche, Piece::epingle, cote, carte.x + ub(21) - cote / 2, cy - cote / 2, t.texte_2);
-        const int x_texte = carte.x + ub(36);
-        // En portrait la rangée des pastilles suit le lieu : il en garde au plus 40 %.
-        const int bord = g.b.portrait ? std::min(droite, x_texte + carte.w * 40 / 100) : droite;
-        const Ajuste a = ajuster({&g.corps, &g.petit}, m.ville, std::max(ub(30), bord - x_texte));
-        const int w = std::min(bord - x_texte, dz::largeur_texte(*a.police, a.texte));
-        texte_base(c.pc, *a.police, a.texte, x_texte, carte.y + ub(28), std::max(ub(30), w) + ub(4), LV_TEXT_ALIGN_LEFT,
-                   t.texte_2);
-        x_fin = x_texte + w;
+        texte_base(c.pc, *l.ville.police, l.ville.texte, l.x_ville, carte.y + ub(28),
+                   std::max(ub(30), l.w_ville) + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_2);
     }
-    if (g.b.portrait && g.b_pastilles) {
-        dessiner_rangee(c.pc, std::max(x_fin + ub(12), g.b.pastilles.x), droite, cy);
+    // En portrait les pastilles suivent le lieu, et leur deuxième rangée est sous lui (dans cette zone).
+    if (g.b.portrait && g.b.rangees > 0) {
+        dessiner_rangees(c.pc);
     }
 }
 
@@ -942,9 +1015,17 @@ bool date_en_deux_lignes(char *l1, std::size_t n1, char *l2, std::size_t n2) {
     return l1[0] != '\0' && l2[0] != '\0';
 }
 
+// La carte « maintenant » vue par l'heure et la météo : en portrait elles descendent sous la deuxième rangée de pastilles.
+Rect carte_du_corps() {
+    Rect carte = en_rect(g.b.carte);
+    carte.y += g.b.decalage;
+    carte.h -= g.b.decalage;
+    return carte;
+}
+
 void dessiner_horloge_b(const Ctx &c) {
     const ThemePrincipal &t = *g.theme;
-    const Rect carte = en_rect(g.b.carte);
+    const Rect carte = carte_du_corps();
     const bool portrait = g.b.portrait;
     const char *heure = g.e.heure_connue ? g.e.heure : texte_principal::kHeureAbsente;
     const int base_heure = carte.y + ub(portrait ? 102 : 86);
@@ -972,7 +1053,7 @@ void dessiner_horloge_b(const Ctx &c) {
 void dessiner_maintenant_b(const Ctx &c) {
     const ThemePrincipal &t = theme_meteo();
     const VueMeteo &m = g.e.meteo;
-    const Rect carte = en_rect(g.b.carte);
+    const Rect carte = carte_du_corps();
     const bool portrait = g.b.portrait;
     // Positions de l'esquisse (relatives à la carte) : icône, température, texte, ressenti.
     const int ix = carte.x + ub(portrait ? 318 : 44);
@@ -1044,9 +1125,8 @@ void dessiner_maintenant_b(const Ctx &c) {
             }
         }
     }
-    if (!portrait && g.b_pastilles) {
-        const Rect r = en_rect(g.b.pastilles);
-        dessiner_rangee(c.pc, r.x, r.x + r.w, r.y + r.h / 2);
+    if (!portrait && g.b.rangees > 0) {
+        dessiner_rangees(c.pc);
     }
 }
 

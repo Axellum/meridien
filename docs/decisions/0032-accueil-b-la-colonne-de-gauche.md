@@ -82,7 +82,7 @@ des frises ([visuel_frises.hpp](../../components/core/include/ecran/visuel_frise
 
 | Élément de l'ancien accueil | Devenir |
 |---|---|
-| Pastille du mode automatique « Auto · … » ([ADR-0023](0023-accueil-mode-automatique-branche.md)) | **déplacée** : rangée des pastilles, en bas de la carte du moment (paysage) ou sur la ligne du lieu (portrait) ; jamais masquée, « Auto · Météo » compris |
+| Pastille du mode automatique « Auto · … » ([ADR-0023](0023-accueil-mode-automatique-branche.md)) | **déplacée** : rangée des pastilles, en bas de la carte du moment (paysage) ou sur la ligne du lieu (portrait), et une deuxième rangée quand une ne suffit pas ; jamais masquée, « Auto · Météo » compris |
 | Composition d'alerte agrandie (orange, rouge) de l'ADR-0023 | **gardée** : une grande carte d'alerte prend la place des **quatre tuiles** (la carte du soleil reste) |
 | Tuile de pluie et bande réduite des cinq jours de cette composition | **retirées** (la colonne de la pluie et la frise des jours restent visibles à côté de la carte d'alerte) |
 | Grande carte « Pluie en cours » (ADR-0015 règle 2, ADR-0023) | plus choisie depuis l'ADR-0027 ; **son code est retiré** (commit à part) : contenu `CartePluie`, `composer_carte_pluie`, barres et repères du noyau, dessin de la carte et de la tuile. Le drapeau `Presentation::carte_pluie` du noyau, la règle 2 de `decider()` et `Composition::CartePluie` **restent** (l'écran la ramène à la composition normale) |
@@ -99,11 +99,18 @@ des frises ([visuel_frises.hpp](../../components/core/include/ecran/visuel_frise
 
 La rangée des pastilles agrandit la carte du moment de 34 unités quand elle a quelque chose à dire, au détriment de la carte du
 soleil (162 unités au lieu de 196, paysage) ; en portrait elle suit le lieu sur sa ligne. **Rien n'y est masqué et aucune police n'y
-est réduite** (accord de la coordinatrice du 09/12/2026, en attendant le choix d'Axel sur les images) : quand tout ne tient pas, les
-données périmées prennent leur forme courte, puis le mode et la normale sont coupés par « … », enfin les données périmées ; « Exemple »
-ne l'est jamais. Le pire cas (mode en pause, normale, « Exemple », données périmées) **déborde aux quatre tailles**, en
-français comme en allemand (scène `refonte-pastilles-pires`, [mesures](../mesures/accueil-b.md)). Proposition de la coordinatrice, à
-trancher par Axel : masquer « Auto · Météo » quand c'est le profil par défaut, en option.
+est réduite.** **Quand les pastilles ne tiennent pas sur une ligne, elles passent sur une deuxième rangée** (choix d'Axel du
+09/12/2026, sur les images du pire cas) : 32 unités de plus, prises sur la carte du soleil en paysage (130 unités), sur les sept
+jours en portrait, où la deuxième rangée est sous la ligne du lieu et où l'heure et la météo descendent d'autant. Le noyau
+(`accueil_b::ranger`, testé sur le PC) décide qui va où : le mode et « Auto en pause » restent en haut ; la normale, les données
+périmées et « Exemple » vont là où il reste le moins de texte coupé ; à égalité, une ligne plutôt que deux, la forme longue des
+données périmées (elle dit l'heure), le moins de pastilles déplacées, les dernières d'abord. Ce qui ne tient toujours pas est coupé
+par « … » comme avant (la forme courte des données périmées, puis le mode et la normale au prorata, puis les données périmées ;
+jamais « Auto en pause » ni « Exemple »). **Deux rangées ne suffisent pas toujours** : le pire cas (mode en pause, record de chaleur,
+« Exemple », données périmées) prend 618 pixels en français pour deux rangées de 280 à la 7B ; il reste 52 pixels coupés en
+français (« Auto · Mét… », « Record de chal… ») et 12 en allemand (« Hitzerekord gebroc… »), rien en portrait
+([mesures](../mesures/accueil-b.md)). Une troisième rangée ôterait ces coupures au prix de 32 unités de plus sur la carte du soleil
+(98 unités) : non faite, à trancher par Axel.
 
 Le reste du code de l'ancien accueil (bande de pluie, bande des jours de la composition d'alerte, colonnes et courbe d'avant) n'est
 plus atteint par ces trois thèmes ; le bandeau sert encore au thème Horloge. À retirer avec ses tests une fois l'accueil B validé sur
@@ -120,7 +127,7 @@ une carte.
 
 ## À valider par Axel (choix de l'auteur, pas de la consigne)
 
-La place des pastilles (rangée en bas de la carte du moment) et ce qu'il faut y masquer quand tout ne tient pas, « raf. 41 » quand « O · Rafales 41 » ne tient pas, le libellé sur deux
+La place des pastilles (rangée en bas de la carte du moment, deuxième rangée quand une ne suffit pas), « raf. 41 » quand « O · Rafales 41 » ne tient pas, le libellé sur deux
 lignes quand il ne tient pas sur une, la largeur d'un bâtonnet d'heure (au plus 14 unités), les retraits de « Rien à signaler » et de
 « Pluie dès 15 h ».
 
