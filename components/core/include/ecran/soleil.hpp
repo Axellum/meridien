@@ -47,7 +47,12 @@ constexpr double plancher(double x) noexcept {
     return static_cast<double>(x < static_cast<double>(n) ? n - 1 : n);
 }
 
-constexpr double racine(double x) noexcept {
+// `racine`, `sinus` et `arc_tangente` ne sont jamais recopiées en ligne à l'exécution ([[gnu::noinline]], sans effet sur le calcul à
+// la compilation). En ligne, les séries déroulées de chaque appel gardaient leurs doubles sur la pile (l'ESP32-P4 calcule les
+// doubles par logiciel) : 1 776 o de trame pour `position_du_soleil`, 864 o pour `hauteur_deg`, 800 o pour `evenement`, de quoi
+// faire déborder la pile de 8 Ko de la tâche main sous l'accueil B (docs/depannage.md, 09/12/2026). Appelées : 512 o pour
+// `position_du_soleil`, 128 o pour `sinus`, 192 o pour `arc_tangente`, 96 o pour `racine` (GCC 14.2, -O2, ESP32-P4).
+[[gnu::noinline]] constexpr double racine(double x) noexcept {
     if (!(x > 0.0)) {
         return 0.0;
     }
@@ -65,7 +70,7 @@ constexpr double ramener(double x) noexcept {
     return x - static_cast<double>(n) * 2.0 * PI;
 }
 
-constexpr double sinus(double x) noexcept {
+[[gnu::noinline]] constexpr double sinus(double x) noexcept {
     x = ramener(x);
     const double x2 = x * x;
     double terme = x;
@@ -82,7 +87,7 @@ constexpr double cosinus(double x) noexcept { return sinus(x + PI / 2.0); }
 constexpr double tangente(double x) noexcept { return sinus(x) / cosinus(x); }
 
 // Arc tangente : |x| > 1 ramené à 1/x, puis trois demi-angles (atan x = 2 atan(x / (1 + sqrt(1 + x^2)))) avant la série.
-constexpr double arc_tangente(double x) noexcept {
+[[gnu::noinline]] constexpr double arc_tangente(double x) noexcept {
     const bool negatif = x < 0.0;
     if (negatif) {
         x = -x;

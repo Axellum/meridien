@@ -1,5 +1,8 @@
 #include "ui_principal.h"
 
+#include <new>
+#include <type_traits>
+
 #include "ui_principal_interne.h"
 
 // Écran principal. Chaque ZONE est un seul objet LVGL qui dessine tout son contenu dans l'événement LV_EVENT_DRAW_MAIN : six zones, la
@@ -69,7 +72,10 @@ bool ui_principal_creer(lv_obj_t *ecran, const RessourcesPrincipal &ressources, 
         lv_draw_buf_destroy(g.ciel_image);
     }
     rendre_voiles();
-    g = Vue{};
+    // Remise à zéro EN PLACE : `g = Vue{}` construisait une Vue entière sur la pile avant de la recopier, une trame de 3 696 o sous
+    // laquelle la disposition de l'accueil B descend encore jusqu'à snprintf (docs/depannage.md, débordement du 09/12/2026).
+    static_assert(std::is_trivially_destructible_v<Vue>, "Vue est refaite en place, sans destructeur");
+    new (&g) Vue();
     g.theme = &theme;
     g.largeur = largeur;
     g.hauteur = hauteur;

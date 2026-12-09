@@ -125,4 +125,9 @@ extern "C" void app_main(void) {
     ecran::memoire_jalon("après le lancement de la tâche du serveur web");
     ecran::commande_serie_demarrer();
     ecran::memoire_jalon("fin de app_main (commande série lancée)");
+    // La marge de pile de la tâche main : octets jamais touchés depuis le démarrage (uxTaskGetStackHighWaterMark). C'est elle qui
+    // construit l'écran principal, fait son premier passage et dessine la première image ; sa pile a débordé le 09/12/2026 (7B,
+    // main 8c88868 : docs/depannage.md). Elle est rendue quand app_main revient (la tâche est alors supprimée).
+    ESP_LOGI(TAG, "pile de la tâche main : %u o jamais utilisés sur %d",
+             static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), CONFIG_ESP_MAIN_TASK_STACK_SIZE);
 }

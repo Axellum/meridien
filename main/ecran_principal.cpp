@@ -5,10 +5,13 @@
 #include <ctime>
 #include <new>
 #include <optional>
+#include <type_traits>
 
 #include "board.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "lvgl.h"
 
 #include "climat_etat.h"
@@ -404,14 +407,47 @@ void ouvrir_roue(int32_t x, int32_t y) {
     ESP_LOGI(TAG, "roue ouverte en (%d, %d) : %d entrée(s)", static_cast<int>(x), static_cast<int>(y), n);
 }
 
-// Appelé par LVGL (dans sa tâche, verrou pris) deux fois par seconde.
-void rafraichir(lv_timer_t *) {
-    ui_principal_changer_theme(theme_du_reglage()); // rien si le thème n'a pas changé depuis la page de réglages
-    ui_roue_changer_theme(theme_du_reglage());      // la roue, si elle est ouverte, suit le thème
-    const EtatReseau etat = reseau_etat();
+// Ce qu'un passage de `rafraichir` compose : les entrées de l'écran et la date qu'elles pointent, plus le lieu et l'instant repris
+// par le journal. ≈ 1,8 Ko, dans un seul bloc alloué une fois en PSRAM et non sur la pile : sur la pile, ces entrées et les
+// temporaires de leur composition donnaient à `rafraichir` une trame de 3 712 o, sous laquelle l'accueil B descend encore
+// (ui_principal_mettre_a_jour, preparer_b, frises, calcul du soleil). Au premier passage, fait par la tâche main, sa pile de 8 Ko
+// débordait (7B, main 8c88868, 09/12/2026 : docs/depannage.md). Lu et écrit par la tâche LVGL, et par la tâche main pour ce
+// premier passage, toujours verrou de l'affichage pris ; jamais par une interruption ni le DMA.
+struct Passage {
+    EntreesPrincipal entrees;
+    ZoneMeteo zone;
+    char date[48];
+    std::int64_t instant;
+};
+static_assert(std::is_trivially_destructible_v<Passage>,
+              "Passage est refait en place à chaque passage, sans destructeur");
 
-    EntreesPrincipal entrees = {};
+Passage *passage() {
+    static Passage *const p =
+        static_cast<Passage *>(heap_caps_calloc(1, sizeof(Passage), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    return p;
+}
+
+// La marge de pile de la tâche LVGL (octets jamais touchés depuis sa création, uxTaskGetStackHighWaterMark) : une ligne au premier
+// passage du minuteur, donc après la première image et les dessins de l'accueil, puis une à chaque nouveau minimum d'au moins
+// 128 o (une page plus profonde ouverte, par exemple). Sa pile : `task_stack` de lvgl_port_init, dans boards/<carte>.
+void noter_pile_lvgl() {
+    static UBaseType_t s_notee = 0;
+    const UBaseType_t marge = uxTaskGetStackHighWaterMark(nullptr);
+    if (s_notee == 0 || marge + 128 <= s_notee) {
+        s_notee = marge;
+        ESP_LOGI(TAG, "pile de la tâche %s : %u o jamais utilisés depuis son démarrage", pcTaskGetName(nullptr),
+                 static_cast<unsigned>(marge));
+    }
+}
+
+// Compose les entrées de l'écran dans `p`, déjà remis à zéro. À part de `rafraichir` et jamais en ligne : ses temporaires (relevé,
+// vue météo rendue par valeur, alertes, normales) vivent dans sa propre trame, rendue avant que l'écran ne dessine.
+[[gnu::noinline]] void composer_passage(Passage &p) {
+    EntreesPrincipal &entrees = p.entrees;
+    const EtatReseau etat = reseau_etat();
     const int64_t instant = static_cast<int64_t>(std::time(nullptr));
+    p.instant = instant;
     // L'heure est vraie dès que le réseau l'a donnée OU que celle du système est plausible (reprise de l'horloge matérielle au
     // démarrage, ou gardée à travers un redémarrage logiciel) : l'écran n'attend plus SNTP (≈ 13 s) pour l'heure et le ciel.
     const bool heure_vraie = rtc::heure_affichable(etat.heure_synchronisee, instant);
@@ -419,18 +455,17 @@ void rafraichir(lv_timer_t *) {
     // Le LIEU choisi (ADR-0012) : relu à chaque passage, de sorte qu'une autre ville choisie sur l'écran ou sur la page web change
     // l'heure, la date, les colonnes « heure par heure » et le ciel au passage suivant (500 ms), sans notification. zone_lire copie la
     // zone gardée en RAM par meteo_zone.cpp (la NVS n'est lue qu'au premier appel).
-    ZoneMeteo zone = {};
+    ZoneMeteo &zone = p.zone;
     const bool zone_connue = zone_lire(&zone);
     entrees.fuseau_connu = horloge_fuseau(entrees.fuseau);
     entrees.position_connue = zone_connue;
     entrees.latitude_deg = zone.latitude;
     entrees.longitude_deg = zone.longitude;
     entrees.heure_connue = heure_vraie && horloge_hhmm(instant, entrees.heure, sizeof entrees.heure);
-    char date[48] = {};
-    if (entrees.heure_connue && !horloge_date_localisee(instant, i18n::langue_courante(), date, sizeof date)) {
+    if (entrees.heure_connue && !horloge_date_localisee(instant, i18n::langue_courante(), p.date, sizeof p.date)) {
         entrees.heure_connue = false;
     }
-    entrees.date = date; // copiée par l'écran pendant l'appel
+    entrees.date = p.date; // copiée par l'écran pendant l'appel
     entrees.date_attente = texte_principal::kDateAttente;
 
     // La ville : celle de la zone enregistrée, lue plus haut.
@@ -515,17 +550,38 @@ void rafraichir(lv_timer_t *) {
                                             en_dixiemes(entrees.meteo.min_dix), local.mois, instant - recu_s);
         }
     }
+}
 
+// Appelé par LVGL (dans sa tâche, verrou pris) deux fois par seconde, et une fois par ecran_principal_creer (tâche main, verrou pris,
+// `minuteur` nul) avant la première image.
+void rafraichir(lv_timer_t *minuteur) {
+    ui_principal_changer_theme(theme_du_reglage()); // rien si le thème n'a pas changé depuis la page de réglages
+    ui_roue_changer_theme(theme_du_reglage());      // la roue, si elle est ouverte, suit le thème
+    Passage *const p = passage();
+    if (p == nullptr) {
+        static bool signale = false;
+        if (!signale) {
+            signale = true;
+            ESP_LOGE(TAG, "pas de PSRAM pour les entrées de l'écran : l'écran principal n'est pas mis à jour");
+        }
+        return;
+    }
+    new (p) Passage(); // remis à zéro en place : aucune copie temporaire de 1,8 Ko sur la pile
+    composer_passage(*p);
+    const EntreesPrincipal &entrees = p->entrees;
     ui_principal_mettre_a_jour(entrees);
     journaliser_ciel();
+    if (minuteur != nullptr) {
+        noter_pile_lvgl();
+    }
 
     // Trace de ce qui est affiché : à la première heure valide puis chaque minute (l'écran n'est pas photographié).
     if (entrees.heure_connue && (!g_heure_journalisee || g_compteur % kJournalToutesLesN == 0)) {
         g_heure_journalisee = true;
         ESP_LOGI(TAG, "affichage : « %s » / « %s » ; fuseau %s ; météo %s ; utc=%lld", entrees.heure, entrees.date,
-                 entrees.fuseau_connu ? zone.fuseau : "inconnu",
+                 entrees.fuseau_connu ? p->zone.fuseau : "inconnu",
                  entrees.meteo.connue ? (entrees.meteo.perimee ? "périmée" : "à jour") : "indisponible",
-                 static_cast<long long>(instant));
+                 static_cast<long long>(p->instant));
     }
     ++g_compteur;
 }

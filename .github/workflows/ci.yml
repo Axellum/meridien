@@ -385,6 +385,12 @@ jobs:
           esp_idf_version: v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2
           target: esp32p4
           command: idf.py set-target esp32p4 && idf.py build && idf.py size
+      - name: Pile des tâches main et LVGL (tools/pile_statique.py, débordement du 09/12/2026)
+        uses: espressif/esp-idf-ci-action@e6f5c74232b1ccd4c97ed641f1e48553853f1fd5 # v1.2.0
+        with:
+          esp_idf_version: v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2
+          target: esp32p4
+          command: python tools/pile_statique.py build/meridien.elf
       - name: Preuves que le projet a été compilé
         run: |
           set -eu
@@ -423,6 +429,12 @@ jobs:
           esp_idf_version: v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2
           target: esp32p4
           command: idf.py -DBOARD=waveshare-7b set-target esp32p4 && idf.py -DBOARD=waveshare-7b build && idf.py -DBOARD=waveshare-7b size
+      - name: Pile des tâches main et LVGL (tools/pile_statique.py, débordement du 09/12/2026)
+        uses: espressif/esp-idf-ci-action@e6f5c74232b1ccd4c97ed641f1e48553853f1fd5 # v1.2.0
+        with:
+          esp_idf_version: v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2
+          target: esp32p4
+          command: python tools/pile_statique.py build/meridien.elf
       - name: Preuves que le projet a été compilé
         run: |
           set -eu
