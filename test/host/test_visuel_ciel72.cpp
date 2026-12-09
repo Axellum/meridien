@@ -1,0 +1,705 @@
+// Tests du noyau pur de la page « 72 heures » en ciel dessiné : la composition (visuel_ciel72.hpp) et le tampon du ciel
+// (visuel_ciel72_trame.hpp), ADR-0033.
+//
+// Les données sont INVENTÉES (aucune mesure) : un ciel de décembre à Lorient (47,75 N, 3,37 O, fuseau fixe +1 h) sur une fenêtre qui
+// part du minuit local du 9 décembre 2026. Les valeurs attendues sont celles du contrat de visuel_previsions.hpp et de la forme du
+// dessin choisi par Axel (esquisse D1a) : le lever et le coucher sont ceux de ecran/soleil.hpp (testé ailleurs, contre l'IMCCE), la
+// courbe du soleil est une demi-sinusoïde, l'épaisseur d'une nappe suit la couverture.
+//
+// Chaque test est évalué à la compilation (static_assert) ET à l'exécution (voir mini.hpp).
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+
+#include "ecran/heure_lieu.hpp"
+#include "ecran/meteo_natif_commun.hpp"
+#include "ecran/visuel_ciel72.hpp"
+#include "ecran/visuel_ciel72_trame.hpp"
+#include "ecran/visuel_echelles.hpp"
+#include "ecran/visuel_themes.hpp"
+#include "mini.hpp"
+
+using namespace ecran::ciel72;
+namespace visuel = ecran::visuel;
+namespace heure = ecran::heure;
+namespace soleil = ecran::soleil;
+namespace meteo = ecran::meteo;
+using sv = std::string_view;
+
+namespace {
+
+constexpr std::int32_t LAT_E5 = 4775000; // Lorient
+constexpr std::int32_t LON_E5 = -337000;
+constexpr std::int64_t MINUIT_LOCAL_S =
+    heure::detail::jours_depuis_epoch(2026, 12, 9) * 86400 - 3600; // 2026-12-09 00:00 à +1 h
+constexpr heure::Fuseau FUSEAU = heure::fuseau_fixe(3600);
+
+// Des prévisions de 24 ou 72 heures à partir du minuit local : ciel clair, sans pluie, sauf ce que le test change.
+struct Banc {
+    visuel::Previsions p;
+    Ciel c;
+    constexpr explicit Banc(int nb = 72) : p{}, c{} {
+        p.version = 1;
+        p.source = visuel::SourcePrevisions::Exemple;
+        p.nb_heures = nb;
+        for (int i = 0; i < nb; ++i) {
+            visuel::HeureFrise &h = p.heures[i];
+            h.instant_s = MINUIT_LOCAL_S + static_cast<std::int64_t>(i) * 3600;
+            h.temp_dix = 100;
+            h.pluie_cent_mm = 0;
+            h.nuages_hauts_pct = 0;
+            h.nuages_moyens_pct = 0;
+            h.nuages_bas_pct = 0;
+            h.vent_dix_kmh = 100;
+            h.rafales_dix_kmh = 200;
+            h.direction_deg = 270;
+        }
+    }
+    constexpr void composer() { ecran::ciel72::composer(Entrees{&p, &FUSEAU, LAT_E5, LON_E5}, c); }
+};
+
+constexpr int heure_locale_de(std::int64_t instant_s) { return heure::en_heure_locale(instant_s, FUSEAU).heure; }
+constexpr int minute_locale_de(std::int64_t instant_s) { return heure::en_heure_locale(instant_s, FUSEAU).minute; }
+
+// ---- le texte des mm/h (l'échelle de la pluie est celle de l'accueil : visuel_frises.hpp, testée dans test_visuel_frises.cpp) ------
+
+constexpr bool meme(const char *a, sv b) { return sv(a) == b; }
+
+constexpr int les_mm_par_heure_s_ecrivent_avec_la_virgule_de_la_langue() {
+    char s[16] = {};
+    VERIFIER(formater_mm_h(260, ',', s, sizeof s) == 3 && meme(s, "2,6"));
+    VERIFIER(formater_mm_h(260, '.', s, sizeof s) == 3 && meme(s, "2.6"));
+    VERIFIER(formater_mm_h(900, ',', s, sizeof s) == 1 && meme(s, "9"));   // un entier n'a pas de décimale
+    VERIFIER(formater_mm_h(905, ',', s, sizeof s) == 3 && meme(s, "9,1")); // arrondi au dixième, moitié vers le haut
+    VERIFIER(formater_mm_h(995, ',', s, sizeof s) == 2 && meme(s, "10"));  // le report passe à l'unité
+    VERIFIER(formater_mm_h(1234, ',', s, sizeof s) == 4 && meme(s, "12,3"));
+    VERIFIER(formater_mm_h(-1, ',', s, sizeof s) == 0 && s[0] == '\0'); // inconnue : rien d'écrit
+    char petit[4] = {'x', 'x', 'x', 'x'};
+    VERIFIER(formater_mm_h(260, ',', petit, sizeof petit) == 0 && petit[0] == '\0'); // pas de place : rien d'écrit
+    return 0;
+}
+
+// ---- la composition --------------------------------------------------------------------------------------------------------------
+
+constexpr int sans_previsions_le_ciel_est_vide() {
+    Ciel c;
+    composer(Entrees{}, c);
+    VERIFIER(c.nb == 0 && c.nb_jours == 0);
+    Banc b(72);
+    ecran::ciel72::composer(Entrees{&b.p, nullptr, LAT_E5, LON_E5}, b.c); // pas de fuseau
+    VERIFIER(b.c.nb == 0);
+    b.p.nb_heures = 0;
+    b.composer();
+    VERIFIER(b.c.nb == 0);
+    Banc d(72);
+    d.p.heures[0].instant_s = 0; // une première heure sans instant : rien à placer sur l'axe du temps
+    d.composer();
+    VERIFIER(d.c.nb == 0);
+    return 0;
+}
+
+constexpr int les_trois_jours_et_le_minuit_de_chacun() {
+    Banc b(72);
+    b.composer();
+    VERIFIER(b.c.nb == 72 && b.c.debut_s == MINUIT_LOCAL_S);
+    VERIFIER(b.c.nb_jours == 3); // du mercredi 9 au vendredi 11 : la fenêtre part à minuit pile et finit à minuit pile
+    VERIFIER(b.c.jours[0].jour_semaine == 3 && b.c.jours[0].jour_mois == 9); // mercredi 9 décembre 2026
+    VERIFIER(b.c.jours[1].jour_semaine == 4 && b.c.jours[1].jour_mois == 10);
+    VERIFIER(b.c.jours[2].jour_semaine == 5 && b.c.jours[2].jour_mois == 11);
+    VERIFIER(b.c.jours[1].debut_s == MINUIT_LOCAL_S + 86400 && b.c.jours[2].debut_s == MINUIT_LOCAL_S + 2 * 86400);
+    // une fenêtre qui part à 11 h couvre quatre jours
+    Banc d(72);
+    for (int i = 0; i < 72; ++i) {
+        d.p.heures[i].instant_s += 11 * 3600;
+    }
+    d.composer();
+    VERIFIER(d.c.nb_jours == 4);
+    VERIFIER(d.c.jours[0].debut_s == d.c.debut_s); // le premier jour commence avec la fenêtre, pas à minuit
+    VERIFIER(d.c.jours[1].debut_s == MINUIT_LOCAL_S + 86400 && d.c.jours[3].jour_mois == 12);
+    return 0;
+}
+
+constexpr int le_lever_et_le_coucher_sont_ceux_de_lorient_en_decembre() {
+    Banc b(72);
+    b.composer();
+    for (int j = 0; j < b.c.nb_jours; ++j) {
+        const soleil::LeverCoucher &s = b.c.jours[j].soleil;
+        VERIFIER(s.situation == soleil::Situation::Normal);
+        const int lever_min = heure_locale_de(s.lever_s) * 60 + minute_locale_de(s.lever_s);
+        const int coucher_min = heure_locale_de(s.coucher_s) * 60 + minute_locale_de(s.coucher_s);
+        VERIFIER(lever_min >= 8 * 60 + 40 && lever_min <= 8 * 60 + 55);      // 8 h 47 à Lorient le 9 décembre
+        VERIFIER(coucher_min >= 17 * 60 + 8 && coucher_min <= 17 * 60 + 25); // 17 h 18
+    }
+    return 0;
+}
+
+// Les mêmes heures de lever et de coucher que le lecteur de Vigie (meteo::natif::remplir_soleil, meteo_natif_commun.hpp) : jour par jour
+// même appel de soleil::lever_coucher_e5 sur le minuit local ; au pôle, la page lit la situation (nuit ou jour polaire), le lecteur la
+// range en lever == coucher (nuit) ou minuit à fin du jour (jour).
+constexpr int le_lever_et_le_coucher_sont_ceux_du_lecteur_de_vigie() {
+    Banc b(72);
+    b.composer();
+    VERIFIER(b.c.nb_jours == 3); // 9, 10 et 11 décembre : la fenêtre part de minuit et dure 72 heures
+    for (int j = 0; j < b.c.nb_jours; ++j) {
+        meteo::Jour k;
+        k.date_s = b.c.jours[j].debut_s -
+                   detail::seconde_du_jour(b.c.jours[j].debut_s, FUSEAU); // minuit local, comme Jour::date_s
+        meteo::natif::remplir_soleil(k, k.date_s + 86400, LAT_E5, LON_E5);
+        VERIFIER(k.lever_s == b.c.jours[j].soleil.lever_s && k.coucher_s == b.c.jours[j].soleil.coucher_s);
+    }
+    // au Svalbard (78 N, 15 E) : nuit polaire en décembre, jour polaire en juin
+    Banc nuit(24);
+    ecran::ciel72::composer(Entrees{&nuit.p, &FUSEAU, 7800000, 1500000}, nuit.c);
+    VERIFIER(nuit.c.nb == 24 && nuit.c.jours[0].soleil.situation == soleil::Situation::NuitPolaire);
+    meteo::Jour k;
+    k.date_s = nuit.c.jours[0].debut_s - detail::seconde_du_jour(nuit.c.jours[0].debut_s, FUSEAU);
+    meteo::natif::remplir_soleil(k, k.date_s + 86400, 7800000, 1500000);
+    VERIFIER(k.sans_soleil() && k.lever_s == k.date_s);
+    return 0;
+}
+
+// Des sources qui ne donnent que 24 heures (repli Open-Meteo, MET Norway, NWS : ni nuages ni lumière) ou 35 (AROME outre-mer) : la page
+// compose ce qu'on lui donne, sans inventer le reste.
+constexpr int une_fenetre_plus_courte_que_72_heures_est_composee_telle_quelle() {
+    Banc b(35);
+    b.composer();
+    VERIFIER(b.c.nb == 35 && b.c.nb_jours == 2); // 9 décembre, puis 10 décembre jusqu'à 10 h
+    Banc c(24);
+    for (int i = 0; i < 24; ++i) {
+        visuel::HeureFrise &h = c.p.heures[i];
+        h.nuages_hauts_pct = visuel::PCT_INCONNU;
+        h.nuages_moyens_pct = visuel::PCT_INCONNU;
+        h.nuages_bas_pct = visuel::PCT_INCONNU;
+        h.lumiere_wm2 = visuel::INCONNU;
+    }
+    c.composer();
+    VERIFIER(c.c.nb == 24 && c.c.nb_jours == 1 && !c.c.nuages_connus);
+    VERIFIER(c.c.h[12].lumiere_wm2 == visuel::INCONNU &&
+             c.c.h[12].soleil_pm == 500); // ni clair ni couvert : pas de soleil inventé
+    VERIFIER(c.c.h[12].temp_dix == 100 && c.c.h[12].heure == 12);
+    return 0;
+}
+
+constexpr int une_serie_avec_un_trou_s_arrete_au_trou() {
+    Banc b(72);
+    b.p.heures[30].instant_s += 3600; // l'heure 30 saute une heure
+    b.composer();
+    VERIFIER(b.c.nb == 30); // 30 heures justes plutôt que 72 avec un trou
+    return 0;
+}
+
+constexpr int la_pluie_inconnue_n_est_pas_une_pluie_nulle() {
+    Banc b(72);
+    b.p.heures[5].pluie_cent_mm = visuel::INCONNU_DIX; // inconnue
+    b.p.heures[6].pluie_cent_mm = 0;                   // mesurée : pas de pluie
+    b.p.heures[7].pluie_cent_mm = 9;                   // 0,09 mm : en dessous de la barre
+    b.p.heures[8].pluie_cent_mm = 10;                  // 0,1 mm/h : la plus petite barre
+    b.composer();
+    VERIFIER(b.c.h[5].pluie_cent == visuel::INCONNU_DIX && !visuel::pluie_visible(b.c.h[5].pluie_cent));
+    VERIFIER(b.c.h[6].pluie_cent == 0 && !visuel::pluie_visible(b.c.h[6].pluie_cent));
+    VERIFIER(b.c.h[7].pluie_cent == 9 && !visuel::pluie_visible(b.c.h[7].pluie_cent));
+    VERIFIER(b.c.h[8].pluie_cent == 10 && visuel::pluie_visible(b.c.h[8].pluie_cent));
+    return 0;
+}
+
+constexpr int la_pointe_est_le_sommet_de_chaque_episode_assez_fort() {
+    Banc b(72);
+    // épisode 1 : 20 h → 23 h, sommet 2,6 mm/h à 21 h ; épisode 2 : 40 h seul à 1,9 mm/h (trop faible) ; épisode 3 : 50 h → 52 h, 9 mm/h
+    b.p.heures[20].pluie_cent_mm = 80;
+    b.p.heures[21].pluie_cent_mm = 260;
+    b.p.heures[22].pluie_cent_mm = 120;
+    b.p.heures[40].pluie_cent_mm = 190;
+    b.p.heures[50].pluie_cent_mm = 300;
+    b.p.heures[51].pluie_cent_mm = 900;
+    b.p.heures[52].pluie_cent_mm = 400;
+    b.composer();
+    VERIFIER(b.c.nb_pointes == 2);
+    VERIFIER(b.c.pointes[0].heure == 21 && b.c.pointes[0].cent_mm_h == 260);
+    VERIFIER(b.c.pointes[1].heure == 51 && b.c.pointes[1].cent_mm_h == 900);
+    // un épisode qui va jusqu'au bout de la fenêtre a quand même sa pointe
+    Banc d(72);
+    d.p.heures[70].pluie_cent_mm = 250;
+    d.p.heures[71].pluie_cent_mm = 600;
+    d.composer();
+    VERIFIER(d.c.nb_pointes == 1 && d.c.pointes[0].heure == 71);
+    return 0;
+}
+
+constexpr int la_part_de_soleil_compare_la_lumiere_au_ciel_clair() {
+    Banc b(72);
+    // Le midi solaire de Lorient tombe vers 13 h 05 (fuseau +1 h) : les heures 12 et 13 ont toutes deux un ciel clair de ~300 W/m².
+    for (int i = 0; i < 72; ++i) {
+        b.p.heures[i].lumiere_wm2 = 0;
+    }
+    b.p.heures[12].lumiere_wm2 = 290; // presque tout le ciel clair
+    b.p.heures[13].lumiere_wm2 = 100; // un tiers
+    b.p.heures[11].lumiere_wm2 = 0;   // le soleil est levé, la lumière est nulle : couvert
+    b.composer();
+    VERIFIER(b.c.h[12].soleil_pm >= 850 && b.c.h[12].soleil_pm <= 1000);
+    VERIFIER(b.c.h[13].soleil_pm >= 200 && b.c.h[13].soleil_pm <= 450);
+    VERIFIER(b.c.h[11].soleil_pm <= 20);
+    return 0;
+}
+
+constexpr int sans_lumiere_la_part_de_soleil_vient_des_nuages() {
+    Banc b(72);
+    for (int i = 0; i < 72; ++i) {
+        b.p.heures[i].lumiere_wm2 = visuel::INCONNU;
+    }
+    b.p.heures[12].nuages_bas_pct = 100;   // 1 - 0,85 = 150 ‰
+    b.p.heures[13].nuages_moyens_pct = 40; // 1 - 0,85 x 0,4 = 660 ‰
+    b.p.heures[14].nuages_hauts_pct = 100; // les nuages hauts ne cachent pas le soleil dans ce modèle : 1000 ‰
+    b.composer();
+    VERIFIER(b.c.h[12].soleil_pm == 150);
+    VERIFIER(b.c.h[13].soleil_pm == 660);
+    VERIFIER(b.c.h[14].soleil_pm == 1000);
+    // sans lumière ni nuages : ni clair ni couvert
+    Banc d(72);
+    for (int i = 0; i < 72; ++i) {
+        d.p.heures[i].lumiere_wm2 = visuel::INCONNU;
+        d.p.heures[i].nuages_bas_pct = visuel::INCONNU;
+        d.p.heures[i].nuages_moyens_pct = visuel::INCONNU;
+        d.p.heures[i].nuages_hauts_pct = visuel::INCONNU;
+    }
+    d.composer();
+    VERIFIER(d.c.h[12].soleil_pm == 500 && !d.c.nuages_connus);
+    VERIFIER(d.c.h[12].nuage[HAUT] == -1 && d.c.h[12].nuage[MOYEN] == -1 && d.c.h[12].nuage[BAS] == -1);
+    return 0;
+}
+
+constexpr int les_extremes_de_temperature_ignorent_les_valeurs_inconnues() {
+    Banc b(72);
+    b.p.heures[3].temp_dix = 150;
+    b.p.heures[4].temp_dix = -20;
+    b.p.heures[5].temp_dix = visuel::INCONNU_DIX;
+    b.composer();
+    VERIFIER(b.c.temp_min_dix == -20 && b.c.temp_max_dix == 150);
+    Banc d(72);
+    for (int i = 0; i < 72; ++i) {
+        d.p.heures[i].temp_dix = visuel::INCONNU_DIX;
+    }
+    d.composer();
+    VERIFIER(d.c.temp_min_dix == visuel::INCONNU_DIX && d.c.temp_max_dix == visuel::INCONNU_DIX);
+    return 0;
+}
+
+constexpr int l_heure_locale_de_chaque_colonne_suit_le_fuseau() {
+    Banc b(72);
+    b.composer();
+    VERIFIER(b.c.h[0].heure == 0 && b.c.h[0].minute == 0);
+    VERIFIER(b.c.h[13].heure == 13 && b.c.h[24].heure == 0 && b.c.h[71].heure == 23);
+    // un fuseau à la demi-heure : les minutes ne sont pas perdues
+    constexpr heure::Fuseau kolkata = heure::fuseau_fixe(19800);
+    Banc d(72);
+    ecran::ciel72::composer(Entrees{&d.p, &kolkata, LAT_E5, LON_E5}, d.c);
+    VERIFIER(d.c.h[0].minute == 30);
+    return 0;
+}
+
+// ---- la courbe du soleil ---------------------------------------------------------------------------------------------------------
+
+constexpr int la_courbe_du_soleil_est_une_demi_sinusoide_entre_le_lever_et_le_coucher() {
+    Banc b(72);
+    b.composer();
+    const soleil::LeverCoucher &s = b.c.jours[0].soleil;
+    const std::int64_t midi = s.lever_s + (s.coucher_s - s.lever_s) / 2;
+    VERIFIER(hauteur_soleil_pm(b.c, midi) >= 998);            // le sommet
+    VERIFIER(hauteur_soleil_pm(b.c, s.lever_s - 3600) == -1); // avant le lever : couché
+    VERIFIER(hauteur_soleil_pm(b.c, s.coucher_s + 60) == -1); // après le coucher
+    VERIFIER(hauteur_soleil_pm(b.c, s.lever_s) <= 0 || hauteur_soleil_pm(b.c, s.lever_s) == -1); // sur l'horizon
+    const std::int64_t sixieme = s.lever_s + (s.coucher_s - s.lever_s) / 6;                      // sin(30°) = 500 ‰
+    VERIFIER(hauteur_soleil_pm(b.c, sixieme) >= 497 && hauteur_soleil_pm(b.c, sixieme) <= 503);
+    // le lendemain a sa propre courbe
+    const soleil::LeverCoucher &s2 = b.c.jours[1].soleil;
+    VERIFIER(hauteur_soleil_pm(b.c, s2.lever_s + (s2.coucher_s - s2.lever_s) / 2) >= 998);
+    return 0;
+}
+
+// ---- le tampon du ciel -----------------------------------------------------------------------------------------------------------
+
+constexpr int rouge5(std::uint16_t v) { return (v >> 11) & 31; }
+constexpr int vert6(std::uint16_t v) { return (v >> 5) & 63; }
+constexpr int bleu5(std::uint16_t v) { return v & 31; }
+
+constexpr int luminosite(std::uint16_t v) {
+    return rouge5(v) * 8 + vert6(v) * 4 + bleu5(v) * 8;
+} // somme des canaux, 0..765
+
+struct Image {
+    std::uint16_t px[48 * 40] = {};
+    constexpr std::uint16_t en(int x, int y) const { return px[y * 48 + x]; }
+};
+
+constexpr Trame petite_trame() {
+    Trame t;
+    t.largeur = 48;
+    t.hauteur = 40;
+    t.echelle_pm = 145; // 40 / 276
+    t.h_soleil = 30;
+    t.rayon_disque = 3;
+    t.epaisseur_courbe_16 = 20;
+    t.centre_nappe[HAUT] = 8;
+    t.centre_nappe[MOYEN] = 16;
+    t.centre_nappe[BAS] = 26;
+    t.epaisseur_nappe[HAUT] = 5;
+    t.epaisseur_nappe[MOYEN] = 7;
+    t.epaisseur_nappe[BAS] = 10;
+    return t;
+}
+
+constexpr int le_ciel_de_nuit_est_sombre_et_celui_de_midi_est_bleu_avec_un_disque_dore() {
+    Banc b(24); // 24 heures à partir de minuit : 2 px par heure
+    b.composer();
+    Image im;
+    dessiner(b.c, petite_trame(), im.px, 48);
+    // minuit (colonne 2) : sombre ; midi solaire (colonne 25) : plus clair et plus bleu que rouge
+    VERIFIER(luminosite(im.en(2, 20)) < 200);
+    VERIFIER(luminosite(im.en(25, 3)) > luminosite(im.en(2, 20)) + 100);
+    VERIFIER(bleu5(im.en(25, 3)) * 8 > rouge5(im.en(25, 3)) * 8); // le ciel de jour tire sur le bleu
+    // le disque du soleil à midi : or (rouge et vert hauts, bleu bas), au sommet de la courbe : 40 - 30 = 10 px de haut
+    const std::uint16_t d = im.en(25, 10);
+    VERIFIER(rouge5(d) >= 28 && vert6(d) >= 44 && bleu5(d) <= 14);
+    // la même colonne, loin du disque et de la courbe, n'a pas d'or
+    VERIFIER(rouge5(im.en(25, 2)) < 24 || bleu5(im.en(25, 2)) > 14);
+    return 0;
+}
+
+constexpr int le_tampon_est_trame_donc_un_degrade_ne_fait_pas_de_bandes() {
+    Banc b(24);
+    b.composer();
+    Image im;
+    dessiner(b.c, petite_trame(), im.px, 48);
+    // sur une ligne de nuit (le haut du ciel, colonnes 0..7), au moins deux valeurs voisines différentes dans un dégradé lent : le
+    // tramage alterne les deux niveaux possibles d'un canal
+    int distinctes = 0;
+    for (int x = 1; x < 8; ++x) {
+        if (im.en(x, 4) != im.en(x - 1, 4)) {
+            ++distinctes;
+        }
+    }
+    VERIFIER(distinctes >= 1);
+    return 0;
+}
+
+constexpr int une_nappe_pleine_est_claire_et_une_couverture_inconnue_ne_dessine_rien() {
+    Banc b(24);
+    for (int i = 0; i < 24; ++i) {
+        b.p.heures[i].nuages_bas_pct = 100;
+    }
+    b.composer();
+    Image avec;
+    dessiner(b.c, petite_trame(), avec.px, 48);
+    // la nappe basse est centrée sur la ligne 26, épaisse de 10 + 1,4 px à pleine couverture : claire au centre, sombre au-dessus
+    VERIFIER(luminosite(avec.en(2, 26)) > 400);
+    VERIFIER(luminosite(avec.en(2, 26)) > luminosite(avec.en(2, 12)) + 250);
+    VERIFIER(luminosite(avec.en(2, 18)) < 250); // entre la nappe moyenne (absente) et la basse : le ciel nu
+    // la même couverture INCONNUE : rien n'est dessiné (jamais une nappe de 0 % qui ressemble à un ciel clair)
+    Banc inconnu(24);
+    for (int i = 0; i < 24; ++i) {
+        inconnu.p.heures[i].nuages_bas_pct = visuel::INCONNU;
+        inconnu.p.heures[i].nuages_moyens_pct = visuel::INCONNU;
+        inconnu.p.heures[i].nuages_hauts_pct = visuel::INCONNU;
+    }
+    inconnu.composer();
+    Image sans;
+    dessiner(inconnu.c, petite_trame(), sans.px, 48);
+    VERIFIER(luminosite(sans.en(2, 26)) < 250);
+    return 0;
+}
+
+constexpr int la_nappe_est_plus_fine_quand_la_couverture_baisse() {
+    Banc b(24);
+    for (int i = 0; i < 24; ++i) {
+        b.p.heures[i].nuages_bas_pct = i < 12 ? 100 : 30;
+    }
+    b.composer();
+    Image im;
+    dessiner(b.c, petite_trame(), im.px, 48);
+    // à 100 % la nappe couvre jusqu'à ~5,7 px de part et d'autre de la ligne 26 ; à 30 %, ~2,6 px
+    VERIFIER(luminosite(im.en(4, 31)) > luminosite(im.en(44, 31)) + 150);
+    return 0;
+}
+
+constexpr int le_tampon_ne_deborde_pas_sur_le_pas_de_ligne() {
+    Banc b(24);
+    b.composer();
+    std::uint16_t px[60 * 40] = {};
+    for (std::uint16_t &v : px) {
+        v = 0xABCD; // sentinelle
+    }
+    dessiner(b.c, petite_trame(), px, 60); // lignes de 60 pixels, ciel de 48 : les 12 derniers ne sont pas à nous
+    for (int y = 0; y < 40; ++y) {
+        for (int x = 48; x < 60; ++x) {
+            VERIFIER(px[y * 60 + x] == 0xABCD);
+        }
+        VERIFIER(px[y * 60 + 47] != 0xABCD); // et les 48 premiers sont écrits
+    }
+    return 0;
+}
+
+constexpr int un_ciel_vide_ne_touche_pas_au_tampon() {
+    Ciel vide;
+    std::uint16_t px[48 * 40] = {};
+    px[0] = 0x1234;
+    dessiner(vide, petite_trame(), px, 48);
+    VERIFIER(px[0] == 0x1234 && px[48 * 40 - 1] == 0);
+    Banc b(24);
+    b.composer();
+    dessiner(b.c, petite_trame(), nullptr, 48); // tampon nul : rien à écrire, rien ne plante
+    Trame zero = petite_trame();
+    zero.largeur = 0;
+    dessiner(b.c, zero, px, 48);
+    VERIFIER(px[0] == 0x1234);
+    return 0;
+}
+
+constexpr int la_palette_est_ordonnee() {
+    // la pointe de pluie s'écrit au-dessus d'un palier de l'échelle de l'accueil : on ne la pose pas entre deux couleurs
+    bool palier = false;
+    for (const int p : visuel::PALIERS_RADAR_CENT) {
+        palier = palier || p == SEUIL_POINTE_CENT;
+    }
+    VERIFIER(palier);
+    VERIFIER(kPalette.opa_nappe[HAUT] < kPalette.opa_nappe[MOYEN] &&
+             kPalette.opa_nappe[MOYEN] < kPalette.opa_nappe[BAS]);
+    return 0;
+}
+
+// ---- les jours, les nuages et le crépuscule : ce que les tests du dessus ne voyaient pas -------------------------------------------
+
+// Une fenêtre qui part à 20 h : le premier jour est court, le deuxième commence au minuit LOCAL qui suit (pas 24 h après le début).
+constexpr int une_fenetre_qui_part_le_soir_change_de_jour_a_minuit() {
+    Banc b(72);
+    for (int i = 0; i < 72; ++i) {
+        b.p.heures[i].instant_s += 20 * 3600; // 20 h locale
+    }
+    b.composer();
+    VERIFIER(b.c.nb_jours == 4); // 20 h du 9 au 20 h du 12 : les jours 9, 10, 11 et 12
+    VERIFIER(b.c.jours[0].debut_s == b.c.debut_s);
+    for (int j = 1; j < 4; ++j) {
+        VERIFIER(b.c.jours[j].debut_s == MINUIT_LOCAL_S + static_cast<std::int64_t>(j) * 86400);
+    }
+    return 0;
+}
+
+constexpr int les_nuages_ne_sont_connus_que_si_un_etage_l_est() {
+    Banc clair(24); // 0 % partout : une mesure, pas un manque
+    clair.composer();
+    VERIFIER(clair.c.nuages_connus);
+    Banc inconnu(24);
+    for (int i = 0; i < 24; ++i) {
+        inconnu.p.heures[i].nuages_bas_pct = visuel::INCONNU;
+        inconnu.p.heures[i].nuages_moyens_pct = visuel::INCONNU;
+        inconnu.p.heures[i].nuages_hauts_pct = visuel::INCONNU;
+    }
+    inconnu.composer();
+    VERIFIER(!inconnu.c.nuages_connus);
+    Banc un_seul(24);
+    for (int i = 0; i < 24; ++i) {
+        un_seul.p.heures[i].nuages_bas_pct = visuel::INCONNU;
+        un_seul.p.heures[i].nuages_moyens_pct = visuel::INCONNU;
+    }
+    un_seul.composer();
+    VERIFIER(un_seul.c.nuages_connus); // les hauts restent connus
+    return 0;
+}
+
+constexpr int le_crepuscule_monte_sur_quarante_deux_minutes_de_chaque_cote_du_lever() {
+    Banc b(24);
+    b.composer();
+    const soleil::LeverCoucher &s = b.c.jours[0].soleil;
+    VERIFIER(detail::crepuscule_pm(b.c, s.lever_s) >= 495 &&
+             detail::crepuscule_pm(b.c, s.lever_s) <= 505); // à moitié levé : 500 ‰
+    VERIFIER(detail::crepuscule_pm(b.c, s.lever_s - 2520) == 0);
+    VERIFIER(detail::crepuscule_pm(b.c, s.lever_s - 3600) == 0);
+    VERIFIER(detail::crepuscule_pm(b.c, s.lever_s + 2520) == 1000);
+    VERIFIER(detail::crepuscule_pm(b.c, s.lever_s + (s.coucher_s - s.lever_s) / 2) == 1000);
+    VERIFIER(detail::crepuscule_pm(b.c, s.coucher_s) >= 495 && detail::crepuscule_pm(b.c, s.coucher_s) <= 505);
+    return 0;
+}
+
+constexpr int la_nuit_noire_laisse_vingt_quatre_minutes_autour_du_lever_et_du_coucher() {
+    Banc b(72);
+    b.composer();
+    const soleil::LeverCoucher &s = b.c.jours[0].soleil;
+    VERIFIER(!detail::nuit_noire(b.c, s.lever_s + 3 * 3600)); // plein jour
+    VERIFIER(detail::nuit_noire(b.c, b.c.debut_s));           // minuit
+    VERIFIER(!detail::nuit_noire(b.c, s.lever_s - 1300));     // l'aube commence
+    VERIFIER(detail::nuit_noire(b.c, s.lever_s - 1500));      // encore la nuit
+    VERIFIER(!detail::nuit_noire(b.c, s.coucher_s + 1300));   // le crépuscule finit
+    VERIFIER(detail::nuit_noire(b.c, s.coucher_s + 1500));    // la nuit est tombée
+    return 0;
+}
+
+// ---- le tampon : la courbe, le disque, le tramage, le pas de ligne ----------------------------------------------------------------
+
+constexpr bool proche_de(std::uint16_t v, std::uint32_t rgb, int tolerance) {
+    const int r = static_cast<int>((rgb >> 16) & 255U);
+    const int g = static_cast<int>((rgb >> 8) & 255U);
+    const int b = static_cast<int>(rgb & 255U);
+    const auto ecart = [](int a, int c) { return a > c ? a - c : c - a; };
+    return ecart(rouge5(v) * 8, r) <= tolerance && ecart(vert6(v) * 4, g) <= tolerance &&
+           ecart(bleu5(v) * 8, b) <= tolerance;
+}
+
+// Une courbe plus épaisse que celle de petite_trame (1,8 px au lieu de 0,2) pour que son centre soit franc.
+constexpr Trame trame_epaisse() {
+    Trame t = petite_trame();
+    t.epaisseur_courbe_16 = 200;
+    return t;
+}
+
+constexpr int la_courbe_du_soleil_est_opaque_en_son_centre() {
+    Banc b(24);
+    b.composer();
+    Image im;
+    dessiner(b.c, trame_epaisse(), im.px, 48);
+    // au quart de la journée la courbe est à sin(45°) = 707 ‰ de sa hauteur (30 px) ; le ciel est dégagé : or franc
+    const soleil::LeverCoucher &s = b.c.jours[0].soleil;
+    const std::int64_t t = s.lever_s + (s.coucher_s - s.lever_s) / 4;
+    const int x = static_cast<int>((t - b.c.debut_s) / 1800) -
+                  1; // la colonne dont le centre est le plus près (2 colonnes par heure)
+    const int hauteur =
+        hauteur_soleil_pm(b.c, b.c.debut_s + (2 * static_cast<std::int64_t>(x) + 1) * 86400 / 96) * 30 / 1000;
+    const int y = 40 - hauteur;
+    VERIFIER(proche_de(im.en(x, y), kPalette.soleil_or, 12));
+    return 0;
+}
+
+constexpr int le_disque_est_centre_sur_le_sommet_de_la_courbe() {
+    Banc b(24);
+    b.composer();
+    Image im;
+    dessiner(b.c, petite_trame(), im.px, 48);
+    // le centre est à 40 - 30 = 10 px du haut, le rayon est de 3 px : le pixel de la ligne 8 touche le haut du disque, or franc ;
+    // un disque trop bas (de 2 px) ne l'atteindrait pas
+    VERIFIER(proche_de(im.en(25, 8), kPalette.soleil_or, 12));
+    return 0;
+}
+
+constexpr int le_tramage_alterne_les_deux_niveaux_de_chaque_canal() {
+    bool rouge[32] = {};
+    bool vert[64] = {};
+    bool bleu[32] = {};
+    for (int y = 0; y < 4; ++y) {
+        for (int x = 0; x < 4; ++x) {
+            const std::uint16_t v = detail::en_rgb565(4, 2, 4, x, y); // entre deux niveaux de chaque canal
+            rouge[rouge5(v)] = true;
+            vert[vert6(v)] = true;
+            bleu[bleu5(v)] = true;
+        }
+    }
+    VERIFIER(rouge[0] && rouge[1] && vert[0] && vert[1] && bleu[0] && bleu[1]);
+    return 0;
+}
+
+constexpr int un_pas_de_ligne_trop_court_est_refuse() {
+    Banc b(24);
+    b.composer();
+    std::uint16_t px[48 * 40] = {};
+    for (std::uint16_t &v : px) {
+        v = 0xABCD;
+    }
+    dessiner(b.c, petite_trame(), px, 40); // le ciel fait 48 px de large : la ligne de 40 ne le contient pas
+    for (const std::uint16_t v : px) {
+        VERIFIER(v == 0xABCD);
+    }
+    return 0;
+}
+
+// ---- les textes posés sur le ciel se lisent ----------------------------------------------------------------------------------------
+// Contraste WCAG 2.x (même calcul que test_visuel_themes.cpp, recopié : celui-là est dans un espace de noms anonyme). Seuil 4,5:1.
+
+constexpr double racine5(double v) {
+    if (v <= 0.0)
+        return 0.0;
+    double y = 1.0;
+    for (int i = 0; i < 80; ++i) {
+        const double y2 = y * y;
+        const double y4 = y2 * y2;
+        y = y - (y4 * y - v) / (5.0 * y4);
+    }
+    return y;
+}
+constexpr double lineaire(int c8) {
+    const double c = c8 / 255.0;
+    return c <= 0.04045 ? c / 12.92 : [](double x) { return x * x * racine5(x * x); }((c + 0.055) / 1.055);
+}
+constexpr double luminance(std::uint32_t rgb) {
+    return 0.2126 * lineaire(static_cast<int>((rgb >> 16) & 255U)) +
+           0.7152 * lineaire(static_cast<int>((rgb >> 8) & 255U)) + 0.0722 * lineaire(static_cast<int>(rgb & 255U));
+}
+constexpr double contraste(std::uint32_t a, std::uint32_t b) {
+    const double la = luminance(a);
+    const double lb = luminance(b);
+    return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05);
+}
+constexpr double TEXTE = 4.5;
+
+constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
+    const visuel::ThemePrincipal &th = visuel::kThemeCiel;
+    // sur le ciel, chaque texte a un liseré sombre (halo) : c'est contre lui que se mesure sa lisibilité
+    VERIFIER(contraste(kPalette.accent, kPalette.halo) >= TEXTE);
+    VERIFIER(contraste(th.texte, kPalette.halo) >= TEXTE);
+    VERIFIER(contraste(kPalette.soleil_or, kPalette.halo) >= TEXTE);
+    // l'en-tête sur le fond de la page
+    VERIFIER(contraste(kPalette.accent, kPalette.fond_page) >= TEXTE);
+    VERIFIER(contraste(th.texte, kPalette.fond_page) >= TEXTE);
+    VERIFIER(contraste(th.texte_3, kPalette.fond_page) >= TEXTE);
+    // sous l'horizon, sur le sol : températures (toute la rampe), vent, heures, pointes de pluie éclaircies
+    VERIFIER(contraste(th.texte, kPalette.sol) >= TEXTE && contraste(th.texte_2, kPalette.sol) >= TEXTE);
+    VERIFIER(contraste(th.avertissement, kPalette.sol) >= TEXTE);
+    VERIFIER(contraste(th.metrique[static_cast<int>(visuel::Metrique::VENT)], kPalette.sol) >= TEXTE);
+    for (int i = 0; i < 5; ++i) {
+        VERIFIER(contraste(th.rampe.teinte[i], kPalette.sol) >= TEXTE);
+    }
+    for (int k = 0; k < visuel::NB_PALIERS_RADAR; ++k) {
+        if (visuel::PALIERS_RADAR_CENT[k] >= SEUIL_POINTE_CENT) { // seuls ces niveaux ont une pointe écrite
+            const std::uint32_t clair = visuel::en_hex(
+                visuel::melanger(visuel::depuis_hex(th.radar[k]), visuel::depuis_hex(kPalette.blanc), 350));
+            VERIFIER(contraste(clair, kPalette.sol) >= TEXTE);
+        }
+    }
+    return 0;
+}
+
+} // namespace
+
+#define LISTE(X)                                                                                                       \
+    X(les_mm_par_heure_s_ecrivent_avec_la_virgule_de_la_langue)                                                        \
+    X(sans_previsions_le_ciel_est_vide)                                                                                \
+    X(les_trois_jours_et_le_minuit_de_chacun)                                                                          \
+    X(le_lever_et_le_coucher_sont_ceux_de_lorient_en_decembre)                                                         \
+    X(le_lever_et_le_coucher_sont_ceux_du_lecteur_de_vigie)                                                            \
+    X(une_fenetre_plus_courte_que_72_heures_est_composee_telle_quelle)                                                 \
+    X(une_serie_avec_un_trou_s_arrete_au_trou)                                                                         \
+    X(la_pluie_inconnue_n_est_pas_une_pluie_nulle)                                                                     \
+    X(la_pointe_est_le_sommet_de_chaque_episode_assez_fort)                                                            \
+    X(la_part_de_soleil_compare_la_lumiere_au_ciel_clair)                                                              \
+    X(sans_lumiere_la_part_de_soleil_vient_des_nuages)                                                                 \
+    X(les_extremes_de_temperature_ignorent_les_valeurs_inconnues)                                                      \
+    X(l_heure_locale_de_chaque_colonne_suit_le_fuseau)                                                                 \
+    X(la_courbe_du_soleil_est_une_demi_sinusoide_entre_le_lever_et_le_coucher)                                         \
+    X(le_ciel_de_nuit_est_sombre_et_celui_de_midi_est_bleu_avec_un_disque_dore)                                        \
+    X(le_tampon_est_trame_donc_un_degrade_ne_fait_pas_de_bandes)                                                       \
+    X(une_nappe_pleine_est_claire_et_une_couverture_inconnue_ne_dessine_rien)                                          \
+    X(la_nappe_est_plus_fine_quand_la_couverture_baisse)                                                               \
+    X(le_tampon_ne_deborde_pas_sur_le_pas_de_ligne)                                                                    \
+    X(un_ciel_vide_ne_touche_pas_au_tampon)                                                                            \
+    X(une_fenetre_qui_part_le_soir_change_de_jour_a_minuit)                                                            \
+    X(les_nuages_ne_sont_connus_que_si_un_etage_l_est)                                                                 \
+    X(le_crepuscule_monte_sur_quarante_deux_minutes_de_chaque_cote_du_lever)                                           \
+    X(la_nuit_noire_laisse_vingt_quatre_minutes_autour_du_lever_et_du_coucher)                                         \
+    X(la_courbe_du_soleil_est_opaque_en_son_centre)                                                                    \
+    X(le_disque_est_centre_sur_le_sommet_de_la_courbe)                                                                 \
+    X(le_tramage_alterne_les_deux_niveaux_de_chaque_canal)                                                             \
+    X(un_pas_de_ligne_trop_court_est_refuse)                                                                           \
+    X(les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere)                                                       \
+    X(la_palette_est_ordonnee)
+
+TESTS_A_LA_COMPILATION(LISTE)
+
+int main() {
+    static const Cas cas[] = {LISTE(CAS)};
+    return lancer_tous(cas);
+}
