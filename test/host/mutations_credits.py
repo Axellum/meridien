@@ -9,7 +9,7 @@ CRE = "test_credits.cpp"
 C = "credits.hpp"
 
 MUTATIONS_CREDITS = [
-    (C, "    if (p.meteo) {\n        ajouter(Rubrique::Meteo", "    if (true) {\n        ajouter(Rubrique::Meteo",
+    (C, "    if (p.meteo) {\n        const std::string_view fournisseur =", "    if (true) {\n        const std::string_view fournisseur =",
      CRE, "pas_de_meteo_pas_de_credit_meteo", "la météo est créditée même quand aucune météo n'est montrée"),
     (C, "        return METEO_MET_NO;", "        return METEO_OPEN_METEO;",
      CRE, "la_meteo_est_creditee_au_service_qui_l_a_donnee", "la météo de MET Norway est créditée à Open-Meteo"),

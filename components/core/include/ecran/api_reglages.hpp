@@ -113,6 +113,7 @@ struct MeteoApercu {
     bool jour = true;
     // Le service qui a RÉELLEMENT donné cette météo (pas forcément la source choisie : après un échec du service direct, c'est Open-Meteo).
     meteo::fournisseurs::Famille origine = meteo::fournisseurs::Famille::OpenMeteo;
+    char fournisseur[48] = {}; // origine Vigie : le service qu'elle relaie (ADR-0031), vide sinon
 };
 
 enum class Telechargement : std::uint8_t { Ok, SansInternet, Echec };
@@ -729,7 +730,9 @@ template <class Hote> class Api {
             // Qui a donné cette météo, à nommer partout où elle est montrée (licence, politesse). `repli` : la source choisie est un
             // service lu directement qui n'a pas répondu, la météo vient d'Open-Meteo en attendant (ADR-0014).
             namespace fm = meteo::fournisseurs;
-            const fm::Attribution a = fm::attribution_de(m.origine);
+            // Vigie (ADR-0031) : `nom` est le service qu'elle relaie et `lien` le site de ce service (attribution_vigie).
+            const fm::Attribution a =
+                m.origine == fm::Famille::Vigie ? fm::attribution_vigie(m.fournisseur) : fm::attribution_de(m.origine);
             e.cle("fournisseur");
             e.ouvrir_objet();
             e.champ("id", a.id);

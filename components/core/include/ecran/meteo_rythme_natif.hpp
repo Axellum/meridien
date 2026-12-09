@@ -25,6 +25,8 @@ namespace ecran::meteo::fournisseurs {
 
 inline constexpr std::int64_t PLANCHER_METNO_S = 30 * 60;
 inline constexpr std::int64_t PLANCHER_NWS_S = 60 * 60;
+// Vigie : son propre rythme est dans vigie_point_requete.hpp (10 minutes) ; ce plancher ne sert qu'à la pause après un échec.
+inline constexpr std::int64_t PLANCHER_VIGIE_S = 10 * 60;
 inline constexpr std::int64_t PLAFOND_S = 90 * 60;
 // L'adresse de la grille du NWS (réponse de /points) est gardée en mémoire vive 24 h, puis redemandée.
 inline constexpr std::int64_t DUREE_MAILLE_NWS_S = 24 * 60 * 60;
@@ -39,6 +41,8 @@ constexpr std::int64_t plancher_s(Famille f) noexcept {
         return PLANCHER_METNO_S;
     case Famille::Nws:
         return PLANCHER_NWS_S;
+    case Famille::Vigie:
+        return PLANCHER_VIGIE_S;
     case Famille::OpenMeteo:
         break;
     }

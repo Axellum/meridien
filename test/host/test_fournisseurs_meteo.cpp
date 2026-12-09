@@ -291,7 +291,21 @@ constexpr int l_attribution_nomme_le_service_qui_a_donne_la_meteo() {
     }
     VERIFIER(o.nom != m.nom && m.nom != n.nom && o.nom != n.nom);
     VERIFIER(o.id != m.id && m.id != n.id && o.id != n.id);
-    for (const Attribution &a : {o, m, n}) {
+    // Vigie (ADR-0031) : jamais dans la table ; elle est créditée par le service qu'elle relaie, avec le lien de son site
+    const Attribution v = attribution_de(Famille::Vigie);
+    VERIFIER(v.id == "vigie" && v.nom == "Vigie" && v.lien == "https://vigie.auxfilsdesidees.fr/");
+    const Attribution mf = attribution_vigie("Météo-France (AROME, ARPEGE)");
+    VERIFIER(mf.id == "vigie" && mf.nom == "Météo-France (AROME, ARPEGE)" && mf.lien == "https://meteofrance.com/");
+    VERIFIER(attribution_vigie("Open-Meteo").lien == "https://open-meteo.com/" &&
+             attribution_vigie("Open-Meteo").nom == "Open-Meteo");
+    VERIFIER(attribution_vigie("DWD (ICON-D2)").lien == v.lien &&
+             attribution_vigie("DWD (ICON-D2)").nom == "DWD (ICON-D2)");
+    VERIFIER(attribution_vigie("").nom == "Vigie" && attribution_vigie("").lien == v.lien);
+    VERIFIER(vigie_relaie_meteo_france("Météo-France (AROME Outre-mer)") && !vigie_relaie_meteo_france("Open-Meteo") &&
+             !vigie_relaie_meteo_france("Météo"));
+    for (const Fournisseur &f : TABLE)
+        VERIFIER(f.famille != Famille::Vigie);
+    for (const Attribution &a : {o, m, n, v}) {
         VERIFIER(!a.id.empty());
         for (const char c : a.id)
             VERIFIER((c >= 'a' && c <= 'z') || c == '-'); // un identifiant d'API : minuscules et tirets

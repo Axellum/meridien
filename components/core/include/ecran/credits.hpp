@@ -3,8 +3,8 @@
 // phrase de licence, elles lisent celles d'ici. C++17 standard, aucun include ESP-IDF ni LVGL, aucune allocation, évaluable à la compilation.
 //
 // Règle : la page ne dit que ce que l'écran montre VRAIMENT à cet instant (`Presences`). La météo est créditée au service qui l'a
-// réellement donnée (Open-Meteo, MET Norway ou NWS, pas la source choisie : ADR-0014) ; Vigie n'est citée que si les alertes sont
-// actives ; les normales climatiques de Météo-France que si une réponse du mois est en mémoire ; la mer et les spots que si un spot est
+// réellement donnée (Open-Meteo, MET Norway, NWS, ou celui que Vigie relaie, pas la source choisie : ADR-0014, ADR-0031) ; les
+// alertes de Vigie ne sont citées que si elles sont actives ; les normales climatiques de Météo-France que si une réponse du mois est en mémoire ; la mer et les spots que si un spot est
 // choisi. Les lieux (GeoNames) et les polices sont toujours montrés.
 //
 // Les phrases sont des CLÉS de la table de traduction (le français est la clé, ADR-0006) avec leurs marqueurs `{lien}` et `{date}` ; les
@@ -14,6 +14,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 #include "ecran/fournisseurs_meteo.hpp"
 
@@ -26,6 +27,11 @@ namespace ecran::credits {
 inline constexpr const char *METEO_OPEN_METEO = "Données météo : {lien} (licence CC BY 4.0)";
 inline constexpr const char *METEO_MET_NO = "Données météo : {lien} (licences CC BY 4.0 et NLOD 2.0, données adaptées)";
 inline constexpr const char *METEO_NWS = "Données météo : {lien} (données ouvertes)";
+// Météo reçue de Vigie (ADR-0031) : `{lien}` est le service que Vigie nomme (`weather_provider`). Sa réponse crédite toujours Open-Meteo
+// (« Weather data by Open-Meteo.com », CC BY 4.0) ; quand le service est Météo-France, ses données sont sous Licence Ouverte 2.0.
+inline constexpr const char *METEO_VIGIE = "Données météo : {lien} (licence CC BY 4.0), via Vigie";
+inline constexpr const char *METEO_VIGIE_METEO_FRANCE =
+    "Données météo : {lien} (Licence Ouverte 2.0) et Open-Meteo (licence CC BY 4.0), via Vigie";
 // Le NWS demande de ne pas laisser croire à son approbation (ses conditions d'usage, docs/mesures/fournisseurs-meteo.md).
 inline constexpr const char *NWS_SANS_APPROBATION =
     "Cet appareil n’est ni approuvé ni parrainé par le National Weather Service.";
@@ -70,10 +76,12 @@ struct Presences {
     bool meteo = false; // une météo est montrée
     meteo::fournisseurs::Famille origine =
         meteo::fournisseurs::Famille::OpenMeteo; // le service qui l'a RÉELLEMENT donnée
-    bool alertes = false;                        // les alertes de Vigie sont activées
-    bool normales = false;                       // une réponse de normales du mois local est en mémoire
-    const char *edition = "";                    // sa date d'édition (« 2026-11-06 »), ou vide
-    bool mer = false;                            // un spot de mer est choisi
+    const char *fournisseur =
+        "";                   // origine Vigie : le service qu'elle relaie (« Météo-France (AROME, ARPEGE) »), ou vide
+    bool alertes = false;     // les alertes de Vigie sont activées
+    bool normales = false;    // une réponse de normales du mois local est en mémoire
+    const char *edition = ""; // sa date d'édition (« 2026-11-06 »), ou vide
+    bool mer = false;         // un spot de mer est choisi
 };
 
 // Une ligne de la page : la phrase (clé), et ce qui remplace `{lien}` et `{date}` (nuls : pas de marqueur à remplir).
@@ -91,16 +99,27 @@ struct Liste {
     std::size_t n = 0;
 };
 
-constexpr const char *phrase_meteo(meteo::fournisseurs::Famille f) noexcept {
+// `fournisseur` : pour Vigie, le service qu'elle relaie (vide pour les autres familles).
+constexpr const char *phrase_meteo(meteo::fournisseurs::Famille f, std::string_view fournisseur = {}) noexcept {
     switch (f) {
     case meteo::fournisseurs::Famille::MetNo:
         return METEO_MET_NO;
     case meteo::fournisseurs::Famille::Nws:
         return METEO_NWS;
+    case meteo::fournisseurs::Famille::Vigie:
+        return meteo::fournisseurs::vigie_relaie_meteo_france(fournisseur) ? METEO_VIGIE_METEO_FRANCE : METEO_VIGIE;
     case meteo::fournisseurs::Famille::OpenMeteo:
         break;
     }
     return METEO_OPEN_METEO;
+}
+
+// Ce qui remplace `{lien}` dans la phrase : le nom du service (pour Vigie, celui qu'elle relaie). Toujours une chaîne terminée par un
+// zéro : un nom de la table, ou `fournisseur` lui-même.
+constexpr const char *nom_meteo(meteo::fournisseurs::Famille f, const char *fournisseur) noexcept {
+    if (f == meteo::fournisseurs::Famille::Vigie && fournisseur != nullptr && fournisseur[0] != '\0')
+        return fournisseur;
+    return meteo::fournisseurs::attribution_de(f).nom.data();
 }
 
 // Les lignes de la page, dans l'ordre : météo (puis l'avertissement du NWS), lieux, alertes, normales, mer, spots, polices.
@@ -111,8 +130,9 @@ constexpr Liste composer(const Presences &p) noexcept {
             l.ligne[l.n++] = Ligne{r, cle, lien, date};
     };
     if (p.meteo) {
-        ajouter(Rubrique::Meteo, phrase_meteo(p.origine), meteo::fournisseurs::attribution_de(p.origine).nom.data(),
-                nullptr);
+        const std::string_view fournisseur =
+            p.fournisseur != nullptr ? std::string_view(p.fournisseur) : std::string_view();
+        ajouter(Rubrique::Meteo, phrase_meteo(p.origine, fournisseur), nom_meteo(p.origine, p.fournisseur), nullptr);
         if (p.origine == meteo::fournisseurs::Famille::Nws)
             ajouter(Rubrique::MeteoNws, NWS_SANS_APPROBATION, nullptr, nullptr);
     }
@@ -136,6 +156,8 @@ constexpr Liste composer(const Presences &p) noexcept {
 inline constexpr const char *CLES[] = {METEO_OPEN_METEO,
                                        METEO_MET_NO,
                                        METEO_NWS,
+                                       METEO_VIGIE,
+                                       METEO_VIGIE_METEO_FRANCE,
                                        NWS_SANS_APPROBATION,
                                        LIEUX,
                                        ALERTES,

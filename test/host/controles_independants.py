@@ -38,6 +38,7 @@ CONTROLES = [
     ("test/host/controle_python_modeles.py", ["--verifier"], [], None),
     ("test/host/controle_python_riche.py", ["--verifier"], [], None),
     ("test/host/controle_python_surf.py", ["--verifier"], [], None),
+    ("test/host/controle_python_vigie_point.py", ["--verifier"], [], "tzdata"),
     ("test/host/capturer_nvs.py", ["--verifier"], [], None),
     ("test/host/capturer_geocodage.py", ["--verifier"], [], None),
     ("tools/icones/generer_icones.py", ["--verifier"], ["PIL"], None),

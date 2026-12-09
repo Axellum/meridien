@@ -23,6 +23,7 @@ constexpr int les_planchers_sont_ceux_de_chaque_service() {
     VERIFIER(plancher_s(Famille::MetNo) == 30 * 60);
     VERIFIER(plancher_s(Famille::Nws) == 60 * 60);
     VERIFIER(plancher_s(Famille::OpenMeteo) == 15 * 60); // le rythme d'avant ne change pas
+    VERIFIER(plancher_s(Famille::Vigie) == 10 * 60);     // la pause après un échec de Vigie (ADR-0031)
     VERIFIER(PLAFOND_S == 90 * 60 && PLAFOND_S < DEUX_HEURES);
     VERIFIER(DUREE_MAILLE_NWS_S == 24 * 3600);
     return 0;
