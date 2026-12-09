@@ -18,6 +18,7 @@
 #include "ecran/previsions_repli.hpp"
 #include "ecran/vigie_point.hpp"
 #include "ecran/vigie_point_requete.hpp"
+#include "ecran/visuel_ciel72.hpp"
 #include "mini.hpp"
 
 using namespace ecran;
@@ -28,6 +29,7 @@ using fournisseurs_test::Texte;
 using sv = std::string_view;
 namespace vp = ecran::vigie_point;
 namespace vis = ecran::visuel;
+namespace ciel72 = ecran::ciel72;
 
 namespace {
 
@@ -205,6 +207,7 @@ constexpr Plat aplatir(const Resultat &res) noexcept {
         p.ajouter(h.nuages_bas_pct);
         p.ajouter(h.nuages_moyens_pct);
         p.ajouter(h.nuages_hauts_pct);
+        p.ajouter(h.nuages_total_pct);
         p.ajouter(h.lumiere_wm2);
         p.ajouter(h.uv_dix);
     }
@@ -376,8 +379,14 @@ constexpr int fort_de_france_dit_ce_qui_manque() {
     for (int i = 0; i < r.prev.nb_heures; ++i) {
         const vis::HeureFrise &h = r.prev.heures[i];
         VERIFIER(h.nuages_bas_pct == vis::INCONNU && h.lumiere_wm2 == vis::INCONNU && h.uv_dix == vis::INCONNU_DIX);
+        VERIFIER(h.nuages_moyens_pct == vis::INCONNU && h.nuages_hauts_pct == vis::INCONNU); // aucun étage, jamais 0
+        // mais la couverture TOTALE de chaque heure y est (`cloud_cover_pct`) : de quoi dessiner une couche unique
+        VERIFIER(h.nuages_total_pct >= 0 && h.nuages_total_pct <= 100);
         VERIFIER(h.jour == 0 || h.jour == 1); // `is_day` est nul : le soleil de l'appareil le dit
     }
+    VERIFIER(r.prev.heures[0].nuages_total_pct == 89); // 89 % à 16 h UTC, comme la réponse
+    VERIFIER(r.prev.heures[38].nuages_total_pct ==
+             0); // 0 % : une mesure donnée (la dernière heure n'a que ses valeurs de l'instant)
     VERIFIER(r.prev.nuages_bas_pct == vis::INCONNU && r.prev.nuages_total_pct != vis::INCONNU);
     VERIFIER(r.meteo.releve.ressentie_dixiemes == INCONNU_DIX);
     // la dernière heure n'a que ses valeurs de l'instant : celles de l'heure (pluie, rafale, code) sont nulles, donc inconnues,
@@ -390,6 +399,34 @@ constexpr int fort_de_france_dit_ce_qui_manque() {
     // radar des Antilles : six pas de 5 minutes, une demi-heure ; l'écran actuel a deux quarts d'heure
     VERIFIER(r.prev.proche_source == vis::SourcePluieProche::Radar && r.prev.nb_proche == 6);
     VERIFIER(r.meteo.riche.nb_quarts == 2);
+    return 0;
+}
+
+// La page « 72 heures » lit ces prévisions : une réponse AVEC étages (les quatre autres) est dessinée en étages, celle d'AROME Outre-mer, qui ne
+// donne que la couverture totale, en UNE couche (ADR-0033, point 12) ; l'une ne se déguise jamais en l'autre.
+constexpr int la_page_72_heures_dessine_ce_que_chaque_reponse_donne() {
+    const Resultat *r[] = {&R_LORIENT, &R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE};
+    for (std::size_t i = 0; i < 5; ++i) {
+        const heure::Fuseau f = heure::fuseau_fixe(static_cast<std::int32_t>(r[i]->meteo.releve.decalage_utc_s));
+        ciel72::Ciel c;
+        ciel72::composer(ciel72::Entrees{&r[i]->prev, &f, LIEUX[i].lat, LIEUX[i].lon}, c);
+        VERIFIER(c.nb == r[i]->prev.nb_heures && c.nb > 0);
+        if (i == I_FORT_DE_FRANCE) {
+            VERIFIER(!c.nuages_connus && c.couche_connue);
+            for (int k = 0; k < c.nb; ++k) {
+                VERIFIER(c.h[k].couche ==
+                         r[i]->prev.heures[k].nuages_total_pct); // la couverture telle que Vigie la donne
+                VERIFIER(c.h[k].nuage[ciel72::HAUT] == -1 && c.h[k].nuage[ciel72::MOYEN] == -1 &&
+                         c.h[k].nuage[ciel72::BAS] == -1);
+            }
+        } else {
+            VERIFIER(c.nuages_connus && !c.couche_connue);
+            for (int k = 0; k < c.nb; ++k) {
+                VERIFIER(c.h[k].couche == -1); // les étages parlent seuls, même si la couverture totale est là
+                VERIFIER(r[i]->prev.heures[k].nuages_total_pct >= 0);
+            }
+        }
+    }
     return 0;
 }
 
@@ -990,6 +1027,9 @@ constexpr int le_repli_garde_ce_que_la_meteo_contient() {
         VERIFIER((a.pluie_cent_mm == vis::INCONNU_DIX) == (b.pluie_cent_mm == vis::INCONNU_DIX));
         VERIFIER(a.pluie_cent_mm == vis::INCONNU_DIX || ecart_abs(a.pluie_cent_mm, b.pluie_cent_mm) <= 5);
         VERIFIER(a.nuages_bas_pct == vis::INCONNU && a.lumiere_wm2 == vis::INCONNU);
+        // la couverture TOTALE de chaque heure passe telle quelle (les étages, eux, restent inconnus)
+        VERIFIER(a.nuages_total_pct == b.nuages_total_pct && a.nuages_total_pct != vis::INCONNU);
+        VERIFIER(a.nuages_moyens_pct == vis::INCONNU && a.nuages_hauts_pct == vis::INCONNU);
     }
     for (int i = 0; i < 7; ++i) {
         const vis::JourFrise &a = p.jours[i];
@@ -1037,6 +1077,7 @@ constexpr int le_repli_ne_change_pas_un_inconnu_en_zero() {
     m.riche.heures[0].temperature_dixiemes = 55;
     m.riche.heures[0].code_wmo = 61;
     m.riche.heures[0].precip_dixiemes_mm = INCONNU_DIX;
+    m.riche.heures[0].nuages_pct = INCONNU_ENTIER; // pas de couverture : inconnue, pas 0 %
     m.riche.heures[0].proba_pct = PROBA_INCONNUE;
     m.riche.heures[0].vent_dixiemes_kmh = INCONNU_DIX;
     m.riche.heures[0].rafales_dixiemes_kmh = INCONNU_DIX;
@@ -1049,6 +1090,7 @@ constexpr int le_repli_ne_change_pas_un_inconnu_en_zero() {
     VERIFIER(p.nb_heures == 1 && h.temp_dix == 55 && h.code == 61 && h.jour == 0);
     VERIFIER(h.pluie_cent_mm == vis::INCONNU_DIX && h.proba_pct == vis::INCONNU && h.vent_dix_kmh == vis::INCONNU_DIX);
     VERIFIER(h.rafales_dix_kmh == vis::INCONNU_DIX && h.direction_deg == vis::INCONNU && h.uv_dix == vis::INCONNU_DIX);
+    VERIFIER(h.nuages_total_pct == vis::INCONNU);
     const vis::JourFrise &j = p.jours[0];
     VERIFIER(p.nb_jours == 1 && j.code == 3 && j.min_dix == 80 && j.max_dix == 120);
     VERIFIER(j.uv_dix == vis::INCONNU_DIX && j.proba_pct == vis::INCONNU);
@@ -1058,6 +1100,40 @@ constexpr int le_repli_ne_change_pas_un_inconnu_en_zero() {
     VERIFIER(j.direction_deg == vis::INCONNU && j.neige_dix_cm == vis::INCONNU_DIX);
     VERIFIER(p.nuages_total_pct == vis::INCONNU && p.nb_proche == 0 &&
              p.proche_source == vis::SourcePluieProche::Aucune);
+    return 0;
+}
+
+constexpr int le_repli_garde_la_couverture_totale_de_chaque_heure() {
+    // Une météo de modèle (Open-Meteo, MET Norway, NWS) ne donne que la couverture totale, par heure : un 0 est une mesure, une
+    // couverture que la source ne donne pas reste inconnue (jamais un ciel dégagé de 0 %).
+    Meteo m;
+    m.releve.recu_a_s = RECU;
+    m.riche.nuages_pct = 50;
+    m.riche.nb_heures = 4;
+    const int couvertures[4] = {0, 37, 100, INCONNU_ENTIER};
+    for (int i = 0; i < 4; ++i) {
+        m.riche.heures[i].debut_s = T0 + i * 3600;
+        m.riche.heures[i].nuages_pct = static_cast<std::int16_t>(couvertures[i]);
+    }
+    for (const fournisseurs::Famille origine : {fournisseurs::Famille::OpenMeteo, fournisseurs::Famille::MetNo,
+                                                fournisseurs::Famille::Nws, fournisseurs::Famille::Vigie}) {
+        vis::Previsions p;
+        previsions_depuis_meteo(m, origine, "", p);
+        VERIFIER(p.nb_heures == 4);
+        VERIFIER(p.heures[0].nuages_total_pct == 0 && p.heures[1].nuages_total_pct == 37);
+        VERIFIER(p.heures[2].nuages_total_pct == 100 && p.heures[3].nuages_total_pct == vis::INCONNU);
+        for (int i = 0; i < 4; ++i) {
+            VERIFIER(p.heures[i].nuages_bas_pct == vis::INCONNU && p.heures[i].nuages_moyens_pct == vis::INCONNU &&
+                     p.heures[i].nuages_hauts_pct == vis::INCONNU);
+        }
+        VERIFIER(p.heures[4].nuages_total_pct == vis::INCONNU); // une heure qui n'existe pas : rien
+        // et la page « 72 heures » en fait UNE couche, jamais des étages
+        const heure::Fuseau f = heure::fuseau_fixe(3600);
+        ciel72::Ciel c;
+        ciel72::composer(ciel72::Entrees{&p, &f, 4775000, -337000}, c);
+        VERIFIER(c.nb == 4 && c.couche_connue && !c.nuages_connus);
+        VERIFIER(c.h[0].couche == 0 && c.h[1].couche == 37 && c.h[2].couche == 100 && c.h[3].couche == -1);
+    }
     return 0;
 }
 
@@ -1143,6 +1219,7 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(oslo_a_la_pluie_du_modele_ramenee_a_l_heure)                                                                     \
     X(adelaide_a_des_heures_qui_commencent_a_la_demi_heure)                                                            \
     X(fort_de_france_dit_ce_qui_manque)                                                                                \
+    X(la_page_72_heures_dessine_ce_que_chaque_reponse_donne)                                                           \
     X(le_cache_garde_la_meteo_de_vigie)                                                                                \
     X(le_contrat_de_l_ecran_actuel_recoit_la_meteo_de_vigie)                                                           \
     X(une_reponse_minimale_se_lit_en_entier)                                                                           \
@@ -1158,6 +1235,7 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(la_pluie_proche_est_toujours_une_intensite)                                                                      \
     X(les_series_se_tiennent_seules)                                                                                   \
     X(la_direction_dominante_est_celle_de_la_somme_des_vents)                                                          \
+    X(le_repli_garde_la_couverture_totale_de_chaque_heure)                                                             \
     X(le_repli_garde_ce_que_la_meteo_contient)                                                                         \
     X(le_repli_d_un_modele_donne_la_pluie_proche_en_intensite)                                                         \
     X(le_repli_ne_change_pas_un_inconnu_en_zero)                                                                       \

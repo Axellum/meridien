@@ -82,6 +82,71 @@ constexpr int les_traits_de_nuages_vont_du_rail_au_plein() {
     return 0;
 }
 
+// ---- la couverture TOTALE comme une couche unique, quand la fenêtre n'a aucun étage (ADR-0033, point 12) ------------------------------
+
+constexpr int une_fenetre_a_des_etages_des_qu_une_heure_en_donne_un() {
+    Previsions p;
+    p.nb_heures = 6;
+    for (int i = 0; i < 6; ++i) {
+        p.heures[i].nuages_total_pct = 90; // la couverture totale ne compte pas comme un étage
+    }
+    VERIFIER(!a_des_etages_de_nuages(p, 6)); // rien que des totaux : pas d'étage
+    p.heures[4].nuages_moyens_pct = 0;       // 0 % est une mesure, pas un manque
+    VERIFIER(a_des_etages_de_nuages(p, 6));
+    p.heures[4].nuages_moyens_pct = INCONNU;
+    p.heures[2].nuages_bas_pct = 100;
+    VERIFIER(a_des_etages_de_nuages(p, 6));
+    p.heures[2].nuages_bas_pct = INCONNU;
+    p.heures[5].nuages_hauts_pct = 40;
+    VERIFIER(a_des_etages_de_nuages(p, 6));
+    // chacun des trois étages suffit seul, une valeur hors 0..100 n'en est pas une
+    p.heures[5].nuages_hauts_pct = 101;
+    VERIFIER(!a_des_etages_de_nuages(p, 6));
+    p.heures[5].nuages_hauts_pct = -1;
+    VERIFIER(!a_des_etages_de_nuages(p, 6));
+    p.heures[5].nuages_hauts_pct = PCT_INCONNU;
+    VERIFIER(!a_des_etages_de_nuages(p, 6));
+    return 0;
+}
+
+constexpr int la_fenetre_se_lit_sur_les_heures_qu_on_dessine() {
+    Previsions p;
+    p.nb_heures = 6;
+    p.heures[4].nuages_bas_pct = 30; // un étage à la 5e heure
+    VERIFIER(a_des_etages_de_nuages(p, 6) && a_des_etages_de_nuages(p, 5));
+    VERIFIER(!a_des_etages_de_nuages(p, 4) && !a_des_etages_de_nuages(p, 0)); // une fenêtre de 4 heures ne le voit pas
+    VERIFIER(!a_des_etages_de_nuages(p, -3));
+    // jamais au-delà des heures que les prévisions portent (ni au-delà des 72)
+    Previsions court;
+    court.nb_heures = 3;
+    court.heures[4].nuages_bas_pct = 30; // hors de `nb_heures` : ignoré
+    VERIFIER(!a_des_etages_de_nuages(court, 72));
+    Previsions plein;
+    plein.nb_heures = PREV_HEURES_MAX;
+    plein.heures[PREV_HEURES_MAX - 1].nuages_hauts_pct = 10;
+    VERIFIER(a_des_etages_de_nuages(plein, PREV_HEURES_MAX) && a_des_etages_de_nuages(plein, 500));
+    return 0;
+}
+
+constexpr int la_couche_est_la_couverture_totale_quand_il_n_y_a_pas_d_etage() {
+    HeureFrise h;
+    VERIFIER(couche_de_nuages_pct(h, false) == INCONNU); // rien de connu : rien
+    h.nuages_total_pct = 0;
+    VERIFIER(couche_de_nuages_pct(h, false) == 0); // un ciel dégagé mesuré : 0, pas un manque
+    h.nuages_total_pct = 89;
+    VERIFIER(couche_de_nuages_pct(h, false) == 89);
+    h.nuages_total_pct = 100;
+    VERIFIER(couche_de_nuages_pct(h, false) == 100);
+    VERIFIER(couche_de_nuages_pct(h, true) == INCONNU); // la fenêtre a des étages : eux seuls parlent
+    h.nuages_total_pct = 101;
+    VERIFIER(couche_de_nuages_pct(h, false) == INCONNU);
+    h.nuages_total_pct = -7;
+    VERIFIER(couche_de_nuages_pct(h, false) == INCONNU);
+    h.nuages_total_pct = PCT_INCONNU;
+    VERIFIER(couche_de_nuages_pct(h, false) == INCONNU);
+    return 0;
+}
+
 constexpr int la_lumiere_monte_et_vire_a_l_or() {
     VERIFIER(part_lumiere_pm(-1, 400) == INCONNU);
     VERIFIER(part_lumiere_pm(INCONNU, 400) == INCONNU);
@@ -175,6 +240,9 @@ constexpr int la_part_de_ciel_clair_compare_la_lumiere_mesuree() {
     X(les_batonnets_suivent_l_echelle_log_de_l_appli)                                                                  \
     X(la_couleur_radar_change_aux_paliers_de_l_appli)                                                                  \
     X(les_traits_de_nuages_vont_du_rail_au_plein)                                                                      \
+    X(une_fenetre_a_des_etages_des_qu_une_heure_en_donne_un)                                                           \
+    X(la_fenetre_se_lit_sur_les_heures_qu_on_dessine)                                                                  \
+    X(la_couche_est_la_couverture_totale_quand_il_n_y_a_pas_d_etage)                                                   \
     X(la_lumiere_monte_et_vire_a_l_or)                                                                                 \
     X(la_lueur_suit_le_soleil_le_jour_et_reste_bleue_la_nuit)                                                          \
     X(chaque_theme_a_des_couleurs_de_frise)                                                                            \

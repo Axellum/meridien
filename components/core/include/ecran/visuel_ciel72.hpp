@@ -7,6 +7,9 @@
 // Règles tenues :
 //   - Une valeur inconnue reste inconnue (jamais 0, comme visuel_previsions.hpp) : un étage de nuages inconnu n'est pas dessiné, une
 //     heure sans pluie connue n'a pas de barre. Un 0 reste une mesure (« ciel dégagé », « pas de pluie »).
+//   - Une source qui ne donne que la couverture TOTALE (AROME Outre-mer : aucun étage) la voit dessinée comme UNE couche de nuages
+//     (`HeureCiel::couche`), sur la rangée du milieu, nommée « nuages » et non « moyens » (ADR-0033, point 12). Seulement quand la
+//     fenêtre n'a AUCUN étage connu (`visuel::a_des_etages_de_nuages`) : dès qu'une heure en donne, les étages parlent seuls.
 //   - Aucune heure à inventer : sans `Previsions`, sans heure ou avec une première heure sans instant, `composer` rend un ciel VIDE
 //     (`nb == 0`) et la page le dit (« Météo indisponible »).
 //   - La part de soleil (`soleil_pm`) compare la lumière MESURÉE de l'heure à celle d'un ciel clair À CET ENDROIT (`visuel::part_ciel_clair_pm`,
@@ -71,7 +74,10 @@ inline constexpr int SEUIL_POINTE_CENT = 200; // on écrit « n mm/h » au-dessu
 // ---- ce que la page lit ------------------------------------------------------------------------------------------------------------
 struct HeureCiel {
     std::int8_t nuage[NB_ETAGES] = {-1, -1, -1}; // couverture de chaque étage, 0..100 ; -1 : inconnue
-    std::int16_t soleil_pm = 500;                // part de ciel clair qui arrive, 0..1000 ‰
+    // La couverture TOTALE (0..100), seule connue quand la fenêtre n'a aucun étage ; -1 : inconnue ou fenêtre à étages. Jamais en même
+    // temps qu'un étage connu, dans aucune heure de la fenêtre. Tient dans le remplissage : `sizeof(HeureCiel)` reste 20.
+    std::int8_t couche = -1;
+    std::int16_t soleil_pm = 500; // part de ciel clair qui arrive, 0..1000 ‰
     std::int16_t pluie_cent =
         visuel::INCONNU_DIX; // mm/h × 100 ; inconnue : INCONNU_DIX ; une barre si visuel::pluie_visible
     std::int16_t temp_dix = visuel::INCONNU_DIX;
@@ -112,7 +118,10 @@ struct Ciel {
     int temp_max_dix = visuel::INCONNU_DIX;
     bool perimee = false;
     bool nuages_connus = false; // au moins une heure a au moins un étage de nuages connu
+    bool couche_connue =
+        false; // aucun étage dans la fenêtre, mais au moins une heure a une couverture totale (`HeureCiel::couche`)
 };
+static_assert(sizeof(HeureCiel) == 20, "HeureCiel : 20 octets, la couche unique tient dans le remplissage");
 
 struct Entrees {
     const visuel::Previsions *previsions = nullptr;
@@ -173,6 +182,8 @@ constexpr void composer(const Entrees &e, Ciel &c) noexcept {
     c.perimee = p.perimee;
     const double lat = soleil::detail::degres_depuis_e5(e.latitude_e5);
     const double lon = soleil::detail::degres_depuis_e5(e.longitude_e5);
+    const bool a_etages =
+        visuel::a_des_etages_de_nuages(p, nb); // sinon, la couverture totale (une couche) quand elle est connue
 
     for (int i = 0; i < nb; ++i) {
         const visuel::HeureFrise &s = p.heures[i];
@@ -183,6 +194,11 @@ constexpr void composer(const Entrees &e, Ciel &c) noexcept {
                 h.nuage[k] = static_cast<std::int8_t>(pct[k]);
                 c.nuages_connus = true;
             }
+        }
+        const int total = visuel::couche_de_nuages_pct(s, a_etages);
+        if (total != visuel::INCONNU) {
+            h.couche = static_cast<std::int8_t>(total);
+            c.couche_connue = true;
         }
         h.temp_dix = static_cast<std::int16_t>(s.temp_dix);
         h.vent_dix = static_cast<std::int16_t>(s.vent_dix_kmh);
@@ -204,9 +220,11 @@ constexpr void composer(const Entrees &e, Ciel &c) noexcept {
         h.heure = static_cast<std::int8_t>(l.heure);
         h.minute = static_cast<std::int8_t>(l.minute);
         // la part de soleil
+        // Les nuages moyens et bas cachent le soleil ; les hauts presque pas. Sans étage, la couverture totale (la couche unique) le dit
+        // faute de mieux : elle peut venir de nuages hauts seuls, la part de soleil qu'on en tire est donc prudente.
         const int couv = h.nuage[MOYEN] >= 0 || h.nuage[BAS] >= 0
                              ? (h.nuage[MOYEN] > h.nuage[BAS] ? h.nuage[MOYEN] : h.nuage[BAS])
-                             : -1;
+                             : h.couche; // -1 s'il n'y en a pas non plus
         const int mesuree = visuel::part_ciel_clair_pm(
             h.lumiere_wm2,
             visuel::ciel_clair_wm2(soleil::hauteur_deg(s.instant_s + 1800, lat, lon))); // visuel_frises.hpp

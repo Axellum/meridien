@@ -92,6 +92,32 @@ constexpr int opacite_nuage(int pct) noexcept {
     return (17850 + pct * 1989 + 500) / 1000;
 }
 
+// La couverture TOTALE comme UNE couche de nuages (ADR-0033, point 12). Certaines sources (AROME Outre-mer) ne donnent que la couverture
+// de tout le ciel, sans étages : plutôt que de dessiner un ciel clair, les écrans la posent comme une seule couche, sur la rangée du
+// MILIEU (ni « haut » ni « bas » : on ne sait pas à quelle hauteur sont les nuages), nommée « nuages » tout court. Cette règle est ICI,
+// une seule place pour la page 72 heures et pour la frise des heures de l'accueil.
+
+// Vrai si au moins une des `nb` premières heures de `p` donne un étage de nuages (bas, moyens ou hauts) connu, c'est-à-dire entre 0 et 100.
+// La fenêtre est alors « à étages » : seuls les étages sont dessinés, la couverture totale ne l'est jamais (aucun mélange de deux
+// façons de dire la même chose, et aucune étiquette « moyens » posée sur ce qui est un total).
+constexpr bool a_des_etages_de_nuages(const Previsions &p, int nb) noexcept {
+    const int n = nb < p.nb_heures ? nb : p.nb_heures;
+    for (int i = 0; i < n && i < PREV_HEURES_MAX; ++i) {
+        const HeureFrise &h = p.heures[i];
+        if ((h.nuages_bas_pct >= 0 && h.nuages_bas_pct <= 100) ||
+            (h.nuages_moyens_pct >= 0 && h.nuages_moyens_pct <= 100) ||
+            (h.nuages_hauts_pct >= 0 && h.nuages_hauts_pct <= 100))
+            return true;
+    }
+    return false;
+}
+
+// La couverture (0..100) à poser comme couche unique pour l'heure `h`, ou INCONNU : la fenêtre a des étages (`a_etages`), ou la source ne
+// donne pas la couverture totale de cette heure. Un 0 est une mesure (« ciel dégagé »), pas un manque.
+constexpr int couche_de_nuages_pct(const HeureFrise &h, bool a_etages) noexcept {
+    return !a_etages && h.nuages_total_pct >= 0 && h.nuages_total_pct <= 100 ? h.nuages_total_pct : INCONNU;
+}
+
 // ---- lumière : ligne pointillée gris -> or ---------------------------------------------------------------------------
 
 // Hauteur de la ligne : part (‰) du rayonnement `wm2` sur le haut de l'échelle choisi par la frise (`haut_wm2` : le plus fort

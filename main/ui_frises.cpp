@@ -156,6 +156,15 @@ void traits_nuages(Formes &fs, float cx, float w, float haut, const int *pct, fl
     }
 }
 
+void trait_couverture(Formes &fs, float cx, float w, float haut, int pct, float epaisseur, float pas,
+                      std::uint32_t rgb) {
+    const auto a = static_cast<std::uint8_t>(visuel::opacite_nuage(pct));
+    if (a == 0) {
+        return; // couverture inconnue : pas de trait
+    }
+    rect(fs, cx - w / 2, haut + pas, std::max(1.0F, w), epaisseur, epaisseur / 2, rgb, a); // la rangée du milieu
+}
+
 void ligne_lumiere(Formes &fs, const float *x, const int *wm2, int n, int sommet, float y0, float hauteur, float pas,
                    float r, const visuel::ThemePrincipal &t) {
     if (sommet <= 0) {
@@ -431,6 +440,8 @@ void formes_heures(Formes &fs, const GeoHeures &g, const ColonneHeure *c, const 
         const float sw = cw - uf(10, k_pm);
         traits_nuages(fs, x + uf(5, k_pm) + sw / 2, sw, y + uf(r.nua, k_pm), c[i].nuages_pct, uf(r.nua_ep, k_pm),
                       uf(r.nua_pas, k_pm), p.trait_nuage);
+        trait_couverture(fs, x + uf(5, k_pm) + sw / 2, sw, y + uf(r.nua, k_pm), c[i].couverture_pct, uf(r.nua_ep, k_pm),
+                         uf(r.nua_pas, k_pm), p.trait_nuage);
         xl[i] = x + cw / 2;
         wl[i] = c[i].lumiere_wm2;
         // Une valeur par heure : un seul bâtonnet, pas plus large qu'un quart de la colonne de l'esquisse (elle en dessinait quatre,

@@ -242,6 +242,67 @@ constexpr int la_frise_des_heures_commence_apres_l_heure_en_cours() {
     return 0;
 }
 
+constexpr int sans_etage_la_frise_des_heures_porte_la_couverture_totale() {
+    // AROME Outre-mer : la couverture totale de chaque heure, aucun étage (ni lumière) : la frise dessine UN trait par heure.
+    Previsions p = previsions_d_exemple();
+    for (int i = 0; i < 5; ++i) {
+        p.heures[i].nuages_bas_pct = ecran::visuel::INCONNU;
+        p.heures[i].nuages_moyens_pct = ecran::visuel::INCONNU;
+        p.heures[i].nuages_hauts_pct = ecran::visuel::INCONNU;
+        p.heures[i].nuages_total_pct = 20 * i; // 0, 20, 40, 60, 80 %
+    }
+    p.heures[3].nuages_total_pct = ecran::visuel::INCONNU; // une heure sans couverture : pas de trait
+    VueMeteo m;
+    ColonneHeure c[8] = {};
+    const Lieu lorient{true, 47.75, -3.37};
+    const int n = colonnes_heures(&p, m, T(10, 40), lorient, c, 8); // 11 h, 12 h, 13 h, 14 h
+    VERIFIER(n == 4);
+    VERIFIER(c[0].couverture_pct == 20 && c[1].couverture_pct == 40 && c[2].couverture_pct == INCONNU &&
+             c[3].couverture_pct == 80);
+    for (int i = 0; i < n; ++i) {
+        // aucun étage inventé : la rangée « moyens » ne reçoit pas la couverture, c'est la frise qui la pose sur sa rangée du milieu
+        VERIFIER(c[i].nuages_pct[0] == INCONNU && c[i].nuages_pct[1] == INCONNU && c[i].nuages_pct[2] == INCONNU);
+    }
+    p.heures[0].nuages_total_pct = 0; // l'heure en cours est exclue de la frise, mais un 0 est une mesure
+    p.heures[1].nuages_total_pct = 0;
+    colonnes_heures(&p, m, T(10, 40), lorient, c, 8);
+    VERIFIER(c[0].couverture_pct == 0);
+    return 0;
+}
+
+constexpr int avec_des_etages_la_frise_des_heures_ignore_la_couverture_totale() {
+    Previsions p = previsions_d_exemple(); // des étages à toutes les heures
+    for (int i = 0; i < 5; ++i) {
+        p.heures[i].nuages_total_pct = 95;
+    }
+    VueMeteo m;
+    ColonneHeure c[8] = {};
+    const Lieu lorient{true, 47.75, -3.37};
+    VERIFIER(colonnes_heures(&p, m, T(10, 40), lorient, c, 8) == 4);
+    for (int i = 0; i < 4; ++i) {
+        VERIFIER(c[i].couverture_pct == INCONNU); // les étages parlent seuls
+        VERIFIER(c[i].nuages_pct[2] == 90);
+    }
+    // un seul étage connu, sur l'heure en cours (que la frise n'affiche pas), suffit : la fenêtre est « à étages », pas de mélange
+    Previsions q = previsions_d_exemple();
+    for (int i = 0; i < 5; ++i) {
+        q.heures[i].nuages_bas_pct = ecran::visuel::INCONNU;
+        q.heures[i].nuages_moyens_pct = ecran::visuel::INCONNU;
+        q.heures[i].nuages_hauts_pct = ecran::visuel::INCONNU;
+        q.heures[i].nuages_total_pct = 70;
+    }
+    q.heures[0].nuages_hauts_pct = 10;
+    colonnes_heures(&q, m, T(10, 40), lorient, c, 8);
+    VERIFIER(c[0].couverture_pct == INCONNU && c[3].couverture_pct == INCONNU);
+    // sans prévisions riches, les 24 heures de l'accueil n'ont ni étage ni couverture : rien n'est inventé
+    VueMeteo v;
+    v.nb_heures = 2;
+    v.heures[0] = HeurePrevue{T(11, 0), 100, 3, true, 20, 0};
+    v.heures[1] = HeurePrevue{T(12, 0), 101, 3, true, 20, 0};
+    VERIFIER(colonnes_heures(nullptr, v, T(10, 40), lorient, c, 8) == 2 && c[0].couverture_pct == INCONNU);
+    return 0;
+}
+
 constexpr int sans_previsions_les_heures_de_l_accueil() {
     VueMeteo m;
     m.nb_heures = 3;
@@ -355,6 +416,8 @@ constexpr int une_meteo_perimee_grise_la_palette() {
     X(sans_pas_ce_que_dit_l_appareil)                                                                                  \
     X(les_quarts_et_la_neige)                                                                                          \
     X(la_frise_des_heures_commence_apres_l_heure_en_cours)                                                             \
+    X(sans_etage_la_frise_des_heures_porte_la_couverture_totale)                                                       \
+    X(avec_des_etages_la_frise_des_heures_ignore_la_couverture_totale)                                                 \
     X(sans_previsions_les_heures_de_l_accueil)                                                                         \
     X(la_frise_des_jours_lit_les_series_d_une_heure)                                                                   \
     X(sans_previsions_les_jours_de_l_accueil)                                                                          \

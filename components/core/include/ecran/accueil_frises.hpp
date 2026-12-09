@@ -323,6 +323,10 @@ struct ColonneHeure {
     int temp_dix = INCONNU_DIX;
     int code = INCONNU;
     bool jour = true;
+    // La couverture TOTALE (0..100), seule connue quand AUCUNE heure des prévisions ne donne d'étage (AROME Outre-mer) ; -1 sinon. La
+    // frise la dessine comme UN trait, sur la rangée du milieu (visuel::couche_de_nuages_pct, ADR-0033 point 12). Un octet, posé dans le
+    // remplissage derrière `jour` : `sizeof(ColonneHeure)` reste 56 (72 colonnes dans l'état de l'accueil), à ne pas déplacer.
+    std::int8_t couverture_pct = -1;
     int soleil_pm = INCONNU;
     int nuages_pct[3] = {INCONNU, INCONNU, INCONNU};
     int lumiere_wm2 = INCONNU;
@@ -331,6 +335,7 @@ struct ColonneHeure {
     int rafales_dix_kmh = INCONNU_DIX;
     int direction_deg = INCONNU;
 };
+static_assert(sizeof(ColonneHeure) == 56, "ColonneHeure : 56 octets, la couverture totale tient dans le remplissage");
 
 struct ColonneJour {
     std::int64_t date_s = 0;
@@ -358,6 +363,7 @@ constexpr int colonnes_heures(const visuel::Previsions *p, const visuel::VueMete
     int n = 0;
     if (p != nullptr && p->nb_heures > 0) {
         const int nb = p->nb_heures < visuel::PREV_HEURES_MAX ? p->nb_heures : visuel::PREV_HEURES_MAX;
+        const bool a_etages = visuel::a_des_etages_de_nuages(*p, nb); // la même règle que la page « 72 heures »
         for (int i = 0; i < nb && n < n_max; ++i) {
             const visuel::HeureFrise &h = p->heures[i];
             if (h.instant_s <= maintenant_s) {
@@ -371,6 +377,8 @@ constexpr int colonnes_heures(const visuel::Previsions *p, const visuel::VueMete
             c.nuages_pct[0] = h.nuages_hauts_pct;
             c.nuages_pct[1] = h.nuages_moyens_pct;
             c.nuages_pct[2] = h.nuages_bas_pct;
+            c.couverture_pct =
+                static_cast<std::int8_t>(visuel::couche_de_nuages_pct(h, a_etages)); // INCONNU (-1) ou 0..100
             c.soleil_pm = soleil_de_l_heure(h.lumiere_wm2, h.instant_s, lieu);
             c.lumiere_wm2 = h.lumiere_wm2;
             c.pluie_cent_mm_h = h.pluie_cent_mm; // un cumul d'une heure EST une intensité moyenne en mm/h

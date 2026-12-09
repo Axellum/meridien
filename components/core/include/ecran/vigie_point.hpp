@@ -944,6 +944,8 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
             f.nuages_bas_pct = h.bas_pct;
             f.nuages_moyens_pct = h.moyens_pct;
             f.nuages_hauts_pct = h.hauts_pct;
+            f.nuages_total_pct =
+                h.nuages_pct; // `cloud_cover_pct` : la seule couverture que donne AROME Outre-mer (ni étages ni lumière)
             f.lumiere_wm2 = h.lumiere_wm2;
             if (nb_ciel > 0 && h.t >= prev.serie_debut_s && (h.t - prev.serie_debut_s) % PAS_HEURE_S == 0) {
                 const std::int64_t k = (h.t - prev.serie_debut_s) / PAS_HEURE_S;

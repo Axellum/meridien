@@ -68,4 +68,15 @@ MUTATIONS_ACCUEIL_FRISES = [
      "la_frise_des_jours_lit_les_series_d_une_heure", "la frise commence à un jour déjà fini"),
     (A, "    return pluie_dix_mm >= 5 ? Cumul::Millimetres : Cumul::Sec;", "    return pluie_dix_mm > 5 ? Cumul::Millimetres : Cumul::Sec;", T,
      "le_cumul_d_un_jour", "0,5 mm devient « sec »"),
+    # --- la couverture TOTALE de la frise des heures, quand aucune heure ne donne d'étage (ADR-0033, point 12) ---
+    (A, "const bool a_etages = visuel::a_des_etages_de_nuages(*p, nb);", "const bool a_etages = false;", T,
+     "avec_des_etages_la_frise_des_heures_ignore_la_couverture_totale", "la frise ajoute le trait de la couverture totale à des étages connus"),
+    (A, "visuel::couche_de_nuages_pct(h, a_etages));", "h.nuages_total_pct);", T,
+     "avec_des_etages_la_frise_des_heures_ignore_la_couverture_totale", "la frise lit la couverture totale sans la règle partagée"),
+    (A, "visuel::couche_de_nuages_pct(h, a_etages));", "visuel::couche_de_nuages_pct(h, true));", T,
+     "sans_etage_la_frise_des_heures_porte_la_couverture_totale", "la frise n'a jamais de trait de couverture"),
+    (A, "std::int8_t couverture_pct = -1;", "std::int8_t couverture_pct = 0;", T,
+     "avec_des_etages_la_frise_des_heures_ignore_la_couverture_totale", "une heure de l'accueil sans prévisions riches dessine un ciel dégagé de 0 %"),
+    (A, "            c.nuages_pct[1] = h.nuages_moyens_pct;\n", "            c.nuages_pct[1] = h.nuages_moyens_pct != INCONNU ? h.nuages_moyens_pct : h.nuages_total_pct;\n", T,
+     "sans_etage_la_frise_des_heures_porte_la_couverture_totale", "la couverture totale est posée sur la rangée « moyens » : une étiquette qui ment"),
 ]

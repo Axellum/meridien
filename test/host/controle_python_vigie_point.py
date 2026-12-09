@@ -252,6 +252,7 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
         p.ajouter(f"{nom}.bas", ent(h.get("cloud_low_pct")))
         p.ajouter(f"{nom}.moyens", ent(h.get("cloud_mid_pct")))
         p.ajouter(f"{nom}.hauts", ent(h.get("cloud_high_pct")))
+        p.ajouter(f"{nom}.total", ent(h.get("cloud_cover_pct")))  # la couverture TOTALE de l'heure (ADR-0033, point 12)
         lumiere = ent(h.get("shortwave_wm2"))
         rang = (h["time_utc"] - debut_serie) // 3600
         if nb_ciel and 0 <= rang < max(nb_pluie, nb_ciel) and ciel["lumiere"][rang] != ENT:
