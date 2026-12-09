@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <ctime>
+#include <new>
 #include <optional>
 
 #include "board.h"
@@ -21,6 +22,7 @@
 #include "ecran/roue_entrees.hpp"
 #include "ecran/vigie_bandeau.hpp"
 #include "ecran/vigie_vue.hpp"
+#include "ecran/visuel_previsions.hpp"
 #include "ecran/visuel_vue.hpp"
 #include "horloge.h"
 #include "meteo_etat.h"
@@ -244,6 +246,9 @@ credits::Presences presences_des_sources() {
     credits::Presences pr;
     pr.meteo = g_meteo_connue;
     pr.origine = meteo_etat_origine();
+    static char fournisseur[visuel::PREV_SOURCE_MAX]; // lu par composer() pendant l'appel ; tâche LVGL seule
+    meteo_etat_fournisseur(fournisseur, sizeof fournisseur);
+    pr.fournisseur = fournisseur;
     pr.alertes = reglages_alertes().actives;
     pr.mer = mer_atteignable();
     climat::Normales normales;
@@ -450,6 +455,15 @@ void rafraichir(lv_timer_t *) {
             entrees.meteo.perimee = meteo::est_perime(releve, instant, echecs);
         }
     }
+
+    // Les prévisions riches du nouvel accueil (ADR-0031) : 72 heures, 14 jours, nuages par étage, lumière, pluie proche. 7,8 Ko en
+    // PSRAM, alloués une fois et lus par cette tâche seule ; recopiés seulement quand une nouvelle météo est publiée (sinon seule
+    // `perimee` change). Nul quand aucune météo n'est connue ou que la PSRAM manque : l'écran se rabat sur `entrees.meteo`.
+    static visuel::Previsions *const previsions = []() -> visuel::Previsions * {
+        void *place = heap_caps_calloc(1, sizeof(visuel::Previsions), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        return place != nullptr ? new (place) visuel::Previsions() : nullptr;
+    }();
+    entrees.previsions = previsions != nullptr && meteo_previsions_lire(previsions) ? previsions : nullptr;
 
     // L'alerte officielle de Vigie (ADR-0009) : la dernière réponse lue, ce qui est en vigueur à cet instant, la pastille. Aucune
     // pastille quand les alertes sont désactivées, que l'heure n'est pas sûre (on ne sait pas ce qui est « en vigueur »), qu'aucune

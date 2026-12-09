@@ -238,7 +238,12 @@ function carteVille() {
   /* Source de la météo : la liste vient de l'appareil et ne contient que les sources qui couvrent le pays de la ville (ADR-0010) ;
      « Automatique » est toujours là. Le modèle choisi est nommé à côté de l'attribution, là où la source est montrée. */
   const modele = h('span', { id: 'attribution-modele' });
-  const PHRASES = { 'open-meteo': 'meteo.attribution', 'met-norway': 'meteo.attribution_metno', nws: 'meteo.attribution_nws' };
+  const PHRASES = { 'open-meteo': 'meteo.attribution', 'met-norway': 'meteo.attribution_metno', nws: 'meteo.attribution_nws', vigie: 'meteo.attribution_vigie' };
+  /* Météo reçue de Vigie (ADR-0031) : `nom` est le service qu'elle relaie ; Météo-France a sa propre licence en plus d'Open-Meteo,
+     MET Norway (son secours) les siennes. L'appareil l'a déjà reconnu (attribution_vigie, fournisseurs_meteo.hpp) : son lien est
+     alors le site de ce service. */
+  const PHRASES_VIGIE = { 'https://meteofrance.com/': 'meteo.attribution_vigie_mf', 'https://api.met.no/': 'meteo.attribution_vigie_metno' };
+  const phraseDe = (f) => (f.id === 'vigie' && PHRASES_VIGIE[f.lien]) || PHRASES[f.id];
   const PAR_DEFAUT = { id: 'open-meteo', nom: 'Open-Meteo', lien: 'https://open-meteo.com/' };
   /* Les noms de licence de la phrase sont des liens vers leur texte : CC BY 4.0 demande le texte de la licence ou un lien vers elle, NLOD 2.0
      un lien vers la licence quand c'est possible (relu mot à mot le 08/11/2026). Ces deux noms s'écrivent pareil dans toutes les langues du
@@ -250,10 +255,10 @@ function carteVille() {
   const majAttribution = () => {
     const f = S.meteo && S.meteo.fournisseur;
     const sur = f && PHRASES[f.id] && typeof f.nom === 'string' && /^https:\/\//.test(f.lien) ? f : PAR_DEFAUT; /* le lien vient de l'appareil : https seulement */
-    const cle = sur.id;
+    const cle = sur.id + '|' + sur.nom; /* Vigie relaie plusieurs services : le nom change sans que l'identifiant change */
     if (cle === cleAttribution) return;
     cleAttribution = cle;
-    attribution.replaceChildren(...nets(liensLicences(tNoeuds(PHRASES[sur.id], { lien: h('a', { href: sur.lien, target: '_blank', rel: 'noopener', text: sur.nom }) })), modele,
+    attribution.replaceChildren(...nets(liensLicences(tNoeuds(phraseDe(sur), { lien: h('a', { href: sur.lien, target: '_blank', rel: 'noopener', text: sur.nom }) })), modele,
       sur.id === 'nws' ? ' ' + t('meteo.sans_parrainage') : null));
   };
   const source = h('select', { id: 'source-meteo', 'aria-describedby': 'source-meteo-aide', onchange: () => choisirSource(source.value) });

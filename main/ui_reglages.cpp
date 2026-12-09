@@ -771,8 +771,10 @@ void rangee_action_ou_info(lv_obj_t *parent, std::string_view id) {
             // ce que CC BY demande d'indiquer) ; NWS : données ouvertes (formule de la page de son API).
             // Les phrases sont celles de ecran/credits.hpp, les mêmes que la page « Sources » de la roue (ADR-0029) : une seule table.
             namespace fm = meteo::fournisseurs;
-            const Param pl[] = {{"lien", fm::attribution_de(m.origine).nom.data()}};
-            const char *attribution = remplir(credits::phrase_meteo(m.origine), pl, 1, tampon, sizeof tampon);
+            // Vigie (ADR-0031) : le service qu'elle relaie est nommé à sa place, avec la licence de ce service.
+            const Param pl[] = {{"lien", credits::nom_meteo(m.origine, m.fournisseur)}};
+            const char *attribution =
+                remplir(credits::phrase_meteo(m.origine, m.fournisseur), pl, 1, tampon, sizeof tampon);
             creer_texte(c, attribution, env().f.petite, p.texte_discret);
             if (m.origine == fm::Famille::Nws) {
                 // Le NWS demande de ne pas laisser croire à son approbation (ses conditions d'usage, docs/mesures/fournisseurs-meteo.md).

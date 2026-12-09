@@ -278,6 +278,25 @@ constexpr int la_famille_d_une_source_vient_de_la_table() {
     return 0;
 }
 
+// Les mots que Vigie ajoute au nom du service relayé pour dire COMMENT elle a eu la météo ne sont jamais montrés ; les
+// parenthèses qui nomment des modèles restent (ADR-0031). Noms lus dans le code de vigie_api le 09/12/2026.
+constexpr int le_nom_relaye_montre_n_a_pas_de_mot_technique() {
+    VERIFIER(nom_relaye_affiche("MET Norway (fallback)") == "MET Norway");
+    VERIFIER(nom_relaye_affiche("Open-Meteo (stale cache)") == "Open-Meteo");
+    VERIFIER(nom_relaye_affiche("MET Norway (fallback) (stale cache)") == "MET Norway");
+    VERIFIER(nom_relaye_affiche("Météo-France (AROME Outre-mer) (stale cache)") == "Météo-France (AROME Outre-mer)");
+    VERIFIER(nom_relaye_affiche("Open-Meteo (DWD ICON-D2) (stale cache)") == "Open-Meteo (DWD ICON-D2)");
+    VERIFIER(nom_relaye_affiche("Météo-France (AROME, ARPEGE)") == "Météo-France (AROME, ARPEGE)");
+    VERIFIER(nom_relaye_affiche("Open-Meteo") == "Open-Meteo");
+    VERIFIER(nom_relaye_affiche(" (stale cache)").empty() && nom_relaye_affiche("").empty());
+    // seulement en fin de nom : un mot technique au milieu n'est pas un suffixe de Vigie
+    VERIFIER(nom_relaye_affiche("MET Norway (fallback) Europe") == "MET Norway (fallback) Europe");
+    // la vue garde le début du nom : elle pointe dans le texte d'origine
+    constexpr std::string_view brut = "MET Norway (fallback)";
+    VERIFIER(nom_relaye_affiche(brut).data() == brut.data());
+    return 0;
+}
+
 constexpr int l_attribution_nomme_le_service_qui_a_donne_la_meteo() {
     const Attribution o = attribution_de(Famille::OpenMeteo);
     const Attribution m = attribution_de(Famille::MetNo);
@@ -291,7 +310,26 @@ constexpr int l_attribution_nomme_le_service_qui_a_donne_la_meteo() {
     }
     VERIFIER(o.nom != m.nom && m.nom != n.nom && o.nom != n.nom);
     VERIFIER(o.id != m.id && m.id != n.id && o.id != n.id);
-    for (const Attribution &a : {o, m, n}) {
+    // Vigie (ADR-0031) : jamais dans la table ; elle est créditée par le service qu'elle relaie, avec le lien de son site
+    const Attribution v = attribution_de(Famille::Vigie);
+    VERIFIER(v.id == "vigie" && v.nom == "Vigie" && v.lien == "https://vigie.auxfilsdesidees.fr/");
+    const Attribution mf = attribution_vigie("Météo-France (AROME, ARPEGE)");
+    VERIFIER(mf.id == "vigie" && mf.nom == "Météo-France (AROME, ARPEGE)" && mf.lien == "https://meteofrance.com/");
+    VERIFIER(attribution_vigie("Open-Meteo").lien == "https://open-meteo.com/" &&
+             attribution_vigie("Open-Meteo").nom == "Open-Meteo");
+    VERIFIER(attribution_vigie("DWD (ICON-D2)").lien == v.lien &&
+             attribution_vigie("DWD (ICON-D2)").nom == "DWD (ICON-D2)");
+    VERIFIER(attribution_vigie("").nom == "Vigie" && attribution_vigie("").lien == v.lien);
+    // son secours MET Norway : le site de MET Norway, comme quand l'écran l'interroge lui-même
+    const Attribution mn = attribution_vigie("MET Norway");
+    VERIFIER(mn.id == "vigie" && mn.nom == "MET Norway" && mn.lien == m.lien);
+    VERIFIER(vigie_relaie_met_norway("MET Norway") && !vigie_relaie_met_norway("Open-Meteo") &&
+             !vigie_relaie_meteo_france("MET Norway") && !vigie_relaie_met_norway("Météo-France (AROME, ARPEGE)"));
+    VERIFIER(vigie_relaie_meteo_france("Météo-France (AROME Outre-mer)") && !vigie_relaie_meteo_france("Open-Meteo") &&
+             !vigie_relaie_meteo_france("Météo"));
+    for (const Fournisseur &f : TABLE)
+        VERIFIER(f.famille != Famille::Vigie);
+    for (const Attribution &a : {o, m, n, v}) {
         VERIFIER(!a.id.empty());
         for (const char c : a.id)
             VERIFIER((c >= 'a' && c <= 'z') || c == '-'); // un identifiant d'API : minuscules et tirets
@@ -480,6 +518,7 @@ constexpr int la_liste_n_a_ni_doublon_ni_trou_pour_aucun_pays() {
     X(chaque_source_donne_une_adresse_qui_tient_dans_le_tampon_d_envoi)                                                \
     X(automatique_ne_demande_aucun_modele)                                                                             \
     X(la_famille_d_une_source_vient_de_la_table)                                                                       \
+    X(le_nom_relaye_montre_n_a_pas_de_mot_technique)                                                                   \
     X(l_attribution_nomme_le_service_qui_a_donne_la_meteo)                                                             \
     X(code_pays_reconnu_a_la_lettre_pres)                                                                              \
     X(liste_proposee_pour_chaque_pays)                                                                                 \

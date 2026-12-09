@@ -24,6 +24,8 @@
 
 #include "ecran/meteo_detail.hpp"
 #include "ecran/meteo_synthese.hpp"
+#include "ecran/previsions_repli.hpp"
+#include "ecran/visuel_previsions.hpp"
 #include "meteo_interne.h"
 
 namespace {
@@ -41,12 +43,16 @@ struct Etat {
     std::atomic<uint32_t> version_visible; // = compteur si une météo est connue, sinon 0
     ecran::meteo::HistoPression histo;     // pressions mesurées, pour la tendance sur 3 h (~170 octets, RAM interne)
     ecran::meteo::fournisseurs::Famille
-        origine; // le service qui a donné la météo publiée (MET Norway, NWS, Open-Meteo)
+        origine; // le service qui a donné la météo publiée (Vigie, MET Norway, NWS, Open-Meteo)
+    // Prévisions riches du nouvel accueil (ADR-0031), 7 800 octets en PSRAM, allouées à la première publication ; nul si la PSRAM
+    // manque (pas de repli en RAM interne : l'écran se rabat alors sur la météo du moment, il n'en perd rien).
+    ecran::visuel::Previsions *previsions;
+    char fournisseur[ecran::visuel::PREV_SOURCE_MAX]; // origine Vigie : le service relayé ; vide sinon
 
     Etat()
         : tampon_verrou(), verrou(xSemaphoreCreateMutexStatic(&tampon_verrou)), meteo(nullptr), a_meteo(false),
-          echecs(0), compteur(0), version_visible(0), histo(), origine(ecran::meteo::fournisseurs::Famille::OpenMeteo) {
-    }
+          echecs(0), compteur(0), version_visible(0), histo(), origine(ecran::meteo::fournisseurs::Famille::OpenMeteo),
+          previsions(nullptr), fournisseur() {}
 };
 
 Etat g_etat;
@@ -72,7 +78,19 @@ void mettre_a_zero(MeteoDetail *sortie) {
 
 namespace ecran {
 
-bool meteo_etat_publier(const meteo::Meteo &meteo, meteo::fournisseurs::Famille origine) {
+// Copie `texte` dans `sortie` (`taille` octets, zéro final compris) ; nul : chaîne vide.
+static void copier_texte(const char *texte, char *sortie, std::size_t taille) {
+    std::size_t n = 0;
+    if (texte != nullptr) {
+        for (; n + 1 < taille && texte[n] != '\0'; ++n) {
+            sortie[n] = texte[n];
+        }
+    }
+    sortie[n] = '\0';
+}
+
+bool meteo_etat_publier(const meteo::Meteo &meteo, meteo::fournisseurs::Famille origine,
+                        const visuel::Previsions *previsions, const char *fournisseur) {
     Verrou v;
     if (g_etat.meteo == nullptr) {
         void *place = heap_caps_calloc(1, sizeof(meteo::Meteo), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -88,7 +106,20 @@ bool meteo_etat_publier(const meteo::Meteo &meteo, meteo::fournisseurs::Famille 
         }
         g_etat.meteo = new (place) meteo::Meteo();
     }
+    if (g_etat.previsions == nullptr) {
+        void *place = heap_caps_calloc(1, sizeof(visuel::Previsions), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (place != nullptr) {
+            g_etat.previsions = new (place) visuel::Previsions();
+        } else {
+            ESP_LOGW(TAG,
+                     "pas de place en PSRAM pour les prévisions riches (%u octets) : l'écran garde la météo du moment",
+                     static_cast<unsigned>(sizeof(visuel::Previsions)));
+        }
+    }
     *g_etat.meteo = meteo;
+    const bool de_vigie = origine == meteo::fournisseurs::Famille::Vigie;
+    copier_texte(de_vigie ? (previsions != nullptr ? previsions->source_texte : fournisseur) : nullptr,
+                 g_etat.fournisseur, sizeof g_etat.fournisseur);
     if (meteo.releve.pression_dixiemes_hpa != ecran::meteo::INCONNU_DIX) { // le NWS ne donne pas la pression
         ecran::meteo::tendance_noter(g_etat.histo, meteo.releve.instant_s, meteo.releve.pression_dixiemes_hpa);
     }
@@ -98,8 +129,24 @@ bool meteo_etat_publier(const meteo::Meteo &meteo, meteo::fournisseurs::Famille 
     if (++g_etat.compteur == 0) {
         g_etat.compteur = 1; // 0 veut dire « aucune météo » : on ne le réutilise pas après le débordement
     }
+    if (g_etat.previsions != nullptr) {
+        if (previsions != nullptr) {
+            *g_etat.previsions = *previsions;
+        } else {
+            meteo::previsions_depuis_meteo(meteo, origine, g_etat.fournisseur, *g_etat.previsions);
+        }
+        g_etat.previsions->version = g_etat.compteur;
+    }
     g_etat.version_visible.store(g_etat.compteur, std::memory_order_release);
     return true;
+}
+
+void meteo_etat_fournisseur(char *sortie, std::size_t taille) {
+    if (sortie == nullptr || taille == 0) {
+        return;
+    }
+    Verrou v;
+    copier_texte(g_etat.a_meteo ? g_etat.fournisseur : nullptr, sortie, taille);
 }
 
 meteo::fournisseurs::Famille meteo_etat_origine() {
@@ -169,6 +216,22 @@ bool meteo_detail_lire(MeteoDetail *sortie) {
     }
     mettre_a_zero(sortie);
     return false;
+}
+
+bool meteo_previsions_lire(ecran::visuel::Previsions *sortie) {
+    if (sortie == nullptr) {
+        return false;
+    }
+    const int64_t maintenant = static_cast<int64_t>(std::time(nullptr));
+    Verrou v;
+    if (!g_etat.a_meteo || g_etat.previsions == nullptr || g_etat.meteo == nullptr) {
+        return false;
+    }
+    if (sortie->version != g_etat.previsions->version) {
+        *sortie = *g_etat.previsions; // 7,8 Ko, une fois par nouvelle météo (toutes les 10 minutes au plus)
+    }
+    sortie->perimee = ecran::meteo::est_perime(g_etat.meteo->releve, maintenant, g_etat.echecs);
+    return true;
 }
 
 bool meteo_etat_lire(MeteoEtat *sortie) {

@@ -9,7 +9,7 @@ CRE = "test_credits.cpp"
 C = "credits.hpp"
 
 MUTATIONS_CREDITS = [
-    (C, "    if (p.meteo) {\n        ajouter(Rubrique::Meteo", "    if (true) {\n        ajouter(Rubrique::Meteo",
+    (C, "    if (p.meteo) {\n        const std::string_view fournisseur =", "    if (true) {\n        const std::string_view fournisseur =",
      CRE, "pas_de_meteo_pas_de_credit_meteo", "la météo est créditée même quand aucune météo n'est montrée"),
     (C, "        return METEO_MET_NO;", "        return METEO_OPEN_METEO;",
      CRE, "la_meteo_est_creditee_au_service_qui_l_a_donnee", "la météo de MET Norway est créditée à Open-Meteo"),
@@ -36,6 +36,13 @@ MUTATIONS_CREDITS = [
      CRE, "toujours_les_lieux_et_les_polices", "le crédit GeoNames disparaît quand aucune météo n'est là"),
     (C, "    ajouter(Rubrique::Polices, POLICES, nullptr, nullptr);\n    return l;", "    return l;",
      CRE, "toujours_les_lieux_et_les_polices", "les polices et icônes ne sont plus créditées"),
+    (C, "return meteo::fournisseurs::vigie_relaie_met_norway(fournisseur) ? METEO_VIGIE_MET_NO : METEO_VIGIE;",
+     "return METEO_VIGIE;",
+     CRE, "la_meteo_de_vigie_credite_le_service_relaye", "MET Norway relayé par Vigie reçoit la licence d'Open-Meteo"),
+    (C, "\"Données météo : {lien} (licences CC BY 4.0 et NLOD 2.0, données adaptées), via Vigie\";",
+     "\"Données météo : {lien} (licences CC BY 4.0 et NLOD 2.0), via Vigie\";",
+     CRE, "la_meteo_de_vigie_credite_le_service_relaye",
+     "la licence de MET Norway relayé n'est plus mot pour mot celle de son crédit direct"),
     (C, "inline constexpr std::size_t LIGNES_MAX = 8;", "inline constexpr std::size_t LIGNES_MAX = 7;",
      CRE, "l_ordre_est_celui_de_l_ecran", "la liste est trop courte pour toutes les mentions"),
     (C, "    if (p.alertes)\n        ajouter(Rubrique::Alertes, ALERTES, ALERTES_NOM, nullptr);\n    if (p.normales) {",

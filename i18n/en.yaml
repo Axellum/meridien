@@ -136,6 +136,10 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Ville enregistrée : {ville}": "City saved: {ville}"
 "Lieux : {lien} (licence CC BY 4.0)": "Places: {lien} (CC BY 4.0 license)"
 "Données météo : {lien} (licence CC BY 4.0)": "Weather data: {lien} (CC BY 4.0 license)"
+# Météo reçue de Vigie (ADR-0031, 09/12/2026) : {lien} est le service que Vigie relaie.
+"Données météo : {lien} (licence CC BY 4.0), via Vigie": "Weather data: {lien} (CC BY 4.0 license), via Vigie"
+"Données météo : {lien} (Licence Ouverte 2.0) et Open-Meteo (licence CC BY 4.0), via Vigie": "Weather data: {lien} (Licence Ouverte 2.0) and Open-Meteo (CC BY 4.0 license), via Vigie"
+"Données météo : {lien} (licences CC BY 4.0 et NLOD 2.0, données adaptées), via Vigie": "Weather data: {lien} (CC BY 4.0 and NLOD 2.0 licenses, data adapted), via Vigie"
 
 # --- Écran : source de la météo (07/11/2026) ---
 "Source météo": "Weather source"

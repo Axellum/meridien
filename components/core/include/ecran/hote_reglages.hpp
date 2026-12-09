@@ -61,6 +61,8 @@ struct ApercuMeteo {
     // Le service qui a RÉELLEMENT donné cette météo : à nommer sous la météo (licence). Peut différer de la source choisie quand un
     // service lu directement n'a pas répondu et que la météo vient d'Open-Meteo en attendant (ADR-0014).
     meteo::fournisseurs::Famille origine = meteo::fournisseurs::Famille::OpenMeteo;
+    char fournisseur[48] =
+        {}; // origine Vigie : le service qu'elle relaie (« Météo-France (AROME, ARPEGE) »), vide sinon (ADR-0031)
 };
 
 // ---- la mer ----------------------------------------------------------------------------------------------------------------

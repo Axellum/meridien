@@ -88,6 +88,7 @@ struct MeteoVue {
     bool jour = true;
     meteo::fournisseurs::Famille origine =
         meteo::fournisseurs::Famille::OpenMeteo; // qui a donné cette météo (ADR-0014)
+    char fournisseur[48] = {};                   // origine Vigie : le service qu'elle relaie (ADR-0031), vide sinon
 };
 
 class PortsAppareil {
@@ -498,6 +499,7 @@ class HoteAppareil final : public HoteReglages {
         }
         a.disponible = true;
         a.origine = m.origine;
+        reglages::copier_texte(m.fournisseur, a.fournisseur, sizeof a.fournisseur);
         a.temperature_c = m.temperature_c;
         reglages::copier_texte(i18n::tr(meteo::decrire(m.code_wmo, m.jour).libelle), a.libelle, sizeof a.libelle);
         return a;

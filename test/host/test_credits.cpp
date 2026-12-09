@@ -97,6 +97,51 @@ constexpr int la_meteo_est_creditee_au_service_qui_l_a_donnee() {
     return 0;
 }
 
+// La météo reçue de Vigie (ADR-0031) : on crédite le service qu'elle relaie, et Open-Meteo qui le sert ; Météo-France a sa licence.
+constexpr int la_meteo_de_vigie_credite_le_service_relaye() {
+    Presences p;
+    p.meteo = true;
+    p.origine = Famille::Vigie;
+    p.fournisseur = "Météo-France (AROME, ARPEGE)";
+    Liste l = composer(p);
+    VERIFIER(phrase_de(l, Rubrique::Meteo, METEO_VIGIE_METEO_FRANCE) &&
+             sv(l.ligne[rang_de(l, Rubrique::Meteo)].lien) == "Météo-France (AROME, ARPEGE)");
+    VERIFIER(contient(METEO_VIGIE_METEO_FRANCE, "Licence Ouverte 2.0") &&
+             contient(METEO_VIGIE_METEO_FRANCE, "Open-Meteo") && contient(METEO_VIGIE_METEO_FRANCE, "CC BY 4.0") &&
+             contient(METEO_VIGIE_METEO_FRANCE, "Vigie"));
+    p.fournisseur = "Météo-France (AROME Outre-mer)";
+    VERIFIER(phrase_de(composer(p), Rubrique::Meteo, METEO_VIGIE_METEO_FRANCE));
+    p.fournisseur = "Open-Meteo";
+    l = composer(p);
+    VERIFIER(phrase_de(l, Rubrique::Meteo, METEO_VIGIE) &&
+             sv(l.ligne[rang_de(l, Rubrique::Meteo)].lien) == "Open-Meteo");
+    VERIFIER(contient(METEO_VIGIE, "CC BY 4.0") && contient(METEO_VIGIE, "Vigie") &&
+             !contient(METEO_VIGIE, "Licence Ouverte"));
+    // son secours MET Norway : la licence de MET Norway, mot pour mot celle de son crédit direct, puis « via Vigie »
+    p.fournisseur = "MET Norway";
+    l = composer(p);
+    VERIFIER(phrase_de(l, Rubrique::Meteo, METEO_VIGIE_MET_NO) &&
+             sv(l.ligne[rang_de(l, Rubrique::Meteo)].lien) == "MET Norway");
+    VERIFIER(sv(METEO_VIGIE_MET_NO).substr(0, sv(METEO_MET_NO).size()) == sv(METEO_MET_NO) &&
+             sv(METEO_VIGIE_MET_NO).substr(sv(METEO_MET_NO).size()) == ", via Vigie");
+    VERIFIER(rang_de(l, Rubrique::MeteoNws) == -1);
+    // la réponse ne nommait pas le service : Vigie elle-même ; et jamais l'avertissement du NWS
+    p.fournisseur = "";
+    l = composer(p);
+    VERIFIER(phrase_de(l, Rubrique::Meteo, METEO_VIGIE) && sv(l.ligne[rang_de(l, Rubrique::Meteo)].lien) == "Vigie");
+    VERIFIER(rang_de(l, Rubrique::MeteoNws) == -1);
+    p.fournisseur = nullptr;
+    l = composer(p);
+    VERIFIER(sv(l.ligne[rang_de(l, Rubrique::Meteo)].lien) == "Vigie");
+    // le nom relayé ne sert qu'à Vigie : une météo d'Open-Meteo garde son nom
+    p.origine = Famille::OpenMeteo;
+    p.fournisseur = "Météo-France (AROME, ARPEGE)";
+    l = composer(p);
+    VERIFIER(phrase_de(l, Rubrique::Meteo, METEO_OPEN_METEO) &&
+             sv(l.ligne[rang_de(l, Rubrique::Meteo)].lien) == "Open-Meteo");
+    return 0;
+}
+
 constexpr int pas_de_meteo_pas_de_credit_meteo() {
     Presences p;
     p.meteo = false;
@@ -195,6 +240,7 @@ constexpr int la_liste_ne_depasse_jamais_sa_capacite() {
     X(les_six_langues_traduisent_les_nouvelles_phrases)                                                                \
     X(toujours_les_lieux_et_les_polices)                                                                               \
     X(la_meteo_est_creditee_au_service_qui_l_a_donnee)                                                                 \
+    X(la_meteo_de_vigie_credite_le_service_relaye)                                                                     \
     X(pas_de_meteo_pas_de_credit_meteo)                                                                                \
     X(vigie_n_est_citee_que_si_les_alertes_sont_actives)                                                               \
     X(les_normales_nomment_meteo_france_la_licence_et_la_date_d_edition)                                               \

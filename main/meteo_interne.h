@@ -5,10 +5,12 @@
 // par l'hôte (`ApercuMeteo::origine`, `MeteoVue::origine`).
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "ecran/fournisseurs_meteo.hpp"
 #include "ecran/meteo_riche.hpp"
+#include "ecran/visuel_previsions.hpp"
 #include "meteo_zone.h"
 
 namespace ecran {
@@ -19,10 +21,18 @@ namespace ecran {
 // version (`MeteoDetail::version`). Rend faux, sans rien publier, si l'état n'a pas pu être alloué (ni PSRAM ni RAM interne).
 // `origine` : le service qui a RÉELLEMENT donné cette météo. Ce n'est pas la source choisie : quand un service lu directement
 // (MET Norway, NWS) échoue, la météo vient d'Open-Meteo (repli) et l'écran doit le dire (ADR-0014).
+// `previsions` : les prévisions riches lues chez Vigie (ADR-0031), recopiées telles quelles ; nul : elles sont tirées de `meteo`
+// (ecran/previsions_repli.hpp). `fournisseur` : pour une météo de Vigie sans `previsions` (relue du cache), le service qu'elle
+// relayait ; ignoré sinon (avec `previsions`, c'est leur `source_texte`).
 bool meteo_etat_publier(const meteo::Meteo &meteo,
-                        meteo::fournisseurs::Famille origine = meteo::fournisseurs::Famille::OpenMeteo);
+                        meteo::fournisseurs::Famille origine = meteo::fournisseurs::Famille::OpenMeteo,
+                        const visuel::Previsions *previsions = nullptr, const char *fournisseur = nullptr);
 // Le service qui a donné la météo publiée. `Famille::OpenMeteo` quand aucune météo n'est connue.
 meteo::fournisseurs::Famille meteo_etat_origine();
+// Le service que Vigie relaie pour la météo publiée (« Météo-France (AROME, ARPEGE) »), à créditer à sa place ; chaîne vide si la
+// météo ne vient pas de Vigie ou qu'aucune n'est connue. Toujours terminé par un zéro (tronqué à `taille`, jamais au milieu d'un
+// caractère : il vient de `Previsions::source_texte`, déjà coupé proprement, et `taille` vaut au moins visuel::PREV_SOURCE_MAX).
+void meteo_etat_fournisseur(char *sortie, std::size_t taille);
 // Un essai raté de plus (réseau, HTTP, réponse illisible). Sans effet sur la météo déjà connue, qui reste lisible.
 void meteo_etat_compter_echec();
 // La zone a changé : la météo de l'ancien lieu ne s'affiche plus (`valide` repasse à faux, `meteo_detail_version()` à 0) jusqu'à
