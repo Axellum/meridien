@@ -53,6 +53,9 @@ target_sources(${COMPONENT_LIB} PRIVATE "ui_ressources.cpp")
 # Page "Details" (session page-details, ADR-0020) : les sept grandeurs retirees de l'accueil, sur une page plein ecran. ui_details.cpp est
 # du LVGL pur (rendu aussi sur le PC) ; ui_details_ouvrir.cpp est la colle de l'appareil. La roue d'appui long l'ouvre (ecran_principal.cpp).
 target_sources(${COMPONENT_LIB} PRIVATE "ui_details.cpp" "ui_details_ouvrir.cpp")
+# Page "72 heures" en ciel dessine (ADR-0033) : trois jours heure par heure sur un seul ciel. ui_ciel72.cpp est du LVGL pur (rendu aussi sur
+# le PC) ; ui_ciel72_ouvrir.cpp est la colle de l'appareil. L'accueil l'ouvre au toucher de la frise des heures.
+target_sources(${COMPONENT_LIB} PRIVATE "ui_ciel72.cpp" "ui_ciel72_ouvrir.cpp")
 # Alertes officielles de Vigie (session alertes-vigie) : client reseau, etat partage, reglages. Meme raison : target_sources() et non la
 # liste SRCS. Le client ne depend ni de meteo_client.cpp ni du client HTTPS commun.
 target_sources(${COMPONENT_LIB} PRIVATE "vigie_etat.cpp" "vigie_client.cpp" "reglages_alertes.cpp" "ui_alertes.cpp")
