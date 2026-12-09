@@ -16,6 +16,7 @@ DATES = "test_visuel_dates.cpp"
 TEXTES = "test_visuel_textes.cpp"
 THEMES_T = "test_visuel_themes.cpp"
 VUE = "test_visuel_vue.cpp"
+FRISES = "test_visuel_frises.cpp"
 
 MUTATIONS_VISUEL = [
     # --- visuel_icones.hpp ---
@@ -133,4 +134,17 @@ MUTATIONS_VISUEL = [
      "le_minimum_le_maximum_et_le_soleil_sont_ceux_du_jour_en_cours", "le maximum du jour est présenté comme l'indice du moment"),
     ("visuel_vue.hpp", "(r.pression_dixiemes_hpa > 0)", "(r.pression_dixiemes_hpa >= 0)", VUE,
      "les_valeurs_hors_plage_restent_inconnues", "une pression de 0 hPa est affichée"),
+    # --- visuel_frises.hpp ---
+    ("visuel_frises.hpp", "const std::uint64_t pos = (x - base) * 8U;", "const std::uint64_t pos = (x - base) * 4U;", FRISES,
+     "le_logarithme_entier_est_juste_a_trois_millemes_pres", "la mantisse du logarithme est lue sur 4 segments au lieu de 8"),
+    ("visuel_frises.hpp", "return h < mini ? mini : h;", "return h;", FRISES, "les_batonnets_suivent_l_echelle_log_de_l_appli",
+     "une bruine de 0,1 mm/h donne un bâtonnet de 2 px, presque invisible"),
+    ("visuel_frises.hpp", "if (cent_mm_h >= palier)", "if (cent_mm_h > palier)", FRISES,
+     "la_couleur_radar_change_aux_paliers_de_l_appli", "0,5 mm/h garde la couleur de 0,1 mm/h"),
+    ("visuel_frises.hpp", "return (17850 + pct * 1989 + 500) / 1000;", "return (pct * 1989 + 500) / 1000;", FRISES,
+     "les_traits_de_nuages_vont_du_rail_au_plein", "une rangée sans nuage disparaît au lieu de rester un rail"),
+    ("visuel_frises.hpp", "const int p = borner(part_pm, 0, 1000);", "const int p = part_pm;", FRISES,
+     "la_lumiere_monte_et_vire_a_l_or", "une part de lumière négative donne un poids négatif"),
+    ("visuel_frises.hpp", "(jour ? 110 + 210 * s / 1000 : 160)", "(jour ? 110 + 210 * s / 1000 : 110)", FRISES,
+     "la_lueur_suit_le_soleil_le_jour_et_reste_bleue_la_nuit", "la lueur de nuit est aussi pâle que celle d'un jour gris"),
 ]
