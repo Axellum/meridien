@@ -1369,7 +1369,6 @@ void dessiner_soleil(const Ctx &c) {
 
 void dessiner_pluie(const Ctx &c) {
     const ThemePrincipal &t = theme_meteo();
-    const fr::PaletteFrises &p = palette();
     const EtatB *e = s_etat;
     if (e == nullptr) {
         return;
