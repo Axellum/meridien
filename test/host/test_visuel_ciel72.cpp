@@ -79,6 +79,43 @@ constexpr int les_mm_par_heure_s_ecrivent_avec_la_virgule_de_la_langue() {
     return 0;
 }
 
+// Le libellé « 2,6 mm/h » de la pluie de la première heure sortait de l'écran à gauche (sa colonne est collée au bord de la carte), celui de la
+// dernière heure à droite : il est décalé vers l'intérieur, jamais rogné.
+constexpr int un_libelle_au_bord_de_la_carte_est_decale_vers_l_interieur_jamais_rogne() {
+    // la carte du banc 1280x720 : de 15 (compris) à 1265 (exclu) ; « 2,6 mm/h » y fait 60 px, « 12,3 mm/h » 71 (impair)
+    constexpr int MIN = 15;
+    constexpr int MAX = 1265;
+    VERIFIER(cadrer_libelle(640, 60, MIN, MAX) == 640);           // au milieu : il ne bouge pas
+    VERIFIER(cadrer_libelle(MIN + 30, 60, MIN, MAX) == MIN + 30); // il tient pile à gauche : il ne bouge pas
+    VERIFIER(cadrer_libelle(MAX - 30, 60, MIN, MAX) == MAX - 30); // il tient pile à droite : il ne bouge pas
+    VERIFIER(cadrer_libelle(MIN + 10, 60, MIN, MAX) ==
+             MIN + 30); // la première heure : son bord gauche est sur le bord de la carte
+    VERIFIER(cadrer_libelle(MAX - 10, 60, MIN, MAX) ==
+             MAX - 30); // la dernière heure : son bord droit est sur le bord de la carte
+    VERIFIER(cadrer_libelle(MAX - 10, 71, MIN, MAX) ==
+             MAX - 36); // largeur impaire : le pixel de plus est à droite du centre
+    VERIFIER(cadrer_libelle(MIN + 10, 71, MIN, MAX) == MIN + 35); // et à gauche, il ne reste que la moitié basse
+    VERIFIER(cadrer_libelle(640, 2000, MIN, MAX) ==
+             MIN + (MAX - MIN) / 2); // plus large que la carte : centré dans la carte
+    VERIFIER(cadrer_libelle(MIN + 5, 2000, MIN, MAX) == MIN + (MAX - MIN) / 2);
+    // pour toute largeur et tout centre d'une petite place [0, 100[ : il tient, il ne bouge que s'il le faut, et au plus court
+    for (int largeur = 1; largeur <= 100; largeur += 3) {
+        int precedent = -1000;
+        for (int centre = -60; centre <= 160; ++centre) {
+            const int x = cadrer_libelle(centre, largeur, 0, 100);
+            const int gauche = x - largeur / 2;
+            VERIFIER(gauche >= 0 && gauche + largeur <= 100); // il tient dans la place
+            const int gauche_voulue = centre - largeur / 2;
+            const bool tenait = gauche_voulue >= 0 && gauche_voulue + largeur <= 100;
+            VERIFIER(!tenait || x == centre);                           // s'il tenait, il ne bouge pas
+            VERIFIER(tenait || gauche == 0 || gauche + largeur == 100); // sinon il est collé au bord, au plus court
+            VERIFIER(x >= precedent); // et jamais d'un côté à l'autre quand le centre avance
+            precedent = x;
+        }
+    }
+    return 0;
+}
+
 // ---- la composition --------------------------------------------------------------------------------------------------------------
 
 constexpr int sans_previsions_le_ciel_est_vide() {
@@ -811,6 +848,7 @@ constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
 
 #define LISTE(X)                                                                                                       \
     X(les_mm_par_heure_s_ecrivent_avec_la_virgule_de_la_langue)                                                        \
+    X(un_libelle_au_bord_de_la_carte_est_decale_vers_l_interieur_jamais_rogne)                                         \
     X(sans_previsions_le_ciel_est_vide)                                                                                \
     X(les_trois_jours_et_le_minuit_de_chacun)                                                                          \
     X(le_lever_et_le_coucher_sont_ceux_de_lorient_en_decembre)                                                         \

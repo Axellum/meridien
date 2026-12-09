@@ -346,8 +346,10 @@ void dessiner_pluie(const dz::Pinceau &pc, const Etat &E) {
         char texte[32];
         std::snprintf(texte, sizeof texte, "%s mm/h", nombre);
         const std::uint32_t radar = visuel::couleur_pluie(*pc.theme, p.cent_mm_h);
-        txt(pc, E.p15, texte, abscisse_heure(E, p.heure),
-            base - visuel::hauteur_pluie_px(p.cent_mm_h, pleine) - E.Y(11), CENTRE,
+        // la toute première ou la toute dernière heure est collée au bord de la carte : le libellé est décalé vers l'intérieur (règle du noyau)
+        const int x = cl::cadrer_libelle(abscisse_heure(E, p.heure), dz::largeur_texte(E.p15, texte), E.x0 + E.U(4),
+                                         E.x1 - E.U(4));
+        txt(pc, E.p15, texte, x, base - visuel::hauteur_pluie_px(p.cent_mm_h, pleine) - E.Y(11), CENTRE,
             melange(radar, cl::kPalette.blanc, 350));
     }
 }

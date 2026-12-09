@@ -46,7 +46,7 @@ retenue par Axel (« D1a · ciel continu 72 h », parmi trois essais) pose le te
    inconnue ne dessine rien** (jamais un ciel clair inventé) et les noms des étages disparaissent avec elle.
 5. **La pluie** : une barre par heure de pluie, **posée sur une ligne de base en bas de la carte** (au-dessus de la rangée du vent, comme les frises
    de l'accueil, et non suspendue aux nuages bas comme dans la première version) qui monte avec l'intensité ; longueur et couleur sont celles de l'accueil (`visuel::hauteur_pluie_px` et
-   `couleur_pluie`, `ThemePrincipal::radar`, `visuel_frises.hpp` : échelle logarithmique de 0,05 à 32 mm/h, palier du radar) ; une heure sans valeur n'a pas de barre ; le sommet de chaque épisode assez fort est écrit au-dessus de sa barre (« 9 mm/h »).
+   `couleur_pluie`, `ThemePrincipal::radar`, `visuel_frises.hpp` : échelle logarithmique de 0,05 à 32 mm/h, palier du radar) ; une heure sans valeur n'a pas de barre ; le sommet de chaque épisode assez fort est écrit au-dessus de sa barre (« 9 mm/h »). Quand ce sommet est à la toute première ou à la toute dernière heure, sa colonne est collée au bord de la carte et le libellé en sortirait : il est **décalé vers l'intérieur, jamais rogné** (`cadrer_libelle` du noyau, testée et mutée ; le banc a deux variantes pour le voir, `pluie-debut` et `pluie-fin`).
 6. **Le tracé** : le ciel (fond, étoiles, lueurs d'aube et de crépuscule, courbe et disque du soleil, nappes) est **un tampon RGB565 en PSRAM**,
    calculé une fois par série de prévisions (`visuel_ciel72_trame.hpp` : maths entières, tramage de Bayer 4 x 4, aucun flottant) et posé d'un
    coup par `lv_draw_image` avec ses coins du haut arrondis. Le tampon se **prolonge sous l'horizon** : la teinte jour ou nuit de chaque colonne

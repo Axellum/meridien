@@ -334,4 +334,23 @@ constexpr std::size_t formater_mm_h(int cent_mm_h, char separateur, char *sortie
     return n;
 }
 
+// Le centre où poser un libellé de `largeur` pixels pour qu'il tienne entre `min` (compris) et `max` (exclu) : le libellé est centré sur
+// `centre` (le milieu de sa colonne), et s'il dépasserait d'un côté (la pluie de la toute première ou de la toute dernière heure, dont la
+// colonne est collée au bord de la carte), il est DÉCALÉ vers l'intérieur, jamais rogné. Un libellé plus large que la place est centré dans la
+// place (il déborde alors des deux côtés à parts égales : on ne peut pas faire mieux).
+constexpr int cadrer_libelle(int centre, int largeur, int min, int max) noexcept {
+    if (largeur > max - min) {
+        return min + (max - min) / 2;
+    }
+    const int a_gauche = largeur / 2;        // les pixels du libellé à gauche du centre
+    const int a_droite = largeur - a_gauche; // et à droite (un de plus quand la largeur est impaire)
+    if (centre - a_gauche < min) {
+        return min + a_gauche;
+    }
+    if (centre + a_droite > max) {
+        return max - a_droite;
+    }
+    return centre;
+}
+
 } // namespace ecran::ciel72

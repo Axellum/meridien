@@ -173,6 +173,30 @@ void degage(const banc::Contexte &c) {
     montrer(c, &p);
 }
 
+// Une averse qui tombe dès la première heure : son sommet (2,6 mm/h) est écrit au-dessus de la toute première barre, au bord gauche de la carte.
+// Le libellé doit rester dans l'écran (décalé vers la droite), pas sortir à gauche.
+void pluie_debut(const banc::Contexte &c) {
+    visuel::Previsions &p = previsions();
+    remplir(p);
+    const int pluies[4] = {260, 150, 60, 20};
+    for (int i = 0; i < 4; ++i) {
+        p.heures[i].pluie_cent_mm = pluies[i];
+    }
+    montrer(c, &p);
+}
+
+// L'inverse : l'averse tombe jusqu'à la dernière heure, son sommet (12,3 mm/h, le libellé le plus large) est écrit au-dessus de la toute
+// dernière barre, au bord droit de la carte. Le libellé doit rester dans l'écran (décalé vers la gauche).
+void pluie_fin(const banc::Contexte &c) {
+    visuel::Previsions &p = previsions();
+    remplir(p);
+    const int pluies[4] = {20, 60, 150, 1230};
+    for (int i = 0; i < 4; ++i) {
+        p.heures[68 + i].pluie_cent_mm = pluies[i];
+    }
+    montrer(c, &p);
+}
+
 // Ce que l'appareil sait quand une source ne donne ni les nuages, ni la lumière, ni la pluie de certaines heures : rien n'est dessiné pour
 // ces valeurs (jamais un ciel clair ni une pluie nulle inventés).
 void inconnu(const banc::Contexte &c) {
@@ -243,6 +267,8 @@ const Scene kScenes[] = {
     {"esquisse", "72 heures : les données de l'esquisse D1a (Lorient, 9 décembre, 10 h 40)", esquisse},
     {"nuit", "72 heures : la fenêtre part à 20 h", nuit},
     {"degage", "72 heures : ciel dégagé, sans pluie", degage},
+    {"pluie-debut", "72 heures : une averse dès la première heure (libellé au bord gauche)", pluie_debut},
+    {"pluie-fin", "72 heures : une averse jusqu'à la dernière heure (libellé au bord droit)", pluie_fin},
     {"inconnu", "72 heures : nuages et lumière inconnus, des trous de température, de pluie et de vent", inconnu},
     {"courte", "24 heures : source de repli, ni nuages ni lumière", courte},
     {"outre-mer", "35 heures : AROME outre-mer", outre_mer},
