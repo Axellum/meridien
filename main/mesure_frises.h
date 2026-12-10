@@ -9,4 +9,9 @@ namespace ecran {
 // frises reviennent à leur décalage de départ (ligne « glisse decalage avant=… apres=… »).
 void mesure_frises_lancer();
 
+// Commandes série « glisse_a » et « glisse_b » : l'échelle des températures du calque du glissé (ADR-0035), basculée à chaud dans la
+// tâche LVGL ('A' : tout dans la bande, une échelle pour toute la bande ; 'B' : l'échelle dessinée en direct par-dessus la bande).
+// Ligne « GLISSE mode=… » dans le journal. Pas gardé : au démarrage, B.
+void glisse_mode_lancer(char mode);
+
 } // namespace ecran

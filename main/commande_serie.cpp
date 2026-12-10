@@ -30,7 +30,9 @@ constexpr const char *kCommandeRedemarrer = "redemarrer";
 constexpr const char *kCommandeMemoire = "memoire";
 constexpr const char *kCommandeBlocs = "blocs";
 constexpr const char *kCommandePiles = "piles";
-constexpr const char *kCommandeFrises = "frises"; // coût d'un mouvement des frises de l'accueil (mesure_frises.h)
+constexpr const char *kCommandeFrises = "frises";    // coût d'un mouvement des frises de l'accueil (mesure_frises.h)
+constexpr const char *kCommandeGlisseA = "glisse_a"; // le calque du glissé : l'échelle dans la bande (mesure_frises.h)
+constexpr const char *kCommandeGlisseB = "glisse_b"; // le calque du glissé : l'échelle en direct (au démarrage)
 #if MERIDIEN_BANC_ESSAI
 constexpr const char *kCommandeTourner3 = "tourner3";
 constexpr const char *kCommandeTourner0 = "tourner0";
@@ -242,6 +244,10 @@ void traiter(const char *ligne) {
     }
     if (std::strcmp(ligne, kCommandeFrises) == 0) {
         mesure_frises_lancer();
+        return;
+    }
+    if (std::strcmp(ligne, kCommandeGlisseA) == 0 || std::strcmp(ligne, kCommandeGlisseB) == 0) {
+        glisse_mode_lancer(ligne[7] == 'a' ? 'A' : 'B');
         return;
     }
     if (std::strcmp(ligne, kCommandeBlocs) == 0) {
