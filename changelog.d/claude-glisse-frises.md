@@ -8,4 +8,6 @@
   or a drag elsewhere does nothing new. New forecasts keep the column that was shown (or go back to "now" if it is gone).
   At rest at "now", the home screen is unchanged to the pixel. See
   [ADR-0035](../docs/decisions/0035-glisse-des-frises.md). Seen on PC renders with a real LVGL pointer (real Vigie
-  answers for Lorient and Fort-de-France, 1280x720 and 1024x600); not tested on board.
+  answers for Lorient and Fort-de-France, 1280x720 and 1024x600). Flashed on the 7B on 10/12/2026 for a first measurement
+  of the drawing cost (serial command `frises`, [measurements](../docs/mesures/frises-glisse.md)); the drag under a real
+  finger is not reported yet, and the Tab5 is not flashed.
