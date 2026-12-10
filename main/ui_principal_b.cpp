@@ -32,12 +32,20 @@ namespace principal {
 
 namespace fu = frises_ui;
 namespace fr = frises;
+namespace gl = glisse;
 
 namespace {
 
 // Les formes de tout l'accueil : environ 1 100 sur la 7B (sept jours de 24 bâtonnets, 24 traits de nuages et une trentaine de points
 // de lumière chacun). Au-delà, le journal le dit et le dessin reste juste mais incomplet.
 constexpr int FORMES_MAX = 2400;
+// Les formes de la frise qui suit le doigt (ADR-0035), dessinées en direct : ses colonnes visibles et leurs deux voisines, au plus
+// quinze colonnes des heures (Tab5) ou dix jours. Une colonne des jours en a environ 110.
+constexpr int FORMES_GLISSE_MAX = 1400;
+
+// Les formes par carte : chacune a son empreinte, une carte n'est repeinte que si les siennes changent. La frise des heures est à
+// part de sa carte (le verre, la colonne de la pluie de l'heure) : c'est elle seule qui glisse.
+enum Groupe { G_CARTE, G_TUILES, G_SOLEIL, G_HEURES, G_FRISE_H, G_JOURS, G_NOMBRE };
 
 // L'état de l'accueil B qui ne tient pas dans la RAM interne : alloué une fois (malloc de plus de 256 octets : la PSRAM), jamais rendu
 // (une reconstruction de l'écran le réutilise).
@@ -54,13 +62,24 @@ struct EtatB {
     int sommet_lumiere = fr::SOMMET_LUMIERE_MIN;
     fu::GeoHeures geo_h;
     fu::GeoJours geo_j;
+    int premiere_h = 0, premiere_j = 0; // rang de la première colonne de geo_h et de geo_j (le glissé, ADR-0035)
+    // Ce que l'échelle et l'ancre du glissé lisent : la température de chaque heure, les extrêmes de chaque jour, leurs instants.
+    int temp_h[fr::COLONNES_HEURES_MAX] = {};
+    std::int64_t instant_h[fr::COLONNES_HEURES_MAX] = {};
+    int max_j[fr::COLONNES_JOURS_MAX] = {};
+    int min_j[fr::COLONNES_JOURS_MAX] = {};
+    std::int64_t instant_j[fr::COLONNES_JOURS_MAX] = {};
     fu::Forme formes[FORMES_MAX];
     int nb_formes = 0;
     bool formes_pleines = false;
+    fu::Forme formes_glisse[FORMES_GLISSE_MAX]; // la frise qui suit le doigt (g.frise_en_mouvement), dessinée en direct
+    int nb_glisse = 0;
     std::uint32_t cle_formes = 0; // ce que montrent les formes (recalculée à chaque préparation)
     std::uint32_t cle_cuite = 0;  // ce que montre l'image du fond
-    std::uint32_t groupe[5] = {}; // empreinte des formes par carte (maintenant, tuiles, soleil, heures, jours)
-    std::uint32_t groupe_cuit[5] = {};
+    std::uint32_t ciel_cuit = 0;  // le ciel (couleurs, image) de la dernière cuisson entière
+    std::uint32_t groupe[G_NOMBRE] =
+        {}; // empreinte des formes par carte (maintenant, tuiles, soleil, heures, frise, jours)
+    std::uint32_t groupe_cuit[G_NOMBRE] = {};
 };
 
 EtatB *s_etat = nullptr;
@@ -587,13 +606,59 @@ fr::PluieHeure pluie_de_l_heure() {
     return {};
 }
 
+// ---- le glissé : la bande de chaque frise ----
+
+int rang(gl::Frise f) { return f == gl::Frise::Jours ? 1 : 0; }
+
+// La bande d'une frise : toutes ses colonnes, `n_visibles` dans la largeur de sa carte (moins si la source en donne moins : elles
+// s'élargissent, comme la frise immobile).
+gl::Bande bande(const EtatB &e, gl::Frise f) {
+    if (f == gl::Frise::Jours) {
+        return {g.b.jours.w, std::max(1, std::min(e.nj, g.b.n_jours)), e.nj};
+    }
+    return {g.b.frise.w, std::max(1, std::min(e.nh, g.b.n_heures)), e.nh};
+}
+
+// Les colonnes posées et leur échelle. Au repos : la fenêtre visible, exactement la frise immobile qui commencerait à cette colonne
+// (au décalage 0 : la frise d'avant le glissé, au pixel). Pendant le glissé : les colonnes visibles et leurs deux voisines (la courbe
+// et la ligne de la lumière continuent jusqu'aux bords), à l'échelle mêlée des deux fenêtres entre lesquelles la frise se trouve.
+fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int *n) {
+    const gl::Bande b = bande(e, f);
+    const int d = g.decalage_frise[rang(f)];
+    const bool jours = f == gl::Frise::Jours;
+    const int *serie_a = jours ? e.max_j : e.temp_h;
+    const int *serie_b = jours ? e.min_j : nullptr;
+    fu::Fenetre w;
+    w.n_visibles = b.n_visibles;
+    w.decalage = d;
+    if (g.frise_en_mouvement == f) {
+        const gl::Plage p = gl::visibles(b, d);
+        w.premiere = std::max(0, p.premiere - 1);
+        *n = std::max(0, std::min(b.n_total, p.derniere + 2) - w.premiere);
+        w.echelle = gl::echelle(b, d, serie_a, serie_b, visuel::INCONNU_DIX);
+    } else {
+        w.premiere = gl::colonne_gauche(b, d);
+        *n = std::max(0, std::min(b.n_visibles, b.n_total - w.premiere));
+        w.echelle = gl::etendue(serie_a, serie_b, b.n_total, w.premiere, b.n_visibles, visuel::INCONNU_DIX);
+    }
+    return w;
+}
+
 void preparer_colonnes(EtatB &e) {
     const VueMeteo &m = g.e.meteo;
     const visuel::Previsions *p = g.e.previsions;
     const std::int64_t maintenant = g.e.maintenant_s;
     const fr::Lieu lieu{g.e.position_connue, g.e.latitude_deg, g.e.longitude_deg};
-    e.nh = (m.connue || p != nullptr) ? fr::colonnes_heures(p, m, maintenant, lieu, e.heures, g.b.n_heures) : 0;
+    // Une frise déplacée garde la colonne qu'elle montre quand de nouvelles colonnes arrivent (l'heure passe, de nouvelles
+    // prévisions) : son instant est noté avant, retrouvé après ; s'il n'y est plus, la frise revient à « maintenant » (ADR-0035).
+    const gl::Ancre ancre_h = gl::ancre(bande(e, gl::Frise::Heures), g.decalage_frise[0], e.instant_h, e.nh);
+    const gl::Ancre ancre_j = gl::ancre(bande(e, gl::Frise::Jours), g.decalage_frise[1], e.instant_j, e.nj);
+    // Toutes les colonnes que la source donne (72 heures, 14 jours au plus) : la frise n'en montre qu'une fenêtre.
+    e.nh =
+        (m.connue || p != nullptr) ? fr::colonnes_heures(p, m, maintenant, lieu, e.heures, fr::COLONNES_HEURES_MAX) : 0;
     for (int i = 0; i < e.nh; ++i) {
+        e.temp_h[i] = e.heures[i].temp_dix;
+        e.instant_h[i] = e.heures[i].instant_s;
         const ecran::heure::HeureLocale h = heure_du(e.heures[i].instant_s);
         e.nouveau_jour[i] = h.heure == 0 && i > 0;
         if (e.nouveau_jour[i]) {
@@ -606,7 +671,25 @@ void preparer_colonnes(EtatB &e) {
     }
     std::int64_t lever = 0, coucher = 0;
     const int duree_min = lever_coucher_du_jour(&lever, &coucher) ? static_cast<int>((coucher - lever) / 60) : -1;
-    e.nj = (m.connue || p != nullptr) ? fr::colonnes_jours(p, m, maintenant, duree_min, e.jours, g.b.n_jours) : 0;
+    e.nj = (m.connue || p != nullptr) ? fr::colonnes_jours(p, m, maintenant, duree_min, e.jours, fr::COLONNES_JOURS_MAX)
+                                      : 0;
+    for (int i = 0; i < e.nj; ++i) {
+        e.max_j[i] = e.jours[i].max_dix;
+        e.min_j[i] = e.jours[i].min_dix;
+        e.instant_j[i] = e.jours[i].date_s;
+    }
+    const gl::Ancre ancres[2] = {ancre_h, ancre_j};
+    const gl::Frise frises_[2] = {gl::Frise::Heures, gl::Frise::Jours};
+    for (int f = 0; f < 2; ++f) {
+        const bool jours = f == 1;
+        const int avant = g.decalage_frise[f];
+        const int apres =
+            gl::reancrer(bande(e, frises_[f]), ancres[f], jours ? e.instant_j : e.instant_h, jours ? e.nj : e.nh);
+        g.decalage_frise[f] = apres;
+        if (g.frise_en_mouvement == frises_[f]) {
+            g.doigt.decalage0 += apres - avant; // la frise reste sous le doigt
+        }
+    }
     e.aujourdhui = fu::premier_est_aujourdhui(e.jours, e.nj, maintenant, fuseau());
     fu::nommer_jours(e.jours, e.nj, e.aujourdhui, fuseau(), e.nom_jour);
     e.pluie = pluie_de_l_heure();
@@ -631,8 +714,6 @@ void carte_verre(fu::Formes &fs, const Rect &r, float rayon, const fr::Teinte &f
               rayon * k, std::max(1.0F, k), p.filet_verre.rgb, p.filet_verre.opa);
 }
 
-enum Groupe { G_CARTE, G_TUILES, G_SOLEIL, G_HEURES, G_JOURS, G_NOMBRE };
-
 std::uint32_t empreinte_formes(const fu::Forme *f, int n) {
     Empreinte e;
     const auto *octets = reinterpret_cast<const unsigned char *>(f);
@@ -643,6 +724,41 @@ std::uint32_t empreinte_formes(const fu::Forme *f, int n) {
         e.u(v);
     }
     return e.h;
+}
+
+// La géométrie de la frise des heures dans son état (fenetre) et ses formes : dans `fs` au repos, dans les formes dessinées en direct
+// quand elle suit le doigt.
+void poser_heures(EtatB &e, fu::Formes &fs) {
+    const accueil_b::Disposition &d = g.b;
+    int n = 0;
+    const fu::Fenetre w = fenetre(e, gl::Frise::Heures, &n);
+    e.premiere_h = w.premiere;
+    e.geo_h = fu::geometrie_heures({d.frise.x, d.frise.y, d.frise.w, d.frise.h}, e.heures + w.premiere, n,
+                                   fu::RANGS_HEURES_ACCUEIL, d.k_pm, w);
+    fu::Formes vives{e.formes_glisse, 0, FORMES_GLISSE_MAX, false};
+    const bool bouge = g.frise_en_mouvement == gl::Frise::Heures;
+    fu::formes_heures(bouge ? vives : fs, e.geo_h, e.heures + w.premiere, e.nouveau_jour + w.premiere,
+                      fu::RANGS_HEURES_ACCUEIL, d.k_pm, e.sommet_lumiere, theme_meteo(), palette());
+    if (bouge) {
+        e.nb_glisse = vives.n;
+    }
+}
+
+void poser_jours(EtatB &e, fu::Formes &fs) {
+    const accueil_b::Disposition &d = g.b;
+    const fu::RangsJours &rj = d.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE;
+    int n = 0;
+    const fu::Fenetre w = fenetre(e, gl::Frise::Jours, &n);
+    e.premiere_j = w.premiere;
+    e.geo_j = fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours + w.premiere, n, rj, d.k_pm, w);
+    fu::Formes vives{e.formes_glisse, 0, FORMES_GLISSE_MAX, false};
+    const bool bouge = g.frise_en_mouvement == gl::Frise::Jours;
+    // « Aujourd'hui » (son cadre, son nom) est la colonne 0 de la bande, pas la première posée.
+    fu::formes_jours(bouge ? vives : fs, e.geo_j, e.jours + w.premiere, e.aujourdhui && w.premiere == 0, rj, d.k_pm,
+                     e.sommet_lumiere, theme_meteo(), palette());
+    if (bouge) {
+        e.nb_glisse = vives.n;
+    }
 }
 
 void preparer_formes(EtatB &e) {
@@ -692,14 +808,11 @@ void preparer_formes(EtatB &e) {
                        base - haut - 4 * kf, v, std::min(ph.n, 12), 3 * kf, k, t);
         }
     }
-    e.geo_h =
-        fu::geometrie_heures({d.frise.x, d.frise.y, d.frise.w, d.frise.h}, e.heures, e.nh, fu::RANGS_HEURES_ACCUEIL, k);
-    fu::formes_heures(fs, e.geo_h, e.heures, e.nouveau_jour, fu::RANGS_HEURES_ACCUEIL, k, e.sommet_lumiere, t, p);
-    // Les jours.
+    // La frise des heures, puis celle des jours : au repos dans l'image du fond, celle qui suit le doigt à part (dessinée en direct).
+    debut[G_FRISE_H] = fs.n;
+    poser_heures(e, fs);
     debut[G_JOURS] = fs.n;
-    const fu::RangsJours &rj = d.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE;
-    e.geo_j = fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours, e.nj, rj, k);
-    fu::formes_jours(fs, e.geo_j, e.jours, e.aujourdhui, rj, k, e.sommet_lumiere, t, p);
+    poser_jours(e, fs);
     debut[G_NOMBRE] = fs.n;
     e.nb_formes = fs.n;
     if (fs.plein && !e.formes_pleines) {
@@ -714,14 +827,29 @@ void preparer_formes(EtatB &e) {
     e.cle_formes = tout.h;
 }
 
+void recuire_frise(EtatB &e, gl::Frise f); // plus bas, avec la cuisson
+
 } // namespace
 
 void preparer_b(std::uint32_t *neuf) {
     const VueMeteo &m = g.e.meteo;
     EtatB *ep = etat();
+    // Une frise déplacée revient seule à « maintenant » après 30 s sans toucher l'écran (ADR-0035), d'un coup.
+    bool revenue[2] = {false, false};
+    for (int f = 0; f < 2; ++f) {
+        if (gl::doit_revenir(g.decalage_frise[f], g.doigt_pose, lv_tick_get(), g.dernier_toucher_ms)) {
+            g.decalage_frise[f] = 0;
+            revenue[f] = true;
+        }
+    }
     if (ep != nullptr) {
         preparer_colonnes(*ep);
         preparer_formes(*ep);
+        for (int f = 0; f < 2; ++f) {
+            if (revenue[f]) {
+                recuire_frise(*ep, f == 1 ? gl::Frise::Jours : gl::Frise::Heures);
+            }
+        }
     }
     const int langue = i18n::indice(i18n::langue_courante());
     const std::uint32_t cle_fuseau = ecran::heure::cle_du_fuseau(fuseau());
@@ -831,6 +959,8 @@ void preparer_b(std::uint32_t *neuf) {
         base(e);
         e.u(cle_fuseau);
         if (ep != nullptr) {
+            e.i(g.decalage_frise[0]); // la frise glissée se repeint (ADR-0035)
+            e.u(g.frise_en_mouvement == gl::Frise::Heures);
             for (int i = 0; i < ep->nh; ++i) {
                 const fr::ColonneHeure &c = ep->heures[i];
                 e.i(c.instant_s);
@@ -850,6 +980,8 @@ void preparer_b(std::uint32_t *neuf) {
         e.u(cle_fuseau);
         if (ep != nullptr) {
             e.u(ep->aujourdhui);
+            e.i(g.decalage_frise[1]);
+            e.u(g.frise_en_mouvement == gl::Frise::Jours);
             for (int i = 0; i < ep->nj; ++i) {
                 const fr::ColonneJour &c = ep->jours[i];
                 e.i(c.date_s);
@@ -875,7 +1007,7 @@ bool s_voile_a_chaque_dessin = false; // mesure : voile des jours recuit à chaq
 } // namespace
 
 void sur_dessin_fond_b(lv_event_t *evenement) {
-    if ((g.b_cuit && !s_formes_en_direct) || !g.est_accueil) {
+    if (!g.est_accueil) {
         return;
     }
     const EtatB *e = s_etat;
@@ -883,26 +1015,47 @@ void sur_dessin_fond_b(lv_event_t *evenement) {
         return;
     }
     const dz::Pinceau pc = {lv_event_get_layer(evenement), g.theme};
-    fu::dessiner_formes(pc, e->formes, e->nb_formes);
+    if (!g.b_cuit || s_formes_en_direct) {
+        fu::dessiner_formes(pc, e->formes, e->nb_formes);
+    }
+    // La frise qui suit le doigt (ADR-0035) : ses formes en direct, sur le fond nu de sa carte, sans déborder de la frise (ses colonnes
+    // voisines sont posées au-delà de ses bords).
+    if (g.frise_en_mouvement != gl::Frise::Aucune && e->nb_glisse > 0) {
+        const Rect &r = g.rect[g.frise_en_mouvement == gl::Frise::Jours ? Z_SEMAINE : Z_HEURES];
+        lv_layer_t *couche = pc.couche;
+        const lv_area_t avant = couche->_clip_area;
+        const lv_area_t coupe = {std::max<std::int32_t>(avant.x1, r.x), std::max<std::int32_t>(avant.y1, r.y),
+                                 std::min<std::int32_t>(avant.x2, r.x + r.w - 1),
+                                 std::min<std::int32_t>(avant.y2, r.y + r.h - 1)};
+        if (coupe.x1 <= coupe.x2 && coupe.y1 <= coupe.y2) {
+            couche->_clip_area = coupe;
+            fu::dessiner_formes(pc, e->formes_glisse, e->nb_glisse);
+            couche->_clip_area = avant;
+        }
+    }
 }
 
-bool cuire_formes_b() {
-    EtatB *e = s_etat;
-    if (e == nullptr || g.ciel_image == nullptr) {
-        g.b_cuit = false;
-        return false;
-    }
+namespace {
+
+std::uint32_t cle_ciel() {
+    Empreinte c;
+    c.u(g.ciel_haut);
+    c.u(g.ciel_bas);
+    c.u(static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(g.ciel_image)));
+    return c.h;
+}
+
+std::uint32_t cle_cuisson(const EtatB &e) {
     Empreinte cle;
-    cle.u(e->cle_formes);
+    cle.u(e.cle_formes);
     cle.u(g.ciel_haut);
     cle.u(g.ciel_bas);
     cle.u(static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(g.ciel_image)));
-    if (g.b_cuit && cle.h == e->cle_cuite) {
-        return false;
-    }
-    const bool deja = g.b_cuit;
-    e->cle_cuite = cle.h;
-    remplir_fond(g.ciel_image, g.ciel_haut, g.ciel_bas);
+    return cle.h;
+}
+
+// Peint les formes dans l'image du fond, seulement dans `zone` (l'image entière, ou la carte d'une frise).
+void peindre_formes(const EtatB &e, const lv_area_t &zone) {
     lv_layer_t couche;
     lv_layer_init(&couche);
     const lv_area_t tout = {0, 0, static_cast<int32_t>(g.ciel_image->header.w) - 1,
@@ -910,10 +1063,10 @@ bool cuire_formes_b() {
     couche.draw_buf = g.ciel_image;
     couche.color_format = static_cast<lv_color_format_t>(g.ciel_image->header.cf);
     couche.buf_area = tout;
-    couche._clip_area = tout;
-    couche.phy_clip_area = tout;
+    couche._clip_area = zone;
+    couche.phy_clip_area = zone;
     lv_draw_unit_send_event(nullptr, LV_EVENT_CHILD_CREATED, &couche);
-    fu::dessiner_formes({&couche, g.theme}, e->formes, e->nb_formes);
+    fu::dessiner_formes({&couche, g.theme}, e.formes, e.nb_formes);
     couche.all_tasks_added = true;
     while (couche.draw_task_head != nullptr) {
         lv_draw_dispatch_wait_for_request();
@@ -924,13 +1077,34 @@ bool cuire_formes_b() {
     }
     lv_draw_unit_send_event(nullptr, LV_EVENT_SCREEN_LOAD_START, &couche);
     lv_draw_unit_send_event(nullptr, LV_EVENT_CHILD_DELETED, &couche);
+}
+
+} // namespace
+
+bool cuire_formes_b() {
+    EtatB *e = s_etat;
+    if (e == nullptr || g.ciel_image == nullptr) {
+        g.b_cuit = false;
+        return false;
+    }
+    const std::uint32_t cle = cle_cuisson(*e);
+    if (g.b_cuit && cle == e->cle_cuite) {
+        return false;
+    }
+    const bool deja = g.b_cuit;
+    e->cle_cuite = cle;
+    e->ciel_cuit = cle_ciel();
+    remplir_fond(g.ciel_image, g.ciel_haut, g.ciel_bas);
+    const lv_area_t tout = {0, 0, static_cast<int32_t>(g.ciel_image->header.w) - 1,
+                            static_cast<int32_t>(g.ciel_image->header.h) - 1};
+    peindre_formes(*e, tout);
     g.b_cuit = true;
     // Seules les cartes dont les formes ont changé sont repeintes (le reste de l'image est retramé au même pixel). La première
     // cuisson (après le premier écran dessiné en direct) ne change aucun pixel : rien à repeindre non plus... sauf si les formes
     // ont changé entre-temps, ce que les empreintes disent.
     const accueil_b::Disposition &d = g.b;
-    const Rect cartes[G_NOMBRE] = {en_rect(d.carte), en_rect(d.bloc_tuiles), en_rect(d.soleil), en_rect(d.heures),
-                                   en_rect(d.jours)};
+    const Rect cartes[G_NOMBRE] = {en_rect(d.carte),  en_rect(d.bloc_tuiles), en_rect(d.soleil),
+                                   en_rect(d.heures), en_rect(d.frise),       en_rect(d.jours)};
     for (int gr = 0; gr < G_NOMBRE; ++gr) {
         if (!deja || e->groupe[gr] != e->groupe_cuit[gr]) {
             if (deja && !vide(cartes[gr])) {
@@ -943,6 +1117,129 @@ bool cuire_formes_b() {
     }
     return true;
 }
+
+namespace {
+
+// Recuit la seule carte d'une frise dont les formes viennent de changer (le glissé : son début, le lâcher, le retour à
+// « maintenant ») et la fait repeindre : une fraction du prix de cuire_formes_b. Si autre chose a changé depuis la dernière cuisson
+// (une autre carte, le ciel), toute l'image est recuite. Rien sans image (les formes sont alors dessinées en direct).
+void recuire_frise(EtatB &e, gl::Frise f) {
+    const int groupe = f == gl::Frise::Jours ? G_JOURS : G_FRISE_H;
+    const Rect r = en_rect(f == gl::Frise::Jours ? g.b.jours : g.b.frise);
+    if (!g.b_cuit || g.ciel_image == nullptr || vide(r)) {
+        return;
+    }
+    bool seule = e.ciel_cuit == cle_ciel();
+    for (int gr = 0; gr < G_NOMBRE && seule; ++gr) {
+        seule = gr == groupe || e.groupe[gr] == e.groupe_cuit[gr];
+    }
+    if (!seule) {
+        cuire_formes_b();
+        return;
+    }
+    const lv_area_t zone = {r.x, r.y, r.x + r.w - 1, r.y + r.h - 1};
+    remplir_fond_zone(g.ciel_image, g.ciel_haut, g.ciel_bas, zone);
+    peindre_formes(e, zone);
+    e.groupe_cuit[groupe] = e.groupe[groupe];
+    e.cle_cuite = cle_cuisson(e);
+    lv_obj_invalidate_area(g.ecran, &zone);
+}
+
+} // namespace
+
+// ---- le glissé des frises (ADR-0035) ------------------------------------------------------------------------------------------
+//
+// Le doigt se pose sur une frise ; au-delà du seuil de glissement, s'il part à l'horizontale et que la frise a plus de colonnes que sa
+// fenêtre, la frise le suit : elle quitte l'image du fond (sa carte y est recuite sans elle) et se dessine en direct à chaque
+// mouvement. Au lâcher, elle s'aligne d'un coup sur la colonne entière la plus proche, sans élan ni fondu, et retrouve l'image du fond.
+// Un appui court l'ouvre en page pleine (sur_toucher) ; un doigt qui a glissé n'ouvre rien.
+
+namespace {
+
+gl::Frise frise_sous(int x, int y) {
+    if (dans_les_heures_b(x, y)) {
+        return gl::Frise::Heures;
+    }
+    if (dans_les_jours_b(x, y)) {
+        return gl::Frise::Jours;
+    }
+    return gl::Frise::Aucune;
+}
+
+void repeindre_frise(gl::Frise f) {
+    lv_obj_t *z = g.zone[f == gl::Frise::Jours ? Z_SEMAINE : Z_HEURES];
+    if (z != nullptr) {
+        lv_obj_invalidate(z);
+    }
+}
+
+// La frise qui suit le doigt, posée à son décalage : sa géométrie et ses formes en direct (rien d'autre n'est refait).
+void reposer(EtatB &e, gl::Frise f) {
+    fu::Formes rien{nullptr, 0, 0, false}; // les formes vont aux formes en direct
+    if (f == gl::Frise::Jours) {
+        poser_jours(e, rien);
+    } else {
+        poser_heures(e, rien);
+    }
+}
+
+} // namespace
+
+void glisse_poser(int x, int y) {
+    g.doigt_pose = true;
+    g.dernier_toucher_ms = lv_tick_get();
+    g.doigt = gl::poser(g.est_accueil ? frise_sous(x, y) : gl::Frise::Aucune, x, y);
+}
+
+void glisse_bouger(int x, int y) {
+    EtatB *e = s_etat;
+    if (!g.est_accueil || e == nullptr || !g.doigt_pose) {
+        return;
+    }
+    g.dernier_toucher_ms = lv_tick_get();
+    if (g.doigt.geste == gl::Geste::Indecis) {
+        const gl::Frise f = g.doigt.frise;
+        const bool peut = f != gl::Frise::Aucune && gl::defile(bande(*e, f));
+        g.doigt = gl::bouger(g.doigt, x, y, g.seuil_glissement, peut ? g.decalage_frise[rang(f)] : 0, peut);
+        if (g.doigt.geste == gl::Geste::Glisse) {
+            g.frise_en_mouvement = f;
+            preparer_formes(*e);  // la frise sort des formes cuites (ses formes vont au dessin direct)
+            recuire_frise(*e, f); // sa carte, sans elle
+            repeindre_frise(f);
+        }
+    }
+    if (g.doigt.geste != gl::Geste::Glisse) {
+        return;
+    }
+    const gl::Frise f = g.doigt.frise;
+    const int d = gl::suivre(bande(*e, f), g.doigt, x);
+    if (d == g.decalage_frise[rang(f)]) {
+        return;
+    }
+    g.decalage_frise[rang(f)] = d;
+    reposer(*e, f);
+    repeindre_frise(f);
+}
+
+void glisse_lever() {
+    g.doigt_pose = false;
+    g.dernier_toucher_ms = lv_tick_get();
+    const gl::Frise f = g.frise_en_mouvement;
+    EtatB *e = s_etat;
+    g.frise_en_mouvement = gl::Frise::Aucune;
+    if (f == gl::Frise::Aucune || e == nullptr) {
+        return;
+    }
+    g.decalage_frise[rang(f)] = gl::aligner(bande(*e, f), g.decalage_frise[rang(f)]);
+    e->nb_glisse = 0;
+    preparer_formes(*e);  // la frise alignée revient dans les formes cuites
+    recuire_frise(*e, f); // sa carte, avec elle
+    repeindre_frise(f);
+}
+
+bool glisse_appui_court() { return gl::appui_court(g.doigt); }
+
+bool glisse_en_cours() { return g.doigt.geste == gl::Geste::Glisse; }
 
 // ---- zones ------------------------------------------------------------------------------------------------------------------
 
@@ -1531,8 +1828,9 @@ void dessiner_heures_b(const Ctx &c) {
     const fu::PolicesFrise f = polices_frise();
     fu::PolicesFrise fh = f;
     fh.petit = &g.petit;
-    fu::dessiner_heures(c.pc, e->geo_h, e->heures, e->nouveau_jour, e->etiquette, fu::RANGS_HEURES_ACCUEIL, g.b.k_pm,
-                        theme_meteo(), palette(), fh);
+    const int k = e->premiere_h; // la première colonne posée (le glissé, ADR-0035)
+    fu::dessiner_heures(c.pc, e->geo_h, e->heures + k, e->nouveau_jour + k, e->etiquette + k, fu::RANGS_HEURES_ACCUEIL,
+                        g.b.k_pm, theme_meteo(), palette(), fh);
 }
 
 void dessiner_jours_b(const Ctx &c) {
@@ -1553,11 +1851,14 @@ void dessiner_jours_b(const Ctx &c) {
         if (s_voile_a_chaque_dessin) {
             g.voile[VOILE_JOURS].cle = 0;
         }
-        voile_entre(c.pc, gj.haut, gj.bas, std::max(gj.haut.p[0].x, gj.bas.p[0].x),
-                    std::min(gj.haut.p[gj.haut.n - 1].x, gj.bas.p[gj.bas.n - 1].x), std::max(2, ub(4)), d,
-                    g.voile[VOILE_JOURS]);
+        // Bornée à la frise : pendant le glissé, les courbes vont jusqu'aux colonnes voisines, hors de la frise (ADR-0035) ; au
+        // repos, elles commencent et finissent au milieu d'une colonne de la frise et la borne ne change rien.
+        voile_entre(c.pc, gj.haut, gj.bas, std::max({gj.haut.p[0].x, gj.bas.p[0].x, gj.b.x}),
+                    std::min({gj.haut.p[gj.haut.n - 1].x, gj.bas.p[gj.bas.n - 1].x, gj.b.x + gj.b.w}),
+                    std::max(2, ub(4)), d, g.voile[VOILE_JOURS]);
     }
-    fu::dessiner_jours(c.pc, gj, e->jours, e->aujourdhui, e->nom_jour,
+    const int k = e->premiere_j; // la première colonne posée (le glissé, ADR-0035) ; « aujourd'hui » est la colonne 0
+    fu::dessiner_jours(c.pc, gj, e->jours + k, e->aujourdhui && k == 0, e->nom_jour + k,
                        g.b.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE, g.b.k_pm, theme_meteo(), p,
                        polices_frise());
 }
@@ -1596,6 +1897,14 @@ void dessiner_b(int zone, const Ctx &c) {
 }
 
 } // namespace principal
+
+int ui_principal_decalage_frise(int frise) {
+    using namespace principal;
+    if (!g.est_accueil || frise < 0 || frise > 1) {
+        return -1;
+    }
+    return g.decalage_frise[frise];
+}
 
 // ---- mesure du glissé des frises (commande série « frises ») --------------------------------------------------------------------
 

@@ -126,6 +126,40 @@ CHEMINS = (
         "lvgl",
         ("lvgl_port_task", "lv_timer_handler", "ecran::(anonymous namespace)::rafraichir_page(_lv_timer_t*)"),
     ),
+    # Le glissé des frises de l'accueil B (ADR-0035) : le doigt bouge (au début du glissé, les formes refaites et la carte de la frise
+    # recuite sans elle ; ensuite, la frise reposée à son décalage), le doigt se lève (alignée, recuite avec elle).
+    Chemin(
+        "tâche LVGL, glissé d'une frise (le doigt bouge)",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_event_send",
+            "ecran::principal::sur_toucher(_lv_event_t*)",
+            "ecran::principal::glisse_bouger(int, int)",
+        ),
+    ),
+    Chemin(
+        "tâche LVGL, glissé d'une frise (le doigt se lève)",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_event_send",
+            "ecran::principal::sur_toucher(_lv_event_t*)",
+            "ecran::principal::glisse_lever()",
+        ),
+    ),
+    # Le repeint de la frise qui suit le doigt : ses formes dessinées en direct sur le fond, puis la zone (texte, courbes, voile).
+    Chemin(
+        "tâche LVGL, formes de la frise qui glisse",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_timer_handler",
+            "lv_display_refr_timer",
+            "lv_event_send",
+            "ecran::principal::sur_dessin_fond_b(_lv_event_t*)",
+        ),
+    ),
 )
 
 _FONCTION = re.compile(r"^([0-9a-f]{8}) <([^>]+)>:$")

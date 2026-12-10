@@ -17,6 +17,7 @@
 
 #include "ecran/accueil.hpp"
 #include "ecran/accueil_frises.hpp"
+#include "ecran/frises_glisse.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ui_meteo_dessin.h"
 
@@ -206,6 +207,20 @@ struct GeoHeures {
 };
 
 GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const RangsHeures &r, int k_pm);
+
+// La place d'une frise qui glisse au doigt (ADR-0035) : ses colonnes sont celles d'une BANDE plus longue que la boîte
+// (glisse::Bande : `n_visibles` colonnes dans la largeur de la boîte, mêmes bords que la frise immobile), décalée de `decalage` pixels
+// vers la gauche ; `c[0]` est la colonne `premiere` de la bande. Les températures sont posées sur `echelle` (au repos : les extrêmes
+// des colonnes visibles, comme la frise immobile ; en mouvement : glisse::echelle). La frise immobile de `n` colonnes est la fenêtre
+// { 0, n, 0, extrêmes de c[0..n) } : les surcharges sans fenêtre la prennent, au même pixel qu'avant.
+struct Fenetre {
+    int premiere = 0;
+    int n_visibles = 1;
+    int decalage = 0;
+    glisse::Etendue echelle;
+};
+GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const RangsHeures &r, int k_pm,
+                           const Fenetre &f);
 // `nouveau_jour[i]` : la colonne i commence un jour (séparateur pointillé, nom du jour au lieu de l'heure).
 void formes_heures(Formes &fs, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
                    const RangsHeures &r, int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t,
@@ -230,6 +245,7 @@ bool premier_est_aujourdhui(const ColonneJour *c, int n, std::int64_t maintenant
 void nommer_jours(const ColonneJour *c, int n, bool premier_aujourdhui, const heure::Fuseau &fuseau, char (*nom)[16]);
 
 GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm);
+GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm, const Fenetre &f);
 // `premier_aujourdhui` : la première colonne est aujourd'hui (cadre de l'accent).
 void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui, const RangsJours &r,
                   int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t, const PaletteFrises &p);

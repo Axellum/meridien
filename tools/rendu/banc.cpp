@@ -261,6 +261,8 @@ void definir_zone(const char *nom, float latitude, float longitude, const char *
 
 void definir_instant(int64_t instant_utc_s) { g_instant = instant_utc_s; }
 
+void avancer_ms(uint32_t ms) { g_ms += ms; }
+
 } // namespace banc
 
 // meteo_zone.h : sur l'appareil, la zone vient de la NVS (main/meteo_zone.cpp) ; ici, celle que la scène a posée.

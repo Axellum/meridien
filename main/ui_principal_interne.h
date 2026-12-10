@@ -15,6 +15,7 @@
 #include "ecran/accueil_b.hpp"
 #include "ecran/accueil_bande_pluie.hpp"
 #include "ecran/accueil_cartes.hpp"
+#include "ecran/frises_glisse.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ecran/i18n.hpp"
 #include "ecran/meteo_wmo.hpp"
@@ -132,6 +133,13 @@ struct Vue {
     bool appui_long_fait = false;
     lv_point_t appui_depart = {0, 0}; // où le doigt s'est posé : un doigt qui a glissé depuis n'ouvre pas la roue
     int seuil_glissement = 0;         // en pixels de l'écran réel (roue_commande.hpp : glissement)
+    // Le glissé des frises de l'accueil B (ADR-0035, frises_glisse.hpp) : de combien de pixels chaque frise a glissé (0 : à
+    // « maintenant » ; au repos, toujours sur le bord d'une colonne), celle qui suit le doigt, le doigt, le dernier toucher de l'écran.
+    int decalage_frise[2] = {0, 0}; // [glisse::Frise::Heures], [glisse::Frise::Jours]
+    glisse::Frise frise_en_mouvement = glisse::Frise::Aucune;
+    glisse::Doigt doigt;
+    bool doigt_pose = false;
+    std::uint32_t dernier_toucher_ms = 0; // lv_tick_get()
 };
 
 constexpr const char *TIRET = "\xE2\x80\x94"; // —
@@ -250,6 +258,12 @@ bool cuire_formes_b();                         // peint les formes dans l'image 
 PlaceOfficielle placer_pastille_b();
 bool dans_les_heures_b(int x, int y); // le point (pixels de l'écran) est sur la carte de la frise des heures
 bool dans_les_jours_b(int x, int y);  // le point (pixels de l'écran) est sur la frise des jours
+// Le glissé des frises (ADR-0035), appelé par sur_toucher : le doigt se pose, bouge, se lève (ou l'appui est perdu).
+void glisse_poser(int x, int y);
+void glisse_bouger(int x, int y);
+void glisse_lever();
+bool glisse_appui_court(); // le doigt n'a jamais quitté le seuil de glissement depuis qu'il s'est posé : un appui court
+bool glisse_en_cours();    // une frise suit le doigt (l'appui long n'ouvre pas la roue)
 void dessiner_pastille_b(const dz::Pinceau &pc, lv_obj_t *objet, const lv_area_t &a);
 
 // ui_principal_dessin.cpp
@@ -264,6 +278,8 @@ lv_obj_t *creer_zone(lv_obj_t *parent);
 // ui_principal_ciel.cpp
 void remplir_fond(lv_draw_buf_t *buf, std::uint32_t haut,
                   std::uint32_t bas); // le dégradé tramé, du haut au bas de l'image
+// Le même dégradé dans un rectangle de l'image seulement (au même pixel que l'image entière) : une frise recuite seule (ADR-0035).
+void remplir_fond_zone(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas, const lv_area_t &zone);
 void cuire_verre();
 void appliquer_ciel();
 

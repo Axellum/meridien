@@ -6,7 +6,7 @@
 //     sur la colonne entière la plus proche, sans élan ni fondu (préférence d'Axel : tout instantané) ;
 //   - le GESTE : un glissé horizontal qui commence sur une frise la fait défiler ; un glissé vertical ou ailleurs ne fait rien de
 //     neuf ; un appui court (le doigt n'a jamais dépassé le seuil) ouvre toujours la page entière, un glissé jamais ;
-//   - le RETOUR seul à « maintenant » après 30 s sans toucher la frise ;
+//   - le RETOUR seul à « maintenant » après 30 s sans toucher l'écran ;
 //   - l'ANCRE : de nouvelles données arrivent pendant qu'une frise est déplacée ; la colonne de gauche est retrouvée par son instant,
 //     sinon la frise revient à « maintenant » (jamais une colonne fausse) ;
 //   - l'ÉCHELLE des températures pendant le mouvement : celle des colonnes d'une fenêtre alignée, mêlée à celle de la suivante en

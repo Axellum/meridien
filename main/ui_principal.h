@@ -134,6 +134,10 @@ EtatCiel ui_principal_ciel();
 void ui_principal_differer_verre(bool differer);
 void ui_principal_cuire_verre_differe();
 
+// Le glissé des frises de l'accueil B (ADR-0035) : de combien de pixels la frise des heures (`frise` 0) ou des jours (1) a glissé
+// depuis « maintenant » ; -1 hors de l'accueil B. Pour le banc de rendu et le journal. À appeler dans la tâche LVGL, verrou pris.
+int ui_principal_decalage_frise(int frise);
+
 // Pour la mesure du glissé des frises sur la carte (commande série « frises », main/mesure_frises.cpp). À appeler dans la tâche
 // LVGL, verrou pris.
 // Le rectangle de la frise des heures (`frise` 0) ou des jours (1) de l'accueil B, en pixels de l'écran ; faux sans accueil B.

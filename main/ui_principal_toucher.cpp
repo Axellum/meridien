@@ -25,16 +25,21 @@ void sur_toucher(lv_event_t *evenement) {
         if (lv_indev_t *indev = lv_indev_active(); indev != nullptr) {
             lv_indev_get_point(indev, &g.appui_depart);
         }
+        glisse_poser(g.appui_depart.x, g.appui_depart.y); // le glissé des frises de l'accueil B (ADR-0035)
         [[fallthrough]];
     case LV_EVENT_PRESSING: {
         // Après un appui long, le doigt est encore posé : LVGL continue d'envoyer les événements à cet écran. L'anneau est sur la
         // couche supérieure, donc visible sur le nouvel écran : on l'ignore jusqu'au relâchement.
         lv_indev_t *indev = lv_indev_active();
-        if (g.appui_long_fait || indev == nullptr || g.anneau == nullptr) {
+        if (g.appui_long_fait || indev == nullptr) {
             return;
         }
         lv_point_t p;
         lv_indev_get_point(indev, &p);
+        glisse_bouger(p.x, p.y); // une frise suit le doigt
+        if (g.anneau == nullptr) {
+            return;
+        }
         lv_obj_set_pos(g.anneau, p.x - g.diametre_anneau / 2, p.y - g.diametre_anneau / 2);
         montrer(g.anneau, true);
         break;
@@ -42,13 +47,15 @@ void sur_toucher(lv_event_t *evenement) {
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
         g.appui_long_fait = false;
+        glisse_lever(); // la frise qui suivait le doigt s'aligne sur une colonne
         if (g.anneau != nullptr) {
             montrer(g.anneau, false);
         }
         break;
     case LV_EVENT_SHORT_CLICKED: {
         // Un appui court sur une frise de l'accueil B (ADR-0032) : celle des heures ouvre la page « 72 heures » (ADR-0033), celle des
-        // jours la page « 14 jours » (ADR-0034) ; branchées dans ecran_principal.cpp. Un doigt qui a glissé n'ouvre rien.
+        // jours la page « 14 jours » (ADR-0034) ; branchées dans ecran_principal.cpp. Un doigt qui a glissé n'ouvre rien, même revenu
+        // à son point de départ (ADR-0035 : un glissé ne l'ouvre jamais).
         if (!g.est_accueil || (g.toucher_heures == nullptr && g.toucher_jours == nullptr)) {
             break;
         }
@@ -56,7 +63,8 @@ void sur_toucher(lv_event_t *evenement) {
         if (lv_indev_t *indev = lv_indev_active(); indev != nullptr) {
             lv_indev_get_point(indev, &p);
         }
-        if (roue::a_glisse({g.appui_depart.x, g.appui_depart.y}, {p.x, p.y}, g.seuil_glissement)) {
+        if (roue::a_glisse({g.appui_depart.x, g.appui_depart.y}, {p.x, p.y}, g.seuil_glissement) ||
+            !glisse_appui_court()) {
             break;
         }
         if (g.toucher_heures != nullptr && dans_les_heures_b(p.x, p.y)) {
@@ -73,8 +81,9 @@ void sur_toucher(lv_event_t *evenement) {
             if (lv_indev_t *indev = lv_indev_active(); indev != nullptr) {
                 lv_indev_get_point(indev, &p);
             }
-            if (roue::a_glisse({g.appui_depart.x, g.appui_depart.y}, {p.x, p.y}, g.seuil_glissement)) {
-                break;
+            if (roue::a_glisse({g.appui_depart.x, g.appui_depart.y}, {p.x, p.y}, g.seuil_glissement) ||
+                glisse_en_cours()) {
+                break; // ni un doigt qui a glissé, ni une frise qui le suit
             }
             g.appui_long_fait = true;
             if (g.anneau != nullptr) {

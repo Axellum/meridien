@@ -45,5 +45,8 @@ void definir_zone(const char *nom, float latitude, float longitude, const char *
 // L'instant que rend std::time(nullptr) à l'interface (la page « 72 heures » le lit) : par défaut celui de --instant. Une scène dont
 // les données sont datées (une réponse capturée) le fixe au début de sa variante, avant de construire l'écran.
 void definir_instant(int64_t instant_utc_s);
+// Fait avancer l'horloge de LVGL (lv_tick_get) de `ms` : ce qui se passe au bout d'un délai (le retour d'une frise glissée à
+// « maintenant » après 30 s sans toucher, ADR-0035). L'instant (std::time) ne bouge pas.
+void avancer_ms(uint32_t ms);
 
 } // namespace banc

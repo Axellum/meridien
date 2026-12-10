@@ -376,28 +376,45 @@ void point_cercle(const dz::Pinceau &pc, int cx, int cy, int r, int epaisseur, s
 
 // ---- frise des heures ------------------------------------------------------------------------------------------------------
 
+namespace {
+
+// Les bords des colonnes d'une fenêtre : ceux de la bande (glisse::bord, le même arrondi que la frise immobile), décalés.
+template <std::size_t N> void poser_bords(int (&bord)[N], const Boite &b, int n, const Fenetre &f) {
+    const glisse::Bande bande = {b.w, std::max(1, f.n_visibles), f.premiere + n};
+    for (int i = 0; i <= n && i < static_cast<int>(N); ++i) {
+        bord[i] = b.x - f.decalage + glisse::bord(bande, f.premiere + i);
+    }
+}
+
+} // namespace
+
 GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const RangsHeures &r, int k_pm) {
+    Fenetre f;
+    f.n_visibles = std::max(1, std::min(n, frises::COLONNES_HEURES_MAX));
+    for (int i = 0; i < n && i < frises::COLONNES_HEURES_MAX; ++i) {
+        if (visuel::connu(c[i].temp_dix)) {
+            f.echelle.bas = f.echelle.connue ? std::min<int>(f.echelle.bas, c[i].temp_dix) : c[i].temp_dix;
+            f.echelle.haut = f.echelle.connue ? std::max<int>(f.echelle.haut, c[i].temp_dix) : c[i].temp_dix;
+            f.echelle.connue = true;
+        }
+    }
+    return geometrie_heures(b, c, n, r, k_pm, f);
+}
+
+GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const RangsHeures &r, int k_pm,
+                           const Fenetre &f) {
     GeoHeures g;
     g.b = b;
     g.n = std::max(0, std::min(n, frises::COLONNES_HEURES_MAX));
-    for (int i = 0; i <= g.n; ++i) {
-        g.bord[i] = g.n > 0 ? b.x + static_cast<int>((static_cast<std::int64_t>(b.w) * i + g.n / 2) / g.n) : b.x;
-    }
-    int tmin = INT_MAX;
-    int tmax = INT_MIN;
-    for (int i = 0; i < g.n; ++i) {
-        if (visuel::connu(c[i].temp_dix)) {
-            tmin = std::min(tmin, c[i].temp_dix);
-            tmax = std::max(tmax, c[i].temp_dix);
-        }
-    }
-    const int amp = std::max(40, tmax - tmin); // au moins 4 degrés : une journée plate reste plate
+    poser_bords(g.bord, b, g.n, f);
+    const int tmin = f.echelle.bas;
+    const int amp = std::max(40, f.echelle.haut - f.echelle.bas); // au moins 4 degrés : une journée plate reste plate
     const float haut = static_cast<float>(b.y) + uf(r.t_haut, k_pm);
     const float bas = static_cast<float>(b.y) + uf(r.t_bas, k_pm);
     accueil::Pt pts[frises::COLONNES_HEURES_MAX];
     int k = 0;
     for (int i = 0; i < g.n; ++i) {
-        if (!visuel::connu(c[i].temp_dix)) {
+        if (!visuel::connu(c[i].temp_dix) || !f.echelle.connue) {
             g.y_temp[i] = INCONNUE;
             continue;
         }
@@ -524,22 +541,27 @@ void nommer_jours(const ColonneJour *c, int n, bool premier_aujourdhui, const he
 }
 
 GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm) {
-    GeoJours g;
-    g.b = b;
-    g.n = std::max(0, std::min(n, frises::COLONNES_JOURS_MAX));
-    for (int i = 0; i <= g.n; ++i) {
-        g.bord[i] = g.n > 0 ? b.x + static_cast<int>((static_cast<std::int64_t>(b.w) * i + g.n / 2) / g.n) : b.x;
-    }
-    int hi = INT_MIN;
-    int lo = INT_MAX;
-    for (int i = 0; i < g.n; ++i) {
+    Fenetre f;
+    f.n_visibles = std::max(1, std::min(n, frises::COLONNES_JOURS_MAX));
+    for (int i = 0; i < n && i < frises::COLONNES_JOURS_MAX; ++i) {
         for (const int v : {c[i].max_dix, c[i].min_dix}) {
             if (visuel::connu(v)) {
-                hi = std::max(hi, v);
-                lo = std::min(lo, v);
+                f.echelle.bas = f.echelle.connue ? std::min(f.echelle.bas, v) : v;
+                f.echelle.haut = f.echelle.connue ? std::max(f.echelle.haut, v) : v;
+                f.echelle.connue = true;
             }
         }
     }
+    return geometrie_jours(b, c, n, r, k_pm, f);
+}
+
+GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm, const Fenetre &f) {
+    GeoJours g;
+    g.b = b;
+    g.n = std::max(0, std::min(n, frises::COLONNES_JOURS_MAX));
+    poser_bords(g.bord, b, g.n, f);
+    const int hi = f.echelle.haut;
+    const int lo = f.echelle.bas;
     const float haut = static_cast<float>(b.y) + uf(r.t_haut, k_pm);
     const float bas = static_cast<float>(b.y + b.h) - uf(r.t_bas_depuis_bas, k_pm);
     const int amp = std::max(60, hi - lo); // au moins 6 degrés
@@ -552,8 +574,8 @@ GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const Rang
         const auto y_de = [&](int t) {
             return arrondi(haut + static_cast<float>(hi - t) / static_cast<float>(amp) * (bas - haut));
         };
-        g.y_max[i] = visuel::connu(c[i].max_dix) ? y_de(c[i].max_dix) : INCONNUE;
-        g.y_min[i] = visuel::connu(c[i].min_dix) ? y_de(c[i].min_dix) : INCONNUE;
+        g.y_max[i] = visuel::connu(c[i].max_dix) && f.echelle.connue ? y_de(c[i].max_dix) : INCONNUE;
+        g.y_min[i] = visuel::connu(c[i].min_dix) && f.echelle.connue ? y_de(c[i].min_dix) : INCONNUE;
         if (g.y_max[i] != INCONNUE) {
             ph[nh++] = {cx, g.y_max[i]};
         }
