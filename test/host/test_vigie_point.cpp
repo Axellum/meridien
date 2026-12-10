@@ -108,11 +108,11 @@ constexpr Resultat R_FORT_DE_FRANCE = lire(J_FORT_DE_FRANCE.vue(), LIEUX[I_FORT_
 // ---- la météo lue en une liste de nombres, dans l'ordre de `lire()` de controle_python_vigie_point.py -------------------------
 
 struct Plat {
-    long long v[3600] = {};
+    long long v[4096] = {};
     std::size_t n = 0;
     bool trop = false;
     constexpr void ajouter(long long x) noexcept {
-        if (n < 3600)
+        if (n < 4096)
             v[n++] = x;
         else
             trop = true;
@@ -234,6 +234,7 @@ constexpr Plat aplatir(const Resultat &res) noexcept {
         p.ajouter(v.serie_nuages_moyens_pct[i]);
         p.ajouter(v.serie_nuages_hauts_pct[i]);
         p.ajouter(v.serie_lumiere_wm2[i]);
+        p.ajouter(v.serie_temp_dix[i]);
     }
     p.ajouter(v.nb_proche);
     p.ajouter(v.proche_debut_s);
@@ -322,6 +323,23 @@ constexpr int lorient_n_a_ni_probabilite_ni_uv_par_heure() {
     // heure de pluie reste inconnue, la 335e est lue
     VERIFIER(r.prev.serie_pluie_cent_mm[335] == vis::INCONNU_DIX &&
              r.prev.serie_pluie_cent_mm[334] != vis::INCONNU_DIX);
+    return 0;
+}
+
+constexpr int lorient_a_la_temperature_de_chaque_heure() {
+    // Lorient est recapturée le 10/12/2026 sur vigie-api ff2f225, la première qui donne `temp_hourly` (vigie-api#265) : ses 336
+    // températures sont lues sur les heures des autres séries. Les quatre autres réponses sont d'une Vigie d'avant : le champ manque,
+    // la série reste inconnue de bout en bout et le reste de la lecture n'en souffre pas (la frise garde ses deux courbes).
+    const vis::Previsions &p = R_LORIENT.prev;
+    VERIFIER(R_LORIENT.lecture.diag_temp_14j.ok() && p.nb_serie == 336 && p.serie_debut_s == 1796904000);
+    for (int i = 0; i < p.nb_serie; ++i)
+        VERIFIER(p.serie_temp_dix[i] >= 25 && p.serie_temp_dix[i] <= 138); // 2,5 à 13,8 °C dans la réponse
+    VERIFIER(p.serie_temp_dix[0] == 137 && p.serie_temp_dix[335] == 52);
+    for (const Resultat *r : {&R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE}) {
+        VERIFIER(r->lecture.diag_temp_14j.erreur == Erreur::ChampAbsent && r->lecture.ok());
+        for (int i = 0; i < vis::PREV_SERIE_MAX; ++i)
+            VERIFIER(r->prev.serie_temp_dix[i] == vis::INCONNU_DIX);
+    }
     return 0;
 }
 
@@ -503,6 +521,7 @@ constexpr sv PROCHE =
 constexpr sv PLUIE = R"({"start_utc":1796803200,"interval_minutes":60,"mm_per_step":[0.1,0.2,0.3,null,0.5]})";
 constexpr sv CIEL = R"({"start_utc":1796803200,"interval_minutes":60,"cloud_low_pct":[1,2,3],"cloud_mid_pct":[4,5,6],)"
                     R"("cloud_high_pct":[7,8,9],"shortwave_wm2":[501,502,null]})";
+constexpr sv TEMP = R"({"start_utc":1796803200,"interval_minutes":60,"temp_c":[5.5,null,-2.3]})";
 
 struct Morceaux {
     sv racine = RACINE;
@@ -516,6 +535,7 @@ struct Morceaux {
     sv proche = PROCHE;
     sv pluie = PLUIE;
     sv ciel = CIEL;
+    sv temp = TEMP;
 };
 
 // Heure i, datée par son début comme chez Vigie (ADR 0080 de vigie_api) : température i,5 °C ; pluie de l'heure i + 1 mm ;
@@ -556,6 +576,8 @@ constexpr Doc fabriquer(const Morceaux &m) {
     d += m.pluie;
     d += R"(,"sky_hourly":)";
     d += m.ciel;
+    d += R"(,"temp_hourly":)";
+    d += m.temp;
     d += "}";
     return d;
 }
@@ -572,7 +594,7 @@ constexpr int une_reponse_minimale_se_lit_en_entier() {
     const vp::Lecture &a = r.lecture;
     VERIFIER(a.ok() && a.diag_heures.ok() && a.diag_jours.ok() && a.diag_quarts.ok() && a.diag_frise_heures.ok());
     VERIFIER(a.diag_frise_jours.ok() && a.diag_proche.ok() && a.diag_pluie_14j.ok() && a.diag_ciel_14j.ok() &&
-             a.diag_air.ok());
+             a.diag_temp_14j.ok() && a.diag_air.ok());
     const Releve &c = r.meteo.releve;
     VERIFIER(c.instant_s == RECU && c.temperature_dixiemes == 123 && c.code_wmo == 3 &&
              c.pression_dixiemes_hpa == 10132);
@@ -958,8 +980,72 @@ constexpr int les_series_se_tiennent_seules() {
     Morceaux z;
     z.pluie = "null";
     z.ciel = "null";
+    z.temp = "null";
     const Resultat v = lire_mini(z);
     VERIFIER(v.prev.nb_serie == 0 && v.prev.serie_debut_s == 0 && v.lecture.ok());
+    return 0;
+}
+
+constexpr int la_serie_des_temperatures_se_place_sur_les_autres() {
+    // la réponse minimale : trois températures sur la série de la pluie, la valeur nulle reste inconnue, après : inconnu
+    const Resultat r = lire_mini(Morceaux{});
+    VERIFIER(r.lecture.diag_temp_14j.ok() && r.prev.nb_serie == 5 && r.prev.serie_debut_s == T0);
+    VERIFIER(r.prev.serie_temp_dix[0] == 55 && r.prev.serie_temp_dix[1] == vis::INCONNU_DIX);
+    VERIFIER(r.prev.serie_temp_dix[2] == -23 && r.prev.serie_temp_dix[3] == vis::INCONNU_DIX);
+    // une heure après la pluie : une case plus loin, et la série s'allonge jusqu'à elle
+    Morceaux d;
+    d.temp = R"({"start_utc":1796806800,"interval_minutes":60,"temp_c":[1,2,3,4,5,6]})";
+    const Resultat s = lire_mini(d);
+    VERIFIER(s.lecture.diag_temp_14j.ok() && s.prev.nb_serie == 7);
+    VERIFIER(s.prev.serie_temp_dix[0] == vis::INCONNU_DIX && s.prev.serie_temp_dix[1] == 10 &&
+             s.prev.serie_temp_dix[6] == 60);
+    // une heure AVANT la pluie : la valeur d'avant la série est sautée, les suivantes gardent leur heure
+    Morceaux a;
+    a.temp = R"({"start_utc":1796799600,"interval_minutes":60,"temp_c":[9,10,11]})";
+    const Resultat ra = lire_mini(a);
+    VERIFIER(ra.lecture.diag_temp_14j.ok() && ra.prev.serie_temp_dix[0] == 100 && ra.prev.serie_temp_dix[1] == 110);
+    // seule : elle pose le début de la série
+    Morceaux seule;
+    seule.pluie = "null";
+    seule.ciel = "null";
+    seule.temp = R"({"start_utc":1796806800,"interval_minutes":60,"temp_c":[-0.0,0.5]})";
+    const Resultat rs = lire_mini(seule);
+    VERIFIER(rs.lecture.diag_temp_14j.ok() && rs.prev.nb_serie == 2 && rs.prev.serie_debut_s == T0 + 3600);
+    VERIFIER(rs.prev.serie_temp_dix[0] == 0 && rs.prev.serie_temp_dix[1] == 5);
+    // absente (une Vigie d'avant le 10/12/2026) : inconnue, les autres séries restent
+    Morceaux z;
+    z.temp = "null";
+    const Resultat rz = lire_mini(z);
+    VERIFIER(rz.lecture.diag_temp_14j.erreur == Erreur::ChampAbsent && rz.lecture.diag_pluie_14j.ok());
+    VERIFIER(rz.prev.serie_temp_dix[0] == vis::INCONNU_DIX && rz.prev.nb_serie == 5);
+    // aucune valeur connue : rien
+    Morceaux n;
+    n.temp = R"({"start_utc":1796803200,"interval_minutes":60,"temp_c":[null,null]})";
+    VERIFIER(lire_mini(n).lecture.diag_temp_14j.erreur == Erreur::ChampAbsent);
+    // invraisemblable après une première valeur lue : refusée en entier
+    Morceaux h;
+    h.temp = R"({"start_utc":1796803200,"interval_minutes":60,"temp_c":[12.0,61.0]})";
+    const Resultat rh = lire_mini(h);
+    VERIFIER(rh.lecture.diag_temp_14j.erreur == Erreur::HorsPlage && rh.prev.serie_temp_dix[0] == vis::INCONNU_DIX);
+    Morceaux f;
+    f.temp = R"({"start_utc":1796803200,"interval_minutes":60,"temp_c":[-90.1]})";
+    VERIFIER(lire_mini(f).lecture.diag_temp_14j.erreur == Erreur::HorsPlage);
+    Morceaux g;
+    g.temp = R"({"start_utc":1796803200,"interval_minutes":60,"temp_c":[60.0,-90.0]})";
+    VERIFIER(lire_mini(g).lecture.diag_temp_14j.ok());
+    // une demi-heure de décalage, un pas de 30 min, une liste qui n'en est pas une, toute avant la série : refusées
+    Morceaux m;
+    m.temp = R"({"start_utc":1796805000,"interval_minutes":60,"temp_c":[1]})";
+    VERIFIER(lire_mini(m).lecture.diag_temp_14j.erreur == Erreur::TableauxIncoherents);
+    Morceaux i;
+    i.temp = R"({"start_utc":1796803200,"interval_minutes":30,"temp_c":[1]})";
+    VERIFIER(lire_mini(i).lecture.diag_temp_14j.erreur == Erreur::HorsPlage);
+    Morceaux l;
+    l.temp = R"({"start_utc":1796803200,"interval_minutes":60,"temp_c":5})";
+    VERIFIER(lire_mini(l).lecture.diag_temp_14j.erreur != Erreur::Aucune);
+    Morceaux v;
+    v.temp = R"({"start_utc":1796796000,"interval_minutes":60,"temp_c":[1,2]})";
+    VERIFIER(lire_mini(v).lecture.diag_temp_14j.erreur == Erreur::TableauxIncoherents);
     return 0;
 }
 
@@ -1202,7 +1288,7 @@ constexpr int le_rythme_respecte_l_instance_publique() {
 
 constexpr int la_memoire_de_travail_reste_petite() {
     VERIFIER(sizeof(vp::Travail) < 4 * 1024);
-    VERIFIER(sizeof(vp::Lecture) < 256);
+    VERIFIER(sizeof(vp::Lecture) < 320); // 11 diagnostics de 24 octets sur le PC (12 sur l'appareil), en PSRAM
     return 0;
 }
 
@@ -1215,6 +1301,7 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(le_credit_est_celui_que_vigie_donne)                                                                             \
     X(ce_que_vigie_ne_donne_pas_reste_inconnu)                                                                         \
     X(lorient_n_a_ni_probabilite_ni_uv_par_heure)                                                                      \
+    X(lorient_a_la_temperature_de_chaque_heure)                                                                        \
     X(strasbourg_a_la_pluie_du_radar_par_pas_de_5_minutes)                                                             \
     X(oslo_a_la_pluie_du_modele_ramenee_a_l_heure)                                                                     \
     X(adelaide_a_des_heures_qui_commencent_a_la_demi_heure)                                                            \
@@ -1234,6 +1321,7 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(un_fuseau_inconnu_prend_le_decalage_de_la_reponse)                                                               \
     X(la_pluie_proche_est_toujours_une_intensite)                                                                      \
     X(les_series_se_tiennent_seules)                                                                                   \
+    X(la_serie_des_temperatures_se_place_sur_les_autres)                                                               \
     X(la_direction_dominante_est_celle_de_la_somme_des_vents)                                                          \
     X(le_repli_garde_la_couverture_totale_de_chaque_heure)                                                             \
     X(le_repli_garde_ce_que_la_meteo_contient)                                                                         \

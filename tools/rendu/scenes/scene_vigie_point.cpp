@@ -1,5 +1,6 @@
 // Scène « vigie-point » : l'accueil B (ADR-0032) et la page « 72 heures » (ADR-0033) nourris par une VRAIE réponse de Vigie
-// (GET /v1/point?compact=false, capturée le 09/12/2026 entre 16:40:40 et 16:41:13 UTC : test/host/donnees/, voir
+// (GET /v1/point?compact=false, capturée le 09/12/2026 entre 16:40:40 et 16:41:13 UTC, Lorient le 10/12/2026 à 12:29:25 UTC avec
+// temp_hourly : test/host/donnees/, voir
 // LISEZMOI_vigie_point.md), lue par le lecteur du firmware (ecran/vigie_point.hpp, ADR-0031) et publiée comme le fait l'appareil :
 //   - la météo du moment : meteo::remplir_detail puis vue_depuis_detail (main/meteo_etat.cpp, main/ecran_principal.cpp) ;
 //   - les prévisions riches : celles que l'analyse remplit, version posée à la publication, `perimee` recalculée à la lecture
@@ -514,7 +515,7 @@ template <void (*F)(const banc::Contexte &, std::size_t), std::size_t I> void gl
 
 namespace banc {
 const Scene kScenes[] = {
-    {"lorient-accueil", "Lorient, Météo-France, 09/12/2026 16:40:40 UTC : l'accueil B", accueil_de<0>},
+    {"lorient-accueil", "Lorient, Météo-France, 10/12/2026 12:29:25 UTC : l'accueil B", accueil_de<0>},
     {"lorient-72h", "Lorient : la page « 72 heures » ouverte par la frise des heures", page_de<0>},
     {"strasbourg-accueil", "Strasbourg, Météo-France, 16:40:48 UTC : l'accueil B", accueil_de<1>},
     {"strasbourg-72h", "Strasbourg : la page « 72 heures »", page_de<1>},

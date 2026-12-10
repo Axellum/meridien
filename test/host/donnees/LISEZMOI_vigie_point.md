@@ -1,14 +1,15 @@
 # Réponses réelles de Vigie (météo d'un point)
 
-Captures de `GET /v1/point?lat=…&lon=…&compact=false` faites le 09/12/2026 entre 16:40:40 et 16:41:13 UTC sur l'instance publique
-`https://vigie.auxfilsdesidees.fr`, **sans modification** (octet pour octet, décompressées), par `test/host/capturer_vigie_point.py`.
+Captures de `GET /v1/point?lat=…&lon=…&compact=false` faites le 09/12/2026 entre 16:40:40 et 16:41:13 UTC (Lorient : recapturée le
+10/12/2026 à 12:29:25 UTC) sur l'instance publique `https://vigie.auxfilsdesidees.fr`, **sans modification** (octet pour octet, décompressées), par `test/host/capturer_vigie_point.py`.
 L'instance avait trois minutes de service : vigie-api `f785b5b`, qui date chaque heure de `hourly` et de `rain_hourly` par son début
-(ADR 0080 de vigie_api). Elles servent d'échantillons à `test_vigie_point.cpp` et au contrôle indépendant
+(ADR 0080 de vigie_api). Lorient a été recapturée sur vigie-api `ff2f225`, la première qui donne `temp_hourly` (la température de
+chaque heure sur 14 jours, vigie-api#265) ; les quatre autres ne l'ont pas : elles restent le cas d'une Vigie plus ancienne. Elles servent d'échantillons à `test_vigie_point.cpp` et au contrôle indépendant
 `test/host/controle_python_vigie_point.py` ([ADR-0031](../../../docs/decisions/0031-vigie-source-meteo-de-l-ecran.md)).
 
 | Fichier | Lieu demandé | Service relayé (`weather_provider`) | Octets (JSON / sur le fil en gzip) | Cas |
 |---|---|---|---|---|
-| `vigie_point_lorient.json` / `.inc` | 47,748 / -3,370 | Météo-France (AROME, ARPEGE) | 63 112 / 10 853 | France : pluie proche PIAF, douze pas de 5 min ; 335 heures de pluie, 336 de ciel |
+| `vigie_point_lorient.json` / `.inc` | 47,748 / -3,370 | Météo-France (AROME, ARPEGE) | 62 845 / 10 905 | France : pluie proche PIAF, douze pas de 5 min ; 335 heures de pluie, 336 de ciel, 336 de température (`temp_hourly`) |
 | `vigie_point_strasbourg.json` / `.inc` | 48,580 / 7,750 | Météo-France (AROME, ARPEGE) | 62 512 / 11 094 | France, il pleut à la capture : une intensité PIAF non nulle |
 | `vigie_point_oslo.json` / `.inc` | 59,914 / 10,752 | Open-Meteo | 49 479 / 8 449 | hors de France : pluie proche d'Open-Meteo par quarts d'heure (sèche) ; jour court de décembre |
 | `vigie_point_adelaide.json` / `.inc` | -34,929 / 138,601 | Open-Meteo | 47 025 / 7 742 | fuseau à la demi-heure (UTC+10:30) ; dernière valeur de `sky_hourly` nulle ; 3 heures seulement du dernier jour |

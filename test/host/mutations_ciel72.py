@@ -169,8 +169,8 @@ MUTATIONS_CIEL72 = [
      'un_libelle_au_bord_de_la_carte_est_decale_vers_l_interieur_jamais_rogne',
      'tous les libellés sont collés au bord gauche, même ceux qui tiennent'),
     # --- la couverture TOTALE comme couche unique, sur la rangée du milieu (ADR-0033, point 12) ---
-    ('visuel_ciel72.hpp', 'const bool a_etages = visuel::a_des_etages_de_nuages(p, nb);',
-     'const bool a_etages = false;', 'test_visuel_ciel72.cpp',
+    ('visuel_ciel72.hpp', 'const bool a_etages =\n        visuel::a_des_etages_de_nuages(p, nb);',
+     'const bool a_etages =\n        false;', 'test_visuel_ciel72.cpp',
      'des_qu_une_heure_donne_un_etage_la_couverture_totale_n_est_plus_dessinee',
      "la couverture totale est dessinée même quand des étages sont connus"),
     ('visuel_ciel72.hpp', 'if (total != visuel::INCONNU) {',

@@ -20,6 +20,8 @@
 //   - `rain_hourly.mm_per_step` suit la convention de `hourly` (ses premières valeurs sont celles de `hourly`), avec le nombre de
 //     pas que Vigie donne (335 pour les quatorze jours d'Open-Meteo, qui perdent leur dernière heure) : lu tel quel.
 //   - `sky_hourly` : rayonnement de l'heure qui commence à t, nuages à l'instant t : lu tel quel.
+//   - `temp_hourly` (vigie-api, 10/12/2026) : température à l'instant t, début de l'heure, comme `hourly` : lue telle quelle. Une
+//     Vigie plus ancienne ne la donne pas : la série reste inconnue (diagnostic ChampAbsent) et l'écran fait sans.
 //   - `rain_nowcast.start_utc` est déjà le début du premier pas (radar PIAF : douze intensités de 5 min ; radar des Antilles : six ;
 //     sinon quatre cumuls de 15 min d'Open-Meteo dont le premier est déjà écoulé) : lu tel quel, rien n'est retiré.
 //   - `daily[i].date` est un jour du calendrier LOCAL du lieu ; `daily[0]` doit être le jour de la réception.
@@ -124,6 +126,7 @@ struct Lecture {
     Diagnostic diag_proche{};       // Previsions : pluie proche
     Diagnostic diag_pluie_14j{};    // Previsions : série de pluie
     Diagnostic diag_ciel_14j{};     // Previsions : séries de nuages et de lumière
+    Diagnostic diag_temp_14j{};     // Previsions : série des températures
     Diagnostic diag_air{};          // Previsions : qualité de l'air
     constexpr bool ok() const noexcept { return diag.ok(); }
 };
@@ -697,6 +700,69 @@ constexpr int lire_ciel_14j(const json::Valeur &racine, bool debut_pose, visuel:
     return fin;
 }
 
+// `temp_hourly` -> serie_temp_dix, placée sur `p.serie_debut_s` (posé par la pluie ou le ciel, sinon ici), comme le ciel. Rend
+// le nombre d'heures de la série qu'elle atteint (0 : section refusée, la série reste inconnue).
+constexpr int lire_temp_14j(const json::Valeur &racine, bool debut_pose, visuel::Previsions &p,
+                            Diagnostic &diag) noexcept {
+    const json::Valeur b = racine.champ("temp_hourly");
+    diag = bloc(b, json::Genre::Objet, "temp_hourly");
+    if (!diag.ok())
+        return 0;
+    std::int64_t debut = 0;
+    std::int64_t intervalle = 0;
+    if (!entier_exige(b.champ("start_utc"), "temp_hourly.start_utc", diag, debut) ||
+        !entier_exige(b.champ("interval_minutes"), "temp_hourly.interval_minutes", diag, intervalle))
+        return 0;
+    if (!dans(debut, meteo::detail::INSTANT_MIN, meteo::detail::INSTANT_MAX)) {
+        diag = echec(Erreur::HorsPlage, "temp_hourly.start_utc");
+        return 0;
+    }
+    if (intervalle != 60) {
+        diag = echec(Erreur::HorsPlage, "temp_hourly.interval_minutes");
+        return 0;
+    }
+    if (debut_pose && (debut - p.serie_debut_s) % PAS_HEURE_S != 0) {
+        diag = echec(Erreur::TableauxIncoherents, "temp_hourly.start_utc");
+        return 0;
+    }
+    const json::Valeur valeurs = b.champ("temp_c");
+    diag = bloc(valeurs, json::Genre::Tableau, "temp_hourly.temp_c");
+    if (!diag.ok())
+        return 0;
+    const std::int64_t origine = debut_pose ? p.serie_debut_s : debut;
+    const std::int64_t decalage = (debut - origine) / PAS_HEURE_S; // rang de la série de la première valeur
+    json::Parcours pc(valeurs);
+    json::Valeur v;
+    int fin = 0;
+    bool une_connue = false;
+    for (std::int64_t k = 0; pc.suivant(v); ++k) {
+        const std::int16_t t = fixe_ou_inconnu(v, 1, "temp_hourly.temp_c", diag);
+        if (diag.ok() && t != INCONNU_DIX && !dans(t, -900, 600))
+            diag = echec(Erreur::HorsPlage, "temp_hourly.temp_c");
+        if (!diag.ok())
+            break;
+        const std::int64_t i = decalage + k;
+        if (i < 0)
+            continue;
+        if (i >= visuel::PREV_SERIE_MAX)
+            break;
+        p.serie_temp_dix[i] = t;
+        une_connue = une_connue || t != INCONNU_DIX;
+        fin = static_cast<int>(i) + 1;
+    }
+    if (diag.ok() && !une_connue)
+        diag = echec(fin == 0 ? Erreur::TableauxIncoherents : Erreur::ChampAbsent,
+                     fin == 0 ? "temp_hourly.start_utc" : "temp_hourly.temp_c");
+    if (!diag.ok()) {
+        for (std::int16_t &t : p.serie_temp_dix)
+            t = static_cast<std::int16_t>(visuel::INCONNU_DIX);
+        return 0;
+    }
+    if (!debut_pose)
+        p.serie_debut_s = debut;
+    return fin;
+}
+
 } // namespace detail
 
 // Analyse la réponse. `recu_a_s` : heure (UNIX) de réception, lue sur l'horloge réglée de l'appareil. `lieu` : la ville choisie.
@@ -919,7 +985,10 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
     // ---- séries de 14 jours (avant les heures : la lumière d'une heure vient de `sky_hourly` quand il la donne) ----
     const int nb_pluie = detail::lire_pluie_14j(racine, prev, a.diag_pluie_14j);
     const int nb_ciel = detail::lire_ciel_14j(racine, nb_pluie > 0, prev, a.diag_ciel_14j);
+    const int nb_temp = detail::lire_temp_14j(racine, nb_pluie > 0 || nb_ciel > 0, prev, a.diag_temp_14j);
     prev.nb_serie = nb_pluie > nb_ciel ? nb_pluie : nb_ciel;
+    if (nb_temp > prev.nb_serie)
+        prev.nb_serie = nb_temp;
     if (prev.nb_serie > visuel::PREV_SERIE_MAX)
         prev.nb_serie = visuel::PREV_SERIE_MAX;
     if (prev.nb_serie == 0)

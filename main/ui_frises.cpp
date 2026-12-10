@@ -370,18 +370,37 @@ void petit_soleil(const dz::Pinceau &pc, int cx, int cy, int r, std::uint32_t rg
     }
 }
 
-void trace_courbe(const dz::Pinceau &pc, const accueil::CourbeMonotone &c, std::uint32_t rgb, int epaisseur, int pas,
-                  int ancre) {
-    if (c.n < 2) {
+namespace {
+
+// Les traits d'une courbe, posés de son premier point ; seuls ceux qui touchent [x_debut, x_fin] sont dessinés (les mêmes traits
+// quelles que soient les bornes : la suite des traits part toujours du premier point).
+template <typename C>
+void tracer(const dz::Pinceau &pc, const C &c, std::uint32_t rgb, int epaisseur, int pas, int ancre, int x_debut,
+            int x_fin) {
+    if (c.n < 2 || pas <= 0) {
         return;
     }
-    for (int xa = c.p[0].x; xa < c.p[c.n - 1].x;) {
+    for (int xa = c.p[0].x; xa < c.p[c.n - 1].x && xa <= x_fin;) {
         // Le trait suivant finit `pas` plus loin ; sur une grille, au prochain point de la grille (le premier trait est plus court).
         const int suivant = ancre == SANS_ANCRE || xa < ancre ? xa + pas : ancre + ((xa - ancre) / pas + 1) * pas;
         const int xb = std::min(c.p[c.n - 1].x, suivant);
-        dz::trait(pc, xa, c.y_en(xa), xb, c.y_en(xb), epaisseur, rgb);
+        if (xb >= x_debut) {
+            dz::trait(pc, xa, c.y_en(xa), xb, c.y_en(xb), epaisseur, rgb);
+        }
         xa = xb;
     }
+}
+
+} // namespace
+
+void trace_courbe(const dz::Pinceau &pc, const accueil::CourbeMonotone &c, std::uint32_t rgb, int epaisseur, int pas,
+                  int ancre) {
+    tracer(pc, c, rgb, epaisseur, pas, ancre, INT_MIN, INT_MAX);
+}
+
+void trace_courbe(const dz::Pinceau &pc, const courbe_jours::Courbe &c, std::uint32_t rgb, int epaisseur, int pas,
+                  int ancre, int x_debut, int x_fin) {
+    tracer(pc, c, rgb, epaisseur, pas, ancre, x_debut, x_fin);
 }
 
 void point_cercle(const dz::Pinceau &pc, int cx, int cy, int r, int epaisseur, std::uint32_t fond, std::uint32_t bord) {
@@ -568,11 +587,14 @@ void nommer_jours(const ColonneJour *c, int n, bool premier_aujourdhui, const he
     }
 }
 
-GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm) {
+GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm,
+                         const courbe_jours::Serie *serie, TraceJours *trace) {
     Fenetre f;
     f.n_visibles = std::max(1, std::min(n, frises::COLONNES_JOURS_MAX));
     for (int i = 0; i < n && i < frises::COLONNES_JOURS_MAX; ++i) {
-        for (const int v : {c[i].max_dix, c[i].min_dix}) {
+        const courbe_jours::Echelle x = serie != nullptr ? courbe_jours::echelle_de_colonne(*serie, c[i], i)
+                                                         : courbe_jours::Echelle{c[i].min_dix, c[i].max_dix};
+        for (const int v : {x.hi_dix, x.lo_dix}) {
             if (visuel::connu(v)) {
                 f.echelle.bas = f.echelle.connue ? std::min(f.echelle.bas, v) : v;
                 f.echelle.haut = f.echelle.connue ? std::max(f.echelle.haut, v) : v;
@@ -580,18 +602,38 @@ GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const Rang
             }
         }
     }
-    return geometrie_jours(b, c, n, r, k_pm, f);
+    return geometrie_jours(b, c, n, r, k_pm, f, serie, trace);
 }
 
-GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm, const Fenetre &f) {
+GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm, const Fenetre &f,
+                         const courbe_jours::Serie *serie, TraceJours *trace) {
     GeoJours g;
     g.b = b;
     g.n = std::max(0, std::min(n, frises::COLONNES_JOURS_MAX));
     poser_bords(g.bord, b, g.n, f);
+    g.premiere = f.premiere;
+    g.etiquettes_x_min = b.x;
+    g.etiquettes_x_max = b.x + b.w;
     const int hi = f.echelle.haut;
     const int lo = f.echelle.bas;
     const float haut = static_cast<float>(b.y) + uf(r.t_haut, k_pm);
     const float bas = static_cast<float>(b.y + b.h) - uf(r.t_bas_depuis_bas, k_pm);
+    // La courbe unique (ADR-0036) : sur toute la série, aux bords de la bande, décalés comme la fenêtre. Les jours qu'elle traverse
+    // n'ont ni maximale ni minimale ; les suivants gardent les leurs, et leurs deux courbes.
+    if (serie != nullptr && serie->n_heures >= 2 && serie->n_colonnes > 0) {
+        g.serie = serie;
+        if (trace != nullptr && f.echelle.connue) {
+            int bords[frises::COLONNES_JOURS_MAX + 1];
+            const glisse::Bande bande = {b.w, std::max(1, f.n_visibles), serie->n_colonnes};
+            for (int j = 0; j <= serie->n_colonnes; ++j) {
+                bords[j] = b.x - f.decalage + glisse::bord(bande, j);
+            }
+            courbe_jours::construire_courbe(serie->heures, serie->n_heures, courbe_jours::Echelle{lo, hi},
+                                            arrondi(haut), arrondi(bas), serie->debut, bords, serie->n_colonnes,
+                                            trace->points, trace->courbe);
+            g.trace = trace;
+        }
+    }
     const int amp = std::max(60, hi - lo); // au moins 6 degrés
     accueil::Pt ph[frises::COLONNES_JOURS_MAX];
     accueil::Pt pb[frises::COLONNES_JOURS_MAX];
@@ -602,8 +644,9 @@ GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const Rang
         const auto y_de = [&](int t) {
             return arrondi(haut + static_cast<float>(hi - t) / static_cast<float>(amp) * (bas - haut));
         };
-        g.y_max[i] = visuel::connu(c[i].max_dix) && f.echelle.connue ? y_de(c[i].max_dix) : INCONNUE;
-        g.y_min[i] = visuel::connu(c[i].min_dix) && f.echelle.connue ? y_de(c[i].min_dix) : INCONNUE;
+        const bool sur_courbe = g.serie != nullptr && courbe_jours::sur_la_courbe(*g.serie, g.premiere + i);
+        g.y_max[i] = !sur_courbe && visuel::connu(c[i].max_dix) && f.echelle.connue ? y_de(c[i].max_dix) : INCONNUE;
+        g.y_min[i] = !sur_courbe && visuel::connu(c[i].min_dix) && f.echelle.connue ? y_de(c[i].min_dix) : INCONNUE;
         if (g.y_max[i] != INCONNUE) {
             ph[nh++] = {cx, g.y_max[i]};
         }
@@ -624,6 +667,22 @@ void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool prem
         const float x = static_cast<float>(g.bord[i]);
         const float cw = static_cast<float>(g.bord[i + 1] - g.bord[i]);
         lueur(fs, x + uf(2, k_pm), y, cw - uf(4, k_pm), h, uf(10, k_pm), visuel::lueur(t, true, c[i].soleil_pm, 1250));
+        // Les nuits (la courbe unique, ADR-0036) : une bande sombre du coucher au lever derrière la courbe, coupée au bord de la
+        // colonne (chaque colonne ne dépend que d'elle-même : la bande du calque se dessine par tranches).
+        const int jb = g.premiere + i;
+        if (g.serie != nullptr && jb >= 0 && jb < g.serie->n_colonnes) {
+            const std::int64_t debuts[2] = {g.serie->debut[jb], g.serie->debut[jb + 1]};
+            const int bords[2] = {g.bord[i], g.bord[i + 1]};
+            const float y_nuit = y + uf(r.t_haut - 34, k_pm);
+            const float h_nuit = h - uf(r.t_bas_depuis_bas - 30, k_pm) - uf(r.t_haut - 34, k_pm);
+            for (int k = 0; k < g.serie->n_nuits[jb] && k < 2; ++k) {
+                const courbe_jours::Intervalle &nt = g.serie->nuit[jb][k];
+                const int xa = courbe_jours::abscisse(nt.debut_s, debuts, bords, 1);
+                const int xb = courbe_jours::abscisse(nt.fin_s, debuts, bords, 1);
+                rect(fs, static_cast<float>(xa), y_nuit, static_cast<float>(xb - xa), h_nuit, 0, p.nuit.rgb,
+                     p.nuit.opa);
+            }
+        }
         if (i == 0 && premier_aujourdhui) {
             cadre(fs, x + uf(2, k_pm), y, cw - uf(4, k_pm), h, uf(10, k_pm), std::max(1.0F, uf(2, k_pm)), p.accent,
                   255);
@@ -666,6 +725,52 @@ void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool prem
     }
 }
 
+namespace {
+
+// Les sommets et les creux de la courbe unique (la planche) : un point cerclé à l'heure même, la température au-dessus d'un sommet
+// (police des maximales, base 12 unités plus haut), au-dessous d'un creux (police des minimales, base 25 unités plus bas), dans sa
+// couleur. Seuls les sommets et les creux dont le point est dans la frise (entre `etiquettes_x_min` et `etiquettes_x_max`) ont une
+// étiquette : en glissant, une étiquette part avec son point. Elles sont rangées dans l'ordre des heures
+// (courbe_jours::ranger_etiquettes) : ramenées dans la frise, une étiquette qui en chevaucherait une autre n'est pas posée, ni son point.
+void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const visuel::ThemePrincipal &t,
+                       const PaletteFrises &p, const PolicesFrise &f) {
+    const courbe_jours::Serie &s = *g.serie;
+    TraceJours &tr = *g.trace;
+    const int n = std::min(s.n_tournants, courbe_jours::TOURNANTS_MAX);
+    int m = 0;
+    for (int k = 0; k < n; ++k) {
+        const courbe_jours::Tournant &to = s.tournant[k];
+        const accueil::Pt &pt = tr.points[to.indice];
+        if (pt.x < g.etiquettes_x_min || pt.x > g.etiquettes_x_max) {
+            continue; // son point est hors de la frise
+        }
+        const dz::Police &pol = to.sommet ? *f.max : *f.min;
+        std::snprintf(tr.texte[m], sizeof tr.texte[m], "%d\xC2\xB0", visuel::arrondi_dix(s.heures[to.indice].temp_dix));
+        const int l = dz::largeur_texte(pol, tr.texte[m]);
+        const int hl = dz::hauteur_ligne(pol);
+        const int base = to.sommet ? pt.y - u(12, k_pm) : pt.y + u(25, k_pm);
+        tr.etiquette[m] = courbe_jours::Boite{pt.x - l / 2, base - hl, l, hl};
+        tr.rang[m] = k;
+        ++m;
+    }
+    courbe_jours::ranger_etiquettes(tr.etiquette, tr.gardee, m, g.etiquettes_x_min, g.etiquettes_x_max);
+    const int rp = std::max(2, u(4.2F, k_pm));
+    const int ep = std::max(1, u(2.2F, k_pm));
+    for (int i = 0; i < m; ++i) {
+        if (!tr.gardee[i]) {
+            continue;
+        }
+        const courbe_jours::Tournant &to = s.tournant[tr.rang[i]];
+        const accueil::Pt &pt = tr.points[to.indice];
+        const courbe_jours::Boite &e = tr.etiquette[i];
+        point_cercle(pc, pt.x, pt.y, rp, ep, p.fond_point, t.texte);
+        texte_centre(pc, to.sommet ? *f.max : *f.min, tr.texte[i], e.x + e.l / 2, e.y + e.h, e.l + u(8, k_pm),
+                     visuel::couleur_temperature(s.heures[to.indice].temp_dix, t.rampe));
+    }
+}
+
+} // namespace
+
 void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui,
                     const char (*nom)[16], const RangsJours &r, int k_pm, const visuel::ThemePrincipal &t,
                     const PaletteFrises &p, const PolicesFrise &f, Parties parties) {
@@ -673,7 +778,13 @@ void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour 
     const int h = g.b.h;
     const bool echelle = parties != Parties::SansEchelle; // les courbes, les points et les températures
     const bool reste = parties != Parties::Echelle;       // nom, icône, soleil, cumul, vent
-    if (echelle) {
+    if (echelle && a_courbe_unique(g)) {
+        // La planche : un trait de 3,2 ; posé entre les bords de la fenêtre (au repos, la frise ; en mouvement, ses voisines).
+        trace_courbe(pc, g.trace->courbe, p.courbe_max, std::max(2, u(3.2F, k_pm)), std::max(3, u(8, k_pm)), g.ancre,
+                     g.bord[0], g.bord[g.n]);
+        etiquettes_courbe(pc, g, k_pm, t, p, f);
+    }
+    if (echelle) { // les deux courbes : sans courbe unique, ou sur les jours qu'elle ne traverse pas
         trace_courbe(pc, g.haut, p.courbe_max, std::max(2, u(3, k_pm)), std::max(3, u(8, k_pm)), g.ancre);
         trace_courbe(pc, g.bas, p.courbe_min, std::max(2, u(3, k_pm)), std::max(3, u(8, k_pm)), g.ancre);
     }
@@ -805,9 +916,9 @@ struct BandeVoile {
 
 // Les bandes du voile entre deux courbes (`haut` au-dessus de `bas`), de `x_debut` à `x_fin`, de `pas` pixels chacune ; chaque bout
 // reprend le dégradé global : le même résultat qu'un seul dégradé sous toute la courbe, sans polygone.
-template <typename F>
-void bandes_du_voile(const accueil::CourbeMonotone &haut, const accueil::CourbeMonotone &bas, int x_debut, int x_fin,
-                     int pas, const DegradeGlobal &d, F &&f) {
+template <typename H, typename F>
+void bandes_du_voile(const H &haut, const accueil::CourbeMonotone &bas, int x_debut, int x_fin, int pas,
+                     const DegradeGlobal &d, F &&f) {
     for (int x = x_debut; x < x_fin; x += pas) {
         BandeVoile b;
         b.x = x;
@@ -888,8 +999,11 @@ bool cuire_voile(VoileCuit &v, int x1, int y1, int w, int h, bool une_teinte, Pa
 // `lv_color_16_16_mix` qu'un remplissage translucide (lv_draw_sw_blend_to_rgb565.c), et une ligne qu'il aurait sautée (opacité
 // ≤ LV_OPA_MIN) a un masque nul. A8 quand le voile n'a qu'une couleur (les heures : un tiers de la mémoire), RGB565A8 sinon (les
 // jours : deux couleurs). Si l'image ne peut pas être allouée, le voile est dessiné en bandes comme avant.
-void voile_entre(const dz::Pinceau &pc, const accueil::CourbeMonotone &haut, const accueil::CourbeMonotone &bas,
-                 int x_debut, int x_fin, int pas, const DegradeGlobal &d, VoileCuit &v) {
+namespace {
+
+template <typename H>
+void voile_sous(const dz::Pinceau &pc, const H &haut, const accueil::CourbeMonotone &bas, int x_debut, int x_fin,
+                int pas, const DegradeGlobal &d, VoileCuit &v) {
     const auto parcourir = [&](auto &&f) { bandes_du_voile(haut, bas, x_debut, x_fin, pas, d, f); };
     Empreinte e;
     int x1 = 0, y1 = 0, x2 = -1, y2 = -1;
@@ -946,6 +1060,43 @@ void voile_entre(const dz::Pinceau &pc, const accueil::CourbeMonotone &haut, con
     }
     const lv_area_t zone = {x1, y1, x2, y2};
     lv_draw_image(pc.couche, &dsc, &zone);
+}
+
+} // namespace
+
+void voile_entre(const dz::Pinceau &pc, const accueil::CourbeMonotone &haut, const accueil::CourbeMonotone &bas,
+                 int x_debut, int x_fin, int pas, const DegradeGlobal &d, VoileCuit &v) {
+    voile_sous(pc, haut, bas, x_debut, x_fin, pas, d, v);
+}
+
+void voile_entre(const dz::Pinceau &pc, const courbe_jours::Courbe &haut, const accueil::CourbeMonotone &bas,
+                 int x_debut, int x_fin, int pas, const DegradeGlobal &d, VoileCuit &v) {
+    voile_sous(pc, haut, bas, x_debut, x_fin, pas, d, v);
+}
+
+void voile_courbe_jours(const dz::Pinceau &pc, const GeoJours &g, const RangsJours &r, int k_pm, const PaletteFrises &p,
+                        int x_debut, int x_fin, int pas, VoileCuit &v) {
+    if (!a_courbe_unique(g)) {
+        return;
+    }
+    const courbe_jours::Courbe &c = g.trace->courbe;
+    if (pas <= 0) {
+        return;
+    }
+    // Les bandes sont sur une grille qui part du premier point de la courbe : les mêmes quelles que soient les bornes (une tranche
+    // de la bande du calque, la frise au repos ou en mouvement) ; la première commence au plus `pas` - 1 pixels avant `x_debut`.
+    const int p0 = c.p[0].x;
+    const int debut = x_debut <= p0 ? p0 : p0 + (x_debut - p0) / pas * pas;
+    const int fin = std::min(x_fin, c.p[c.n - 1].x);
+    if (fin <= debut) {
+        return;
+    }
+    const int y_haut = g.b.y + u(r.t_haut, k_pm);
+    const int y_sol = g.b.y + g.b.h - u(r.t_bas_depuis_bas, k_pm) + u(26, k_pm);
+    const accueil::Pt sol[2] = {{debut, y_sol}, {fin, y_sol}};
+    const accueil::CourbeMonotone bas = accueil::courbe_monotone(sol, 2);
+    const DegradeGlobal d = {p.courbe_max, p.courbe_max, 66, 0, y_haut, y_sol}; // 26 % puis rien : la planche
+    voile_entre(pc, c, bas, debut, fin, pas, d, v);
 }
 
 void rendre_voile(VoileCuit &v) {

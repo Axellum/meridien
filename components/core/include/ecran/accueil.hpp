@@ -284,10 +284,13 @@ struct Pt {
 // Une courbe qui passe par ses points et ne dépasse jamais l'intervalle de deux points voisins (jamais de « bosse » entre deux
 // températures). Tangentes en millièmes (dy/dx x 1000). Même méthode que la courbe d'heures du Tab5 : tangente = moyenne des deux pentes
 // voisines, nulle à un extremum local, pentes des bouts = pente voisine, puis plafond de 3 fois la pente de chaque intervalle.
-struct CourbeMonotone {
+// `N` : le nombre de points au plus. COURBE_MAX pour les frises (`CourbeMonotone`) ; une heure par point, 336, pour la courbe unique
+// des températures sur les jours (courbe_jours.hpp : 4 Ko, rangée en PSRAM par l'appelant).
+template <int N> struct CourbeMonotoneDe {
+    static_assert(N >= 2, "une courbe a deux points au moins");
     int n = 0;
-    Pt p[COURBE_MAX] = {};
-    int t[COURBE_MAX] = {};
+    Pt p[N] = {};
+    int t[N] = {};
 
     // Ordonnée (pixels, arrondie) de la courbe en `x`. Hors de l'intervalle des points : l'ordonnée du point de bout.
     constexpr int y_en(int x) const noexcept {
@@ -297,9 +300,16 @@ struct CourbeMonotone {
             return p[0].y;
         if (x >= p[n - 1].x)
             return p[n - 1].y;
+        // Le premier intervalle [p[i], p[i + 1]] tel que x <= p[i + 1].x, par dichotomie (jusqu'à 336 points).
         int i = 0;
-        while (i + 2 < n && x > p[i + 1].x)
-            ++i;
+        int j = n - 2;
+        while (i < j) {
+            const int m = (i + j) / 2;
+            if (x > p[m + 1].x)
+                i = m + 1;
+            else
+                j = m;
+        }
         return hermite(p[i], t[i], p[i + 1], t[i + 1], x);
     }
 
@@ -320,43 +330,55 @@ struct CourbeMonotone {
     }
 };
 
+using CourbeMonotone = CourbeMonotoneDe<COURBE_MAX>;
+
+// Construit la courbe SUR PLACE : une courbe de 336 points ne passe pas par la pile, et les pentes des intervalles sont recalculées à
+// la demande (aucun tableau de travail). Les points doivent être rangés par x croissant (au plus N ; les suivants sont ignorés).
+template <int N> constexpr void construire_courbe(CourbeMonotoneDe<N> &c, const Pt *pts, int n) noexcept {
+    c.n = 0;
+    if (pts == nullptr || n <= 0)
+        return;
+    c.n = n < N ? n : N;
+    for (int i = 0; i < c.n; ++i) {
+        c.p[i] = pts[i];
+        c.t[i] = 0;
+    }
+    if (c.n < 2)
+        return;
+    const auto pente = [&c](int i) -> std::int64_t {
+        const std::int64_t dx = c.p[i + 1].x - c.p[i].x;
+        return dx > 0 ? detail::div_arrondi(static_cast<std::int64_t>(c.p[i + 1].y - c.p[i].y) * 1000, dx) : 0;
+    };
+    c.t[0] = static_cast<int>(pente(0));
+    c.t[c.n - 1] = static_cast<int>(pente(c.n - 2));
+    for (int i = 1; i + 1 < c.n; ++i) {
+        const std::int64_t avant = pente(i - 1);
+        const std::int64_t apres = pente(i);
+        c.t[i] = static_cast<int>(avant * apres <= 0 ? 0 : detail::div_arrondi(avant + apres, 2));
+    }
+    for (int i = 0; i + 1 < c.n; ++i) {
+        const std::int64_t m = pente(i);
+        if (m == 0) {
+            c.t[i] = 0;
+            c.t[i + 1] = 0;
+            continue;
+        }
+        const std::int64_t a =
+            static_cast<std::int64_t>(c.t[i]) * 1000 / m; // pente de départ / pente de l'intervalle, x 1000
+        const std::int64_t b = static_cast<std::int64_t>(c.t[i + 1]) * 1000 / m; // idem à l'arrivée
+        const std::int64_t s = a * a + b * b;                                    // x 1e6
+        if (s > 9000000) { // a² + b² > 9 : on ramène le couple sur le cercle de rayon 3
+            const std::int64_t r = detail::racine_entiere(s); // racine x 1000
+            c.t[i] = static_cast<int>(c.t[i] * 3000LL / r);
+            c.t[i + 1] = static_cast<int>(c.t[i + 1] * 3000LL / r);
+        }
+    }
+}
+
 // Les points doivent être rangés par x croissant (au plus COURBE_MAX ; les suivants sont ignorés).
 constexpr CourbeMonotone courbe_monotone(const Pt *pts, int n) noexcept {
     CourbeMonotone c;
-    if (pts == nullptr || n <= 0)
-        return c;
-    c.n = n < COURBE_MAX ? n : COURBE_MAX;
-    for (int i = 0; i < c.n; ++i)
-        c.p[i] = pts[i];
-    if (c.n < 2)
-        return c;
-    std::int64_t m[COURBE_MAX] = {};
-    for (int i = 0; i + 1 < c.n; ++i) {
-        const std::int64_t dx = c.p[i + 1].x - c.p[i].x;
-        m[i] = dx > 0 ? detail::div_arrondi(static_cast<std::int64_t>(c.p[i + 1].y - c.p[i].y) * 1000, dx) : 0;
-    }
-    std::int64_t t[COURBE_MAX] = {};
-    t[0] = m[0];
-    t[c.n - 1] = m[c.n - 2];
-    for (int i = 1; i + 1 < c.n; ++i)
-        t[i] = (m[i - 1] * m[i] <= 0) ? 0 : detail::div_arrondi(m[i - 1] + m[i], 2);
-    for (int i = 0; i + 1 < c.n; ++i) {
-        if (m[i] == 0) {
-            t[i] = 0;
-            t[i + 1] = 0;
-            continue;
-        }
-        const std::int64_t a = t[i] * 1000 / m[i];     // pente de départ / pente de l'intervalle, x 1000
-        const std::int64_t b = t[i + 1] * 1000 / m[i]; // idem à l'arrivée
-        const std::int64_t s = a * a + b * b;          // x 1e6
-        if (s > 9000000) {                             // a² + b² > 9 : on ramène le couple sur le cercle de rayon 3
-            const std::int64_t r = detail::racine_entiere(s); // racine x 1000
-            t[i] = t[i] * 3000 / r;
-            t[i + 1] = t[i + 1] * 3000 / r;
-        }
-    }
-    for (int i = 0; i < c.n; ++i)
-        c.t[i] = static_cast<int>(t[i]);
+    construire_courbe(c, pts, n);
     return c;
 }
 

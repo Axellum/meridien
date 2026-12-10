@@ -52,6 +52,7 @@ constexpr void vider_previsions(visuel::Previsions &p) noexcept {
         p.serie_nuages_moyens_pct[i] = visuel::PCT_INCONNU;
         p.serie_nuages_hauts_pct[i] = visuel::PCT_INCONNU;
         p.serie_lumiere_wm2[i] = static_cast<std::int16_t>(visuel::INCONNU);
+        p.serie_temp_dix[i] = static_cast<std::int16_t>(visuel::INCONNU_DIX);
     }
     p.nb_proche = 0;
     p.proche_debut_s = 0;

@@ -17,6 +17,7 @@
 
 #include "ecran/accueil.hpp"
 #include "ecran/accueil_frises.hpp"
+#include "ecran/courbe_jours.hpp"
 #include "ecran/frises_glisse.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ui_meteo_dessin.h"
@@ -100,6 +101,10 @@ void petit_soleil(const dz::Pinceau &pc, int cx, int cy, int r, std::uint32_t rg
 inline constexpr int SANS_ANCRE = INT32_MIN;
 void trace_courbe(const dz::Pinceau &pc, const accueil::CourbeMonotone &c, std::uint32_t rgb, int epaisseur, int pas,
                   int ancre = SANS_ANCRE);
+// La courbe unique des jours (une heure par point, ADR-0036) : les mêmes traits, posés seulement entre `x_debut` et `x_fin` (la
+// courbe d'une bande va bien au-delà de la frise) ; un trait est le même quelles que soient les bornes.
+void trace_courbe(const dz::Pinceau &pc, const courbe_jours::Courbe &c, std::uint32_t rgb, int epaisseur, int pas,
+                  int ancre, int x_debut, int x_fin);
 // Un point de courbe : un disque du fond cerclé de la couleur du texte (l'esquisse).
 void point_cercle(const dz::Pinceau &pc, int cx, int cy, int r, int epaisseur, std::uint32_t fond, std::uint32_t bord);
 
@@ -146,9 +151,12 @@ struct VoileCuit {
 // l'image de `v` (PSRAM), refaite seulement quand ce qu'il montre change (ui_frises.cpp le détaille).
 void voile_entre(const dz::Pinceau &pc, const accueil::CourbeMonotone &haut, const accueil::CourbeMonotone &bas,
                  int x_debut, int x_fin, int pas, const DegradeGlobal &d, VoileCuit &v);
+void voile_entre(const dz::Pinceau &pc, const courbe_jours::Courbe &haut, const accueil::CourbeMonotone &bas,
+                 int x_debut, int x_fin, int pas, const DegradeGlobal &d, VoileCuit &v);
 // Rend l'image d'un voile (reconstruction de l'accueil, fermeture d'une page) et remet `v` à zéro.
 void rendre_voile(VoileCuit &v);
-// Les images de voile allouées et pas encore rendues, toutes pages confondues (l'accueil en a 2 au plus).
+// Les images de voile allouées et pas encore rendues, toutes pages confondues (l'accueil en a 2 au plus ; l'accueil B 3, avec la
+// courbe unique des jours, ADR-0036).
 int images_voile();
 
 // ---- en-tête des pages pleines -------------------------------------------------------------------------------------------------
@@ -247,6 +255,18 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
                      const char (*etiquette)[16], const RangsHeures &r, int k_pm, const visuel::ThemePrincipal &t,
                      const PaletteFrises &p, const PolicesFrise &f, Parties parties = Parties::Tout);
 
+// La courbe unique des jours posée pour une géométrie (ADR-0036) : ses points à l'écran (un par heure de la série), la courbe, la
+// place et le texte de ses étiquettes. À l'appelant, en PSRAM (≈ 10 Ko) : une par géométrie qui dessine la courbe (la frise, une
+// tranche de la bande du calque).
+struct TraceJours {
+    accueil::Pt points[courbe_jours::POINTS_MAX];
+    courbe_jours::Courbe courbe;
+    courbe_jours::Boite etiquette[courbe_jours::TOURNANTS_MAX];
+    bool gardee[courbe_jours::TOURNANTS_MAX] = {};
+    char texte[courbe_jours::TOURNANTS_MAX][16] = {}; // 16 comme les autres étiquettes (GCC voit un int)
+    int rang[courbe_jours::TOURNANTS_MAX] = {};       // le sommet ou le creux (Serie::tournant) de chaque étiquette
+};
+
 struct GeoJours {
     Boite b;
     int n = 0;
@@ -255,6 +275,14 @@ struct GeoJours {
     int y_min[frises::COLONNES_JOURS_MAX] = {};
     accueil::CourbeMonotone haut, bas; // vides si une seule valeur connue
     int ancre = SANS_ANCRE; // la grille des traits des courbes (trace_courbe) ; posée par le calque du glissé
+    // La courbe unique (ADR-0036) : la série de la frise (ses heures, ses nuits) quand elle a une courbe, sinon nulle (les deux
+    // courbes d'avant, au pixel) ; sa trace si cette géométrie la dessine. `haut` et `bas` ne passent alors que par les jours
+    // qu'elle ne traverse pas. `premiere` : le rang dans la série de la colonne 0. Les étiquettes
+    // restent entre `etiquettes_x_min` et `etiquettes_x_max` : la frise (la bande entière pour une tranche du calque, mode A).
+    const courbe_jours::Serie *serie = nullptr;
+    TraceJours *trace = nullptr;
+    int premiere = 0;
+    int etiquettes_x_min = 0, etiquettes_x_max = 0;
 };
 
 // La première colonne est aujourd'hui : le jour local (au fuseau) qui contient `maintenant_s`. Faux sans heure sûre (0).
@@ -262,15 +290,34 @@ bool premier_est_aujourdhui(const ColonneJour *c, int n, std::int64_t maintenant
 // Le nom de chaque colonne : « Auj. » pour aujourd'hui, sinon « Jeu 10 » (jour court de la langue, capitale, quantième local).
 void nommer_jours(const ColonneJour *c, int n, bool premier_aujourdhui, const heure::Fuseau &fuseau, char (*nom)[16]);
 
-GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm);
-GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm, const Fenetre &f);
+// Toutes les colonnes, à l'échelle de toutes (courbe_jours::echelle_de_colonne : les extrêmes des heures des jours que la courbe
+// unique traverse, la maximale et la minimale des autres).
+GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm,
+                         const courbe_jours::Serie *serie = nullptr, TraceJours *trace = nullptr);
+// `serie` (courbe_jours::preparer, avec une courbe) : sur les jours qu'elle traverse (courbe_jours::sur_la_courbe), la courbe unique
+// remplace les maximales et les minimales ; les jours suivants gardent les leurs. Elle est posée dans `trace` (si non nulle) sur
+// TOUTE la série, aux bords de la bande (glisse::bord) décalés comme la fenêtre : la même courbe d'une fenêtre, d'une tranche ou
+// d'un décalage à l'autre. Son échelle : `f.echelle`.
+GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm, const Fenetre &f,
+                         const courbe_jours::Serie *serie = nullptr, TraceJours *trace = nullptr);
 // `premier_aujourdhui` : la première colonne est aujourd'hui (cadre de l'accent).
 void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui, const RangsJours &r,
                   int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t, const PaletteFrises &p);
-// `nom[i]` : « Auj. », « Jeu 10 ». Le voile entre les deux courbes est posé par l'appelant (il garde l'image cuite).
+// `nom[i]` : « Auj. », « Jeu 10 ». Le voile entre les deux courbes (ou sous la courbe unique : voile_courbe_jours) est posé par
+// l'appelant (il garde l'image cuite). La courbe unique : ses traits entre les bords de la fenêtre, un point et la température à
+// chaque sommet et chaque creux (au-dessus, au-dessous), les étiquettes rangées sans se chevaucher.
 void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui,
                     const char (*nom)[16], const RangsJours &r, int k_pm, const visuel::ThemePrincipal &t,
                     const PaletteFrises &p, const PolicesFrise &f, Parties parties = Parties::Tout);
+
+// Le voile sous la courbe unique de `g` (sa couleur, 26 % au haut de l'échelle, rien 26 unités sous son bas : la planche), de
+// `x_debut` à `x_fin` bornés à la courbe, en bandes de `pas` pixels ; cuit dans `v`. Rien sans courbe unique tracée.
+void voile_courbe_jours(const dz::Pinceau &pc, const GeoJours &g, const RangsJours &r, int k_pm, const PaletteFrises &p,
+                        int x_debut, int x_fin, int pas, VoileCuit &v);
+// La courbe unique est-elle tracée dans `g` ?
+inline bool a_courbe_unique(const GeoJours &g) {
+    return g.serie != nullptr && g.trace != nullptr && g.trace->courbe.n >= 2;
+}
 
 // Une longueur de l'esquisse (unités de la 7B) -> pixels.
 inline int u(float unites, int k_pm) {

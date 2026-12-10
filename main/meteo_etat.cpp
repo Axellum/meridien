@@ -44,7 +44,7 @@ struct Etat {
     ecran::meteo::HistoPression histo;     // pressions mesurées, pour la tendance sur 3 h (~170 octets, RAM interne)
     ecran::meteo::fournisseurs::Famille
         origine; // le service qui a donné la météo publiée (Vigie, MET Norway, NWS, Open-Meteo)
-    // Prévisions riches du nouvel accueil (ADR-0031), 7 800 octets en PSRAM, allouées à la première publication ; nul si la PSRAM
+    // Prévisions riches du nouvel accueil (ADR-0031), 8 472 octets en PSRAM, allouées à la première publication ; nul si la PSRAM
     // manque (pas de repli en RAM interne : l'écran se rabat alors sur la météo du moment, il n'en perd rien).
     ecran::visuel::Previsions *previsions;
     char fournisseur[ecran::visuel::PREV_SOURCE_MAX]; // origine Vigie : le service relayé ; vide sinon

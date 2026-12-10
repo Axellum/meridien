@@ -57,6 +57,7 @@ struct PaletteFrises {
     Teinte cadre_vent, cadre_pression, cadre_humidite, cadre_nuages;
     std::uint32_t valeur_vent, valeur_pression, valeur_humidite;
     std::uint32_t jauge[5]; // la jauge de la pression, de la basse (rouge) à la haute (bleu)
+    Teinte nuit;            // la nuit derrière la courbe unique des jours, du coucher au lever (ADR-0036)
 };
 
 inline constexpr PaletteFrises PALETTE_SOMBRE = {
@@ -67,6 +68,7 @@ inline constexpr PaletteFrises PALETTE_SOMBRE = {
     {0x3DDC97, 18},  {0x6FE3B0, 140}, {0xFFA24D, 128},
     {0x58B4FF, 128}, {0xCBD5DF, 102}, 0x6FE3B0,
     0xFFA24D,        0x7FC4FF,        {0xFF6B5E, 0xFFA24D, 0xFFD25C, 0x7BE495, 0x58B4FF},
+    {0x0A1120, 77}, // 30 % : la planche validée
 };
 
 inline constexpr PaletteFrises PALETTE_CLAIRE = {
@@ -77,6 +79,7 @@ inline constexpr PaletteFrises PALETTE_CLAIRE = {
     {0x0E8F5F, 20},  {0x1B8A5A, 150}, {0xC25A00, 140},
     {0x1E6FD0, 140}, {0x4F5C6A, 110}, 0x1B8A5A,
     0xC25A00,        0x1E6FD0,        {0xC22F2F, 0xC25A00, 0xB07800, 0x2E9E55, 0x1E6FD0},
+    {0x12171C, 18}, // 7 % : la même ombre, à peine, sur un fond clair (pas d'esquisse claire)
 };
 
 constexpr int luminance(std::uint32_t rgb) noexcept {
@@ -89,7 +92,7 @@ constexpr const PaletteFrises &palette_de(const visuel::ThemePrincipal &t) noexc
 }
 
 // La palette d'une météo périmée : toutes les teintes de données grisées comme le thème (accueil::griser, mêlées au fond de la carte
-// `fond` ; les rôles du thème le sont par accueil::theme_grise) ; le verre, son filet, le creux des points et le texte des pastilles
+// `fond` ; les rôles du thème le sont par accueil::theme_grise) ; le verre, son filet, le creux des points, la nuit et le texte des pastilles
 // pleines ne changent pas.
 constexpr PaletteFrises palette_grisee(const PaletteFrises &p, std::uint32_t fond) noexcept {
     PaletteFrises g = p;
