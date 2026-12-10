@@ -160,6 +160,25 @@ CHEMINS = (
             "ecran::principal::sur_dessin_fond_b(_lv_event_t*)",
         ),
     ),
+    # La commande série « frises » (mesure_frises.cpp), lancée par lv_async_call : le doigt simulé par le vrai chemin du glissé, puis
+    # chaque repeint qu'elle force (lv_refr_now) avec les dessins de l'accueil.
+    Chemin(
+        "tâche LVGL, mesure « frises » (doigt simulé)",
+        "lvgl",
+        ("lvgl_port_task", "lv_timer_handler", "ecran::(anonymous namespace)::mesurer(void*)"),
+    ),
+    Chemin(
+        "tâche LVGL, mesure « frises » (repeint)",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_timer_handler",
+            "ecran::(anonymous namespace)::mesurer(void*)",
+            "lv_refr_now",
+            "lv_event_send",
+            "ecran::principal::sur_dessin(_lv_event_t*)",
+        ),
+    ),
 )
 
 _FONCTION = re.compile(r"^([0-9a-f]{8}) <([^>]+)>:$")

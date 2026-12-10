@@ -1,6 +1,7 @@
 // Commande série « frises » (mesure_frises.h) : chaque mode repeint une frise 24 fois de suite par lv_refr_now et chronomètre chaque
 // passage (rendu, copie des zones vers l'autre tampon d'image et attente de la fin du balayage sur la 7B : le temps qu'un mouvement
-// coûterait vraiment). Rien ne tourne tant que la commande n'est pas tapée.
+// coûterait vraiment). Le mode « glisse » passe par le vrai chemin du glissé (doigt simulé) ; « calque_*_couvrant » est un calque qui
+// cache la frise. Rien ne tourne tant que la commande n'est pas tapée.
 #include "mesure_frises.h"
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "lvgl.h"
+#include "src/core/lv_obj_event_private.h" // le résultat du test de couverture (l'API publique ne sait que l'affaiblir)
 #include "ui_principal.h"
 
 namespace ecran {
@@ -18,8 +20,12 @@ namespace ecran {
 namespace {
 
 const char *TAG = "frises";
-constexpr int kPas = 24;     // passages par mode
-constexpr int kDecalage = 9; // pixels de déplacement du calque par passage
+constexpr int kPas = 24;           // passages par mode
+constexpr int kDecalage = 9;       // pixels de déplacement du calque (ou du doigt) par passage
+constexpr int kGestes = 4;         // glissés simulés par frise
+constexpr int kAllers = 3;         // mouvements vers la gauche par glissé, puis autant pour revenir
+constexpr int kAuDelaDuSeuil = 48; // premier mouvement du doigt : au-delà du seuil de glissement à toute taille
+static_assert(kGestes * 2 * kAllers == kPas, "autant de mouvements que de passages des autres modes");
 
 void journal(const char *frise, const char *mode, std::int64_t *v, int n) {
     std::sort(v, v + n);
@@ -44,9 +50,22 @@ void repeints(lv_display_t *d, lv_obj_t *ecran, const lv_area_t &a, const char *
     journal(frise, mode, v, kPas);
 }
 
+// Une image opaque se déclare couvrante : LVGL ne repeint plus ce qu'elle cache (sans cela, lv_image ne couvre jamais rien : le
+// test de lv_obj échoue sur son fond transparent et celui de l'image ne le rétablit pas).
+void couvrir(lv_event_t *e) {
+    auto *info = static_cast<lv_cover_check_info_t *>(lv_event_get_param(e));
+    lv_area_t c;
+    lv_obj_get_coords(static_cast<lv_obj_t *>(lv_event_get_current_target(e)), &c);
+    const lv_area_t &a = *info->area;
+    if (info->res != LV_COVER_RES_MASKED && a.x1 >= c.x1 && a.y1 >= c.y1 && a.x2 <= c.x2 && a.y2 <= c.y2) {
+        info->res = LV_COVER_RES_COVER;
+    }
+}
+
 // Un calque : une image de la frise, deux fois plus large, déplacée de kDecalage pixels à chaque passage dans un cadre qui la coupe.
+// `couvrant` : l'image (opaque) cache la frise, qui n'est plus repeinte dessous ; sinon la frise est repeinte sous elle.
 void calque(lv_display_t *d, lv_obj_t *ecran, const lv_area_t &a, const char *frise, lv_color_format_t cf,
-            const char *mode) {
+            bool couvrant, const char *mode) {
     const int w = lv_area_get_width(&a);
     const int h = lv_area_get_height(&a);
     lv_draw_buf_t *image =
@@ -79,6 +98,9 @@ void calque(lv_display_t *d, lv_obj_t *ecran, const lv_area_t &a, const char *fr
     lv_obj_t *img = lv_image_create(cadre);
     lv_image_set_src(img, image);
     lv_obj_set_pos(img, 0, 0);
+    if (couvrant) {
+        lv_obj_add_event_cb(img, couvrir, LV_EVENT_COVER_CHECK, nullptr);
+    }
     lv_refr_now(d); // le calque apparaît (coût d'apparition non compté)
     std::int64_t v[kPas];
     for (int i = 0; i < kPas; ++i) {
@@ -89,6 +111,48 @@ void calque(lv_display_t *d, lv_obj_t *ecran, const lv_area_t &a, const char *fr
     lv_obj_delete(cadre);
     lv_refr_now(d);
     lv_draw_buf_destroy(image);
+}
+
+// Le vrai glissé (ADR-0035), doigt simulé au milieu de la frise, kGestes fois : le geste reconnu (la carte recuite sans la frise et
+// le premier dessin), kAllers mouvements de kDecalage pixels vers la gauche puis autant pour revenir, et le lâcher (alignement, la
+// carte recuite avec la frise). Chaque temps compte le geste (géométrie et formes de la frise) ET le repeint qui suit.
+void glisse(lv_display_t *d, const lv_area_t &a, const char *frise, int indice) {
+    const int x0 = (a.x1 + a.x2) / 2;
+    const int y0 = (a.y1 + a.y2) / 2;
+    const int x_seuil = x0 - kAuDelaDuSeuil;
+    const int avant = ui_principal_decalage_frise(indice);
+    std::int64_t debuts[kGestes];
+    std::int64_t mouvements[kPas];
+    std::int64_t levers[kGestes];
+    int n = 0;
+    for (int k = 0; k < kGestes; ++k) {
+        ui_principal_doigt_simule(0, x0, y0);
+        std::int64_t t0 = esp_timer_get_time();
+        const bool suit = ui_principal_doigt_simule(1, x_seuil, y0);
+        lv_refr_now(d);
+        debuts[k] = esp_timer_get_time() - t0;
+        if (!suit) {
+            ui_principal_doigt_simule(2, 0, 0);
+            ESP_LOGW(TAG, "FRISES %s glisse : la frise ne suit pas le doigt (pas plus de colonnes que sa fenêtre ?)",
+                     frise);
+            return;
+        }
+        for (int i = 1; i <= 2 * kAllers; ++i) {
+            const int pas = i <= kAllers ? i : 2 * kAllers - i; // 1, 2, 3, puis 2, 1, 0 : retour au point de départ
+            t0 = esp_timer_get_time();
+            ui_principal_doigt_simule(1, x_seuil - pas * kDecalage, y0);
+            lv_refr_now(d);
+            mouvements[n++] = esp_timer_get_time() - t0;
+        }
+        t0 = esp_timer_get_time();
+        ui_principal_doigt_simule(2, 0, 0);
+        lv_refr_now(d);
+        levers[k] = esp_timer_get_time() - t0;
+    }
+    journal(frise, "glisse_debut", debuts, kGestes);
+    journal(frise, "glisse_mouvement", mouvements, n);
+    journal(frise, "glisse_lever", levers, kGestes);
+    ESP_LOGI(TAG, "FRISES %s glisse decalage avant=%d apres=%d", frise, avant, ui_principal_decalage_frise(indice));
 }
 
 void mesurer(void *) {
@@ -111,6 +175,7 @@ void mesurer(void *) {
         ESP_LOGI(TAG, "FRISES %s rect x=%d y=%d w=%d h=%d", nom, static_cast<int>(a.x1), static_cast<int>(a.y1),
                  static_cast<int>(lv_area_get_width(&a)), static_cast<int>(lv_area_get_height(&a)));
         repeints(d, ecran, a, nom, "redessin_cuit");
+        glisse(d, a, nom, f);
         ui_principal_formes_en_direct(true);
         repeints(d, ecran, a, nom, "redessin_formes_directes");
         if (f == 1) {
@@ -119,8 +184,9 @@ void mesurer(void *) {
             ui_principal_voile_a_chaque_dessin(false);
         }
         ui_principal_formes_en_direct(false);
-        calque(d, ecran, a, nom, LV_COLOR_FORMAT_RGB565, "calque_rgb565_opaque");
-        calque(d, ecran, a, nom, LV_COLOR_FORMAT_ARGB8888, "calque_argb8888_fondu");
+        calque(d, ecran, a, nom, LV_COLOR_FORMAT_RGB565, false, "calque_rgb565_opaque");
+        calque(d, ecran, a, nom, LV_COLOR_FORMAT_ARGB8888, false, "calque_argb8888_fondu");
+        calque(d, ecran, a, nom, LV_COLOR_FORMAT_RGB565, true, "calque_rgb565_couvrant");
     }
     {
         std::int64_t v[4];

@@ -1934,4 +1934,16 @@ bool ui_principal_recuire_formes() {
     return cuire_formes_b();
 }
 
+bool ui_principal_doigt_simule(int phase, int x, int y) {
+    using namespace principal;
+    if (phase == 0) {
+        glisse_poser(x, y);
+    } else if (phase == 1) {
+        glisse_bouger(x, y);
+    } else {
+        glisse_lever();
+    }
+    return glisse_en_cours() && g.frise_en_mouvement != gl::Frise::Aucune;
+}
+
 } // namespace ecran

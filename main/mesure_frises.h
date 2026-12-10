@@ -4,8 +4,9 @@
 
 namespace ecran {
 
-// Lance la mesure dans la tâche LVGL (elle dure quelques secondes ; l'écran montre des formes en double et un motif d'essai
-// pendant ce temps, puis il est repeint). Les résultats sortent dans le journal, lignes « FRISES … ».
+// Lance la mesure dans la tâche LVGL (elle dure quelques secondes ; l'écran montre les frises qui glissent, des formes en double
+// et un motif d'essai pendant ce temps, puis il est repeint). Les résultats sortent dans le journal, lignes « FRISES … ». Les
+// frises reviennent à leur décalage de départ (ligne « glisse decalage avant=… apres=… »).
 void mesure_frises_lancer();
 
 } // namespace ecran

@@ -149,5 +149,8 @@ void ui_principal_formes_en_direct(bool oui);
 void ui_principal_voile_a_chaque_dessin(bool oui);
 // Recuit toutes les formes de l'accueil B dans l'image du fond (le coût d'un alignement qui les recuirait) ; faux sans image.
 bool ui_principal_recuire_formes();
+// Un doigt simulé, par le vrai chemin du glissé (celui du toucher, sans l'anneau ni l'ouverture d'une page) : `phase` 0 le pose en
+// (x, y), 1 le déplace en (x, y), 2 le lève. Vrai tant qu'une frise suit le doigt.
+bool ui_principal_doigt_simule(int phase, int x, int y);
 
 } // namespace ecran
