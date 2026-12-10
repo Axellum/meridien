@@ -1,7 +1,8 @@
-// Scène « toucher-heures » : le toucher de la frise des heures de l'accueil B (ADR-0032) ouvre la page « 72 heures » (ADR-0033), celui de
-// la frise des jours la page « 14 jours » (ADR-0034), et « ‹ Accueil » ramène l'accueil. La page « 14 jours » et sa colle
-// (main/ui_jours14.cpp, main/ui_jours14_ouvrir.cpp) sont compilées de la même façon, branchées comme dans ecran_principal.cpp
-// (ui_principal_sur_toucher_jours → ui_jours14_ouvrir). Tout est compilé tel quel : l'accueil (main/ui_principal*.cpp), la page (main/ui_ciel72.cpp) et SA
+// Scène « toucher-heures » : le toucher de la frise des heures de l'accueil B (ADR-0032) ouvre la page « 72 heures » (ADR-0033), celui
+// d'une colonne de la frise des jours la fenêtre de ce jour (ADR-0038), d'où « Les 14 jours › » ouvre la page « 14 jours » (ADR-0034) ;
+// « ‹ Accueil », la croix de la fenêtre ou un toucher hors de sa carte ramènent l'accueil. La fenêtre, la page « 14 jours » et leurs colles
+// (main/ui_jour*.cpp, main/ui_jours14*.cpp) sont compilées de la même façon, branchées comme dans ecran_principal.cpp
+// (ui_principal_sur_toucher_jours → ui_jour_ouvrir). Tout est compilé tel quel : l'accueil (main/ui_principal*.cpp), la page (main/ui_ciel72.cpp) et SA
 // COLLE DE L'APPAREIL (main/ui_ciel72_ouvrir.cpp : écran à part, chargé d'un coup, minuteur, fermeture). Le branchement est le même que
 // dans main/ecran_principal.cpp (ui_principal_sur_toucher_heures → ui_ciel72_ouvrir), à un détail près : le rappel passe par
 // noter_puis_ouvrir, qui retient le pointeur reçu avant d'appeler ui_ciel72_ouvrir, pour vérifier que ce sont bien les prévisions que
@@ -12,13 +13,16 @@
 //   - un appui sur une tuile, ou un glissé sur la frise, n'ouvre rien ;
 //   - un appui court sur la frise ouvre la page, une seule fois, avec le pointeur des prévisions de l'écran ;
 //   - « ‹ Accueil » recharge l'accueil et supprime la page ; une seconde ouverture marche comme la première ;
-//   - les mêmes règles pour la frise des jours et la page « 14 jours » ; un toucher d'une frise n'ouvre jamais la page de l'autre.
+//   - les mêmes règles pour la frise des jours et la fenêtre d'un jour, qui reçoit le jour de la colonne touchée ; un toucher d'une
+//     frise n'ouvre jamais la page de l'autre ;
+//   - « Les 14 jours › » ferme la fenêtre et ouvre la page « 14 jours », dont « ‹ Accueil » ramène l'accueil.
 // Variantes : « accueil » (l'accueil, rien touché : la référence), « ouverte » (l'image est la page ouverte par le toucher), « revenue »
 // (l'image est l'accueil après deux allers-retours : elle doit être identique au pixel à « accueil »), « jours-ouverte » et
-// « jours-revenue » (les mêmes avec la frise des jours et la page « 14 jours »).
+// « jours-revenue » (les mêmes avec la frise des jours et la fenêtre d'un jour, refermée par la croix puis par la marge), « jours-14j »
+// (la page « 14 jours » ouverte depuis la fenêtre) et « jours-14j-revenue » (l'accueil revenu de la page : identique à « accueil »).
 //
 // Directives lues par tools/rendu/rendre.py (une scène = ce seul fichier ; voir docs/outils.md) :
-// rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_principal_b.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_ciel72.cpp main/ui_ciel72_ouvrir.cpp main/ui_jours14.cpp main/ui_jours14_ouvrir.cpp
+// rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_principal_b.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_ciel72.cpp main/ui_ciel72_ouvrir.cpp main/ui_jours14.cpp main/ui_jours14_ouvrir.cpp main/ui_jour.cpp main/ui_jour_ouvrir.cpp
 // rendu-langues: fr en de nl es it tr
 // rendu-langues-defaut: fr
 // rendu-tailles: 1280x720 1024x600
@@ -33,11 +37,13 @@
 
 #include "banc.h"
 #include "ecran/accueil_b.hpp"
+#include "ecran/visuel_jour.hpp"
 #include "lvgl.h"
 #include "reseau.h"
 #include "scenes/scene_principal_donnees.hpp"
 #include "scenes/scene_principal_previsions.hpp"
 #include "ui_ciel72.h"
+#include "ui_jour.h"
 #include "ui_jours14.h"
 #include "ui_principal.h"
 #include "ui_ressources.h"
@@ -73,8 +79,9 @@ ecran::visuel::Previsions s_previsions;
 int g_ouvertures = 0;                                // combien de fois le toucher a demandé la page
 const ecran::visuel::Previsions *g_recues = nullptr; // le pointeur reçu à la dernière demande
 int g_pages_supprimees = 0;                          // LV_EVENT_DELETE des écrans de la page
-int g_ouvertures_jours = 0;                          // combien de fois le toucher a demandé la page « 14 jours »
+int g_ouvertures_jours = 0;                          // combien de fois le toucher a demandé la fenêtre d'un jour
 const ecran::visuel::Previsions *g_recues_jours = nullptr;
+int g_jour_recu = -2; // le jour (indice dans Previsions::jours) reçu à la dernière demande
 
 [[noreturn]] void echec(const char *quoi) {
     std::fprintf(stderr, "ECHEC de la scène « toucher-heures » (%s) : %s\n", g_variante, quoi);
@@ -94,10 +101,11 @@ void noter_puis_ouvrir(const ecran::visuel::Previsions *previsions) {
     ui_ciel72_ouvrir(previsions);
 }
 
-void noter_puis_ouvrir_jours(const ecran::visuel::Previsions *previsions) {
+void noter_puis_ouvrir_jours(const ecran::visuel::Previsions *previsions, int jour) {
     ++g_ouvertures_jours;
     g_recues_jours = previsions;
-    ui_jours14_ouvrir(previsions);
+    g_jour_recu = jour;
+    ui_jour_ouvrir(previsions, jour);
 }
 
 // Fait tourner les minuteurs (dont la lecture du doigt) et les suppressions différées, tout de suite.
@@ -172,16 +180,26 @@ void construire_accueil(const banc::Contexte &c, bool brancher) {
     lv_refr_now(nullptr);
 }
 
-// Le bouton « ‹ Accueil » de la page : le seul enfant cliquable de son écran.
-lv_obj_t *bouton_retour() {
+// Le `rang`-ième enfant cliquable (et visible) de l'écran affiché, ou nul. Sur une page, le premier est « ‹ Accueil » (le seul) ; sur la
+// fenêtre d'un jour, le premier est « Les 14 jours › », le second la croix.
+lv_obj_t *cliquable(int rang) {
     lv_obj_t *page = lv_screen_active();
+    int n = 0;
     for (uint32_t i = 0; i < lv_obj_get_child_count(page); ++i) {
         lv_obj_t *o = lv_obj_get_child(page, static_cast<int32_t>(i));
-        if (lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE) && !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) {
+        if (lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE) && !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN) && n++ == rang) {
             return o;
         }
     }
     return nullptr;
+}
+
+lv_obj_t *bouton_retour() { return cliquable(0); }
+
+void toucher_objet(lv_obj_t *o) {
+    lv_area_t zone;
+    lv_obj_get_coords(o, &zone);
+    toucher((zone.x1 + zone.x2) / 2, (zone.y1 + zone.y2) / 2);
 }
 
 // Un appui court sur la frise : la page doit s'ouvrir, avec les prévisions de l'écran.
@@ -199,29 +217,60 @@ void ouvrir_par_le_toucher(const ecran::accueil_b::Disposition &d, int attendues
     lv_refr_now(nullptr);
 }
 
-// Un appui court sur la frise des jours : la page « 14 jours » doit s'ouvrir, avec les prévisions de l'écran, et pas « 72 heures ».
-void ouvrir_jours_par_le_toucher(const ecran::accueil_b::Disposition &d, int attendues) {
+// Un appui court au milieu de la frise des jours : la fenêtre du jour de la colonne du milieu doit s'ouvrir, avec les prévisions de
+// l'écran, et pas « 72 heures ». La colonne du milieu est la (n / 2)-ième des n colonnes visibles ; son jour, le (n / 2)-ième jour pas
+// encore fini (jour::indice_de_colonne, testé dans test_visuel_jour.cpp).
+void ouvrir_jours_par_le_toucher(const banc::Contexte &c, const ecran::accueil_b::Disposition &d, int attendues) {
     const lv_point_t p = centre(d.jours);
     toucher(p.x, p.y);
     exiger(g_ouvertures_jours == attendues,
-           "un appui court sur la frise des jours n'a pas demandé la page « 14 jours » (ou l'a demandée deux fois)");
+           "un appui court sur la frise des jours n'a pas demandé la fenêtre du jour (ou l'a demandée deux fois)");
     exiger(g_ouvertures == 0, "un appui court sur la frise des jours a demandé la page « 72 heures »");
-    exiger(g_recues_jours == &s_previsions, "la page « 14 jours » n'a pas reçu les prévisions que l'écran affiche");
+    exiger(g_recues_jours == &s_previsions, "la fenêtre du jour n'a pas reçu les prévisions que l'écran affiche");
+    const int nj = ecran::jour::nombre_de_colonnes(s_previsions, c.instant_utc_s, 14);
+    const int visibles = nj < d.n_jours ? nj : d.n_jours;
+    exiger(g_jour_recu >= 0 &&
+               g_jour_recu == ecran::jour::indice_de_colonne(s_previsions, c.instant_utc_s, visibles / 2),
+           "la fenêtre n'a pas reçu le jour de la colonne touchée");
     lv_obj_t *page = lv_screen_active();
-    exiger(page != g_accueil, "la page « 14 jours » n'est pas l'écran affiché après le toucher");
-    exiger(bouton_retour() != nullptr, "la page « 14 jours » n'a pas de bouton « ‹ Accueil »");
+    exiger(page != g_accueil, "la fenêtre du jour n'est pas l'écran affiché après le toucher");
+    exiger(cliquable(0) != nullptr && cliquable(1) != nullptr,
+           "la fenêtre du jour n'a pas son bouton « Les 14 jours › » et sa croix");
     lv_obj_add_event_cb(page, compter_suppression, LV_EVENT_DELETE, nullptr);
     lv_refr_now(nullptr);
 }
 
 // « ‹ Accueil », touché du doigt : l'accueil revient, la page est supprimée.
 void revenir(int supprimees_attendues) {
-    lv_obj_t *b = bouton_retour();
-    lv_area_t zone;
-    lv_obj_get_coords(b, &zone);
-    toucher((zone.x1 + zone.x2) / 2, (zone.y1 + zone.y2) / 2);
+    toucher_objet(bouton_retour());
     exiger(lv_screen_active() == g_accueil, "« ‹ Accueil » n'a pas ramené l'accueil");
     exiger(g_pages_supprimees == supprimees_attendues, "l'écran de la page n'a pas été supprimé au retour");
+    lv_refr_now(nullptr);
+}
+
+// La fenêtre d'un jour refermée du doigt : par sa croix, ou par un toucher dans la marge (hors de la carte, à gauche).
+void fermer_fenetre(int supprimees_attendues, bool par_la_croix) {
+    if (par_la_croix) {
+        toucher_objet(cliquable(1));
+    } else {
+        toucher(4, lv_display_get_vertical_resolution(nullptr) / 2);
+    }
+    exiger(lv_screen_active() == g_accueil, par_la_croix ? "la croix de la fenêtre n'a pas ramené l'accueil"
+                                                         : "un toucher hors de la carte n'a pas ramené l'accueil");
+    exiger(g_pages_supprimees == supprimees_attendues, "l'écran de la fenêtre n'a pas été supprimé à la fermeture");
+    lv_refr_now(nullptr);
+}
+
+// « Les 14 jours › » : la fenêtre se ferme (supprimée) et la page « 14 jours » s'ouvre, avec son « ‹ Accueil ».
+void vers_14_jours(int supprimees_attendues) {
+    lv_obj_t *fenetre = lv_screen_active();
+    toucher_objet(cliquable(0));
+    lv_obj_t *page = lv_screen_active();
+    exiger(page != fenetre && page != g_accueil, "« Les 14 jours › » n'a pas ouvert la page « 14 jours »");
+    exiger(g_pages_supprimees == supprimees_attendues,
+           "la fenêtre n'a pas été supprimée en ouvrant la page « 14 jours »");
+    exiger(bouton_retour() != nullptr, "la page « 14 jours » n'a pas de bouton « ‹ Accueil »");
+    lv_obj_add_event_cb(page, compter_suppression, LV_EVENT_DELETE, nullptr);
     lv_refr_now(nullptr);
 }
 
@@ -276,13 +325,13 @@ void jours_ouverte(const banc::Contexte &c) {
     const lv_point_t tuile = centre(d.tuiles[ecran::accueil_b::T_VENT]);
     toucher(tuile.x, tuile.y);
     exiger(g_ouvertures_jours == 0 && lv_screen_active() == g_accueil,
-           "un appui sur une tuile a ouvert la page « 14 jours »");
+           "un appui sur une tuile a ouvert la fenêtre d'un jour");
     const lv_point_t j = centre(d.jours);
     glisser(j.x - d.jours.w / 4, j.y, d.jours.w / 2);
     exiger(g_ouvertures_jours == 0 && g_ouvertures == 0 && lv_screen_active() == g_accueil,
            "un glissé sur la frise des jours a ouvert une page");
 
-    ouvrir_jours_par_le_toucher(d, 1);
+    ouvrir_jours_par_le_toucher(c, d, 1);
     std::fprintf(stderr, "toucher-heures (%s) : %d police(s) partagée(s) après l'ouverture\n", g_variante,
                  ecran::ressources::nombre_polices());
 }
@@ -291,9 +340,24 @@ void jours_revenue(const banc::Contexte &c) {
     g_variante = "jours-revenue";
     construire_accueil(c, true);
     const ecran::accueil_b::Disposition d = disposition(c);
-    ouvrir_jours_par_le_toucher(d, 1);
-    revenir(1);
-    ouvrir_jours_par_le_toucher(d, 2);
+    ouvrir_jours_par_le_toucher(c, d, 1);
+    fermer_fenetre(1, true);
+    ouvrir_jours_par_le_toucher(c, d, 2);
+    fermer_fenetre(2, false);
+}
+
+void jours_14j(const banc::Contexte &c) {
+    g_variante = "jours-14j";
+    construire_accueil(c, true);
+    ouvrir_jours_par_le_toucher(c, disposition(c), 1);
+    vers_14_jours(1);
+}
+
+void jours_14j_revenue(const banc::Contexte &c) {
+    g_variante = "jours-14j-revenue";
+    construire_accueil(c, true);
+    ouvrir_jours_par_le_toucher(c, disposition(c), 1);
+    vers_14_jours(1);
     revenir(2);
 }
 
@@ -304,8 +368,11 @@ const Scene kScenes[] = {
     {"accueil", "Accueil B de l'esquisse, rien touché (la référence de « revenue »)", accueil},
     {"ouverte", "La page « 72 heures » ouverte par un appui court sur la frise des heures", ouverte},
     {"revenue", "L'accueil après deux allers-retours vers la page « 72 heures »", revenue},
-    {"jours-ouverte", "La page « 14 jours » ouverte par un appui court sur la frise des jours", jours_ouverte},
-    {"jours-revenue", "L'accueil après deux allers-retours vers la page « 14 jours »", jours_revenue},
+    {"jours-ouverte", "La fenêtre d'un jour ouverte par un appui court sur une colonne de la frise des jours",
+     jours_ouverte},
+    {"jours-revenue", "L'accueil après deux allers-retours vers la fenêtre (la croix, puis la marge)", jours_revenue},
+    {"jours-14j", "La page « 14 jours » ouverte par « Les 14 jours › » de la fenêtre", jours_14j},
+    {"jours-14j-revenue", "L'accueil revenu de la page « 14 jours » ouverte depuis la fenêtre", jours_14j_revenue},
 };
 const std::size_t kNombreScenes = sizeof kScenes / sizeof kScenes[0];
 } // namespace banc

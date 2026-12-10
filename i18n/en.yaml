@@ -701,3 +701,22 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 # --- Écran : la page 14 jours, quatorze colonnes de jours (09/12/2026 ; « %d jours » quand la source en donne moins) ---
 "14 jours": "14 days"
 "%d jours": "%d days"
+
+# --- Écran : la fenêtre d'un jour (ADR-0038, 10/12/2026 ; « connue par %d h » : le pas de la source quand il dépasse l'heure) ---
+"Les %d jours ›": "%d days ›"
+"prévision heure par heure": "hour-by-hour forecast"
+"prévision par %d h (la source ne donne pas plus fin)": "forecast in %d h steps (the source gives nothing finer)"
+"prévision heure par heure jusqu'à %s, puis par %d h": "hour-by-hour forecast until %s, then in %d h steps"
+"prévision par %d h jusqu'à %s, puis par %d h": "forecast in %d h steps until %s, then %d h"
+"pas de détail heure par heure": "no hour-by-hour detail"
+"%s h de soleil": "%s h of sunshine"
+"de soleil": "of sunshine"
+"de soleil · UV %d": "of sunshine · UV %d"
+"pas de pluie": "no rain"
+"moins de 0,5 mm": "under 0.5 mm"
+"connue par %d h": "known in %d h steps"
+"%d h de pluie": "%d h of rain"
+"cumul du jour": "daily total"
+"vent le plus fort": "strongest wind"
+"à %s": "at %s"
+"min · max": "min · max"
