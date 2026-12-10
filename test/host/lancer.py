@@ -274,6 +274,7 @@ from mutations_accueil_bande_pluie import MUTATIONS_ACCUEIL_BANDE_PLUIE  # noqa:
 from mutations_accueil_b import MUTATIONS_ACCUEIL_B  # noqa: E402  (accueil B : mise en page aux quatre tailles, rangée des pastilles)
 from mutations_accueil_frises import MUTATIONS_ACCUEIL_FRISES  # noqa: E402  (accueil B : pluie, lueur, nuages, lumière, pluie de l'heure, colonnes)
 from mutations_frises_glisse import MUTATIONS_FRISES_GLISSE  # noqa: E402  (accueil B : glissé des frises, butées, alignement, geste, retour, ancre, échelle)
+from mutations_frises_calque import MUTATIONS_FRISES_CALQUE  # noqa: E402  (accueil B : calque du glissé, tranches de la bande, coins du verre)
 from mutations_accueil_cartes import MUTATIONS_ACCUEIL_CARTES  # noqa: E402  (mode automatique : composition de l'écran, carte pluie, bandeau d'alerte agrandi)
 from mutations_accueil_epinglage import MUTATIONS_ACCUEIL_EPINGLAGE  # noqa: E402  (réglage « Profil » : Auto ou épinglé, de la page au pilote)
 from mutations_accueil_pilote import MUTATIONS_ACCUEIL_PILOTE  # noqa: E402  (mode automatique : mesures, gel sous le doigt, lieu, phrases de la pastille)
@@ -364,6 +365,7 @@ MUTATIONS += MUTATIONS_ACCUEIL_BANDE_PLUIE
 MUTATIONS += MUTATIONS_ACCUEIL_B
 MUTATIONS += MUTATIONS_ACCUEIL_FRISES
 MUTATIONS += MUTATIONS_FRISES_GLISSE
+MUTATIONS += MUTATIONS_FRISES_CALQUE
 MUTATIONS += MUTATIONS_ACCUEIL_EPINGLAGE
 MUTATIONS += MUTATIONS_NVS_SECURITE
 MUTATIONS += MUTATIONS_GRANDEURS
