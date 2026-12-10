@@ -215,6 +215,7 @@ struct GeoHeures {
     int n = 0;
     int bord[frises::COLONNES_HEURES_MAX + 1] = {};
     int y_temp[frises::COLONNES_HEURES_MAX] = {}; // INT32_MIN : température inconnue
+    int y_avant = 0; // l'ordonnée des points d'avant (Fenetre::avant_temp_dix), INT32_MIN : aucun
     accueil::CourbeMonotone courbe;
     int ancre = SANS_ANCRE; // la grille des traits de la courbe (trace_courbe) ; posée par le calque du glissé
 };
@@ -231,6 +232,11 @@ struct Fenetre {
     int n_visibles = 1;
     int decalage = 0;
     glisse::Etendue echelle;
+    // À gauche de la première colonne, hors de la boîte : la colonne « maintenant » de l'accueil B. La courbe des températures part de
+    // ces deux points (abscisses en pixels de l'écran, croissantes, à la température `avant_temp_dix`, sur `echelle`) : elle entre
+    // dans la colonne « maintenant », qui en dessine sa part. INCONNU_DIX : aucun, la courbe commence à la première colonne.
+    int avant_x[2] = {0, 0};
+    int avant_temp_dix = visuel::INCONNU_DIX;
 };
 GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const RangsHeures &r, int k_pm,
                            const Fenetre &f);

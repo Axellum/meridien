@@ -8,10 +8,10 @@
 //
 //   paysage                                       portrait
 //   +-- maintenant --+-- heures -------------+     +-- maintenant (lieu, alerte, heure, météo) --+
-//   | lieu    alerte | pluie | 11 h 12 h ... |     | vent      | pression                         |
-//   | 10:40  mercredi|  de   |               |     | humidité  | nuages                           |
-//   | 11°  Averse    | l'heure               |     | soleil (arc, lever, coucher, lune)           |
-//   | (pastilles)    +-----------------------+     | pluie de l'heure | 11 h 12 h ...             |
+//   | lieu    alerte | 10 h 40 | 11 h 12 h ..|     | vent      | pression                         |
+//   | 10:40  mercredi| (pluie  |             |     | humidité  | nuages                           |
+//   | 11°  Averse    | par 5 min)            |     | soleil (arc, lever, coucher, lune)           |
+//   | (pastilles)    +-----------------------+     | 10 h 40 | 11 h 12 h ...                      |
 //   +-- vent --+ pression +-- 7 jours -------+     | 7 jours                                     |
 //   | humidité | nuages   |                  |     +---------------------------------------------+
 //   +-- soleil ----------+                   |
@@ -45,6 +45,11 @@ inline constexpr int RANGEE_PASTILLES = 34; // unités ajoutées à la carte du 
 inline constexpr int PAS_RANGEE = 32;       // une rangée de plus : 26 unités de pastille et 6 d'écart
 inline constexpr int MAX_RANGEES = 2;
 inline constexpr int COLONNE_HEURE = 52; // largeur visée d'une colonne d'heure, en unités
+// La colonne « maintenant » (la première heure, de maintenant à + 1 h, avec la pluie par 5 min) : 128 unités de cadre, puis un écart de
+// 3 unités jusqu'à la frise, DANS la zone de la colonne pour que la courbe des températures y passe sans trou (choix d'Axel du
+// 10/12/2026, esquisse P2 ; elle faisait 156 unités et se tenait à part, 6 unités avant la frise).
+inline constexpr int COLONNE_MAINTENANT = 128;
+inline constexpr int ECART_MAINTENANT = 3;
 inline constexpr int NB_JOURS = 7;
 
 enum Tuile : int { T_VENT, T_PRESSION, T_HUMIDITE, T_NUAGES, T_NOMBRE };
@@ -62,9 +67,10 @@ struct Disposition {
     Rect tuiles[T_NOMBRE];
     Rect bloc_tuiles; // les quatre tuiles ensemble : la grande carte d'une alerte orange ou rouge s'y pose
     Rect soleil;
-    Rect heures;  // la carte de la frise des heures
-    Rect colonne; // la colonne « maintenant » (la pluie de l'heure), dans la carte des heures
-    Rect frise;   // les colonnes d'heures, à droite de la colonne « maintenant »
+    Rect heures; // la carte de la frise des heures
+    Rect
+        colonne; // la colonne « maintenant » (la première heure et sa pluie) et l'écart qui la sépare de la frise, qu'elle touche
+    Rect frise; // les colonnes d'heures, à droite de la colonne « maintenant »
     int n_heures = 0;
     Rect jours;
     int n_jours = NB_JOURS;
@@ -147,8 +153,8 @@ constexpr Disposition disposer(int largeur, int hauteur, int rangees) noexcept {
         }
         d.soleil = bords(u(12), u(392 + extra), u(312), B, k);
         d.heures = bords(u(324), u(12), R, u(212), k);
-        d.colonne = bords(u(328), u(16), u(484), u(208), k);
-        const std::int64_t x0 = u(490);
+        const std::int64_t x0 = u(328 + COLONNE_MAINTENANT + ECART_MAINTENANT);
+        d.colonne = bords(u(328), u(16), x0, u(208), k);
         const std::int64_t x1 = R - u(4);
         d.frise = bords(x0, u(16), x1, u(208), k);
         d.n_heures = detail::colonnes(x1 - x0);
@@ -171,8 +177,8 @@ constexpr Disposition disposer(int largeur, int hauteur, int rangees) noexcept {
         }
         d.soleil = bords(u(12), u(320 + dec), R, u(430 + dec), k);
         d.heures = bords(u(12), u(438 + dec), R, u(638 + dec), k);
-        d.colonne = bords(u(16), u(442 + dec), u(156), u(634 + dec), k);
-        const std::int64_t x0 = u(162);
+        const std::int64_t x0 = u(16 + COLONNE_MAINTENANT + ECART_MAINTENANT);
+        d.colonne = bords(u(16), u(442 + dec), x0, u(634 + dec), k);
         const std::int64_t x1 = R - u(4);
         d.frise = bords(x0, u(442 + dec), x1, u(634 + dec), k);
         d.n_heures = detail::colonnes(x1 - x0);

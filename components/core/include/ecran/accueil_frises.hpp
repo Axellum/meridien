@@ -194,8 +194,8 @@ constexpr int sommet_lumiere(std::int64_t midi_s, double latitude_deg, double lo
 // ---- la pluie de l'heure (colonne « maintenant ») -------------------------------------------------------------------------
 //
 // À partir des intensités de la pluie proche (pas de 5 min du radar, ou de 15 min des modèles) : la fenêtre de l'heure qui commence
-// au pas en cours, ce qu'il faut dire (« Il pleut », « Pluie dans 20 min », « Pas de pluie dans l'heure »), la force du pas en cours
-// et l'heure où la pluie s'arrête. Un pas inconnu n'est ni sec ni pluvieux : il coupe la recherche de la fin (on ne dit pas qu'une
+// au pas en cours, ce qu'il faut dire (« Il pleut », « Pluie dans 20 min », ou pas de pluie dans l'heure : la colonne n'écrit alors
+// rien, amendement du 10/12/2026 de l'ADR-0032), la force du pas en cours et l'heure où la pluie s'arrête. Un pas inconnu n'est ni sec ni pluvieux : il coupe la recherche de la fin (on ne dit pas qu'une
 // pluie finit sur un trou de données).
 
 inline constexpr int HEURE_S = 3600;
@@ -358,6 +358,42 @@ struct ColonneJour {
     int pluie_cent_mm_h[24] = {};
 };
 
+namespace detail_colonnes {
+
+// Une heure des prévisions riches -> sa colonne. `a_etages` : les prévisions donnent des étages de nuages (sinon la couverture totale).
+constexpr ColonneHeure colonne_de(const visuel::HeureFrise &h, bool a_etages, const Lieu &lieu) noexcept {
+    ColonneHeure c;
+    c.instant_s = h.instant_s;
+    c.temp_dix = h.temp_dix;
+    c.code = h.code;
+    c.jour = h.jour != 0; // inconnu : de jour (la lueur grise d'un ciel sans soleil connu)
+    c.nuages_pct[0] = h.nuages_hauts_pct;
+    c.nuages_pct[1] = h.nuages_moyens_pct;
+    c.nuages_pct[2] = h.nuages_bas_pct;
+    c.couverture_pct = static_cast<std::int8_t>(visuel::couche_de_nuages_pct(h, a_etages)); // INCONNU (-1) ou 0..100
+    c.soleil_pm = soleil_de_l_heure(h.lumiere_wm2, h.instant_s, lieu);
+    c.lumiere_wm2 = h.lumiere_wm2;
+    c.pluie_cent_mm_h = h.pluie_cent_mm; // un cumul d'une heure EST une intensité moyenne en mm/h
+    c.vent_dix_kmh = h.vent_dix_kmh;
+    c.rafales_dix_kmh = h.rafales_dix_kmh;
+    c.direction_deg = h.direction_deg;
+    return c;
+}
+
+// Une heure de la météo de l'accueil -> sa colonne (sans nuages, lumière ni vent).
+constexpr ColonneHeure colonne_de(const visuel::HeurePrevue &h) noexcept {
+    ColonneHeure c;
+    c.instant_s = h.instant_s;
+    c.temp_dix = h.temp_dix;
+    c.code = h.code;
+    c.jour = h.jour;
+    c.soleil_pm = soleil_du_code(h.code);
+    c.pluie_cent_mm_h = visuel::connu(h.pluie_dix_mm) && h.pluie_dix_mm >= 0 ? h.pluie_dix_mm * 10 : INCONNU_DIX;
+    return c;
+}
+
+} // namespace detail_colonnes
+
 // Les heures de la frise : celles qui commencent APRÈS `maintenant_s` (l'heure en cours est dite par la colonne « maintenant »), au
 // plus `n_max`. Les prévisions riches d'abord ; nulles ou vides, les 24 heures de l'accueil (sans nuages, lumière ni vent). Rend le
 // nombre de colonnes remplies.
@@ -368,46 +404,70 @@ constexpr int colonnes_heures(const visuel::Previsions *p, const visuel::VueMete
         const int nb = p->nb_heures < visuel::PREV_HEURES_MAX ? p->nb_heures : visuel::PREV_HEURES_MAX;
         const bool a_etages = visuel::a_des_etages_de_nuages(*p, nb); // la même règle que la page « 72 heures »
         for (int i = 0; i < nb && n < n_max; ++i) {
-            const visuel::HeureFrise &h = p->heures[i];
-            if (h.instant_s <= maintenant_s) {
+            if (p->heures[i].instant_s <= maintenant_s) {
                 continue;
             }
-            ColonneHeure c;
-            c.instant_s = h.instant_s;
-            c.temp_dix = h.temp_dix;
-            c.code = h.code;
-            c.jour = h.jour != 0; // inconnu : de jour (la lueur grise d'un ciel sans soleil connu)
-            c.nuages_pct[0] = h.nuages_hauts_pct;
-            c.nuages_pct[1] = h.nuages_moyens_pct;
-            c.nuages_pct[2] = h.nuages_bas_pct;
-            c.couverture_pct =
-                static_cast<std::int8_t>(visuel::couche_de_nuages_pct(h, a_etages)); // INCONNU (-1) ou 0..100
-            c.soleil_pm = soleil_de_l_heure(h.lumiere_wm2, h.instant_s, lieu);
-            c.lumiere_wm2 = h.lumiere_wm2;
-            c.pluie_cent_mm_h = h.pluie_cent_mm; // un cumul d'une heure EST une intensité moyenne en mm/h
-            c.vent_dix_kmh = h.vent_dix_kmh;
-            c.rafales_dix_kmh = h.rafales_dix_kmh;
-            c.direction_deg = h.direction_deg;
-            sortie[n++] = c;
+            sortie[n++] = detail_colonnes::colonne_de(p->heures[i], a_etages, lieu);
         }
         return n;
     }
     const int nb = m.nb_heures < visuel::VUE_HEURES_MAX ? m.nb_heures : visuel::VUE_HEURES_MAX;
     for (int i = 0; i < nb && n < n_max; ++i) {
-        const visuel::HeurePrevue &h = m.heures[i];
-        if (h.instant_s <= maintenant_s) {
+        if (m.heures[i].instant_s <= maintenant_s) {
             continue;
         }
-        ColonneHeure c;
-        c.instant_s = h.instant_s;
-        c.temp_dix = h.temp_dix;
-        c.code = h.code;
-        c.jour = h.jour;
-        c.soleil_pm = soleil_du_code(h.code);
-        c.pluie_cent_mm_h = visuel::connu(h.pluie_dix_mm) && h.pluie_dix_mm >= 0 ? h.pluie_dix_mm * 10 : INCONNU_DIX;
-        sortie[n++] = c;
+        sortie[n++] = detail_colonnes::colonne_de(m.heures[i]);
     }
     return n;
+}
+
+// La colonne « maintenant » de l'accueil : la première heure, de `maintenant_s` à + 1 h, devant la frise (choix d'Axel du
+// 10/12/2026, esquisse P2 ; elle ne montrait que la pluie de l'heure). L'heure des prévisions qui contient `maintenant_s` donne les
+// nuages, la lumière et la lueur (et le reste à défaut) ; la météo du moment, quand elle les sait, donne l'icône, la température et
+// le vent : les mêmes que la carte de gauche. Une seule tranche de nuages : aucune source ne les donne plus finement que l'heure
+// (vérifié le 10/12/2026 : ce qu'Open-Meteo sert au quart d'heure pour AROME est interpolé de l'heure). `instant_s` vaut
+// `maintenant_s`. Rien de connu : une colonne inconnue (ni icône, ni point, ni trait).
+constexpr ColonneHeure colonne_maintenant(const visuel::Previsions *p, const visuel::VueMeteo &m,
+                                          std::int64_t maintenant_s, const Lieu &lieu) noexcept {
+    ColonneHeure c;
+    bool trouvee = false;
+    if (p != nullptr && p->nb_heures > 0) {
+        const int nb = p->nb_heures < visuel::PREV_HEURES_MAX ? p->nb_heures : visuel::PREV_HEURES_MAX;
+        const bool a_etages = visuel::a_des_etages_de_nuages(*p, nb);
+        for (int i = 0; i < nb && !trouvee; ++i) {
+            const visuel::HeureFrise &h = p->heures[i];
+            if (h.instant_s <= maintenant_s && maintenant_s < h.instant_s + HEURE_S) {
+                c = detail_colonnes::colonne_de(h, a_etages, lieu);
+                trouvee = true;
+            }
+        }
+    }
+    if (!trouvee && m.connue) {
+        const int nb = m.nb_heures < visuel::VUE_HEURES_MAX ? m.nb_heures : visuel::VUE_HEURES_MAX;
+        for (int i = 0; i < nb && !trouvee; ++i) {
+            const visuel::HeurePrevue &h = m.heures[i];
+            if (h.instant_s <= maintenant_s && maintenant_s < h.instant_s + HEURE_S) {
+                c = detail_colonnes::colonne_de(h);
+                trouvee = true;
+            }
+        }
+    }
+    if (m.connue) {
+        if (m.code >= 0) {
+            c.code = m.code;
+            c.jour = m.jour;
+        }
+        if (visuel::connu(m.temp_dix)) {
+            c.temp_dix = m.temp_dix;
+        }
+        if (visuel::connu(m.vent_dix_kmh) && m.vent_dix_kmh >= 0) {
+            c.vent_dix_kmh = m.vent_dix_kmh;
+            c.rafales_dix_kmh = m.rafales_dix_kmh;
+            c.direction_deg = m.direction_deg;
+        }
+    }
+    c.instant_s = maintenant_s;
+    return c;
 }
 
 // Indice de la série de 14 jours pour l'instant `instant_s` (début d'heure), -1 hors de la série.

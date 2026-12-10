@@ -445,8 +445,14 @@ GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const R
     const int amp = std::max(40, f.echelle.haut - f.echelle.bas); // au moins 4 degrés : une journée plate reste plate
     const float haut = static_cast<float>(b.y) + uf(r.t_haut, k_pm);
     const float bas = static_cast<float>(b.y) + uf(r.t_bas, k_pm);
-    accueil::Pt pts[frises::COLONNES_HEURES_MAX];
+    accueil::Pt pts[frises::COLONNES_HEURES_MAX + 2];
     int k = 0;
+    g.y_avant = INCONNUE;
+    if (visuel::connu(f.avant_temp_dix) && f.echelle.connue) {
+        g.y_avant = arrondi(bas - static_cast<float>(f.avant_temp_dix - tmin) / static_cast<float>(amp) * (bas - haut));
+        pts[k++] = {f.avant_x[0], g.y_avant};
+        pts[k++] = {f.avant_x[1], g.y_avant};
+    }
     for (int i = 0; i < g.n; ++i) {
         if (!visuel::connu(c[i].temp_dix) || !f.echelle.connue) {
             g.y_temp[i] = INCONNUE;

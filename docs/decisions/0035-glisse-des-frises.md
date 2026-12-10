@@ -50,7 +50,8 @@
 
 ## Contexte
 
-L'accueil B (ADR-0032) montre dix heures (sur la 7B ; le nombre suit la largeur de la frise, une colonne de 52 unités) et sept jours ;
+L'accueil B (ADR-0032) montre dix heures (sur la 7B ; onze depuis la colonne « maintenant » de son amendement du 10/12/2026 ; le
+nombre suit la largeur de la frise, une colonne de 52 unités) et sept jours ;
 les prévisions riches en donnent 72 et 14 (ADR-0031), moins sur le repli d'Open-Meteo ou en Outre-mer (39 heures à Fort-de-France). Les
 formes des frises (lueurs, traits des nuages, points de la lumière, bâtonnets de pluie) sont cuites dans l'image du fond, plein écran ;
 le texte, les icônes, les courbes et le voile des jours sont dessinés par chaque zone (ADR-0032). Sur la 7B l'écran est en mode direct, deux
