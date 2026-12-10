@@ -710,7 +710,11 @@ fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int d, bool bouge, int *n) {
     return w;
 }
 
-void preparer_colonnes(EtatB &e) {
+// Jamais en ligne : ses temporaires (les colonnes des heures, des jours et de « maintenant », copiées puis rangées dans `e`) vivent
+// dans sa propre trame, rendue avant que `preparer_b` ne descende dans les formes et la géométrie des frises. En ligne, elle
+// ajoutait 528 o à la trame de `preparer_b` sur toute cette chaîne (7B, 10/12/2026 : `taskLVGL` à 1 656 o libres au lieu de
+// 2 712 o, garde statique `tools/pile_statique.py`, « minuteurs »).
+[[gnu::noinline]] void preparer_colonnes(EtatB &e) {
     const VueMeteo &m = g.e.meteo;
     const visuel::Previsions *p = g.e.previsions;
     const std::int64_t maintenant = g.e.maintenant_s;
