@@ -17,6 +17,7 @@
 
 #include "ecran/accueil.hpp"
 #include "ecran/accueil_frises.hpp"
+#include "ecran/ciel_frises.hpp"
 #include "ecran/courbe_jours.hpp"
 #include "ecran/frises_glisse.hpp"
 #include "ecran/heure_lieu.hpp"
@@ -32,7 +33,7 @@ using frises::PaletteFrises;
 // ---- formes peintes dans le fond -----------------------------------------------------------------------------------------------
 
 struct Forme {
-    enum Type : std::uint8_t { RECT, CADRE, DISQUE, LUNE };
+    enum Type : std::uint8_t { RECT, CADRE, DISQUE, LUNE, IMAGE };
     Type type = RECT;
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0; // la boîte (disque, lune : centre ± rayon), en pixels de l'écran
     float rayon = 0;                      // rayon des coins (rect, cadre) ou du disque
@@ -40,9 +41,10 @@ struct Forme {
     std::uint32_t rgb = 0;
     std::uint8_t a_haut = 255, a_milieu = 255, a_bas = 255; // opacité en haut, à `milieu` (0 à 1) et en bas (rect)
     float milieu = 0.5F;
-    std::uint32_t rgb_ombre = 0; // lune : la part dans l'ombre (rgb : la part éclairée)
-    int eclairement_pm = 0;      // lune : part éclairée, 0 à 1000
-    bool croissante = true;      // lune : éclairée à droite (hémisphère nord)
+    std::uint32_t rgb_ombre =
+        0; // lune : la part dans l'ombre (rgb : la part éclairée) ; image : ce qu'elle montre (son empreinte)
+    int eclairement_pm = 0; // lune : part éclairée, 0 à 1000
+    bool croissante = true; // lune : éclairée à droite (hémisphère nord)
 };
 
 struct Formes {
@@ -66,16 +68,18 @@ void disque(Formes &fs, float cx, float cy, float r, std::uint32_t rgb, std::uin
 void lueur(Formes &fs, float x, float y, float w, float h, float rayon, const visuel::Lueur &l);
 void lune(Formes &fs, float cx, float cy, float r, int eclairement_pm, bool croissante, std::uint32_t claire,
           std::uint32_t ombre);
+// Une IMAGE parmi les formes, à son rang (le ciel dessiné d'une frise, ADR-0039) : celle posée à l'emplacement `emplacement` par
+// poser_image, en (x, y). `cle` dit ce qu'elle montre : l'empreinte des formes change avec elle (la cuisson la repeint). Une image
+// absente ou d'une autre taille que la boîte n'est pas dessinée.
+inline constexpr int IMAGES_MAX = 4;
+void image(Formes &fs, int emplacement, float x, float y, float w, float h, std::uint32_t cle);
+void poser_image(int emplacement, const lv_draw_buf_t *image);
 // Les bâtonnets de pluie de `n` intensités (mm/h × 100) posés sur la ligne `base`, dans [x, x + w), hauts d'au plus `zone`.
 void batons(Formes &fs, float x, float w, float base, float zone, const int *cent_mm_h, int n, float ecart, int k_pm,
             const visuel::ThemePrincipal &t, bool filet = true);
 // Les trois traits des nuages (hauts, moyens, bas) d'un pas centré sur `cx`, larges de `w`, à partir de `haut`.
 void traits_nuages(Formes &fs, float cx, float w, float haut, const int *pct, float epaisseur, float pas,
                    std::uint32_t rgb);
-// UN seul trait pour la couverture TOTALE (0..100) d'une source sans étages (AROME Outre-mer), sur la rangée du milieu : ni « haut » ni
-// « bas », on ne sait pas à quelle hauteur sont les nuages (ADR-0033, point 12). Même cadre que `traits_nuages` ; rien si inconnue.
-void trait_couverture(Formes &fs, float cx, float w, float haut, int pct, float epaisseur, float pas,
-                      std::uint32_t rgb);
 // La ligne de la lumière : `n` points (x, W/m²), un point tous les `pas` pixels, de rayon `r`.
 void ligne_lumiere(Formes &fs, const float *x, const int *wm2, int n, int sommet, float y0, float hauteur, float pas,
                    float r, const visuel::ThemePrincipal &t);
@@ -184,7 +188,9 @@ struct RangsHeures {
     float ico, ico_s, nua, t_haut, t_bas, t_s, lum_y, lum_h, pl_base, pl_zone, vent, heure;
     float nua_ep = 3.6F, nua_pas = 5.4F;
 };
-inline constexpr RangsHeures RANGS_HEURES_ACCUEIL = {22, 36, 42, 86, 108, 19, 112, 18, 148, 16, 170, 189};
+// L'accueil B depuis le 10/12/2026 (ADR-0039, esquisse ciel_frises.js, friseHeures B) : le ciel en haut (horizon à 90), la courbe des
+// températures, la lumière, le vent et l'heure ; ni icône ni traits de nuages (ico, ico_s, nua inutilisés).
+inline constexpr RangsHeures RANGS_HEURES_ACCUEIL = {0, 0, 0, 112, 132, 18, 138, 16, 90, 14, 170, 187};
 
 // Les rangées de la frise des jours (l'esquisse : friseJours). Celles qui dépendent de la hauteur sont données depuis le BAS.
 struct RangsJours {
@@ -192,8 +198,11 @@ struct RangsJours {
     float t_bas_depuis_bas, lum_depuis_bas, lum_h, pl_base_depuis_bas, pl_zone, bas1_depuis_bas, bas2_depuis_bas;
     float t_s, bas_s;
 };
-inline constexpr RangsJours RANGS_JOURS_PAYSAGE = {26, 18, 66, 56, 102, 156, 150, 110, 22, 46, 24, 26, 7, 24, 15};
-inline constexpr RangsJours RANGS_JOURS_PORTRAIT = {24, 16, 62, 48, 94, 148, 150, 110, 22, 46, 24, 26, 7, 22, 14};
+// L'accueil B depuis le 10/12/2026 (ADR-0039, friseJours B) : l'en-tête des jours, le ciel de 46 à 162, la courbe des températures de 190
+// à 126 du bas, la lumière, le cumul et le vent. Seules t_haut et t_bas_depuis_bas servent (l'échelle, la courbe, le voile) ; le reste de
+// la frise suit CIEL_JOURS et ses propres positions (ui_frises.cpp, frise des jours au ciel dessiné).
+inline constexpr RangsJours RANGS_JOURS_PAYSAGE = {19, 19, 0, 0, 0, 190, 126, 72, 30, 206, 15, 42, 17, 20, 15};
+inline constexpr RangsJours RANGS_JOURS_PORTRAIT = {19, 19, 0, 0, 0, 188, 124, 72, 30, 204, 15, 42, 17, 20, 15};
 // La page « 14 jours » (ADR-0034, esquisse D2) : quatorze colonnes pleine page, hautes de 538 unités ; les heures de soleil sous la
 // ligne de la lumière, le cumul et le vent en bas.
 inline constexpr RangsJours RANGS_JOURS_PAGE = {24, 15, 58, 42, 88, 160, 218, 166, 34, 68, 40, 40, 13, 19, 13};
@@ -246,10 +255,6 @@ GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const R
 // pixel parce que ce qui dépend de l'échelle ne croise rien d'autre que les formes du fond.
 enum class Parties : std::uint8_t { Tout, SansEchelle, Echelle };
 
-// `nouveau_jour[i]` : la colonne i commence un jour (séparateur pointillé, nom du jour au lieu de l'heure).
-void formes_heures(Formes &fs, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
-                   const RangsHeures &r, int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t,
-                   const PaletteFrises &p);
 // `etiquette[i]` : « 11h » ou le nom du jour.
 void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
                      const char (*etiquette)[16], const RangsHeures &r, int k_pm, const visuel::ThemePrincipal &t,
@@ -318,6 +323,72 @@ void voile_courbe_jours(const dz::Pinceau &pc, const GeoJours &g, const RangsJou
 inline bool a_courbe_unique(const GeoJours &g) {
     return g.serie != nullptr && g.trace != nullptr && g.trace->courbe.n >= 2;
 }
+
+// ---- frises au ciel dessiné (accueil B, ADR-0039) -------------------------------------------------------------------------------
+//
+// Choix d'Axel du 10/12/2026 (esquisse ciel_frises.js, accueil « B · cases plus larges ») : plus d'icône météo dans les frises. Le temps
+// est raconté par un CIEL DESSINÉ, la trame de la page « 72 heures » (visuel_ciel72_trame.hpp) posée sur l'axe des colonnes de la frise
+// (ciel_frises.hpp), peint en image ; par-dessus, des formes (les barres de pluie posées sur l'horizon, au pas de la source ; les
+// repères, les séparateurs, les en-têtes des jours) et le texte. Positions de l'esquisse, en unités de la 7B depuis le haut de la frise.
+
+struct RangsCielHeures {
+    float horizon = 90;
+    float nappe_centre[3] = {16, 35, 56}; // hautes, moyennes, basses
+    float nappe_ep[3] = {11, 15, 21};
+    float barre = 14;    // la plus haute barre de pluie
+    float nom_jour = 15; // le nom du jour, à droite du pointillé de minuit (ligne de base)
+    float lever = 85;    // l'heure du lever et du coucher, à côté de leur point sur l'horizon
+    float lumiere = 154,
+          lumiere_h = 16; // l'aire de la lumière : son sommet est le ciel clair du midi du jour (sommet_lumiere)
+    float vent = 170, heure = 187;
+};
+inline constexpr RangsCielHeures RANGS_CIEL_HEURES = {};
+
+struct RangsCielJours {
+    float ciel = 46, horizon = 162; // le ciel commence sous l'en-tête des jours
+    float nappe_centre[3] = {60, 79, 104};
+    float nappe_ep[3] = {14, 20, 28};
+    float barre = 15;
+    float soleil_h = 46, disque = 6, trait_soleil = 2.6F; // la course du soleil, son disque à midi
+    float nom = 19, soleil_y = 36, soleil_base = 41;      // l'en-tête : le nom du jour, ses heures de soleil
+    float lumiere_depuis_bas = 72, lumiere_h = 30;        // son sommet : comme les heures
+    float cumul_depuis_bas = 42, vent_depuis_bas = 17;
+};
+inline constexpr RangsCielJours RANGS_CIEL_JOURS = {};
+
+// Un texte posé par sa ligne de base sur le ciel, avec un liseré sombre (quatre copies décalées d'`ep` pixels, à la teinte `halo` du
+// ciel) : lisible sur le ciel clair comme sur les nuages (l'esquisse : haloT ; la page « 72 heures » a le même).
+void texte_halo(const dz::Pinceau &pc, const dz::Police &p, const char *s, int x, int base, int w,
+                lv_text_align_t align, std::uint32_t rgb, int ep);
+
+// L'axe d'une frise : le début de chaque colonne de sa bande et la fin de la dernière (`n_total` + 1 instants) ; son ciel composé.
+struct AxeCiel {
+    const std::int64_t *instants = nullptr;
+    int n_total = 0;
+    const ciel_frises::Frises *f = nullptr;
+};
+
+// Les formes posées sur le ciel de la frise des heures, pour les colonnes [premiere, premiere + g.n) de la bande (aux bords de `g`) : les
+// barres de pluie sur l'horizon (au pas de la source), les repères des quarts d'heure, le pointillé de minuit, le point du lever et du
+// coucher. `nouveau_jour` : indexé comme les colonnes de `g`.
+void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeCiel &a, const bool *nouveau_jour,
+                        const RangsCielHeures &r, int k_pm, const visuel::ThemePrincipal &t);
+// Le texte de la frise des heures sur son ciel, sans l'échelle des températures : le vent et ses rafales, l'heure, le nom du jour après
+// minuit (`nom_jour`), l'heure du lever et du coucher. `c`, `nouveau_jour`, `etiquette`, `nom_jour` : indexés comme les colonnes de `g`.
+void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
+                          const ColonneHeure *c, const bool *nouveau_jour, const char (*etiquette)[16],
+                          const char (*nom_jour)[16], const RangsCielHeures &r, int k_pm, bool francais,
+                          const heure::Fuseau &fuseau, const visuel::ThemePrincipal &t, const PaletteFrises &p,
+                          const PolicesFrise &f);
+// Les formes de la frise des jours : l'en-tête de chaque jour (une case, aujourd'hui à l'accent), le pointillé entre les jours, les
+// barres de pluie sur l'horizon, le cadre d'aujourd'hui. `premier_aujourdhui` : la colonne 0 de `g` est aujourd'hui.
+void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, bool premier_aujourdhui,
+                       const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p);
+// Le texte de la frise des jours sur son ciel, sans l'échelle : le nom du jour, son soleil et ses heures de soleil, le cumul de pluie,
+// le vent.
+void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui,
+                         const char (*nom)[16], const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t,
+                         const PaletteFrises &p, const PolicesFrise &f);
 
 // Une longueur de l'esquisse (unités de la 7B) -> pixels.
 inline int u(float unites, int k_pm) {
