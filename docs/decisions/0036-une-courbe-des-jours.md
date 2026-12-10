@@ -72,7 +72,7 @@ Une courbe devinée à partir du minimum et du maximum (le plus froid au lever, 
    La clé de la bande (`cle_bande`) comprend les heures et les nuits. Seules les étiquettes dont le point est dans la frise sont posées :
    en glissant, une étiquette part avec son point.
 5. **La page « 14 jours »** prend la même série et le même dessin (`main/ui_jours14.cpp`), à l'échelle de ses quatorze colonnes.
-6. **La mémoire** : la série (6 648 octets) et la trace d'une courbe (environ 8,6 ko : 336 points, la courbe, les étiquettes) vivent dans
+6. **La mémoire** : la série (6 648 octets) et la trace d'une courbe (environ 9,1 ko : 336 points, la courbe, les étiquettes) vivent dans
    l'état de l'accueil B (`malloc`, en PSRAM au-delà de 256 octets ; une série et deux traces, la seconde pour une tranche du calque,
    environ 24 ko) et dans celui de la page « 14 jours » (`lv_malloc`, une série et une trace, environ 15 ko) ; rien de gros sur la pile de
    la tâche LVGL. Le voile de la courbe est cuit dans **sa propre image** (`VOILE_COURBE_JOURS` sur l'accueil, une autre pour les tranches

@@ -250,15 +250,15 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
                      const PaletteFrises &p, const PolicesFrise &f, Parties parties = Parties::Tout);
 
 // La courbe unique des jours posée pour une géométrie (ADR-0036) : ses points à l'écran (un par heure de la série), la courbe, la
-// place et le texte de ses étiquettes. À l'appelant, en PSRAM (≈ 9 Ko) : une par géométrie qui dessine la courbe (la frise, une
+// place et le texte de ses étiquettes. À l'appelant, en PSRAM (≈ 10 Ko) : une par géométrie qui dessine la courbe (la frise, une
 // tranche de la bande du calque).
 struct TraceJours {
     accueil::Pt points[courbe_jours::POINTS_MAX];
     courbe_jours::Courbe courbe;
     courbe_jours::Boite etiquette[courbe_jours::TOURNANTS_MAX];
     bool gardee[courbe_jours::TOURNANTS_MAX] = {};
-    char texte[courbe_jours::TOURNANTS_MAX][8] = {};
-    int rang[courbe_jours::TOURNANTS_MAX] = {}; // le sommet ou le creux (Serie::tournant) de chaque étiquette
+    char texte[courbe_jours::TOURNANTS_MAX][16] = {}; // 16 comme les autres étiquettes (GCC voit un int)
+    int rang[courbe_jours::TOURNANTS_MAX] = {};       // le sommet ou le creux (Serie::tournant) de chaque étiquette
 };
 
 struct GeoJours {
