@@ -701,3 +701,22 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 # --- Écran : la page 14 jours, quatorze colonnes de jours (09/12/2026 ; « %d jours » quand la source en donne moins) ---
 "14 jours": "14 dagen"
 "%d jours": "%d dagen"
+
+# --- Écran : la fenêtre d'un jour (ADR-0038, 10/12/2026 ; « connue par %d h » : le pas de la source quand il dépasse l'heure) ---
+"Les %d jours ›": "De %d dagen ›"
+"prévision heure par heure": "verwachting per uur"
+"prévision par %d h (la source ne donne pas plus fin)": "verwachting per %d uur (de bron geeft niets fijners)"
+"prévision heure par heure jusqu'à %s, puis par %d h": "verwachting per uur tot %s, daarna per %d uur"
+"prévision par %d h jusqu'à %s, puis par %d h": "verwachting per %d uur tot %s, daarna per %d uur"
+"pas de détail heure par heure": "geen detail per uur"
+"%s h de soleil": "%s uur zon"
+"de soleil": "zon"
+"de soleil · UV %d": "zon · UV %d"
+"pas de pluie": "geen regen"
+"moins de 0,5 mm": "minder dan 0,5 mm"
+"connue par %d h": "bekend per %d uur"
+"%d h de pluie": "%d uur regen"
+"cumul du jour": "dagtotaal"
+"vent le plus fort": "sterkste wind"
+"à %s": "om %s"
+"min · max": "min · max"

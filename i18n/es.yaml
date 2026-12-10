@@ -701,3 +701,22 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 # --- Écran : la page 14 jours, quatorze colonnes de jours (09/12/2026 ; « %d jours » quand la source en donne moins) ---
 "14 jours": "14 días"
 "%d jours": "%d días"
+
+# --- Écran : la fenêtre d'un jour (ADR-0038, 10/12/2026 ; « connue par %d h » : le pas de la source quand il dépasse l'heure) ---
+"Les %d jours ›": "Los %d días ›"
+"prévision heure par heure": "previsión hora a hora"
+"prévision par %d h (la source ne donne pas plus fin)": "previsión cada %d h (la fuente no da más detalle)"
+"prévision heure par heure jusqu'à %s, puis par %d h": "previsión hora a hora hasta las %s, luego cada %d h"
+"prévision par %d h jusqu'à %s, puis par %d h": "previsión cada %d h hasta las %s, luego cada %d h"
+"pas de détail heure par heure": "sin detalle hora a hora"
+"%s h de soleil": "%s h de sol"
+"de soleil": "de sol"
+"de soleil · UV %d": "de sol · UV %d"
+"pas de pluie": "sin lluvia"
+"moins de 0,5 mm": "menos de 0,5 mm"
+"connue par %d h": "conocida cada %d h"
+"%d h de pluie": "%d h de lluvia"
+"cumul du jour": "total del día"
+"vent le plus fort": "viento más fuerte"
+"à %s": "a las %s"
+"min · max": "mín · máx"
