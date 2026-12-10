@@ -26,25 +26,27 @@
 > Status: **proposed**; seen on PC renders with a real LVGL pointer (real Vigie answers, Lorient and Fort-de-France, 1280x720 and
 > 1024x600). The layer was flashed on the 7B and measured (10/12/2026, third run of `frises`): a move costs 1 panel frame for the hours
 > in both modes, 2 for the days in mode B (the live scale adds one) and 1 in mode A; both bands take 2.43 MB of PSRAM and no internal
-> memory; a preparation slice holds the LVGL task up to 40 ms (hours) and 76 ms (days) in mode B. The drag under a real finger is not
-> reported yet.
+> memory; a preparation slice holds the LVGL task up to 40 ms (hours) and 76 ms (days) in mode B. The owner then tried the drag by
+> finger on the 7B in mode B and validated it ("oui fusionne la 69", 10/12/2026); mode A was not tried by finger.
 
 - **Statut** : **proposée**, écrite le 10/12/2026. Axel a choisi le 09/12/2026 « Voir plus : les deux » : une frise se glisse au doigt ET
   s'ouvre en page pleine au toucher (le toucher est fait : ADR-0033, ADR-0034). Le 10/12 : « fais le glissé des frises », la fin du lot 3.
-  Le 10/12 à 10 h 38, après les deux passages de mesure : « Oui, au calque » (le dessin pendant le glissé, point 7).
+  Le 10/12 à 10 h 38, après les deux passages de mesure : « Oui, au calque » (le dessin pendant le glissé, point 7). Le 10/12, après
+  son essai au doigt en mode B sur la 7B : « oui fusionne la 69 ».
 - **Vu sur** : rendus du banc PC (`tools\rendre.ps1`) le 10/12/2026, LVGL 9.5.0, 1280x720 et 1024x600, scène `vigie_point` (vraies réponses
   de Vigie du 09/12/2026, Lorient et Fort-de-France), un vrai pointeur LVGL qui glisse ; tout le banc comparé au pixel à `main` (ed884ec).
   Compilé pour la 7B et le Tab5 (ESP-IDF 5.5.5). Waveshare 7B (dalle EK79007, MAC non écrite ici), `feeb663` (version lue sur
   l'appareil `jalon-1a-tab5-st7121-546-gfeeb6`), flashé le 10/12/2026 à la demande d'Axel : premier passage de la commande `frises`,
   journal de 07 h 37 ([mesures/frises-glisse.md](../mesures/frises-glisse.md)) ; puis `7d4912e` (version lue
   `jalon-1a-tab5-st7121-548-g7d491`), flashé à la demande d'Axel : second passage, journal de 08 h 21. Aucun plantage. Le glissé au
-  doigt sur la dalle n'est **pas encore rapporté**. Le Tab5 n'est pas flashé.
+  doigt : essayé avec le calque (ligne suivante). Le Tab5 n'est pas flashé.
 - **Vu sur, le calque** : rendus du banc PC le 10/12/2026 (1280x720 et 1024x600, `vigie_point`) : tout le banc au pixel de `main`
   (rendus communs) ; le glissé au calque B comparé au glissé redessiné (`BANC_SANS_CALQUE=1`) : voir le point 7 ; le mode A
   (`BANC_GLISSE_A=1`) ne diffère de B que sous le doigt ; en A comme en B, des tranches de 173 px donnent le même pixel que celles du
   mode (pas de couture). Waveshare 7B (MAC non écrite ici), `5c5d237` (version lue `jalon-1a-tab5-st7121-555-g5c5d2`), flashé le
   10/12/2026 à la demande d'Axel : troisième passage de `frises`, journal de 12 h 42, mode B au démarrage
-  ([mesures/frises-glisse.md](../mesures/frises-glisse.md)). Aucun plantage. Le glissé au doigt n'est **pas encore rapporté**.
+  ([mesures/frises-glisse.md](../mesures/frises-glisse.md)). Aucun plantage. Puis le glissé essayé au doigt par Axel sur cette 7B, en
+  mode B : **validé** (« oui fusionne la 69 », 10/12/2026). Le mode A n'a pas été essayé au doigt.
 
 ## Contexte
 
@@ -177,11 +179,11 @@ tampons plein écran synchronisés (ADR-0030) : seul ce qui change est repeint. 
 
 ## Ce qui n'est pas fait ou pas vérifié
 
-- **Le calque au doigt** : flashé et mesuré sur la 7B (point 8), pas encore essayé au doigt. Le choix entre A et B revient à Axel, au
-  doigt. Dans la mesure, un glissé reconnu sur quatre coûte 57 à 82 ms au lieu d'une ou deux images : non expliqué. Un lâcher entre
+- **Le mode A au doigt** : le calque est mesuré (point 8) et validé au doigt en B ; A n'a pas été essayé au doigt, et le choix entre
+  A et B revient à Axel. Dans la mesure, un glissé reconnu sur quatre coûte 57 à 82 ms au lieu d'une ou deux images : non expliqué. Un lâcher entre
   deux colonnes (la bande déplacée pour l'alignement) n'est pas mesuré : le glissé simulé revient à son point de départ.
-- **Le glissé sur une dalle** : la fluidité, la déchirure, le doigt réel. L'essai au doigt n'est pas encore rapporté. Le Tab5 n'est pas
-  flashé ; ses bandes calculées : 2,0 Mo pour 72 heures et 1,6 Mo pour 14 jours en 1280x720.
+- **Le glissé sur une dalle** : validé au doigt par Axel sur la 7B en mode B ; rien de plus n'est rapporté (déchirure, ressenti des
+  jours à 30 i/s). Le Tab5 n'est pas flashé ; ses bandes calculées : 2,0 Mo pour 72 heures et 1,6 Mo pour 14 jours en 1280x720.
 - **L'anneau sous le doigt** suit le doigt pendant le glissé, comme pour tout appui sur l'accueil (inchangé) ; à retirer pendant un glissé
   si Axel le trouve gênant à l'écran.
 - **Le banc signale** les textes de la colonne coupée pendant le glissé des jours (« sort de l'écran », `lorient-jours-en-cours`) : la

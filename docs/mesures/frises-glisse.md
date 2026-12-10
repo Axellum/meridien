@@ -13,7 +13,8 @@
 > in both modes (60 frames per second), 2 frames for the days in mode B (30, the live temperature scale adds one) and 1 in mode A,
 > against 3 and 6 for the redraw.** Recognising the drag costs as much as a move. The frieze coming back under the layer 40 ms after the
 > release costs what the redrawn release cost (4 and 7 frames). Both bands take 2.43 MB of PSRAM and no internal memory; preparing them
-> takes 0.28 s (hours) and 0.15 s (days) in mode B, in slices that hold the LVGL task up to 40 and 76 ms.
+> takes 0.28 s (hours) and 0.15 s (days) in mode B, in slices that hold the LVGL task up to 40 and 76 ms. The owner then tried the drag
+> by finger on the same 7B in mode B and validated it.
 
 ## La commande
 
@@ -332,6 +333,9 @@ données 7 576 o libres sur 12 288 ; console série 2 552 o. Aucun plantage, les
 7. **La pile tient** : la tâche LVGL descend au plus bas avant la mesure (5 480 o utilisés), sous les 5 776 o que la garde statique
    compte au pire (les minuteurs) ; la mesure au calque n'y ajoute rien. La tâche main a 276 o libres de moins qu'avec `7d4912e`, dans
    la garde (5 584 o au pire sur 8 192).
+
+**Au doigt** : après ce passage, Axel a essayé le glissé sur cette 7B (`5c5d237`), en mode B, et l'a validé (« oui fusionne la 69 »,
+10/12/2026). Le mode A n'a pas été essayé au doigt.
 
 ## Ce que coûterait un calque pendant le glissé (calculé avant le choix)
 

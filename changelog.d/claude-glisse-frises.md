@@ -15,4 +15,5 @@
   Vigie answers for Lorient and Fort-de-France, 1280x720 and 1024x600). The redraw was flashed on the 7B on 10/12/2026 for
   two measurement runs ([measurements](../docs/mesures/frises-glisse.md)), then the layer for a third: a move costs 1 panel
   frame for the hours (60 frames per second), 2 for the days in mode B and 1 in mode A, against 3 and 6 for the redraw; both bands
-  take 2.43 MB of PSRAM. The drag under a real finger is not reported yet, and the Tab5 is not flashed.
+  take 2.43 MB of PSRAM. The owner tried the drag by finger on the 7B in mode B and
+  validated it; the Tab5 is not flashed.
