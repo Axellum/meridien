@@ -35,6 +35,7 @@ namespace principal {
 namespace fu = frises_ui;
 namespace fr = frises;
 namespace gl = glisse;
+namespace cj = courbe_jours;
 
 namespace {
 
@@ -107,6 +108,12 @@ struct EtatB {
     fu::GeoJours geo_travail_j;
     fu::VoileCuit
         voile_bande; // mode A : le voile des jours d'une tranche (celui de la frise reste cuit) ; rendu, la bande prête
+    fu::VoileCuit voile_bande_courbe; // de même, sous la courbe unique des jours (ADR-0036)
+    // La courbe unique des jours (ADR-0036) : la série de toutes les colonnes, et sa trace pour la frise (geo_j) et pour la
+    // géométrie de travail (une tranche de bande).
+    cj::Serie serie_j;
+    fu::TraceJours trace_j;
+    fu::TraceJours trace_travail_j;
 };
 
 EtatB *s_etat = nullptr;
@@ -704,6 +711,15 @@ void preparer_colonnes(EtatB &e) {
         e.min_j[i] = e.jours[i].min_dix;
         e.instant_j[i] = e.jours[i].date_s;
     }
+    // La courbe unique des jours (ADR-0036) : la série de toutes les colonnes. L'échelle d'une fenêtre (au repos, en glissant) se
+    // calcule alors sur les extrêmes de la courbe dans les jours qu'elle traverse, plus sur leurs maximales et leurs minimales.
+    const auto e5 = [](double deg) { return static_cast<std::int32_t>(std::lround(deg * 100000.0)); };
+    cj::preparer(e.serie_j, p, e.jours, e.nj, maintenant, lieu.connu, e5(lieu.latitude_deg), e5(lieu.longitude_deg));
+    for (int i = 0; i < e.nj; ++i) {
+        const cj::Echelle x = cj::echelle_de_colonne(e.serie_j, e.jours[i], i);
+        e.max_j[i] = x.hi_dix;
+        e.min_j[i] = x.lo_dix;
+    }
     const gl::Ancre ancres[2] = {ancre_h, ancre_j};
     const gl::Frise frises_[2] = {gl::Frise::Heures, gl::Frise::Jours};
     for (int f = 0; f < 2; ++f) {
@@ -763,7 +779,7 @@ void poser_geometrie(EtatB &e, gl::Frise f) {
     if (f == gl::Frise::Jours) {
         e.premiere_j = w.premiere;
         e.geo_j = fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours + w.premiere, n,
-                                      rangs_jours(), d.k_pm, w);
+                                      rangs_jours(), d.k_pm, w, &e.serie_j, &e.trace_j);
     } else {
         e.premiere_h = w.premiere;
         e.geo_h = fu::geometrie_heures({d.frise.x, d.frise.y, d.frise.w, d.frise.h}, e.heures + w.premiere, n,
@@ -805,8 +821,8 @@ void poser_jours(EtatB &e, fu::Formes &fs) {
     if (g.calque == gl::Frise::Jours) {
         int n = 0;
         const fu::Fenetre w = fenetre(e, gl::Frise::Jours, g.calque_repos[1], false, &n);
-        e.geo_travail_j =
-            fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours + w.premiere, n, rj, d.k_pm, w);
+        e.geo_travail_j = fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours + w.premiere, n, rj,
+                                              d.k_pm, w, &e.serie_j); // les nuits seulement : ce sont des formes
         fu::formes_jours(fs, e.geo_travail_j, e.jours + w.premiere, e.aujourdhui && w.premiere == 0, rj, d.k_pm,
                          e.sommet_lumiere, theme_meteo(), palette());
         e.nb_glisse = 0;
@@ -1956,6 +1972,7 @@ void dessiner_heures_b(const Ctx &c) {
 // l'autre, la bande n'a pas de couture.
 struct VoileTranche {
     fu::VoileCuit *cuit = nullptr;
+    fu::VoileCuit *cuit_courbe = nullptr; // sous la courbe unique (ADR-0036) : une autre image, voir VOILE_COURBE_JOURS
     int ancre = 0;
 };
 
@@ -1983,6 +2000,21 @@ void dessiner_jours_parties(const dz::Pinceau &pc, const EtatB &e, const fu::Geo
             voile_entre(pc, gj.haut, gj.bas, std::max({gj.haut.p[0].x, gj.bas.p[0].x, gj.b.x}),
                         std::min({gj.haut.p[gj.haut.n - 1].x, gj.bas.p[gj.bas.n - 1].x, gj.b.x + gj.b.w}), pas, d,
                         g.voile[VOILE_JOURS]);
+        }
+    }
+    // Le voile sous la courbe unique (ADR-0036) : sur une grille qui part du premier point de la courbe (la même pour toutes les
+    // tranches de la bande) ; bornée à la frise hors d'une tranche.
+    if (parties != fu::Parties::SansEchelle && fu::a_courbe_unique(gj)) {
+        const int pas = std::max(2, ub(4));
+        if (vt != nullptr) {
+            fu::voile_courbe_jours(pc, gj, rangs_jours(), g.b.k_pm, p, gj.bord[0], gj.bord[gj.n], pas,
+                                   *vt->cuit_courbe);
+        } else {
+            if (s_voile_a_chaque_dessin) {
+                g.voile[VOILE_COURBE_JOURS].cle = 0;
+            }
+            fu::voile_courbe_jours(pc, gj, rangs_jours(), g.b.k_pm, p, std::max(gj.bord[0], gj.b.x),
+                                   std::min(gj.bord[gj.n], gj.b.x + gj.b.w), pas, g.voile[VOILE_COURBE_JOURS]);
         }
     }
     // « Aujourd'hui » est la colonne 0 de la bande, pas la première posée.
@@ -2128,6 +2160,21 @@ std::uint32_t cle_bande(const EtatB &e, gl::Frise f) {
                 c.i(v);
             }
             c.s(e.nom_jour[i]);
+        }
+        // La courbe unique (ADR-0036) : ses heures (la première est l'heure en cours) et les nuits de chaque colonne (le lieu).
+        const cj::Serie &sj = e.serie_j;
+        c.i(sj.n_heures);
+        for (int i = 0; i < sj.n_heures; ++i) {
+            c.i(sj.heures[i].instant_s);
+            c.i(sj.heures[i].temp_dix);
+        }
+        for (int j = 0; j < sj.n_colonnes; ++j) {
+            c.i(sj.debut[j + 1]);
+            c.i(sj.n_nuits[j]);
+            for (int k = 0; k < sj.n_nuits[j] && k < 2; ++k) {
+                c.i(sj.nuit[j][k].debut_s);
+                c.i(sj.nuit[j][k].fin_s);
+            }
         }
     } else {
         for (int i = 0; i < e.nh; ++i) {
@@ -2280,8 +2327,11 @@ void dessiner_tranche(EtatB &e, gl::Frise f, const BandeCalque &bc, const ca::Tr
     const Rect fr = rect_frise(f);
     fu::Formes fs{e.formes_bande, 0, FORMES_GLISSE_MAX, false};
     if (f == gl::Frise::Jours) {
-        e.geo_travail_j =
-            fu::geometrie_jours({fr.x, fr.y, fr.w, fr.h}, e.jours + p.premiere, n, rangs_jours(), d.k_pm, w);
+        e.geo_travail_j = fu::geometrie_jours({fr.x, fr.y, fr.w, fr.h}, e.jours + p.premiere, n, rangs_jours(), d.k_pm,
+                                              w, &e.serie_j, &e.trace_travail_j);
+        // Mode A : les étiquettes de la courbe unique restent dans la bande entière, pas dans la frise (la même d'une tranche à l'autre).
+        e.geo_travail_j.etiquettes_x_min = r.x;
+        e.geo_travail_j.etiquettes_x_max = r.x + r.w;
         fu::formes_jours(fs, e.geo_travail_j, e.jours + p.premiere, e.aujourdhui && p.premiere == 0, rangs_jours(),
                          d.k_pm, e.sommet_lumiere, theme_meteo(), palette());
     } else {
@@ -2313,6 +2363,7 @@ void dessiner_tranche(EtatB &e, gl::Frise f, const BandeCalque &bc, const ca::Tr
         e.geo_travail_j.ancre = ancre;
         VoileTranche vt;
         vt.cuit = &e.voile_bande;
+        vt.cuit_courbe = &e.voile_bande_courbe;
         vt.ancre = ancre;
         dessiner_jours_parties(pc, e, e.geo_travail_j, p.premiere, parties, &vt);
     } else {
@@ -2357,6 +2408,7 @@ int avancer_bande(EtatB &e, gl::Frise f) {
     if (++bc.tranche >= ca::nb_tranches(largeur, pas)) {
         bc.cle = bc.voulue;
         fu::rendre_voile(e.voile_bande); // mode A : plus de tranche à dessiner, son image ne sert plus
+        fu::rendre_voile(e.voile_bande_courbe);
     }
     return 1;
 }
@@ -2632,6 +2684,7 @@ void ui_principal_bandes_rendre() {
         bc = BandeCalque{};
     }
     fu::rendre_voile(e->voile_bande);
+    fu::rendre_voile(e->voile_bande_courbe);
     demander_bandes();
 }
 

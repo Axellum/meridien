@@ -67,7 +67,9 @@ struct PlaceOfficielle {
     char fenetre[24] = {};
 };
 
-enum : std::uint8_t { VOILE_HEURES, VOILE_JOURS, VOILE_NOMBRE };
+// VOILE_COURBE_JOURS : sous la courbe unique des jours de l'accueil B (ADR-0036). Une image par voile : LVGL pose une image après le
+// rappel qui l'a demandée, deux voiles qui partageraient la leur la referaient sous le dessin du premier.
+enum : std::uint8_t { VOILE_HEURES, VOILE_JOURS, VOILE_COURBE_JOURS, VOILE_NOMBRE };
 
 struct Vue {
     const ThemePrincipal *theme = &kThemeCiel;
@@ -100,7 +102,7 @@ struct Vue {
     int nb_verre = 0;
     std::uint32_t cle_verre = 0;
     std::uint32_t ciel_haut = 0, ciel_bas = 0; // les couleurs avec lesquelles l'image du ciel a été remplie
-    VoileCuit voile[VOILE_NOMBRE];             // les voiles des heures et des cinq jours, cuits (voir voile_entre)
+    VoileCuit voile[VOILE_NOMBRE];             // les voiles des heures et des jours, cuits (voir voile_entre)
     bool est_accueil = false;                  // la composition de l'accueil ; faux : celle de l'horloge en vedette
     int extra_h = 0; // hauteur de référence gagnée au-delà de 720 (la 7B) : elle va à la carte des jours
     ThemePrincipal theme_gris = kThemeCiel; // le thème de la météo périmée (accueil::theme_grise)

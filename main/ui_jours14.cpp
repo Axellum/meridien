@@ -79,9 +79,12 @@ struct Etat {
     char nom[fr::COLONNES_JOURS_MAX][16] = {};
     int sommet_lumiere = fr::SOMMET_LUMIERE_MIN;
     fu::GeoJours geo;
+    courbe_jours::Serie serie; // la courbe unique (ADR-0036) : la série des quatorze colonnes
+    fu::TraceJours trace;
     fu::Forme formes[FORMES_MAX];
     int nb_formes = 0;
     fu::VoileCuit voile;
+    fu::VoileCuit voile_courbe; // sous la courbe unique (ADR-0036) : une autre image, LVGL la pose après le rappel
     visuel::ThemePrincipal theme =
         visuel::kThemeCiel; // grisé quand les prévisions sont périmées (accueil::theme_grise)
     fr::PaletteFrises palette = fr::palette_de(visuel::kThemeCiel);
@@ -158,7 +161,11 @@ fu::Boite boite(const Etat &E) {
     fu::nommer_jours(E.jours, E.nj, E.aujourdhui, E.fuseau, E.nom);
     E.sommet_lumiere = fr::sommet_lumiere(midi, lat, lon);
 
-    E.geo = fu::geometrie_jours(boite(E), E.jours, E.nj, fu::RANGS_JOURS_PAGE, E.k_pm);
+    // La courbe unique (ADR-0036) sur les jours que la série traverse, les deux courbes sur les suivants ; sans courbe, les deux
+    // courbes partout, au pixel d'avant. Le lieu 0° N, 0° E est celui d'une zone pas encore choisie : pas de nuits.
+    courbe_jours::preparer(E.serie, p, E.jours, E.nj, E.maintenant_s, E.latitude_e5 != 0 || E.longitude_e5 != 0,
+                           E.latitude_e5, E.longitude_e5);
+    E.geo = fu::geometrie_jours(boite(E), E.jours, E.nj, fu::RANGS_JOURS_PAGE, E.k_pm, &E.serie, &E.trace);
     fu::Formes fs{E.formes, 0, FORMES_MAX, false};
     fu::formes_jours(fs, E.geo, E.jours, E.aujourdhui, fu::RANGS_JOURS_PAGE, E.k_pm, E.sommet_lumiere, E.theme,
                      E.palette);
@@ -205,6 +212,11 @@ fu::PolicesFrise polices(const Etat &E) {
 void dessiner_colonnes(const dz::Pinceau &pc, Etat &E) {
     fu::dessiner_formes(pc, E.formes, E.nb_formes);
     const fu::GeoJours &g = E.geo;
+    // Le voile sous la courbe unique (ADR-0036), cuit dans son image.
+    if (fu::a_courbe_unique(g)) {
+        fu::voile_courbe_jours(pc, g, fu::RANGS_JOURS_PAGE, E.k_pm, E.palette, g.b.x, g.b.x + g.b.w,
+                               std::max(2, fu::u(4, E.k_pm)), E.voile_courbe);
+    }
     // La bande entre les maximales et les minimales (un dégradé de l'une à l'autre, 35 % puis 12 %), cuite dans son image.
     if (g.haut.n >= 2 && g.bas.n >= 2) {
         const int y0 = g.b.y + fu::u(fu::RANGS_JOURS_PAGE.t_haut, E.k_pm);
@@ -249,6 +261,7 @@ void sur_suppression(lv_event_t *evenement) {
         }
     }
     fu::rendre_voile(E->voile);
+    fu::rendre_voile(E->voile_courbe);
     if (courant == E) {
         courant = nullptr;
     }
