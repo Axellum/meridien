@@ -6,8 +6,12 @@
   column when released (no inertia, no fade) and stops hard at both ends; after 30 s without a touch it jumps back to
   "now" by itself. A short tap still opens the full page ("72 heures", "14 jours"); a drag never does, and a vertical drag
   or a drag elsewhere does nothing new. New forecasts keep the column that was shown (or go back to "now" if it is gone).
-  At rest at "now", the home screen is unchanged to the pixel. See
-  [ADR-0035](../docs/decisions/0035-glisse-des-frises.md). Seen on PC renders with a real LVGL pointer (real Vigie
-  answers for Lorient and Fort-de-France, 1280x720 and 1024x600). Flashed on the 7B on 10/12/2026 for two measurement runs
-  of the drawing cost (serial command `frises`, [measurements](../docs/mesures/frises-glisse.md)); the drag under a real
-  finger is not reported yet, and the Tab5 is not flashed.
+  At rest at "now", the home screen is unchanged to the pixel. While dragging, a layer moves: each frieze's whole band is
+  prepared in advance in PSRAM (2.4 MB for both on the 7B) when nobody touches the screen, and the temperature curves and
+  labels are drawn live on top, so the frieze looks as before; a band not ready yet falls back to redrawing the frieze.
+  The serial commands `glisse_a` and `glisse_b` switch live to a mode where the curves are in the band too, at one scale
+  for the whole band (B, the live scale, at boot). The serial command `frises` times the drag in both modes and without
+  the layer, the preparation of each band and the free memory. See [ADR-0035](../docs/decisions/0035-glisse-des-frises.md). Seen on PC renders with a real LVGL pointer (real
+  Vigie answers for Lorient and Fort-de-France, 1280x720 and 1024x600). The redraw was flashed on the 7B on 10/12/2026 for
+  two measurement runs ([measurements](../docs/mesures/frises-glisse.md)); the layer is not flashed nor measured yet, the
+  drag under a real finger is not reported yet, and the Tab5 is not flashed.

@@ -7,7 +7,9 @@
 > per second).** Recognising the drag and releasing it cost 4 frames (hours) and 7 (days). **Moving an opaque layer that hides the frieze
 > costs 1 frame for both friezes (60 frames per second).** Drawing the layer itself was not measured. The "layer" lines of the first run
 > redrew the frieze beneath the layer (in LVGL 9.5 an `lv_image` never declares itself covering), so they gave no layer price. Re-baking
-> the whole background takes 154 ms.
+> the whole background takes 154 ms. **The owner then chose the layer (ADR-0035, point 7).** The command now also times the
+> preparation of each band (each slice and the whole band), reads the free PSRAM and internal memory before and after, and times the
+> drag with the layer next to the redraw. That third run has not happened yet.
 
 ## La commande
 
@@ -25,6 +27,15 @@ qu'un mouvement coûterait vraiment. Résultats : lignes « FRISES … » du jou
 | `toutes cuisson_des_formes` | toutes les formes recuites dans l'image du fond (4 fois, sans repeint) |
 | `glisse_debut`, `glisse_mouvement`, `glisse_lever` | (second passage) le vrai chemin du glissé, par un doigt simulé : voir plus bas |
 | `calque_rgb565_couvrant` | (second passage) l'image opaque déclarée couvrante : seul le calque est repeint, la frise cachée ne l'est pas |
+| `mode_glisse avant=…` | (depuis le calque) le mode de l'échelle avant la mesure (`A` ou `B`), remis à la fin |
+| `memoire sans_bandes`, `memoire avec_bandes`, `memoire avec_bandes_a` | (depuis le calque) PSRAM et mémoire interne libres (et le plus grand bloc interne) : les deux bandes rendues, refaites en B, puis refaites en A |
+| `bande_preparation_b`, `bande_tranche_b` ; `_a` | (depuis le calque) la bande de la frise préparée tranche par tranche, en B puis en A : le total, puis chaque tranche (le plus long qu'un passage de la minuterie tient l'écran) |
+| `calque_b_glisse_debut`, `_mouvement`, `_lever`, `_rendu` | (depuis le calque) le vrai glissé au calque, mode B : la bande posée, chaque mouvement (la bande déplacée, l'échelle redessinée par-dessus), le lâcher (l'alignement), puis le retour de la frise immobile sous le calque ; `calque=4/4` dit que les quatre glissés ont bien pris le calque |
+| `calque_a_glisse_*` | (depuis le calque) le même glissé, mode A : la bande seule déplacée (l'échelle est dedans) |
+| `glisse_*` | (depuis le calque) le même glissé, calque interdit : la frise redessinée à chaque mouvement, le repli |
+
+Les commandes `glisse_a` et `glisse_b` basculent l'échelle du calque à chaud (ligne `GLISSE mode=A …` ou `GLISSE mode=B …`) : pour
+essayer les deux au doigt sur le même firmware. Au démarrage, B.
 
 ## Premier passage, le 10/12/2026
 
@@ -163,7 +174,32 @@ avertissements au démarrage qu'avec `ed884ec`.
 5. **La garde statique de la pile tient sur la carte** : 5 448 o utilisés au plus bas, sous les 5 520 o qu'elle compte au pire pour la
    commande `frises`. Le glissé au doigt passe par des chemins moins profonds (2 608 et 2 816 o au pire).
 
-## Ce que coûterait un calque pendant le glissé (calculé, pas mesuré)
+## Le calque choisi : à mesurer
+
+Axel a choisi le calque le 10/12/2026 à 10 h 38 (« Oui, au calque » ; ADR-0035, point 7). Les deux bandes sont gardées prêtes : la
+minuterie les prépare par tranches de la largeur de la frise, quand personne ne touche. Pendant le glissé, la bande est déplacée et
+l'échelle (courbes, points, températures, voile) est redessinée par-dessus (mode B, au démarrage) : un mouvement coûtera donc plus que
+le calque d'essai `calque_rgb565_couvrant` (1 image), et moins que le redessin (3 et 6 images). En mode A (`glisse_a`), l'échelle est
+dans la bande (une seule pour toute la bande) : rien n'est redessiné, le mouvement devrait coûter le prix du calque d'essai. **Rien
+n'est encore mesuré sur une carte** : le troisième passage de `frises`, sur un firmware qui contient le calque, dira le prix d'un
+mouvement en A et en B, de la préparation de chaque bande et de chaque tranche, et la PSRAM libre avec les deux bandes.
+
+Ce qui est vu au banc du PC (rendus du 10/12/2026, 1024x600 et 1280x720, `vigie_point`, vraies réponses de Vigie de Lorient et de
+Fort-de-France) : tout le banc (1 926 rendus) est au pixel de `main` ; les variantes lâchées du glissé sont au pixel du glissé
+redessiné ; sous le doigt (`lorient-heures-en-cours`, `lorient-jours-en-cours`), le calque diffère du redessin d'un niveau de couleur au
+plus dans le ciel de la bande (la phase du tramage), sauf 6 pixels du coin haut droit de la carte des heures en 1024x600 (le coin fixe du
+verre, que la frise redessinée recouvrait). Le mode A (`BANC_GLISSE_A=1`) ne diffère de B que sous le doigt (la courbe à l'échelle de
+toute la bande) ; en A comme en B, des tranches de 173 px (`BANC_PAS_TRANCHE=173`) donnent le même pixel que celles du mode.
+
+Mémoire des bandes en RGB565, calculée par `accueil_b::disposer` et `glisse::bord` :
+
+| Écran | Heures (72) | Heures (39) | Jours (14) | Les deux (72 h et 14 j) |
+| --- | --- | --- | --- | --- |
+| 7B, 1024 × 600 | 3 730 × 192 px : 1 432 320 o | 775 680 o | 1 376 × 368 px : 1 012 736 o | 2 445 056 o (2,4 Mo) |
+| Tab5, 1280 × 720 | 4 405 × 231 px : 2 035 110 o | 1 102 332 o | 1 754 × 442 px : 1 550 536 o | 3 585 646 o (3,6 Mo) |
+| Tab5, 720 × 1280 | 4 563 × 231 px : 2 108 106 o | 1 142 064 o | 1 384 × 491 px : 1 359 088 o | 3 467 194 o (3,5 Mo) |
+
+## Ce que coûterait un calque pendant le glissé (calculé avant le choix)
 
 La bande entière en RGB565, sur la 7B. Une colonne d'heures fait 51,8 px (10 dans 518 px), une colonne de jours 98,3 px (7 dans 688 px).
 
