@@ -1,4 +1,6 @@
 // Écran principal : le toucher (anneau sous le doigt, appui long) et la création des zones.
+#include "ecran/accueil_frises.hpp"
+#include "ecran/visuel_jour.hpp"
 #include "ui_principal_interne.h"
 
 namespace ecran {
@@ -15,6 +17,30 @@ void montrer(lv_obj_t *objet, bool visible) {
     } else if (!visible && !cache) {
         lv_obj_add_flag(objet, LV_OBJ_FLAG_HIDDEN);
     }
+}
+
+// Le jour sous le doigt dans la frise des jours de l'accueil B : son indice dans `Previsions::jours` (les jours déjà finis sautés,
+// comme les colonnes de la frise : jour::indice_de_colonne), ou -1 (pas de prévisions riches, doigt hors des colonnes). Les colonnes
+// sont celles de la bande glissée (glisse::bord, la frise au repos ou décalée de `decalage_frise[Jours]`).
+// PROVISOIRE : la session « frises B » expose `ui_principal_jour_sous(x, y)` (même calcul, à côté de la géométrie de la frise) ; quand
+// les deux branches sont fusionnées, ce corps devient `jour::indice_de_colonne(*p, g.e.maintenant_s, ui_principal_jour_sous(x, y))`.
+int jour_sous(int x) {
+    const visuel::Previsions *p = g.e.previsions;
+    if (p == nullptr) {
+        return -1;
+    }
+    const int nj = jour::nombre_de_colonnes(*p, g.e.maintenant_s, frises::COLONNES_JOURS_MAX);
+    if (nj <= 0 || g.b.jours.w <= 0) {
+        return -1;
+    }
+    const glisse::Bande bande = {g.b.jours.w, std::max(1, std::min(nj, g.b.n_jours)), nj};
+    const int xb = x - g.b.jours.x + g.decalage_frise[static_cast<int>(glisse::Frise::Jours)];
+    for (int i = 0; i < nj; ++i) {
+        if (xb >= glisse::bord(bande, i) && xb < glisse::bord(bande, i + 1)) {
+            return jour::indice_de_colonne(*p, g.e.maintenant_s, i);
+        }
+    }
+    return -1;
 }
 } // namespace
 
@@ -53,9 +79,9 @@ void sur_toucher(lv_event_t *evenement) {
         }
         break;
     case LV_EVENT_SHORT_CLICKED: {
-        // Un appui court sur une frise de l'accueil B (ADR-0032) : celle des heures ouvre la page « 72 heures » (ADR-0033), celle des
-        // jours la page « 14 jours » (ADR-0034) ; branchées dans ecran_principal.cpp. Un doigt qui a glissé n'ouvre rien, même revenu
-        // à son point de départ (ADR-0035 : un glissé ne l'ouvre jamais).
+        // Un appui court sur une frise de l'accueil B (ADR-0032) : celle des heures ouvre la page « 72 heures » (ADR-0033), une colonne
+        // de celle des jours la fenêtre de ce jour (ADR-0038) ; branchées dans ecran_principal.cpp. Un doigt qui a glissé n'ouvre rien,
+        // même revenu à son point de départ (ADR-0035 : un glissé ne l'ouvre jamais).
         if (!g.est_accueil || (g.toucher_heures == nullptr && g.toucher_jours == nullptr)) {
             break;
         }
@@ -70,7 +96,7 @@ void sur_toucher(lv_event_t *evenement) {
         if (g.toucher_heures != nullptr && dans_les_heures_b(p.x, p.y)) {
             g.toucher_heures(g.e.previsions);
         } else if (g.toucher_jours != nullptr && dans_les_jours_b(p.x, p.y)) {
-            g.toucher_jours(g.e.previsions);
+            g.toucher_jours(g.e.previsions, jour_sous(p.x));
         }
         break;
     }

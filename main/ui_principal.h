@@ -100,9 +100,11 @@ void ui_principal_sur_alertes(void (*rappel)());
 // « 72 heures » (`ui_ciel72_ouvrir`, ADR-0033) ; le banc le vérifie avec un vrai doigt (scene_toucher_heures.cpp). nullptr : rien.
 void ui_principal_sur_toucher_heures(void (*rappel)(const ecran::visuel::Previsions *previsions));
 
-// Appui court sur la frise des jours de l'accueil B : même contrat ; ecran_principal.cpp y branche la page « 14 jours »
-// (`ui_jours14_ouvrir`, ADR-0034). Un doigt qui a glissé n'ouvre rien. nullptr : rien.
-void ui_principal_sur_toucher_jours(void (*rappel)(const ecran::visuel::Previsions *previsions));
+// Appui court sur une colonne de la frise des jours de l'accueil B : `rappel(previsions, jour)`, `jour` étant l'indice dans
+// `previsions->jours` du jour touché (-1 : pas de prévisions riches, ou le doigt entre deux colonnes). ecran_principal.cpp y branche la
+// fenêtre d'un jour (`ui_jour_ouvrir`, ADR-0038), qui ouvre la page « 14 jours » (ADR-0034) quand elle n'a pas de jour. Un doigt qui a
+// glissé n'ouvre rien. nullptr : rien.
+void ui_principal_sur_toucher_jours(void (*rappel)(const ecran::visuel::Previsions *previsions, int jour));
 
 // Pour les essais : nombre d'objets LVGL de l'écran (racine comprise) et de polices créées, afin de mesurer ce que l'écran coûte
 // en mémoire interne (chaque objet est alloué en RAM interne).
