@@ -97,16 +97,49 @@ CHEMINS = (
             "ecran::principal::sur_dessin(_lv_event_t*)",
         ),
     ),
-    # Un toucher de la frise des jours qui ouvre la page « 14 jours » (ADR-0034) : composition des colonnes, calcul du soleil, formes.
+    # Un toucher d'une colonne de la frise des jours qui ouvre la fenêtre de ce jour (ADR-0038) : composition du jour et de son ciel,
+    # calcul du soleil, tampon du ciel ; sans jour, la page « 14 jours » à la place (ui_jour_ouvrir l'appelle directement).
     Chemin(
-        "tâche LVGL, toucher vers la page 14 jours",
+        "tâche LVGL, toucher vers la fenêtre d'un jour",
         "lvgl",
         (
             "lvgl_port_task",
             "lv_event_send",
             "ecran::principal::sur_toucher(_lv_event_t*)",
+            "ui_jour_ouvrir(ecran::visuel::Previsions const*, int)",
+        ),
+    ),
+    # « Les 14 jours › » de la fenêtre d'un jour, qui la ferme et ouvre la page « 14 jours » (ADR-0034) : composition des colonnes,
+    # calcul du soleil, formes.
+    Chemin(
+        "tâche LVGL, fenêtre d'un jour vers la page 14 jours",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_event_send",
+            "ecran::(anonymous namespace)::sur_bouton_14_jours(_lv_event_t*)",
+            "ecran::(anonymous namespace)::vers_14_jours()",
             "ui_jours14_ouvrir(ecran::visuel::Previsions const*)",
         ),
+    ),
+    # Les dessins de la fenêtre d'un jour : le ciel posé, la pluie, les repères, les températures, la lumière, le vent, les tuiles.
+    Chemin(
+        "tâche LVGL, dessins de la fenêtre d'un jour",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_timer_handler",
+            "lv_display_refr_timer",
+            "lv_event_send",
+            "ecran::(anonymous namespace)::dessiner_fenetre(_lv_event_t*)",
+        ),
+    ),
+    # Le minuteur de la fenêtre d'un jour (deux fois par seconde) : lecture du lieu et de l'heure, recomposition à une nouvelle réponse,
+    # estompe du passé d'aujourd'hui refaite quand le présent avance.
+    Chemin(
+        "tâche LVGL, minuteur de la fenêtre d'un jour",
+        "lvgl",
+        ("lvgl_port_task", "lv_timer_handler", "ecran::(anonymous namespace)::rafraichir_fenetre(_lv_timer_t*)"),
     ),
     # Les dessins de la page « 14 jours » : formes, voile, courbes, icônes, textes.
     Chemin(

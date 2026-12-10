@@ -13,8 +13,9 @@
 // (`server_utc`), fixé ici : `-Instant` n'y change rien. La ville et son fuseau sont posés par banc::definir_zone.
 // La scène sort en ECHEC (code non nul, le rendu s'arrête) si la réponse ne se lit pas, si une section attendue est vide, si la première
 // heure des prévisions n'est pas l'heure en cours, ou si le toucher n'ouvre pas la page avec ces prévisions.
-// Variantes : « <lieu>-accueil » (l'accueil B), « <lieu>-72h » (la page ouverte par le toucher de la frise des heures) et « <lieu>-14j »
-// (la page « 14 jours », ADR-0034, ouverte par le toucher de la frise des jours : ui_principal_sur_toucher_jours → ui_jours14_ouvrir).
+// Variantes : « <lieu>-accueil » (l'accueil B), « <lieu>-72h » (la page ouverte par le toucher de la frise des heures), « <lieu>-jour »
+// (la fenêtre d'un jour, ADR-0038, ouverte par le toucher du milieu de la frise des jours : ui_principal_sur_toucher_jours →
+// ui_jour_ouvrir) et « <lieu>-14j » (la page « 14 jours », ADR-0034, ouverte par « Les 14 jours › » de cette fenêtre).
 // Le glissé des frises (ADR-0035), à Lorient et à Fort-de-France, par un vrai doigt qui glisse : « <lieu>-heures-3 » et
 // « <lieu>-jours-2 » (lâchées, alignées), « -en-cours » (le doigt encore posé, entre deux colonnes), « -bout » (la butée),
 // « <lieu>-retour » (revenues seules après 30 s : au pixel de « <lieu>-accueil »), « lorient-heure-suivante » (une heure plus tard,
@@ -22,7 +23,7 @@
 // chaque frise (ui_principal_decalage_frise) et sort en ECHEC s'il n'est pas celui attendu.
 //
 // Directives lues par tools/rendu/rendre.py (une scène = ce seul fichier ; voir docs/outils.md) :
-// rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_principal_b.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_ciel72.cpp main/ui_ciel72_ouvrir.cpp main/ui_jours14.cpp main/ui_jours14_ouvrir.cpp
+// rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_principal_b.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_ciel72.cpp main/ui_ciel72_ouvrir.cpp main/ui_jours14.cpp main/ui_jours14_ouvrir.cpp main/ui_jour.cpp main/ui_jour_ouvrir.cpp
 // rendu-langues: fr en de nl es it tr
 // rendu-langues-defaut: fr
 // rendu-tailles: 1280x720 1024x600
@@ -47,6 +48,7 @@
 #include "reseau.h"
 #include "scenes/scene_principal_donnees.hpp"
 #include "ui_ciel72.h"
+#include "ui_jour.h"
 #include "ui_jours14.h"
 #include "ui_principal.h"
 #include "vue_depuis_detail.h"
@@ -131,8 +133,9 @@ MeteoDetail s_detail;
 
 int g_ouvertures = 0;                      // combien de fois le toucher a demandé la page
 const vis::Previsions *g_recues = nullptr; // le pointeur reçu à la dernière demande
-int g_ouvertures_jours = 0;                // la même chose pour la page « 14 jours »
+int g_ouvertures_jours = 0;                // la même chose pour la fenêtre d'un jour
 const vis::Previsions *g_recues_jours = nullptr;
+int g_jour_recu = -2; // le jour reçu (indice dans Previsions::jours)
 
 [[noreturn]] void echec(const char *quoi) {
     std::fprintf(stderr, "ECHEC de la scène « vigie-point » (%s) : %s\n", g_variante, quoi);
@@ -151,10 +154,11 @@ void noter_puis_ouvrir(const vis::Previsions *previsions) {
     ui_ciel72_ouvrir(previsions);
 }
 
-void noter_puis_ouvrir_jours(const vis::Previsions *previsions) {
+void noter_puis_ouvrir_jours(const vis::Previsions *previsions, int jour) {
     ++g_ouvertures_jours;
     g_recues_jours = previsions;
-    ui_jours14_ouvrir(previsions);
+    g_jour_recu = jour;
+    ui_jour_ouvrir(previsions, jour);
 }
 
 void tourner(int fois = 3) {
@@ -283,8 +287,9 @@ void page(const banc::Contexte &c, std::size_t i) {
     lv_refr_now(nullptr);
 }
 
-// La page « 14 jours » : un vrai appui court au milieu de la frise des jours. Le titre dit le nombre de jours que la réponse donne.
-void page_jours(const banc::Contexte &c, std::size_t i) {
+// La fenêtre d'un jour : un vrai appui court au milieu de la frise des jours ; puis, si `vers_14`, « Les 14 jours › » touché du doigt
+// (le premier enfant cliquable de la fenêtre) ouvre la page « 14 jours », dont le titre dit le nombre de jours que la réponse donne.
+void page_jours(const banc::Contexte &c, std::size_t i, bool vers_14) {
     construire_accueil(c, i);
     const ecran::accueil_b::Disposition d = ecran::accueil_b::disposer(c.largeur, c.hauteur, 1);
     exiger(d.jours.w > 0 && d.jours.h > 0, "pas de frise des jours dans la disposition");
@@ -294,9 +299,30 @@ void page_jours(const banc::Contexte &c, std::size_t i) {
     poser(x, y, false);
     tourner();
     exiger(g_ouvertures_jours == 1 && g_ouvertures == 0,
-           "un appui court sur la frise des jours n'a pas ouvert la page « 14 jours » (ou a ouvert « 72 heures »)");
-    exiger(g_recues_jours == &s_previsions, "la page « 14 jours » n'a pas reçu les prévisions que l'accueil affiche");
-    exiger(lv_screen_active() != g_accueil, "la page « 14 jours » n'est pas l'écran affiché après le toucher");
+           "un appui court sur la frise des jours n'a pas ouvert la fenêtre du jour (ou a ouvert « 72 heures »)");
+    exiger(g_recues_jours == &s_previsions, "la fenêtre du jour n'a pas reçu les prévisions que l'accueil affiche");
+    exiger(g_jour_recu >= 0 && g_jour_recu < s_previsions.nb_jours, "la fenêtre n'a pas reçu un jour des prévisions");
+    lv_obj_t *fenetre = lv_screen_active();
+    exiger(fenetre != g_accueil, "la fenêtre du jour n'est pas l'écran affiché après le toucher");
+    std::fprintf(stderr, "vigie-point %s : jour touché %d (sur %d)\n", LIEUX[i].nom, g_jour_recu,
+                 static_cast<int>(s_previsions.nb_jours));
+    if (vers_14) {
+        lv_obj_t *bouton = nullptr;
+        for (uint32_t k = 0; k < lv_obj_get_child_count(fenetre) && bouton == nullptr; ++k) {
+            lv_obj_t *o = lv_obj_get_child(fenetre, static_cast<int32_t>(k));
+            if (lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE)) {
+                bouton = o;
+            }
+        }
+        exiger(bouton != nullptr, "la fenêtre du jour n'a pas de bouton « Les 14 jours › »");
+        lv_area_t zone;
+        lv_obj_get_coords(bouton, &zone);
+        poser((zone.x1 + zone.x2) / 2, (zone.y1 + zone.y2) / 2, true);
+        poser((zone.x1 + zone.x2) / 2, (zone.y1 + zone.y2) / 2, false);
+        tourner();
+        exiger(lv_screen_active() != fenetre && lv_screen_active() != g_accueil,
+               "« Les 14 jours › » n'a pas ouvert la page « 14 jours »");
+    }
     lv_refr_now(nullptr);
 }
 
@@ -501,9 +527,13 @@ template <std::size_t I> void page_de(const banc::Contexte &c) {
     g_variante = "72h";
     page(c, I);
 }
+template <std::size_t I> void jour_de(const banc::Contexte &c) {
+    g_variante = "jour";
+    page_jours(c, I, false);
+}
 template <std::size_t I> void jours_de(const banc::Contexte &c) {
     g_variante = "14j";
-    page_jours(c, I);
+    page_jours(c, I, true);
 }
 // Le glissé : une variante par geste.
 template <void (*F)(const banc::Contexte &, std::size_t), std::size_t I> void glisse_de(const banc::Contexte &c) {
@@ -526,7 +556,12 @@ const Scene kScenes[] = {
     {"fort-de-france-accueil", "Fort-de-France, AROME Outre-mer, 16:41:13 UTC : l'accueil B", accueil_de<4>},
     {"fort-de-france-72h", "Fort-de-France : la page « 72 heures » (39 heures, la dernière sans pluie ni code)",
      page_de<4>},
-    {"lorient-14j", "Lorient : la page « 14 jours » ouverte par la frise des jours", jours_de<0>},
+    {"lorient-jour", "Lorient : la fenêtre du jour touché au milieu de la frise des jours", jour_de<0>},
+    {"strasbourg-jour", "Strasbourg : la fenêtre du jour touché", jour_de<1>},
+    {"oslo-jour", "Oslo : la fenêtre du jour touché (Open-Meteo)", jour_de<2>},
+    {"adelaide-jour", "Adélaïde : la fenêtre du jour touché (nuit locale)", jour_de<3>},
+    {"fort-de-france-jour", "Fort-de-France : la fenêtre du jour touché (sans heures)", jour_de<4>},
+    {"lorient-14j", "Lorient : la page « 14 jours » ouverte par « Les 14 jours › » de la fenêtre", jours_de<0>},
     {"strasbourg-14j", "Strasbourg : la page « 14 jours »", jours_de<1>},
     {"oslo-14j", "Oslo : la page « 14 jours »", jours_de<2>},
     {"adelaide-14j", "Adélaïde : la page « 14 jours » (nuit locale)", jours_de<3>},

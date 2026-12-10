@@ -22,7 +22,8 @@
   vraies réponses de Vigie enregistrées dans `test/host/donnees/` (Lorient à 13 h 29, de jour ; Strasbourg et Oslo à 17 h 40, de nuit ;
   Adélaïde à 3 h 11, été austral ; Fort-de-France, 39 heures seulement) : l'accueil, la frise des heures glissée (en cours, au bout, de
   3 colonnes), la frise des jours glissée (en cours, au bout, de 2 colonnes), le retour à l'accueil. Les 44 autres rendus de ces scènes
-  (page « 72 heures », page « 14 jours », gestes) sont **identiques au pixel** à ceux de `main` (`354bad5`). **Aucune carte** : compilée
+  (page « 72 heures », page « 14 jours », gestes) sont **identiques au pixel** à ceux de `main` (`354bad5`) ; après la fusion de la
+  fenêtre d'un jour (ADR-0038, `c11902e`), ses 18 rendus aussi. **Aucune carte** : compilée
   pour la Waveshare 7B, jamais flashée. Captures : `docs/captures/ecran/vigie_point-<lieu>-accueil-<taille>.png` (cinq lieux, deux
   tailles) et `vigie_point-lorient-jours-glisses-1024x600.png` (la frise des jours sous le doigt).
 
