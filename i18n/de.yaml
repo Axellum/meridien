@@ -683,6 +683,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Pas de pluie": "Kein Regen"
 "dans l'heure": "diese Stunde"
 "fin vers %s": "endet gegen %s"
+"fin %s": "bis %s"
 "pluie|faible": "leicht"
 "pluie|modérée": "mäßig"
 "pluie|forte": "stark"

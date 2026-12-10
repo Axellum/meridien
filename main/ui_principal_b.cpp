@@ -62,6 +62,10 @@ struct BandeCalque {
     std::uint32_t refusee = 0;
 };
 
+// La hauteur des bâtonnets de la colonne « maintenant », en unités (ceux des heures : 16) : de la ligne de la lumière, qu'ils remplacent
+// dans cette colonne, à leur ligne de base (esquisse P2 du 10/12/2026).
+constexpr float ZONE_PLUIE_MAINTENANT = 36;
+
 // Les formes par carte : chacune a son empreinte, une carte n'est repeinte que si les siennes changent. La frise des heures est à
 // part de sa carte (le verre, la colonne de la pluie de l'heure) : c'est elle seule qui glisse.
 enum Groupe { G_CARTE, G_TUILES, G_SOLEIL, G_HEURES, G_FRISE_H, G_JOURS, G_NOMBRE };
@@ -78,6 +82,17 @@ struct EtatB {
     bool aujourdhui = false; // la première colonne des jours est aujourd'hui
     char nom_jour[fr::COLONNES_JOURS_MAX][16] = {};
     fr::PluieHeure pluie;
+    // La colonne « maintenant » (la première heure, choix d'Axel du 10/12/2026) : ses données, et la frise des heures posée à sa
+    // fenêtre 0 au repos, dont la colonne prend le début de la courbe (ses deux points d'avant, puis les deux premières heures) pour
+    // qu'elle se raccorde au pixel à la frise immobile.
+    fr::ColonneHeure maintenant;
+    fu::GeoHeures geo_h0;
+    accueil::CourbeMonotone courbe_maintenant;
+    // Le palier seul (la frise a glissé), et ce que la colonne dessine : sa géométrie d'une colonne et sa colonne sans icône, ici et
+    // pas sur la pile de la tâche LVGL (tools/pile_statique.py).
+    accueil::CourbeMonotone palier_maintenant;
+    fu::GeoHeures geo_maintenant;
+    fr::ColonneHeure maintenant_sans_icone;
     int sommet_lumiere = fr::SOMMET_LUMIERE_MIN;
     fu::GeoHeures geo_h;
     fu::GeoJours geo_j;
@@ -110,6 +125,10 @@ struct EtatB {
 };
 
 EtatB *s_etat = nullptr;
+// Ce que la colonne « maintenant » montre, ou va montrer à sa prochaine peinture : le palier seul (frise des heures glissée) ou le début
+// de la courbe. Le glissé ne repasse pas par les empreintes des zones : suivre_colonne la fait repeindre quand ce n'est plus ce qu'il
+// faut, une fois par passage (pas à chaque mouvement, même si plusieurs mouvements arrivent avant la peinture).
+bool s_colonne_en_palier = false;
 
 EtatB *etat() {
     if (s_etat == nullptr) {
@@ -649,6 +668,24 @@ gl::Bande bande(const EtatB &e, gl::Frise f) {
 // Les colonnes posées et leur échelle. Au repos : la fenêtre visible, exactement la frise immobile qui commencerait à cette colonne
 // (au décalage 0 : la frise d'avant le glissé, au pixel). Pendant le glissé : les colonnes visibles et leurs deux voisines (la courbe
 // et la ligne de la lumière continuent jusqu'aux bords), à l'échelle mêlée des deux fenêtres entre lesquelles la frise se trouve.
+// La fenêtre des heures qui commence à la colonne 0 : la colonne « maintenant » est à sa gauche. Son échelle compte la température de
+// maintenant (le point de la colonne reste entre les rangées de la courbe) et la courbe part de deux points dans la colonne : à 10
+// unités de son bord gauche, puis en son milieu (le palier de « maintenant », puis la descente ou la montée vers la première heure).
+// Ils suivent la frise quand elle glisse (`decalage`).
+void devant_la_frise(const EtatB &e, fu::Fenetre &w) {
+    const int t = e.maintenant.temp_dix;
+    if (w.premiere != 0 || !visuel::connu(t)) {
+        return;
+    }
+    w.echelle.bas = w.echelle.connue ? std::min(w.echelle.bas, t) : t;
+    w.echelle.haut = w.echelle.connue ? std::max(w.echelle.haut, t) : t;
+    w.echelle.connue = true;
+    const accueil_b::Rect &col = g.b.colonne;
+    w.avant_x[0] = col.x + ub(10) - w.decalage;
+    w.avant_x[1] = col.x + ub(accueil_b::COLONNE_MAINTENANT) / 2 - w.decalage;
+    w.avant_temp_dix = t;
+}
+
 fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int d, bool bouge, int *n) {
     const gl::Bande b = bande(e, f);
     const bool jours = f == gl::Frise::Jours;
@@ -666,6 +703,9 @@ fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int d, bool bouge, int *n) {
         w.premiere = gl::colonne_gauche(b, d);
         *n = std::max(0, std::min(b.n_visibles, b.n_total - w.premiere));
         w.echelle = gl::etendue(serie_a, serie_b, b.n_total, w.premiere, b.n_visibles, visuel::INCONNU_DIX);
+    }
+    if (!jours) {
+        devant_la_frise(e, w);
     }
     return w;
 }
@@ -719,6 +759,7 @@ void preparer_colonnes(EtatB &e) {
     e.aujourdhui = fu::premier_est_aujourdhui(e.jours, e.nj, maintenant, fuseau());
     fu::nommer_jours(e.jours, e.nj, e.aujourdhui, fuseau(), e.nom_jour);
     e.pluie = pluie_de_l_heure();
+    e.maintenant = fr::colonne_maintenant(p, m, maintenant, lieu);
     // Le sommet de la ligne de la lumière : le ciel clair du midi solaire au lieu (le milieu du lever et du coucher ; sans eux, midi
     // UTC). Sans lieu : 45° N, 0° E, une échelle et pas une mesure.
     const std::int64_t midi =
@@ -774,8 +815,34 @@ void poser_geometrie(EtatB &e, gl::Frise f) {
 // La frise des heures dans son état et ses formes : dans `fs` au repos, dans les formes dessinées en direct quand elle suit le doigt.
 // Sous le calque (ADR-0035), la frise immobile cachée reste dans l'image du fond telle qu'au début du glissé : ses formes y restent,
 // posées à leur décalage de repos (l'image ne change pas) ; la géométrie posée est celle de l'échelle dessinée sur le calque.
+// La colonne « maintenant » : la frise à sa fenêtre 0 au repos, quelle que soit la fenêtre montrée ; la colonne garde le début de la
+// courbe (les deux points d'avant et les deux premières heures : le morceau qui la traverse ne dépend que d'eux), ou, frise glissée,
+// son palier seul : du premier point au bord droit de son cadre, moins 10 unités.
+void poser_maintenant(EtatB &e) {
+    const accueil_b::Disposition &d = g.b;
+    fu::Fenetre w0;
+    const gl::Bande b = bande(e, gl::Frise::Heures);
+    w0.n_visibles = b.n_visibles;
+    w0.echelle = gl::etendue(e.temp_h, nullptr, b.n_total, 0, b.n_visibles, visuel::INCONNU_DIX);
+    devant_la_frise(e, w0);
+    e.geo_h0 =
+        fu::geometrie_heures({d.frise.x, d.frise.y, d.frise.w, d.frise.h}, e.heures,
+                             std::max(0, std::min(b.n_visibles, b.n_total)), fu::RANGS_HEURES_ACCUEIL, d.k_pm, w0);
+    e.courbe_maintenant = {};
+    e.palier_maintenant = {};
+    if (!visuel::connu(w0.avant_temp_dix) || e.geo_h0.courbe.n < 2) {
+        return;
+    }
+    e.courbe_maintenant = accueil::courbe_monotone(e.geo_h0.courbe.p, std::min(4, e.geo_h0.courbe.n));
+    const Rect col = en_rect(d.colonne);
+    const accueil::Pt p0 = e.courbe_maintenant.p[0];
+    const accueil::Pt palier[2] = {p0, {col.x + col.w - ub(accueil_b::ECART_MAINTENANT) - ub(10), p0.y}};
+    e.palier_maintenant = accueil::courbe_monotone(palier, 2);
+}
+
 void poser_heures(EtatB &e, fu::Formes &fs) {
     const accueil_b::Disposition &d = g.b;
+    poser_maintenant(e); // avant le calque : la colonne suit la météo du moment même quand la frise est sous lui
     poser_geometrie(e, gl::Frise::Heures);
     if (g.calque == gl::Frise::Heures) {
         int n = 0;
@@ -848,25 +915,36 @@ void preparer_formes(EtatB &e) {
     // Le soleil.
     debut[G_SOLEIL] = fs.n;
     carte_verre(fs, en_rect(d.soleil), 12, p.verre);
-    // La carte des heures : son verre, la colonne de la pluie de l'heure (fond et cadre de l'accent, bâtonnets), la frise.
+    // La carte des heures : son verre, la colonne « maintenant » (lueur, fond et cadre de l'accent, nuages de l'heure, bâtonnets de
+    // la pluie par 5 min, plus hauts que ceux des heures : ils prennent la place de la ligne de la lumière), la frise.
     debut[G_HEURES] = fs.n;
     carte_verre(fs, en_rect(d.heures), 14, p.verre_frise);
     const Rect col = en_rect(d.colonne);
     if (!vide(col)) {
-        fu::rect(fs, static_cast<float>(col.x), static_cast<float>(col.y), static_cast<float>(col.w),
-                 static_cast<float>(col.h), 12 * kf, p.fond_maintenant.rgb, p.fond_maintenant.opa);
-        fu::cadre(fs, static_cast<float>(col.x), static_cast<float>(col.y), static_cast<float>(col.w),
-                  static_cast<float>(col.h), 12 * kf, std::max(1.0F, 2 * kf), p.accent, 255);
+        const fu::RangsHeures &r = fu::RANGS_HEURES_ACCUEIL;
+        const float x = static_cast<float>(col.x);
+        const float y = static_cast<float>(col.y);
+        const float w =
+            static_cast<float>(col.w) - accueil_b::ECART_MAINTENANT * kf; // le cadre ; l'écart reste à la courbe
+        const float h = static_cast<float>(col.h);
+        const fr::ColonneHeure &m = e.maintenant;
+        fu::lueur(fs, x, y, w, h, 10 * kf, visuel::lueur(t, m.jour, m.soleil_pm));
+        fu::rect(fs, x, y, w, h, 10 * kf, p.fond_maintenant.rgb, p.fond_maintenant.opa);
+        fu::cadre(fs, x, y, w, h, 10 * kf, std::max(1.0F, 2 * kf), p.accent, 255);
+        const float sw = w - 14 * kf;
+        fu::traits_nuages(fs, x + w / 2, sw, y + r.nua * kf, m.nuages_pct, r.nua_ep * kf, r.nua_pas * kf,
+                          p.trait_nuage);
+        fu::trait_couverture(fs, x + w / 2, sw, y + r.nua * kf, m.couverture_pct, r.nua_ep * kf, r.nua_pas * kf,
+                             p.trait_nuage);
         const fr::PluieHeure &ph = e.pluie;
         if (ph.genre != fr::Genre::Inconnu && ph.n > 0) {
-            const float base = static_cast<float>(col.y + col.h) - 50 * kf;
-            const float haut = static_cast<float>(col.y) + 56 * kf;
-            int v[12];
-            for (int i = 0; i < ph.n && i < 12; ++i) {
+            int v[fr::PAS_PROCHE_MAX];
+            const int nb = std::min(ph.n, fr::PAS_PROCHE_MAX);
+            for (int i = 0; i < nb; ++i) {
                 v[i] = ph.cent_mm_h[i];
             }
-            fu::batons(fs, static_cast<float>(col.x) + 12 * kf, static_cast<float>(col.w) - 24 * kf, base,
-                       base - haut - 4 * kf, v, std::min(ph.n, 12), 3 * kf, k, t);
+            fu::batons(fs, x + 9 * kf, w - 18 * kf, y + r.pl_base * kf, ZONE_PLUIE_MAINTENANT * kf, v, nb, 2 * kf, k,
+                       t);
         }
     }
     // La frise des heures, puis celle des jours : au repos dans l'image du fond, celle qui suit le doigt à part (dessinée en direct).
@@ -1031,6 +1109,22 @@ void preparer_b(std::uint32_t *neuf) {
             e.i(ph.fin_s / 60);
             e.i(ph.debut_s / 60);
             e.u(static_cast<std::uint32_t>(ph.n));
+            // La colonne « maintenant » : l'heure de maintenant (à la minute), ce qu'elle montre, le début de la courbe (un palier
+            // seulement quand la frise a glissé).
+            e.i(g.e.maintenant_s / 60);
+            e.u(g.decalage_frise[0] != 0);
+            const fr::ColonneHeure &c = ep->maintenant;
+            e.u(c.temp_dix);
+            e.u(c.code);
+            e.u(c.jour);
+            e.u(c.vent_dix_kmh);
+            e.u(c.rafales_dix_kmh);
+            e.u(c.direction_deg);
+            e.u(ep->geo_h0.y_avant);
+            for (int i = 0; i < ep->courbe_maintenant.n; ++i) {
+                e.u(ep->courbe_maintenant.p[i].x);
+                e.u(ep->courbe_maintenant.p[i].y);
+            }
         }
         neuf[Z_PLUIE] = e.h;
     }
@@ -1041,6 +1135,7 @@ void preparer_b(std::uint32_t *neuf) {
         if (ep != nullptr) {
             e.i(g.decalage_frise[0]); // la frise glissée se repeint (ADR-0035)
             e.u(g.frise_en_mouvement == gl::Frise::Heures);
+            e.u(ep->maintenant.temp_dix); // l'échelle et le début de la courbe (la colonne « maintenant »)
             for (int i = 0; i < ep->nh; ++i) {
                 const fr::ColonneHeure &c = ep->heures[i];
                 e.i(c.instant_s);
@@ -1263,6 +1358,15 @@ void repeindre_frise(gl::Frise f) {
     }
 }
 
+// La colonne « maintenant » montre un palier quand la frise des heures a glissé, le début de la courbe sinon : à repeindre quand ça
+// change. Le glissé (sous le calque ou en redessin) ne repasse pas par les empreintes des zones.
+void suivre_colonne(gl::Frise f) {
+    if (f == gl::Frise::Heures && (g.decalage_frise[0] != 0) != s_colonne_en_palier && g.zone[Z_PLUIE] != nullptr) {
+        s_colonne_en_palier = g.decalage_frise[0] != 0;
+        lv_obj_invalidate(g.zone[Z_PLUIE]);
+    }
+}
+
 // La frise qui suit le doigt, posée à son décalage : sa géométrie et ses formes en direct (rien d'autre n'est refait).
 void reposer(EtatB &e, gl::Frise f) {
     fu::Formes rien{nullptr, 0, 0, false}; // les formes vont aux formes en direct
@@ -1319,6 +1423,7 @@ void glisse_bouger(int x, int y) {
         return;
     }
     g.decalage_frise[rang(f)] = d;
+    suivre_colonne(f);
     if (g.calque == f) {
         poser_calque(*e); // la bande glisse, l'échelle se redessine par-dessus
         return;
@@ -1337,6 +1442,7 @@ void glisse_lever() {
         return;
     }
     g.decalage_frise[rang(f)] = gl::aligner(bande(*e, f), g.decalage_frise[rang(f)]);
+    suivre_colonne(f);
     if (g.calque == f) {
         // Sous le calque : la bande s'aligne d'un coup ; la frise immobile, alignée, revient dessous peu après (rendre_frise), une
         // fois cette image à l'écran : le lâcher ne paie pas la cuisson.
@@ -1857,24 +1963,31 @@ void dessiner_soleil(const Ctx &c) {
 
 // ---- la pluie de l'heure ----
 
+fu::PolicesFrise polices_frise(); // plus bas, avec la frise des heures
+
+// La colonne « maintenant » (esquisse P2, choix d'Axel du 10/12/2026) : la première heure, de maintenant à + 1 h, dessinée comme une
+// heure de la frise (courbe, température, vent, heure de maintenant en couleur d'accent) par les briques de la frise, plus large.
+// S'il pleut ou va pleuvoir dans l'heure, l'icône passe à gauche et la phrase à côté (« Il pleut » / « fin 11 h 20 », « Pluie » /
+// « dans 40 min ») ; sinon l'icône est au milieu, comme dans les heures. Les bâtonnets de 5 min sont dans les formes (preparer_formes).
 void dessiner_pluie(const Ctx &c) {
     const ThemePrincipal &t = theme_meteo();
-    const EtatB *e = s_etat;
+    EtatB *e = s_etat; // la géométrie et la colonne dessinées sont dans l'état (pas sur la pile)
     if (e == nullptr) {
         return;
     }
     const fr::PluieHeure &ph = e->pluie;
-    const int x = c.x;
-    const int y = c.y;
-    const int w = c.w;
-    const int h = c.h;
-    char titre[64] = {};
-    char sous[64] = {};
-    std::uint32_t teinte = t.pluie;
+    const fu::RangsHeures &r = fu::RANGS_HEURES_ACCUEIL;
+    const int w = c.w - ub(accueil_b::ECART_MAINTENANT); // le cadre (l'écart, à droite, ne porte que la courbe)
+    char titre[48] = {};
+    char sous[48] = {};
     switch (ph.genre) {
     case fr::Genre::EnCours:
         std::snprintf(titre, sizeof titre, "%s", texte_principal::t("Il pleut"));
-        if (ph.force_connue) {
+        if (ph.fin_s > 0) {
+            char fin[16];
+            heure_phrase(fin, sizeof fin, ph.fin_s);
+            std::snprintf(sous, sizeof sous, texte_principal::t("fin %s"), fin);
+        } else if (ph.force_connue) {
             std::snprintf(sous, sizeof sous, "%s", texte_principal::t(fr::mot_force(ph.force)));
         }
         break;
@@ -1883,40 +1996,48 @@ void dessiner_pluie(const Ctx &c) {
         std::snprintf(sous, sizeof sous, texte_principal::t("dans %d min"), ph.dans_min);
         break;
     case fr::Genre::Rien:
-        std::snprintf(titre, sizeof titre, "%s", texte_principal::t("Pas de pluie"));
-        std::snprintf(sous, sizeof sous, "%s", texte_principal::t("dans l'heure"));
-        teinte = t.texte_3;
-        break;
     case fr::Genre::Inconnu:
-        std::snprintf(titre, sizeof titre, "%s", texte_principal::t("Pluie"));
-        std::snprintf(sous, sizeof sous, "%s", TIRET);
-        teinte = t.texte_3;
         break;
     }
-    const int cote = ub(30);
-    icones::piece(c.pc.couche, Piece::parapluie, cote, x + ub(24) - cote / 2, y + ub(24) - cote / 2, teinte);
-    const int xt = x + ub(44);
-    const int wt = x + w - ub(6) - xt;
-    const Ajuste a1 = ajuster({&g.b18, &g.petit, &g.micro}, titre, wt);
-    texte_base(c.pc, *a1.police, a1.texte, xt, y + ub(23), wt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte);
-    const Ajuste a2 = ajuster({&g.petit, &g.micro}, sous, wt);
-    texte_base(c.pc, *a2.police, a2.texte, xt, y + ub(42), wt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_2);
-    if (ph.genre == fr::Genre::Inconnu || ph.n <= 0) {
+    const bool phrase = titre[0] != '\0';
+    // La courbe, la température, le vent et l'heure : la brique des heures, sur une seule colonne large (le début de la courbe de la
+    // fenêtre 0 : elle continue dans la frise, au pixel). L'icône est posée ici (à gauche s'il y a une phrase).
+    fu::GeoHeures &geo = e->geo_maintenant;
+    geo.b = {c.x, c.y, w, c.h};
+    geo.n = 1;
+    geo.bord[0] = c.x;
+    geo.bord[1] = c.x + w;
+    geo.y_temp[0] = e->geo_h0.y_avant;
+    // La frise a glissé (ADR-0035) : elle montre d'autres heures, sur une autre échelle. La colonne ne garde que son palier, dans son
+    // cadre, pour ne pas faire croire que sa courbe continue dans la frise.
+    s_colonne_en_palier = g.decalage_frise[0] != 0;
+    geo.courbe = s_colonne_en_palier ? e->palier_maintenant : e->courbe_maintenant;
+    fr::ColonneHeure &m = e->maintenant_sans_icone;
+    m = e->maintenant;
+    const int code = m.code;
+    m.code = visuel::INCONNU_DIX; // l'icône est dessinée plus bas
+    const bool accent[1] = {true};
+    char etiquette[1][16] = {};
+    heure_phrase(etiquette[0], sizeof etiquette[0], g.e.maintenant_s);
+    fu::PolicesFrise f = polices_frise();
+    f.petit = &g.petit;
+    fu::dessiner_heures(c.pc, geo, &m, accent, etiquette, r, g.b.k_pm, t, palette(), f);
+    const int cote = ub(r.ico_s);
+    const int cy = c.y + ub(r.ico);
+    if (code >= 0) {
+        const int cx = phrase ? c.x + ub(26) : c.x + w / 2;
+        icones::meteo(c.pc.couche, visuel::icone_pour_code(code, m.jour), cote, cx - cote / 2, cy - cote / 2, t);
+    }
+    if (!phrase) {
         return;
     }
-    // Sous les bâtonnets (cuits dans le fond) : le début et la fin de l'heure, puis « fin vers 11 h 20 ».
-    const int base = y + h - ub(50);
-    char hh[16];
-    heure_phrase(hh, sizeof hh, ph.debut_s);
-    texte_base(c.pc, g.micro, hh, x + ub(12), base + ub(17), w / 2, LV_TEXT_ALIGN_LEFT, t.texte_3);
-    heure_phrase(hh, sizeof hh, ph.debut_s + fr::HEURE_S);
-    texte_droite(c.pc, g.micro, hh, x + w - ub(12), base + ub(17), w / 2, t.texte_3);
-    if (ph.fin_s > 0) {
-        char fin[16], phrase[48];
-        heure_phrase(fin, sizeof fin, ph.fin_s);
-        std::snprintf(phrase, sizeof phrase, texte_principal::t("fin vers %s"), fin);
-        const Ajuste a = ajuster({&g.b16, &g.petit, &g.micro}, phrase, w - ub(8));
-        texte_centre(c.pc, *a.police, a.texte, x + w / 2, base + ub(40), w - ub(4), t.pluie_claire);
+    const int xt = c.x + ub(48);
+    const int wt = c.x + w - ub(4) - xt;
+    const Ajuste a1 = ajuster({&g.petit, &g.micro}, titre, wt);
+    texte_base(c.pc, *a1.police, a1.texte, xt, cy - ub(2), wt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte);
+    if (sous[0] != '\0') {
+        const Ajuste a2 = ajuster({&g.micro}, sous, wt);
+        texte_base(c.pc, *a2.police, a2.texte, xt, cy + ub(15), wt + ub(4), LV_TEXT_ALIGN_LEFT, t.pluie_claire);
     }
 }
 
