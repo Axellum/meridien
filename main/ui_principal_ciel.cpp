@@ -28,9 +28,11 @@ void invalider_rect(const Rect &r) {
     lv_obj_invalidate_area(g.ecran, &zone);
 }
 
-void remplir_ciel_trame(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas) {
-    const int h = static_cast<int>(buf->header.h);
-    const int w = static_cast<int>(buf->header.w);
+// Le dégradé tramé dans le rectangle [x1, x2] x [y1, y2] de l'image (bornes comprises, déjà dans l'image) : chaque pixel ne dépend que
+// de sa place à l'ÉCRAN, une région refaite seule est donc au même pixel que l'image refaite en entier. Le pixel (x, y) de l'image est
+// le pixel (ox + x, oy + y) d'un écran haut de `h` lignes (l'image du ciel : 0, 0 et sa hauteur ; la bande d'une frise : son coin).
+void remplir_ciel_trame(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas, int x1, int y1, int x2, int y2,
+                        int ox, int oy, int h) {
     const std::int32_t a[3] = {static_cast<std::int32_t>((haut >> 16) & 0xFF) << 8,
                                static_cast<std::int32_t>((haut >> 8) & 0xFF) << 8,
                                static_cast<std::int32_t>(haut & 0xFF) << 8};
@@ -38,18 +40,19 @@ void remplir_ciel_trame(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t ba
                                (static_cast<std::int32_t>((bas >> 8) & 0xFF) << 8) - a[1],
                                (static_cast<std::int32_t>(bas & 0xFF) << 8) - a[2]};
     const int dernier = h > 1 ? h - 1 : 1;
-    for (int y = 0; y < h; ++y) {
+    for (int y = y1; y <= y2; ++y) {
+        const int ye = oy + y; // la ligne de l'écran
         // composantes de la ligne en 8 bits + 8 bits de fraction
-        const std::int32_t r = a[0] + static_cast<std::int32_t>(static_cast<std::int64_t>(d[0]) * y / dernier);
-        const std::int32_t gv = a[1] + static_cast<std::int32_t>(static_cast<std::int64_t>(d[1]) * y / dernier);
-        const std::int32_t b = a[2] + static_cast<std::int32_t>(static_cast<std::int64_t>(d[2]) * y / dernier);
+        const std::int32_t r = a[0] + static_cast<std::int32_t>(static_cast<std::int64_t>(d[0]) * ye / dernier);
+        const std::int32_t gv = a[1] + static_cast<std::int32_t>(static_cast<std::int64_t>(d[1]) * ye / dernier);
+        const std::int32_t b = a[2] + static_cast<std::int32_t>(static_cast<std::int64_t>(d[2]) * ye / dernier);
         auto *ligne = reinterpret_cast<std::uint16_t *>(static_cast<std::uint8_t *>(buf->data) +
                                                         static_cast<std::size_t>(y) * buf->header.stride);
-        const std::uint8_t *seuil = BAYER_8[y & 7];
-        for (int x = 0; x < w; ++x) {
-            const std::int32_t s = seuil[x & 7];   // 0 à 63 : fraction d'une marche de quantification
-            std::int32_t qr = (r + s * 32) >> 11;  // marche de 8 niveaux = 2048 en 8.8 (rouge et bleu : 5 bits)
-            std::int32_t qg = (gv + s * 16) >> 10; // marche de 4 niveaux = 1024 (vert : 6 bits)
+        const std::uint8_t *seuil = BAYER_8[ye & 7];
+        for (int x = x1; x <= x2; ++x) {
+            const std::int32_t s = seuil[(ox + x) & 7]; // 0 à 63 : fraction d'une marche de quantification
+            std::int32_t qr = (r + s * 32) >> 11;       // marche de 8 niveaux = 2048 en 8.8 (rouge et bleu : 5 bits)
+            std::int32_t qg = (gv + s * 16) >> 10;      // marche de 4 niveaux = 1024 (vert : 6 bits)
             std::int32_t qb = (b + s * 32) >> 11;
             qr = qr > 31 ? 31 : qr;
             qg = qg > 63 ? 63 : qg;
@@ -58,9 +61,33 @@ void remplir_ciel_trame(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t ba
         }
     }
 }
+
+void remplir_ciel_trame(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas) {
+    remplir_ciel_trame(buf, haut, bas, 0, 0, static_cast<int>(buf->header.w) - 1, static_cast<int>(buf->header.h) - 1,
+                       0, 0, static_cast<int>(buf->header.h));
+}
 } // namespace
 
 void remplir_fond(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas) { remplir_ciel_trame(buf, haut, bas); }
+
+void remplir_fond_zone(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas, const lv_area_t &zone) {
+    const int x1 = std::max(0, static_cast<int>(zone.x1));
+    const int y1 = std::max(0, static_cast<int>(zone.y1));
+    const int x2 = std::min(static_cast<int>(buf->header.w) - 1, static_cast<int>(zone.x2));
+    const int y2 = std::min(static_cast<int>(buf->header.h) - 1, static_cast<int>(zone.y2));
+    if (x1 <= x2 && y1 <= y2) {
+        remplir_ciel_trame(buf, haut, bas, x1, y1, x2, y2, 0, 0, static_cast<int>(buf->header.h));
+    }
+}
+
+void remplir_fond_ailleurs(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas, int x1, int x2, int ox, int oy,
+                           int hauteur_ecran) {
+    x1 = std::max(0, x1);
+    x2 = std::min(static_cast<int>(buf->header.w) - 1, x2);
+    if (x1 <= x2 && buf->header.h > 0 && ox >= 0 && oy >= 0) {
+        remplir_ciel_trame(buf, haut, bas, x1, 0, x2, static_cast<int>(buf->header.h) - 1, ox, oy, hauteur_ecran);
+    }
+}
 
 // Cuit le verre des cartes des heures et des cinq jours (ou de la pluie) DANS l'image du ciel : chaque bande repeinte n'a plus qu'à
 // recopier des pixels au lieu de fondre un rectangle arrondi translucide (un tiers de l'écran). On les dessine avec le MÊME code que
