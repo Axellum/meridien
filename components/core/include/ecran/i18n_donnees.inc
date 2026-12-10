@@ -519,6 +519,7 @@
 {"décembre", {"December", "Dezember", "december", "diciembre", "dicembre", "Aralık"}},
 {"environ %d h", {"about %d h", "ca. %d Std.", "ongeveer %d u", "unas %d h", "circa %d h", "yaklaşık %d sa"}},
 {"face à la plage", {"facing the beach", "zum Strand hin", "naar het strand gericht", "de cara a la playa", "verso la spiaggia", "kıyıya dönük"}},
+{"fin %s", {"ends %s", "bis %s", "tot %s", "fin %s", "fine %s", "bitiş %s"}},
 {"fin dans %d min", {"ends in %d min", "Ende in %d Min.", "stopt over %d min", "termina en %d min", "finisce tra %d min", "%d dk sonra biter"}},
 {"fin vers %s", {"ends around %s", "endet gegen %s", "stopt rond %s", "termina hacia %s", "finisce verso %s", "%s civarında biter"}},
 {"fort ou plus", {"strong or more", "stark oder mehr", "sterk of meer", "fuerte o más", "forte o più", "güçlü ya da daha fazla"}},

@@ -33,9 +33,10 @@ constexpr int a_la_7b_c_est_l_esquisse() {
     VERIFIER(egal(d.bloc_tuiles, 12, 216, 300, 168));
     VERIFIER(egal(d.soleil, 12, 392, 300, 196));
     VERIFIER(egal(d.heures, 324, 12, 688, 200));
-    VERIFIER(egal(d.colonne, 328, 16, 156, 192));
-    VERIFIER(egal(d.frise, 490, 16, 518, 192));
-    VERIFIER(d.n_heures == 10);
+    // La colonne « maintenant » : 128 unités de cadre et 3 d'écart, jusqu'à la frise (esquisse P2, choix d'Axel du 10/12/2026).
+    VERIFIER(egal(d.colonne, 328, 16, 131, 192));
+    VERIFIER(egal(d.frise, 459, 16, 549, 192));
+    VERIFIER(d.n_heures == 11);
     VERIFIER(egal(d.jours, 324, 220, 688, 368));
     VERIFIER(d.n_jours == 7);
     VERIFIER(d.pastilles.w == 0 && d.pastilles.h == 0); // rien à dire : pas de rangée
@@ -109,8 +110,8 @@ constexpr int les_deux_portraits() {
     VERIFIER(egal(petit.tuiles[T_NUAGES], 304, 240, 284, 72));
     VERIFIER(egal(petit.soleil, 12, 320, 576, 110));
     VERIFIER(egal(petit.heures, 12, 438, 576, 200));
-    VERIFIER(egal(petit.colonne, 16, 442, 140, 192));
-    VERIFIER(egal(petit.frise, 162, 442, 422, 192));
+    VERIFIER(egal(petit.colonne, 16, 442, 131, 192));
+    VERIFIER(egal(petit.frise, 147, 442, 437, 192));
     VERIFIER(petit.n_heures == 8);
     VERIFIER(egal(petit.jours, 12, 646, 576, 366));
     // En portrait la rangée des pastilles ne change rien (elles sont sur la ligne du lieu).
@@ -134,7 +135,7 @@ constexpr int la_deuxieme_rangee_du_portrait_est_sous_le_lieu() {
     VERIFIER(egal(deux.tuiles[T_VENT], 12, 192, 284, 72));
     VERIFIER(egal(deux.soleil, 12, 352, 576, 110));
     VERIFIER(egal(deux.heures, 12, 470, 576, 200));
-    VERIFIER(egal(deux.frise, 162, 474, 422, 192));
+    VERIFIER(egal(deux.frise, 147, 474, 437, 192));
     VERIFIER(egal(deux.jours, 12, 678, 576, 334));
     VERIFIER(deux.jours.h == une.jours.h - PAS_RANGEE);
     // Au Tab5 en portrait, à l'échelle.
@@ -160,6 +161,11 @@ constexpr int rien_ne_se_recouvre_et_tout_tient_dans_l_ecran() {
             VERIFIER(contient(d.heures, d.colonne));
             VERIFIER(contient(d.heures, d.frise));
             VERIFIER(!se_touchent(d.colonne, d.frise));
+            // La colonne « maintenant » touche la frise, sans trou : la courbe des températures passe de l'une à l'autre.
+            VERIFIER(d.colonne.x + d.colonne.w == d.frise.x && d.colonne.y == d.frise.y && d.colonne.h == d.frise.h);
+            VERIFIER(d.colonne.w == px(COLONNE_MAINTENANT + ECART_MAINTENANT, d.k_pm) ||
+                     d.colonne.w == px(COLONNE_MAINTENANT + ECART_MAINTENANT, d.k_pm) - 1 ||
+                     d.colonne.w == px(COLONNE_MAINTENANT + ECART_MAINTENANT, d.k_pm) + 1);
             VERIFIER(contient(d.bloc_tuiles, d.tuiles[T_VENT]) && contient(d.bloc_tuiles, d.tuiles[T_NUAGES]));
             if (d.pastilles.w > 0) {
                 VERIFIER(contient(d.carte, d.pastilles));

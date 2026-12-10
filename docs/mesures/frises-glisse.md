@@ -196,13 +196,18 @@ plus dans le ciel de la bande (la phase du tramage), sauf 6 pixels du coin haut 
 verre, que la frise redessinée recouvrait). Le mode A (`BANC_GLISSE_A=1`) ne diffère de B que sous le doigt (la courbe à l'échelle de
 toute la bande) ; en A comme en B, des tranches de 173 px (`BANC_PAS_TRANCHE=173`) donnent le même pixel que celles du mode.
 
-Mémoire des bandes en RGB565, calculée par `accueil_b::disposer` et `glisse::bord` :
+Mémoire des bandes en RGB565, calculée par `accueil_b::disposer` et `glisse::bord`, avec la colonne « maintenant » de 128 unités
+(amendement du 10/12/2026 de l'ADR-0032 : la frise des heures de la 7B fait 549 px pour 11 heures) :
 
 | Écran | Heures (72) | Heures (39) | Jours (14) | Les deux (72 h et 14 j) |
 | --- | --- | --- | --- | --- |
-| 7B, 1024 × 600 | 3 730 × 192 px : 1 432 320 o | 775 680 o | 1 376 × 368 px : 1 012 736 o | 2 445 056 o (2,4 Mo) |
-| Tab5, 1280 × 720 | 4 405 × 231 px : 2 035 110 o | 1 102 332 o | 1 754 × 442 px : 1 550 536 o | 3 585 646 o (3,6 Mo) |
-| Tab5, 720 × 1280 | 4 563 × 231 px : 2 108 106 o | 1 142 064 o | 1 384 × 491 px : 1 359 088 o | 3 467 194 o (3,5 Mo) |
+| 7B, 1024 × 600 | 3 593 × 192 px : 1 379 712 o | 747 264 o | 1 376 × 368 px : 1 012 736 o | 2 392 448 o (2,4 Mo) |
+| Tab5, 1280 × 720 | 4 647 × 231 px : 2 146 914 o | 1 162 854 o | 1 754 × 442 px : 1 550 536 o | 3 697 450 o (3,7 Mo) |
+| Tab5, 720 × 1280 | 4 725 × 231 px : 2 182 950 o | 1 182 258 o | 1 384 × 491 px : 1 359 088 o | 3 542 038 o (3,5 Mo) |
+
+Avant cette colonne (frise de 518 px pour 10 heures sur la 7B), les heures de 72 h faisaient 3 730 × 192 px (1 432 320 o) sur la 7B,
+4 405 × 231 px (2 035 110 o) et 4 563 × 231 px (2 108 106 o) sur le Tab5 ; les mesures de cette page qui citent une frise de 518 px
+ont été faites sur celle-là.
 
 ## Troisième passage : le calque, le 10/12/2026
 
@@ -337,9 +342,58 @@ données 7 576 o libres sur 12 288 ; console série 2 552 o. Aucun plantage, les
 **Au doigt** : après ce passage, Axel a essayé le glissé sur cette 7B (`5c5d237`), en mode B, et l'a validé (« oui fusionne la 69 »,
 10/12/2026). Le mode A n'a pas été essayé au doigt.
 
+## Quatrième passage : la colonne « maintenant », le 10/12/2026
+
+**Vu sur** : la même Waveshare 7B, firmware de la PR #71 (la pluie de l'heure dans la première heure, ADR-0032 amendé), d'abord
+`1eaaded` (13 h 25), puis le même code avec `preparer_colonnes` hors ligne (13 h 35, chaîne de version inchangée), flashés sur
+« Oui, flashe » d'Axel ; accueil B affiché, mode B. Commandes `piles`, `frises`, `piles`. Lignes brutes recopiées telles quelles, avec
+`1eaaded` :
+
+```text
+PILE nom=taskLVGL base=0x4ffbc6d8 libre_min=1656 priorite=4
+FRISES memoire sans_bandes psram_libre=26268248 interne_libre=288375 interne_plus_grand_bloc=225280
+FRISES memoire avec_bandes psram_libre=23875160 interne_libre=288375 interne_plus_grand_bloc=225280
+FRISES heures rect x=459 y=16 w=549 h=192
+FRISES heures redessin_cuit min_us=19085 mediane_us=33101 p90_us=33103 max_us=33105 n=24
+FRISES heures calque_b_glisse_debut min_us=16552 mediane_us=16554 p90_us=32584 max_us=32584 n=4
+FRISES heures calque_b_glisse_mouvement min_us=16558 mediane_us=16562 p90_us=16566 max_us=33123 n=24
+FRISES heures calque_b_glisse_lever min_us=16558 mediane_us=16558 p90_us=16559 max_us=16559 n=4
+FRISES heures calque_b_glisse_rendu min_us=66251 mediane_us=66253 p90_us=66254 max_us=66254 n=4
+PILE nom=taskLVGL base=0x4ffbc6d8 libre_min=1656 priorite=4
+```
+
+Avec le correctif :
+
+```text
+PILE nom=taskLVGL base=0x4ffbc658 libre_min=2872 priorite=4
+FRISES memoire sans_bandes psram_libre=26419272 interne_libre=288331 interne_plus_grand_bloc=225280
+FRISES memoire avec_bandes psram_libre=24026192 interne_libre=287947 interne_plus_grand_bloc=225280
+FRISES heures redessin_cuit min_us=16540 mediane_us=33096 p90_us=33101 max_us=33102 n=24
+FRISES heures calque_b_glisse_mouvement min_us=16558 mediane_us=16562 p90_us=16566 max_us=33123 n=24
+PILE nom=taskLVGL base=0x4ffbc658 libre_min=2760 priorite=4
+```
+
+### Lecture
+
+1. **Le glissé au calque coûte ce qu'il coûtait** : 1 image par mouvement pour les heures (60 i/s), 2 pour les jours ; le glissé
+   reconnu, le lâcher et le retour de la frise sous le calque, aux mêmes images que le troisième passage.
+2. **Le repeint de la frise des heures à l'arrêt (`redessin_cuit`) prend 2 images au lieu de 1** (médiane 33,1 ms contre 16,5 ms) :
+   la frise est plus large (549 px contre 518) ; la cause exacte n'est pas cherchée. Ce repeint n'a pas lieu pendant le glissé au
+   calque ; il vient quand les données ou l'heure changent.
+3. **Les deux bandes prennent 2 393 088 o de PSRAM** (2 393 080 o avec le correctif), contre 2 425 844 o avec #69 : le tableau des
+   tailles (plus haut) donnait 2 392 448 o.
+4. **La pile de la tâche LVGL était descendue à 1 656 o libres** (contre 2 712 o avec #69), avant la mesure. La garde statique le
+   voyait : `preparer_b` passait de 912 à 1 440 o, la préparation des colonnes (celles des heures, des jours et de « maintenant ») y
+   étant mise en ligne, et sa trame restait prise pendant la descente dans les formes et la géométrie des frises (chaîne
+   « minuteurs » : 6 208 o au pire contre 5 776 o). **Correctif** : `preparer_colonnes` n'est plus jamais mise en ligne. La garde
+   statique revient à 5 776 o (marge 1 904 o) et la tâche main à 5 584 o ; sur la carte, 2 872 o libres avant la mesure et 2 760 o
+   après.
+
 ## Ce que coûterait un calque pendant le glissé (calculé avant le choix)
 
 La bande entière en RGB565, sur la 7B. Une colonne d'heures fait 51,8 px (10 dans 518 px), une colonne de jours 98,3 px (7 dans 688 px).
+Depuis la colonne « maintenant » (10/12/2026) : 49,9 px (11 dans 549 px), et la bande de 72 heures 3 593 × 192 px, 1 379 712 o (1,4 Mo) ;
+les ordres de grandeur ci-dessous ne changent pas.
 
 | Bande | Taille | Mémoire |
 | --- | --- | --- |

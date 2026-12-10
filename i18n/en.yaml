@@ -683,6 +683,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Pas de pluie": "No rain"
 "dans l'heure": "this hour"
 "fin vers %s": "ends around %s"
+"fin %s": "ends %s"
 "pluie|faible": "light"
 "pluie|modérée": "moderate"
 "pluie|forte": "heavy"

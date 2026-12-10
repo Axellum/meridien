@@ -323,6 +323,65 @@ constexpr int sans_previsions_les_heures_de_l_accueil() {
     return 0;
 }
 
+// La colonne « maintenant » (choix d'Axel du 10/12/2026) : l'heure en cours des prévisions pour les nuages, la lumière et la lueur,
+// la météo du moment pour l'icône, la température et le vent (ceux de la carte de gauche).
+constexpr int la_colonne_maintenant_prend_l_heure_en_cours_et_la_meteo_du_moment() {
+    const Previsions p = previsions_d_exemple();
+    const Lieu lorient{true, 47.75, -3.37};
+    VueMeteo m;
+    m.connue = true;
+    m.code = 61;
+    m.jour = true;
+    m.temp_dix = 112;
+    m.vent_dix_kmh = 190;
+    m.rafales_dix_kmh = 330;
+    m.direction_deg = 300;
+    const ColonneHeure c = colonne_maintenant(&p, m, T(10, 40), lorient);
+    VERIFIER(c.instant_s == T(10, 40));
+    VERIFIER(c.code == 61 && c.temp_dix == 112);                                           // la météo du moment
+    VERIFIER(c.vent_dix_kmh == 190 && c.rafales_dix_kmh == 330 && c.direction_deg == 300); // idem
+    VERIFIER(c.nuages_pct[0] == 40 && c.nuages_pct[1] == 60 && c.nuages_pct[2] == 90);     // l'heure de 10 h
+    VERIFIER(c.lumiere_wm2 == 120 && c.soleil_pm == soleil_de_l_heure(120, T(10, 0), lorient));
+    VERIFIER(c.pluie_cent_mm_h == 0); // le cumul de 10 h (la pluie par 5 min est ailleurs : pluie_de_l_heure)
+    // À la seconde où l'heure change, c'est la nouvelle qui compte (11 h : 2,6 mm).
+    VERIFIER(colonne_maintenant(&p, m, T(11, 0), lorient).pluie_cent_mm_h == 260);
+    VERIFIER(colonne_maintenant(&p, m, T(10, 59, 59), lorient).pluie_cent_mm_h == 0);
+    return 0;
+}
+
+constexpr int la_colonne_maintenant_ne_devine_rien() {
+    const Previsions p = previsions_d_exemple();
+    const Lieu lorient{true, 47.75, -3.37};
+    // Météo du moment inconnue : tout vient de l'heure en cours.
+    VueMeteo m;
+    ColonneHeure c = colonne_maintenant(&p, m, T(12, 5), lorient);
+    VERIFIER(c.temp_dix == 120 && c.code == 80 && c.vent_dix_kmh == 240 && c.instant_s == T(12, 5));
+    // Météo connue mais muette sur un champ : l'heure le garde (code -1, température et vent inconnus).
+    m.connue = true;
+    m.temp_dix = X;
+    c = colonne_maintenant(&p, m, T(12, 5), lorient);
+    VERIFIER(c.temp_dix == 120 && c.code == 80 && c.vent_dix_kmh == 240);
+    // Une heure hors des prévisions : seule la météo du moment parle, rien n'est inventé.
+    m.temp_dix = 90;
+    c = colonne_maintenant(&p, m, T(20, 0), lorient);
+    VERIFIER(c.temp_dix == 90);
+    VERIFIER(c.nuages_pct[0] == INCONNU && c.nuages_pct[2] == INCONNU && c.lumiere_wm2 == INCONNU);
+    VERIFIER(c.couverture_pct == INCONNU && c.vent_dix_kmh == X);
+    // Sans prévisions riches : l'heure en cours de la météo de l'accueil (ni nuages, ni lumière, ni vent).
+    VueMeteo v;
+    v.connue = true;
+    v.nb_heures = 2;
+    v.heures[0] = HeurePrevue{T(10, 0), 100, 3, true, 20, 4};
+    v.heures[1] = HeurePrevue{T(11, 0), 101, 3, true, 20, 0};
+    c = colonne_maintenant(nullptr, v, T(10, 40), lorient);
+    VERIFIER(c.temp_dix == 100 && c.code == 3 && c.pluie_cent_mm_h == 40 && c.soleil_pm == 120);
+    VERIFIER(c.nuages_pct[1] == INCONNU && c.vent_dix_kmh == X);
+    // Rien du tout : une colonne inconnue.
+    c = colonne_maintenant(nullptr, VueMeteo{}, T(10, 40), lorient);
+    VERIFIER(c.temp_dix == X && c.code == INCONNU && c.nuages_pct[0] == INCONNU && c.instant_s == T(10, 40));
+    return 0;
+}
+
 constexpr int la_frise_des_jours_lit_les_series_d_une_heure() {
     const Previsions p = previsions_d_exemple();
     VueMeteo m;
@@ -419,6 +478,8 @@ constexpr int une_meteo_perimee_grise_la_palette() {
     X(sans_etage_la_frise_des_heures_porte_la_couverture_totale)                                                       \
     X(avec_des_etages_la_frise_des_heures_ignore_la_couverture_totale)                                                 \
     X(sans_previsions_les_heures_de_l_accueil)                                                                         \
+    X(la_colonne_maintenant_prend_l_heure_en_cours_et_la_meteo_du_moment)                                              \
+    X(la_colonne_maintenant_ne_devine_rien)                                                                            \
     X(la_frise_des_jours_lit_les_series_d_une_heure)                                                                   \
     X(sans_previsions_les_jours_de_l_accueil)                                                                          \
     X(le_cumul_d_un_jour)                                                                                              \

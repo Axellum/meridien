@@ -683,6 +683,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Pas de pluie": "Niente pioggia"
 "dans l'heure": "in quest'ora"
 "fin vers %s": "finisce verso %s"
+"fin %s": "fine %s"
 "pluie|faible": "debole"
 "pluie|modérée": "moderata"
 "pluie|forte": "forte"

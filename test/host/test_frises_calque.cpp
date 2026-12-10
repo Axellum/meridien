@@ -2,8 +2,9 @@
 // poser pour une tranche (et leurs voisines), les coins du verre de la carte des heures qui entrent dans sa frise, et le partage d'un
 // pixel entre le bord fixe de la carte et le verre où la frise glisse.
 //
-// Les nombres sont ceux de la 7B (frise des heures : 518 px pour 10 colonnes sur 72 heures ; jours : 688 px pour 7 sur 14 ; carte des
-// heures (324, 12) 688 x 200, coins de 14 px, filet de 1 px ; accueil_b.hpp), calculés à la main. Chaque test est évalué à la
+// Les nombres sont ceux de la 7B (bande des heures : 518 px pour 10 colonnes sur 72 heures, la frise d'avant la colonne « maintenant »
+// de 128 unités, gardée pour ses calculs faits à la main ; jours : 688 px pour 7 sur 14 ; carte des heures (324, 12) 688 x 200, coins
+// de 14 px, filet de 1 px ; frise des heures (459, 16) 549 x 192 ; accueil_b.hpp), calculés à la main. Chaque test est évalué à la
 // compilation ET à l'exécution.
 #include "ecran/accueil_b.hpp"
 #include "ecran/frises_calque.hpp"
@@ -18,7 +19,7 @@ namespace {
 constexpr Bande HEURES_7B = {518, 10, 72};
 constexpr Bande JOURS_7B = {688, 7, 14};
 constexpr Rect CARTE_HEURES_7B = {324, 12, 688, 200};
-constexpr Rect FRISE_HEURES_7B = {490, 16, 518, 192};
+constexpr Rect FRISE_HEURES_7B = {459, 16, 549, 192}; // à droite de la colonne « maintenant » (128 unités et 3 d'écart)
 
 constexpr Rect en_rect(const ecran::accueil_b::Rect &r) { return {r.x, r.y, r.w, r.h}; }
 

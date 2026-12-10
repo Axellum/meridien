@@ -683,6 +683,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Pas de pluie": "Yağmur yok"
 "dans l'heure": "bu saat"
 "fin vers %s": "%s civarında biter"
+"fin %s": "bitiş %s"
 "pluie|faible": "hafif"
 "pluie|modérée": "orta"
 "pluie|forte": "kuvvetli"
