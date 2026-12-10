@@ -2,8 +2,9 @@
 // l'alignement au lâcher sur la colonne la plus proche, les colonnes visibles, le geste (glissé horizontal sur une frise, ou rien ;
 // appui court), le retour seul après 30 s, l'ancre quand de nouvelles données arrivent, l'échelle des températures en mouvement.
 //
-// Les nombres sont ceux de la 7B (frise des heures : 518 px pour 10 colonnes, accueil_b.hpp ; jours : 688 px pour 7), calculés à la
-// main. Chaque test est évalué à la compilation ET à l'exécution.
+// Les nombres sont ceux de la 7B (frise des heures : 518 px pour 10 colonnes, celle d'avant la colonne « maintenant » de 128 unités,
+// gardée pour ses calculs faits à la main ; jours : 688 px pour 7 ; accueil_b.hpp), calculés à la main. Chaque test est évalué à la
+// compilation ET à l'exécution.
 #include <cstdint>
 
 #include "ecran/accueil_b.hpp"
