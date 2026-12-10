@@ -191,17 +191,24 @@ plus dans le ciel de la bande (la phase du tramage), sauf 6 pixels du coin haut 
 verre, que la frise redessinée recouvrait). Le mode A (`BANC_GLISSE_A=1`) ne diffère de B que sous le doigt (la courbe à l'échelle de
 toute la bande) ; en A comme en B, des tranches de 173 px (`BANC_PAS_TRANCHE=173`) donnent le même pixel que celles du mode.
 
-Mémoire des bandes en RGB565, calculée par `accueil_b::disposer` et `glisse::bord` :
+Mémoire des bandes en RGB565, calculée par `accueil_b::disposer` et `glisse::bord`, avec la colonne « maintenant » de 128 unités
+(amendement du 10/12/2026 de l'ADR-0032 : la frise des heures de la 7B fait 549 px pour 11 heures) :
 
 | Écran | Heures (72) | Heures (39) | Jours (14) | Les deux (72 h et 14 j) |
 | --- | --- | --- | --- | --- |
-| 7B, 1024 × 600 | 3 730 × 192 px : 1 432 320 o | 775 680 o | 1 376 × 368 px : 1 012 736 o | 2 445 056 o (2,4 Mo) |
-| Tab5, 1280 × 720 | 4 405 × 231 px : 2 035 110 o | 1 102 332 o | 1 754 × 442 px : 1 550 536 o | 3 585 646 o (3,6 Mo) |
-| Tab5, 720 × 1280 | 4 563 × 231 px : 2 108 106 o | 1 142 064 o | 1 384 × 491 px : 1 359 088 o | 3 467 194 o (3,5 Mo) |
+| 7B, 1024 × 600 | 3 593 × 192 px : 1 379 712 o | 747 264 o | 1 376 × 368 px : 1 012 736 o | 2 392 448 o (2,4 Mo) |
+| Tab5, 1280 × 720 | 4 647 × 231 px : 2 146 914 o | 1 162 854 o | 1 754 × 442 px : 1 550 536 o | 3 697 450 o (3,7 Mo) |
+| Tab5, 720 × 1280 | 4 725 × 231 px : 2 182 950 o | 1 182 258 o | 1 384 × 491 px : 1 359 088 o | 3 542 038 o (3,5 Mo) |
+
+Avant cette colonne (frise de 518 px pour 10 heures sur la 7B), les heures de 72 h faisaient 3 730 × 192 px (1 432 320 o) sur la 7B,
+4 405 × 231 px (2 035 110 o) et 4 563 × 231 px (2 108 106 o) sur le Tab5 ; les mesures de cette page qui citent une frise de 518 px
+ont été faites sur celle-là.
 
 ## Ce que coûterait un calque pendant le glissé (calculé avant le choix)
 
 La bande entière en RGB565, sur la 7B. Une colonne d'heures fait 51,8 px (10 dans 518 px), une colonne de jours 98,3 px (7 dans 688 px).
+Depuis la colonne « maintenant » (10/12/2026) : 49,9 px (11 dans 549 px), et la bande de 72 heures 3 593 × 192 px, 1 379 712 o (1,4 Mo) ;
+les ordres de grandeur ci-dessous ne changent pas.
 
 | Bande | Taille | Mémoire |
 | --- | --- | --- |

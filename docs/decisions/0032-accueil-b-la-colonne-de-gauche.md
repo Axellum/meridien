@@ -116,6 +116,44 @@ Le reste du code de l'ancien accueil (bande de pluie, bande des jours de la comp
 plus atteint par ces trois thèmes ; le bandeau sert encore au thème Horloge. À retirer avec ses tests une fois l'accueil B validé sur
 une carte.
 
+## Amendement du 10/12/2026 : la pluie de l'heure entre dans la première heure
+
+> **English.** The « rain of the hour » column becomes **the first hour itself**, from now to one hour later: narrower (128 units
+> instead of 156, so the 7B shows 11 hours instead of 10), drawn like an hour column (weather icon, cloud strokes, temperature and
+> the temperature curve, which now **starts inside it** and runs on into the frieze, wind, the time of « now » in the accent colour),
+> with its 12 bars of 5 min taller than an hour's bar (they take the place of the light line in that column). When it rains or will
+> rain within the hour, the icon moves left and a short sentence sits beside it (« Il pleut » / « fin 11 h 20 », « Pluie » /
+> « dans 40 min »); otherwise the icon is centred and nothing is said. Clouds stay one stroke per layer for the hour: no source gives
+> them finer than the hour (checked on 2026-12-10: Open-Meteo's 15-minute clouds for AROME are interpolated from the hour).
+
+Demande d'Axel du 10/12/2026, en regardant la 7B : la grande case de la pluie, **avant** les heures, devient la case de la première
+heure, un peu plus large que les autres mais pas plus que celle d'avant, avec la détection de la pluie dedans, la courbe des
+températures qui y passe, l'icône et les nuages. Trois largeurs dessinées (104, 128, 156 unités, planche
+`brouillons/meridien-refonte/premiere-heure/png/planche_premiere_heure.png`, hors dépôt) ; **choix d'Axel : 128 (P2)**.
+
+- **Mise en page** (`accueil_b::disposer`) : la colonne « maintenant » fait `COLONNE_MAINTENANT` = 128 unités de cadre, puis
+  `ECART_MAINTENANT` = 3 unités jusqu'à la frise ; cet écart est **dans** sa zone, qui touche celle de la frise : la courbe passe de
+  l'une à l'autre sans trou. La frise commence à 459 (paysage) ou 147 (portrait) au lieu de 490 et 162 : 11 heures sur la 7B au lieu
+  de 10 ; le Tab5 en garde 11 en paysage et 8 en portrait.
+- **Données** (`frises::colonne_maintenant`, noyau pur, testé) : l'heure des prévisions qui contient maintenant donne les nuages, la
+  lumière et la lueur ; la météo du moment, quand elle les sait, donne l'icône, la température et le vent, **les mêmes que la carte de
+  gauche**. Une valeur que personne ne donne n'est pas dessinée.
+- **Nuages** : une seule tranche pour l'heure. Axel demandait la découpe plus fine « si on l'a » : on ne l'a pas. La documentation
+  d'Open-Meteo ne range pas les nuages parmi les variables d'AROME au quart d'heure (pluie, température, humidité, vent, visibilité,
+  CAPE), et ce qu'elle sert au quart d'heure pour les nuages est lissé entre les heures (vérifié sur six villes le 10/12/2026 : aucun
+  aller-retour à l'intérieur d'une heure). Une découpe serait inventée.
+- **Courbe** : quand la frise montre sa colonne 0 (au repos ou en glissant), son échelle compte la température de maintenant et sa
+  courbe part de deux points de la colonne « maintenant » (à 10 unités de son bord gauche, puis en son milieu) : un palier, puis la
+  pente vers la première heure. La colonne dessine sa part de cette courbe telle qu'elle est **au repos à la colonne 0** (les deux
+  points et les deux premières heures, dont seul dépend le morceau qui la traverse) : au repos, elle se raccorde au pixel. Frise
+  glissée ([ADR-0035](0035-glisse-des-frises.md), au calque ou en redessin), la colonne ne garde que son palier, dans son cadre :
+  les heures montrées ne sont plus les siennes et leur échelle a changé, une courbe qui continuerait mentirait. Le glissé ne
+  repasse pas par les empreintes des zones : la colonne se repeint quand la frise quitte sa colonne 0 ou y revient.
+- **Pluie** : les mêmes règles qu'au point 2 (`pluie_de_l_heure`, `pluie_sans_pas`) ; 12 bâtonnets de 5 min (ou 4 de 15 min) hauts
+  d'au plus 36 unités, sur la ligne de base des heures. La phrase est plus courte (nouvelle clé « fin %s », sept langues) ; « Pas de
+  pluie dans l'heure » et « Pluie — » ne sont plus écrits : la ligne de base vide (ou absente quand on ne sait rien) le dit.
+- **Vu sur** : tests du noyau sur le PC et rendus du banc PC seulement ; **non flashé, non vu sur une dalle.**
+
 ## Alternatives écartées
 
 - **A** et **C** des esquisses du 09/12/2026 : non choisies par Axel.
