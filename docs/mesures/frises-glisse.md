@@ -1,13 +1,13 @@
 # Le glissé des frises de l'accueil B : ce que coûte un mouvement sur la 7B
 
 > **Summary (EN)** — The serial command `frises` (`main/mesure_frises.cpp`) times forced repaints of each frieze of home screen B on the
-> board. First run on the 7B, 10/12/2026, firmware `feeb663` (PR #69): every repaint lands on a whole number of panel frames of 16.5 ms
-> (direct mode waits for the end of the scan). The frieze at rest costs 1 frame (hours) and 3 frames (days). The live drawing used during
-> the drag (ADR-0035, point 7) was **not measured directly**: its upper bound, the frieze rect with all its shapes drawn live, costs 3 and 5
-> frames (20 and 12 frames per second). The two "layer" lines of that run **redrew the frieze beneath the layer** (in LVGL 9.5 an
-> `lv_image` never declares itself covering), so they say nothing about a real layer. Re-baking the whole background takes 154 ms. A second
-> run (the real drag path with a simulated finger, and a layer that hides the frieze) is in the command and **waits for the owner's go to
-> flash**.
+> board. Two runs on the 7B on 10/12/2026. Every repaint lands on a whole number of panel frames of 16.5 ms, because direct mode waits
+> for the end of the scan. The frieze at rest costs 1 frame (hours) and 3 frames (days). **The drag as built (ADR-0035, point 7), timed on
+> its real path with a simulated finger, costs 3 frames per move for the hours (20 frames per second) and 6 for the days (about 10 frames
+> per second).** Recognising the drag and releasing it cost 4 frames (hours) and 7 (days). **Moving an opaque layer that hides the frieze
+> costs 1 frame for both friezes (60 frames per second).** Drawing the layer itself was not measured. The "layer" lines of the first run
+> redrew the frieze beneath the layer (in LVGL 9.5 an `lv_image` never declares itself covering), so they gave no layer price. Re-baking
+> the whole background takes 154 ms.
 
 ## La commande
 
@@ -23,8 +23,8 @@ qu'un mouvement coûterait vraiment. Résultats : lignes « FRISES … » du jou
 | `redessin_formes_directes_voile_recuit` | (jours) la même chose, le voile entre les courbes recuit à chaque dessin |
 | `calque_rgb565_opaque`, `calque_argb8888_fondu` | une image deux fois plus large que la frise, déplacée de 9 px par passage ; **la frise est repeinte dessous** (voir la lecture) |
 | `toutes cuisson_des_formes` | toutes les formes recuites dans l'image du fond (4 fois, sans repeint) |
-| `glisse_debut`, `glisse_mouvement`, `glisse_lever` | (second passage) le vrai chemin du glissé, doigt simulé : voir plus bas |
-| `calque_rgb565_couvrant` | (second passage) l'image opaque qui cache la frise : seul le calque est repeint |
+| `glisse_debut`, `glisse_mouvement`, `glisse_lever` | (second passage) le vrai chemin du glissé, par un doigt simulé : voir plus bas |
+| `calque_rgb565_couvrant` | (second passage) l'image opaque déclarée couvrante : seul le calque est repeint, la frise cachée ne l'est pas |
 
 ## Premier passage, le 10/12/2026
 
@@ -56,7 +56,7 @@ Médianes, en images de la dalle (une image = 16,5 ms) et en images par seconde 
 | --- | --- | --- |
 | un pixel (coût fixe) | 16,5 ms : 1 image | |
 | la frise au repos (`redessin_cuit`) | 16,5 ms : 1 image (60 i/s) | 49,7 ms : 3 images (20 i/s) |
-| borne haute du glissé (`redessin_formes_directes`) | 49,7 ms : 3 images (20 i/s) | 82,8 ms : 5 images (12 i/s) |
+| toutes les formes de la frise en direct (`redessin_formes_directes`) | 49,7 ms : 3 images (20 i/s) | 82,8 ms : 5 images (12 i/s) |
 | avec le voile recuit à chaque dessin | | 82,8 ms : 5 images (12 i/s) |
 | image RGB565, frise repeinte dessous | 33,0 ms : 2 images | 66,2 ms : 4 images |
 | image ARGB8888, frise repeinte dessous | 33,0 ms : 2 images | 82,7 ms : 5 images |
@@ -73,10 +73,10 @@ au démarrage qu'avec `ed884ec`.
    images » entre 33 et 49,6 ms. Le minimum du pixel seul (8,5 ms) est un départ au milieu d'un balayage.
 2. **La frise au repos est le plancher de tout redessin** : 1 image pour les heures, 3 pour les jours (texte, icônes, courbes et voile de
    sept colonnes, sur 688 × 368).
-3. **Le glissé tel qu'il est fait n'a pas été mesuré directement.** Pendant le glissé (ADR-0035, point 7), le verre de la carte reste cuit
-   et seules les formes de la frise sont dessinées en direct ; `redessin_formes_directes` dessine en plus le verre de la carte (un grand
-   rectangle translucide arrondi). C'est une borne haute : **entre 1 et 3 images pour les heures (20 à 60 i/s), entre 3 et 5 pour les
-   jours (12 à 20 i/s)**.
+3. **Le glissé tel qu'il est fait n'a pas été mesuré directement.** `redessin_formes_directes` dessine en direct toutes les formes du
+   rectangle de la frise, dont le verre de la carte, que le glissé garde cuit. Ce passage en faisait une borne haute : au plus 3 images pour les
+   heures, 5 pour les jours. **Le second passage l'a démentie pour les jours** : le vrai glissé en coûte 6. Il refait aussi la géométrie
+   et les formes de la frise à chaque mouvement, et il dessine deux colonnes voisines de plus.
 4. **Les deux lignes « calque » ne mesurent pas un calque.** Dans LVGL 9.5, une `lv_image` ne se déclare jamais couvrante : le test de
    couverture de `lv_obj` échoue sur son fond transparent (`lv_obj.c`, `bg_opa`), et celui de l'image ne fait que l'affaiblir
    (`lv_image.c`, `draw_image`). LVGL a donc repeint toute la frise sous l'image, puis l'image : la frise au repos plus une image, d'où
@@ -84,16 +84,97 @@ au démarrage qu'avec `ed884ec`.
    passage : en conclure que « le calque ne gagne rien » serait faux.
 5. **Recuire toute l'image du fond à chaque mouvement est exclu** : 154 ms de cuisson, avant même de repeindre (≈ 10 images).
 
-## Second passage (prêt, pas encore sur la carte)
+## Second passage, le 10/12/2026
 
-La commande mesure aussi, sur la même branche :
+La commande mesure aussi deux choses :
 
-- `glisse_debut`, `glisse_mouvement`, `glisse_lever` : le vrai chemin du glissé, par un doigt simulé qui passe par `glisse_poser`,
-  `glisse_bouger` et `glisse_lever` (le toucher sans l'anneau ni l'ouverture d'une page). Quatre glissés au milieu de la frise : le geste
-  reconnu (la carte recuite sans la frise, le premier dessin), trois mouvements de 9 px vers la gauche puis trois pour revenir, et le
-  lâcher (alignement, carte recuite avec la frise). Chaque temps compte le geste (géométrie et formes de la frise) **et** le repeint. La
-  ligne `glisse decalage avant=… apres=…` vérifie que la frise est revenue où elle était.
-- `calque_rgb565_couvrant` : la même image RGB565 opaque, déclarée couvrante (`LV_EVENT_COVER_CHECK`) : seul le calque est repeint, ce
-  que ferait un vrai calque. Ce qui n'y est pas : le dessin de la bande entière dans le calque au début du glissé.
+- `glisse_debut`, `glisse_mouvement`, `glisse_lever` : le vrai chemin du glissé. Un doigt simulé passe par `glisse_poser`,
+  `glisse_bouger` et `glisse_lever` : c'est le toucher, sans l'anneau ni l'ouverture d'une page. Quatre glissés au milieu de la frise,
+  chacun en trois temps :
+  - le geste reconnu : la carte recuite sans la frise, puis le premier dessin ;
+  - trois mouvements de 9 px vers la gauche, puis trois pour revenir ;
+  - le lâcher : l'alignement, puis la carte recuite avec la frise.
 
-Commit `54c5832`, compilé pour la 7B ; **pas flashé** : le flash attend l'accord d'Axel.
+  Chaque temps compte le geste (la géométrie et les formes de la frise) **et** le repeint. La ligne `glisse decalage avant=… apres=…`
+  vérifie que la frise revient où elle était : chaque glissé revient à son point de départ, et le lâcher l'aligne.
+- `calque_rgb565_couvrant` : la même image RGB565 opaque, déclarée couvrante (`LV_EVENT_COVER_CHECK`). Seul le calque est repeint, comme
+  pour un vrai calque. Ce qui n'y est pas : le dessin de la bande entière dans le calque.
+
+**Vu sur** : la même Waveshare 7B (MAC non écrite ici), firmware de la PR #69 au commit `7d4912e` (qui contient `54c5832` ; version lue
+sur l'appareil `jalon-1a-tab5-st7121-548-g7d491`), flashé à la demande de l'auteur par la session de coordination ; commande tapée 90 s
+après le démarrage, accueil B affiché, données de Vigie chargées ; journal du 10/12/2026 à 08 h 21. Lignes brutes recopiées telles
+quelles :
+
+```text
+FRISES ecran un_pixel min_us=11788 mediane_us=16549 p90_us=16550 max_us=16550 n=24
+FRISES heures rect x=490 y=16 w=518 h=192
+FRISES heures redessin_cuit min_us=15782 mediane_us=16539 p90_us=16540 max_us=16540 n=24
+FRISES heures glisse_debut min_us=65990 mediane_us=66247 p90_us=66247 max_us=66247 n=4
+FRISES heures glisse_mouvement min_us=49682 mediane_us=49686 p90_us=49688 max_us=49688 n=24
+FRISES heures glisse_lever min_us=66252 mediane_us=66252 p90_us=66253 max_us=66253 n=4
+FRISES heures glisse decalage avant=0 apres=0
+FRISES heures redessin_formes_directes min_us=46409 mediane_us=49664 p90_us=49665 max_us=49666 n=24
+FRISES heures calque_rgb565_opaque min_us=33032 mediane_us=33039 p90_us=33040 max_us=33041 n=24
+FRISES heures calque_argb8888_fondu min_us=33031 mediane_us=33038 p90_us=33040 max_us=49594 n=24
+FRISES heures calque_rgb565_couvrant min_us=16470 mediane_us=16484 p90_us=16487 max_us=16488 n=24
+FRISES jours rect x=324 y=220 w=688 h=368
+FRISES jours redessin_cuit min_us=49541 mediane_us=49659 p90_us=49660 max_us=49660 n=24
+FRISES jours glisse_debut min_us=115581 mediane_us=115932 p90_us=115932 max_us=115932 n=4
+FRISES jours glisse_mouvement min_us=99372 mediane_us=99374 p90_us=99375 max_us=99376 n=24
+FRISES jours glisse_lever min_us=115935 mediane_us=115936 p90_us=115936 max_us=115936 n=4
+FRISES jours glisse decalage avant=0 apres=0
+FRISES jours redessin_formes_directes min_us=79637 mediane_us=82784 p90_us=82785 max_us=82786 n=24
+FRISES jours redessin_formes_directes_voile_recuit min_us=82139 mediane_us=82784 p90_us=82787 max_us=99344 n=24
+FRISES jours calque_rgb565_opaque min_us=66142 mediane_us=66160 p90_us=66164 max_us=66164 n=24
+FRISES jours calque_argb8888_fondu min_us=82709 mediane_us=82725 p90_us=82726 max_us=99272 n=24
+FRISES jours calque_rgb565_couvrant min_us=16468 mediane_us=16474 p90_us=16476 max_us=33025 n=24
+FRISES toutes cuisson_des_formes min_us=154041 mediane_us=154359 p90_us=154388 max_us=154388 n=4
+FRISES fin (19639 ms)
+```
+
+Médianes, en images de la dalle (16,5 ms). Les lignes reprises du premier passage donnent les mêmes images :
+
+| Mode | Heures (518 × 192) | Jours (688 × 368) |
+| --- | --- | --- |
+| la frise au repos (`redessin_cuit`) | 16,5 ms : 1 image (60 i/s) | 49,7 ms : 3 images (20 i/s) |
+| **le glissé, chaque mouvement** (`glisse_mouvement`) | **49,7 ms : 3 images (20 i/s)** | **99,4 ms : 6 images (≈ 10 i/s)** |
+| le glissé reconnu (`glisse_debut`) | 66,2 ms : 4 images | 115,9 ms : 7 images |
+| le lâcher (`glisse_lever`) | 66,3 ms : 4 images | 115,9 ms : 7 images |
+| **un calque qui cache la frise, déplacé** (`calque_rgb565_couvrant`) | **16,5 ms : 1 image (60 i/s)** | **16,5 ms : 1 image (60 i/s)**, une fois 33,0 ms |
+| image RGB565, frise repeinte dessous | 33,0 ms : 2 images | 66,2 ms : 4 images |
+| toutes les formes recuites (sans repeint) | 154,4 ms | |
+
+Aucun avertissement « la frise ne suit pas le doigt ». Piles : tâche LVGL 3 072 o libres avant la mesure, **2 744 o au plus bas juste
+après « FRISES fin »** (sur 8 192, soit 5 448 o utilisés ; la garde statique compte 5 520 o au pire sur ce chemin, réserve non comprise) ;
+tâche main 3 556 o libres au démarrage ; données 7 444 o libres sur 12 288 ; console série 2 496 o. Aucun plantage, les mêmes
+avertissements au démarrage qu'avec `ed884ec`.
+
+### Lecture
+
+1. **Le glissé tel qu'il est fait coûte 3 images par mouvement pour les heures (20 i/s) et 6 pour les jours (≈ 10 i/s).** Pour les jours,
+   c'est deux fois le prix de la frise au repos : la géométrie et les formes refaites, les formes dessinées en direct, deux colonnes de
+   plus.
+2. **Reconnaître le glissé et le lâcher coûtent chacun 4 images (heures) et 7 (jours)**, une fois par geste : la carte de la frise recuite
+   (sans elle, puis avec elle), puis le repeint.
+3. **Déplacer un calque qui cache la frise coûte 1 image pour les deux frises (60 i/s).** C'est le prix du mouvement seul. Le dessin de
+   la bande dans le calque n'est pas mesuré.
+4. **La frise revient où elle était** (`avant=0 apres=0` pour les deux) : chaque glissé simulé revient à son point de départ, et le
+   lâcher l'aligne sur la colonne 0.
+5. **La garde statique de la pile tient sur la carte** : 5 448 o utilisés au plus bas, sous les 5 520 o qu'elle compte au pire pour la
+   commande `frises`. Le glissé au doigt passe par des chemins moins profonds (2 608 et 2 816 o au pire).
+
+## Ce que coûterait un calque pendant le glissé (calculé, pas mesuré)
+
+La bande entière en RGB565, sur la 7B. Une colonne d'heures fait 51,8 px (10 dans 518 px), une colonne de jours 98,3 px (7 dans 688 px).
+
+| Bande | Taille | Mémoire |
+| --- | --- | --- |
+| 72 heures (Vigie) | 3 730 × 192 px | 1 432 320 o (1,4 Mo) |
+| 39 heures (Fort-de-France) | 2 020 × 192 px | 775 680 o (0,8 Mo) |
+| 14 jours | 1 376 × 368 px | 1 012 736 o (1,0 Mo) |
+
+Une seule frise glisse à la fois : un tampon de 1,4 Mo en PSRAM suffit pour les deux, s'il est dessiné quand le doigt se pose. Garder
+les deux bandes prêtes coûte 2,4 Mo. La PSRAM libre de la 7B avec ce firmware n'est **pas relevée** (commande `memoire`).
+
+Le temps de dessiner une bande n'est pas mesuré. Une estimation à partir de `glisse_mouvement`, qui dessine 12 colonnes d'heures et 9
+de jours en 3 et 6 images, attente du balayage comprise : environ 0,2 à 0,3 s pour 72 heures, 0,13 à 0,16 s pour 14 jours.

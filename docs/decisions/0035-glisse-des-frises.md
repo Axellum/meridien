@@ -10,14 +10,14 @@
 > the pixel (whole PC bench compared with `main`). While the finger moves, the visible columns and their two neighbours are drawn at a
 > temperature scale blended between the two windows the frieze is between, so nothing jumps; the frieze's shapes leave the baked
 > background (its card is re-baked without them) and are drawn live, and its card is re-baked with them when it snaps. This drawing
-> choice is **still provisional**. A first run of the serial command `frises` on the 7B (10/12/2026) shows that each repaint costs whole
-> panel frames of 16.5 ms: the frieze at rest costs 1 frame (hours) and 3 frames (days), and the live drawing during the drag at most 3
-> and 5 frames (20 and 12 frames per second). The drag itself was not timed directly. The "layer" lines of that run redrew the frieze
-> beneath the layer, so they do not give the price of a real layer. A second run (the real drag path, a covering layer) is ready and
-> waits for the owner's go to flash. If the drag is too slow, only the drawing during the drag changes. The gesture,
+> choice is **still provisional**. Two runs of the serial command `frises` on the 7B (10/12/2026) timed it. Each repaint costs whole
+> panel frames of 16.5 ms. The frieze at rest costs 1 frame (hours) and 3 (days). The drag as built costs 3 frames per move for the
+> hours (20 frames per second) and 6 for the days (about 10). Moving an opaque layer that hides the frieze costs 1 frame for both
+> (60 frames per second). A layer would need 1.4 MB of PSRAM for 72 hours (1.0 MB for 14 days) and one temperature scale for the whole
+> band; drawing the band is not measured. The choice between the two is left to the owner, on the screen. The gesture,
 > the snapping, the stops, the 30 s return, the anchor and the scale are a pure, tested core file (`ecran/frises_glisse.hpp`). Status:
 > **proposed**; seen on PC renders with a real LVGL pointer (real Vigie answers, Lorient and Fort-de-France, 1280x720 and 1024x600);
-> flashed on the 7B on 10/12/2026 for the measurement; the drag under a real finger is not reported yet.
+> flashed on the 7B on 10/12/2026 for the two measurement runs; the drag under a real finger is not reported yet.
 
 - **Statut** : **proposée**, écrite le 10/12/2026. Axel a choisi le 09/12/2026 « Voir plus : les deux » : une frise se glisse au doigt ET
   s'ouvre en page pleine au toucher (le toucher est fait : ADR-0033, ADR-0034). Le 10/12 : « fais le glissé des frises », la fin du lot 3.
@@ -25,8 +25,9 @@
   de Vigie du 09/12/2026, Lorient et Fort-de-France), un vrai pointeur LVGL qui glisse ; tout le banc comparé au pixel à `main` (ed884ec).
   Compilé pour la 7B et le Tab5 (ESP-IDF 5.5.5). Waveshare 7B (dalle EK79007, MAC non écrite ici), `feeb663` (version lue sur
   l'appareil `jalon-1a-tab5-st7121-546-gfeeb6`), flashé le 10/12/2026 à la demande d'Axel : premier passage de la commande `frises`,
-  journal de 07 h 37 ([mesures/frises-glisse.md](../mesures/frises-glisse.md)) ; aucun plantage. Le glissé au doigt sur la dalle n'est
-  **pas encore rapporté**. Le Tab5 n'est pas flashé.
+  journal de 07 h 37 ([mesures/frises-glisse.md](../mesures/frises-glisse.md)) ; puis `7d4912e` (version lue
+  `jalon-1a-tab5-st7121-548-g7d491`), flashé à la demande d'Axel : second passage, journal de 08 h 21. Aucun plantage. Le glissé au
+  doigt sur la dalle n'est **pas encore rapporté**. Le Tab5 n'est pas flashé.
 
 ## Contexte
 
@@ -63,32 +64,36 @@ tampons plein écran synchronisés (ADR-0030) : seul ce qui change est repeint. 
    (seulement son rectangle : `remplir_fond_zone`, le même tramage au même pixel), ses formes sont dessinées en direct à chaque mouvement,
    bornées à la frise, et seule sa zone est repeinte. Au lâcher, sa carte est recuite avec elle, alignée. Une autre carte ou le ciel qui
    auraient changé entre-temps font recuire toute l'image, comme avant.
-8. **La mesure sur la carte : un premier passage, un second prêt.** La commande série `frises` (`main/mesure_frises.cpp`) chronomètre
-   sur la carte des repeints forcés de chaque frise ([mesures/frises-glisse.md](../mesures/frises-glisse.md)). Premier passage sur la
-   7B, le 10/12/2026 :
+8. **La mesure sur la carte.** La commande série `frises` (`main/mesure_frises.cpp`) chronomètre sur la carte des repeints forcés de
+   chaque frise, et le vrai chemin du glissé par un doigt simulé ([mesures/frises-glisse.md](../mesures/frises-glisse.md)). Deux passages
+   sur la 7B, le 10/12/2026 :
    - chaque repeint coûte un nombre entier d'images de la dalle (16,5 ms), parce qu'il attend la fin du balayage ;
    - la frise au repos coûte 1 image pour les heures et 3 pour les jours : c'est le plancher de tout redessin ;
-   - le dessin du point 7 coûte **au plus 3 images pour les heures et 5 pour les jours** (20 et 12 images par seconde). C'est une borne
-     haute : la mesure dessinait aussi en direct le verre de la carte, que le glissé garde cuit ;
-   - les deux lignes « calque » de ce passage ont repeint la frise sous l'image : dans LVGL 9.5, une `lv_image` ne se déclare jamais
-     couvrante. Elles ne donnent donc pas le prix d'un vrai calque ;
+   - **le dessin du point 7 coûte 3 images par mouvement pour les heures (20 i/s) et 6 pour les jours (≈ 10 i/s)** ;
+   - reconnaître le glissé et le lâcher coûtent chacun 4 images (heures) et 7 (jours), une fois par geste ;
+   - **un calque opaque qui cache la frise se déplace en 1 image pour les deux (60 i/s)**. Le dessin de la bande dans le calque n'est
+     pas mesuré ;
    - recuire toute l'image du fond coûte 154 ms, avant même de repeindre.
 
-   Le second passage mesure le vrai chemin du glissé (un doigt simulé passe par `glisse_poser`, `glisse_bouger` et `glisse_lever` : le
-   début du geste, chaque mouvement, le lâcher) et un calque qui cache la frise. Il est compilé, pas flashé : il attend l'accord d'Axel.
-   Le dessin du point 7 reste donc **provisoire**. Si le glissé saccade sur la dalle, seul le dessin pendant le glissé changera ; le
-   geste, l'alignement, les butées, le retour, l'ancre et la frise au repos restent.
+   Le premier passage avait pris `redessin_formes_directes` pour une borne haute du glissé (5 images pour les jours) : le vrai glissé en
+   coûte 6. Ses lignes « calque » repeignaient la frise sous l'image : dans LVGL 9.5, une `lv_image` ne se déclare jamais couvrante.
+
+   Le dessin du point 7 reste donc **provisoire** : il est fluide pour les heures (20 i/s), saccadé pour les jours (≈ 10 i/s). Le choix
+   entre lui et un calque (voir « Alternatives ») revient à Axel, à l'écran. Quel qu'il soit, seul le dessin pendant le glissé change ;
+   le geste, l'alignement, les butées, le retour, l'ancre et la frise au repos restent.
 9. **La pile** : trois chemins rejoignent le garde statique (`tools/pile_statique.py`) : le doigt qui bouge, le doigt qui se lève, le dessin
    des formes de la frise qui glisse ; deux autres pour la commande `frises` (le doigt simulé, le repeint qu'elle force). Les formes en
    direct (1 400 au plus) sont dans l'état de l'accueil, en PSRAM.
 
 ## Alternatives écartées
 
-- **Un calque** (la bande entière dessinée une fois dans une image, déplacée sous le doigt) : 1,4 Mo pour 72 heures et 1 Mo pour
-  quatorze jours en RGB565 sur la 7B ; une seule échelle pour toute la bande, donc soit la frise au repos change (plus celle d'avant), soit
-  l'échelle saute au début et à la fin du glissé ; et l'image entière est à dessiner quand le doigt commence. Pas retenu pour
-  l'instant : le premier passage de la mesure ne donne pas son prix, puisque la frise était repeinte sous l'image (point 8). Le second
-  passage le donnera (`calque_rgb565_couvrant`), sans le dessin de la bande au début du glissé.
+- **Un calque** (la bande entière dessinée une fois dans une image opaque, déplacée sous le doigt), **en balance, pas écarté**. Mesuré :
+  1 image par mouvement pour les deux frises (60 i/s), contre 3 et 6 pour le point 7. Calculé : 1 432 320 o pour 72 heures et
+  1 012 736 o pour quatorze jours en RGB565 sur la 7B. Un seul tampon de 1,4 Mo suffit si la bande est dessinée quand le doigt se pose ;
+  les deux bandes gardées prêtes coûtent 2,4 Mo. La PSRAM libre avec ce firmware n'est pas relevée. Estimé, pas mesuré : 0,2 à 0,3 s pour
+  dessiner 72 heures, 0,13 à 0,16 s pour 14 jours. Ce temps serait une attente au début du glissé, sauf si la bande est préparée au repos.
+  Son prix visible : **une seule échelle des températures pour toute la bande**. Soit la frise au repos change (ce n'est plus celle
+  d'avant), soit la courbe change d'échelle d'un coup quand le glissé commence et quand il se lâche.
 - **Recuire toute l'image du fond à chaque mouvement** : le tramage de l'écran entier et toutes ses formes, pour une frise. Mesuré sur
   la 7B : 154 ms de cuisson avant le repeint, soit environ 10 images de la dalle.
 - **Une échelle figée pendant le glissé** : les températures des colonnes qui entrent sortent de la frise, et l'échelle saute au lâcher.
@@ -98,18 +103,21 @@ tampons plein écran synchronisés (ADR-0030) : seul ce qui change est repeint. 
 
 ## Ce qui n'est pas fait ou pas vérifié
 
-- **Le coût exact d'un mouvement sur la 7B** (point 8) : seulement borné (au plus 3 images pour les heures, 5 pour les jours) ; le
-  second passage est prêt, pas flashé.
+- **Le choix du dessin pendant le glissé** (point 8) : il revient à Axel, à l'écran (heures à 20 i/s et jours à ≈ 10 i/s, ou un calque à
+  60 i/s avec une seule échelle pour la bande).
+- **Le dessin d'une bande dans un calque** : son temps et la PSRAM libre de la 7B ne sont pas mesurés.
 - **Le glissé sur une dalle** : la fluidité, la déchirure, le doigt réel. Flashé sur la 7B le 10/12/2026 ; l'essai au doigt n'est pas
   encore rapporté. Le Tab5 n'est pas flashé.
 - **L'anneau sous le doigt** suit le doigt pendant le glissé, comme pour tout appui sur l'accueil (inchangé) ; à retirer pendant un glissé
   si Axel le trouve gênant à l'écran.
 - **Le banc signale** les textes de la colonne coupée pendant le glissé des jours (« sort de l'écran », `lorient-jours-en-cours`) : la
   frise les rogne, c'est attendu.
-- **La marge de pile réelle** de la tâche LVGL pendant un glissé au doigt : le garde statique la calcule. Le journal l'a dite après la
-  mesure seulement (3 000 o libres au plus bas sur 8 192, commande `piles`), pas après un glissé au doigt.
+- **La marge de pile réelle** de la tâche LVGL pendant un glissé au doigt : le garde statique la calcule. Le journal ne l'a dite
+  qu'après la mesure : 2 744 o libres au plus bas sur 8 192 au second passage, soit 5 448 o utilisés, sous les 5 520 o que le garde
+  compte au pire pour la commande `frises`. Rien n'a été relevé après un glissé au doigt.
 
 ## Ce qui la remettrait en cause
 
-Un glissé qui saccade sur la 7B (alors : un calque pendant le mouvement, au prix d'une échelle fixe) ; Axel qui préfère, à l'écran, une
-courbe qui s'arrête au milieu des colonnes même pendant le glissé, ou un retour plus lent ou plus rapide que 30 s.
+Axel qui trouve le glissé des jours saccadé à l'écran : il est mesuré à ≈ 10 i/s (alors : un calque pendant le mouvement, au prix d'une
+seule échelle pour la bande). Axel qui préfère, à l'écran, une courbe qui s'arrête au milieu des colonnes même pendant le glissé, ou un
+retour plus lent ou plus rapide que 30 s.
