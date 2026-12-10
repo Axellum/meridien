@@ -20,27 +20,15 @@ void montrer(lv_obj_t *objet, bool visible) {
 }
 
 // Le jour sous le doigt dans la frise des jours de l'accueil B : son indice dans `Previsions::jours` (les jours déjà finis sautés,
-// comme les colonnes de la frise : jour::indice_de_colonne), ou -1 (pas de prévisions riches, doigt hors des colonnes). Les colonnes
-// sont celles de la bande glissée (glisse::bord, la frise au repos ou décalée de `decalage_frise[Jours]`).
-// PROVISOIRE : la session « frises B » expose `ui_principal_jour_sous(x, y)` (même calcul, à côté de la géométrie de la frise) ; quand
-// les deux branches sont fusionnées, ce corps devient `jour::indice_de_colonne(*p, g.e.maintenant_s, ui_principal_jour_sous(x, y))`.
-int jour_sous(int x) {
+// comme les colonnes de la frise : jour::indice_de_colonne), ou -1 (pas de prévisions riches, doigt hors des colonnes). La colonne
+// vient de la géométrie de la frise elle-même, glissé compris (`ui_principal_jour_sous`, glisse::colonne_sous, ADR-0039).
+int jour_sous(int x, int y) {
     const visuel::Previsions *p = g.e.previsions;
     if (p == nullptr) {
         return -1;
     }
-    const int nj = jour::nombre_de_colonnes(*p, g.e.maintenant_s, frises::COLONNES_JOURS_MAX);
-    if (nj <= 0 || g.b.jours.w <= 0) {
-        return -1;
-    }
-    const glisse::Bande bande = {g.b.jours.w, std::max(1, std::min(nj, g.b.n_jours)), nj};
-    const int xb = x - g.b.jours.x + g.decalage_frise[static_cast<int>(glisse::Frise::Jours)];
-    for (int i = 0; i < nj; ++i) {
-        if (xb >= glisse::bord(bande, i) && xb < glisse::bord(bande, i + 1)) {
-            return jour::indice_de_colonne(*p, g.e.maintenant_s, i);
-        }
-    }
-    return -1;
+    const int colonne = ui_principal_jour_sous(x, y);
+    return colonne < 0 ? -1 : jour::indice_de_colonne(*p, g.e.maintenant_s, colonne);
 }
 } // namespace
 
@@ -96,7 +84,7 @@ void sur_toucher(lv_event_t *evenement) {
         if (g.toucher_heures != nullptr && dans_les_heures_b(p.x, p.y)) {
             g.toucher_heures(g.e.previsions);
         } else if (g.toucher_jours != nullptr && dans_les_jours_b(p.x, p.y)) {
-            g.toucher_jours(g.e.previsions, jour_sous(p.x));
+            g.toucher_jours(g.e.previsions, jour_sous(p.x, p.y));
         }
         break;
     }

@@ -36,9 +36,9 @@ constexpr int a_la_7b_c_est_l_esquisse() {
     // La colonne « maintenant » : 128 unités de cadre et 3 d'écart, jusqu'à la frise (esquisse P2, choix d'Axel du 10/12/2026).
     VERIFIER(egal(d.colonne, 328, 16, 131, 192));
     VERIFIER(egal(d.frise, 459, 16, 549, 192));
-    VERIFIER(d.n_heures == 11);
+    VERIFIER(d.n_heures == 6); // six heures de 91,5 unités (ADR-0039)
     VERIFIER(egal(d.jours, 324, 220, 688, 368));
-    VERIFIER(d.n_jours == 7);
+    VERIFIER(d.n_jours == 5);
     VERIFIER(d.pastilles.w == 0 && d.pastilles.h == 0); // rien à dire : pas de rangée
     return 0;
 }
@@ -89,7 +89,7 @@ constexpr int le_tab5_est_l_esquisse_a_l_echelle() {
     VERIFIER(egal(d.carte, 14, 14, 360, 236));
     VERIFIER(d.heures.x + d.heures.w == 1280 - 14); // la marge de droite est de 12 unités
     VERIFIER(d.jours.y + d.jours.h == 720 - 14);
-    VERIFIER(d.n_heures == 11); // une colonne de plus qu'à la 7B : la place en plus va à la frise
+    VERIFIER(d.n_heures == 7); // une colonne de plus qu'à la 7B : la place en plus va à la frise
     VERIFIER(px(52, d.k_pm) == 62);
     return 0;
 }
@@ -99,7 +99,7 @@ constexpr int les_deux_portraits() {
     VERIFIER(grand.portrait);
     VERIFIER(grand.k_pm == 1200); // min(720 / 600, 1280 / 1024)
     VERIFIER(egal(grand.carte, 14, 14, 692, 168));
-    VERIFIER(grand.n_heures == 8);
+    VERIFIER(grand.n_heures == 5);
     VERIFIER(grand.jours.y + grand.jours.h == 1280 - 14);
     const Disposition petit = disposer(600, 1024, false);
     VERIFIER(petit.k_pm == 1000);
@@ -112,7 +112,7 @@ constexpr int les_deux_portraits() {
     VERIFIER(egal(petit.heures, 12, 438, 576, 200));
     VERIFIER(egal(petit.colonne, 16, 442, 131, 192));
     VERIFIER(egal(petit.frise, 147, 442, 437, 192));
-    VERIFIER(petit.n_heures == 8);
+    VERIFIER(petit.n_heures == 5);
     VERIFIER(egal(petit.jours, 12, 646, 576, 366));
     // En portrait la rangée des pastilles ne change rien (elles sont sur la ligne du lieu).
     const Disposition avec = disposer(600, 1024, true);

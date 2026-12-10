@@ -328,6 +328,37 @@ constexpr int meler_arrondit_au_plus_proche() {
     return 0;
 }
 
+// ---- le jour sous le doigt ------------------------------------------------------------------------------------------------------
+
+// La frise des jours de l'accueil B à partir du 10/12/2026 : cinq jours visibles sur 688 px, quatorze dans la bande (ADR-0039).
+constexpr int colonne_sous_suit_les_bords() {
+    constexpr Bande b = {688, 5, 14};
+    VERIFIER(bord(b, 1) == 138 && bord(b, 4) == 550 && bord(b, 14) == 1926);
+    VERIFIER(colonne_sous(b, 0, 0) == 0);
+    VERIFIER(colonne_sous(b, 0, 137) == 0);
+    VERIFIER(colonne_sous(b, 0, 138) == 1); // le bord gauche d'une colonne est à elle
+    VERIFIER(colonne_sous(b, 0, 549) == 3 && colonne_sous(b, 0, 550) == 4);
+    VERIFIER(colonne_sous(b, 0, 687) == 4);
+    // Hors de la frise : rien.
+    VERIFIER(colonne_sous(b, 0, 688) == -1 && colonne_sous(b, 0, -1) == -1);
+    // Glissée : le rang dans la bande, pas dans la fenêtre.
+    VERIFIER(colonne_sous(b, 138, 0) == 1);
+    VERIFIER(colonne_sous(b, 100, 37) == 0 && colonne_sous(b, 100, 38) == 1);
+    // Au-delà de la butée, le décalage est celui de la butée : la dernière colonne au bord droit.
+    VERIFIER(decalage_max(b) == 1238);
+    VERIFIER(colonne_sous(b, 99999, 687) == 13 && colonne_sous(b, 99999, 0) == 9);
+    // Une source qui donne moins de jours que la fenêtre : rien après le dernier.
+    constexpr Bande courte = {688, 5, 3};
+    VERIFIER(colonne_sous(courte, 0, 412) == 2 && colonne_sous(courte, 0, 413) == -1);
+    VERIFIER(colonne_sous(Bande{}, 0, 10) == -1);
+    // Le même rang que les colonnes visibles, pixel par pixel, à tout décalage.
+    for (int d = 0; d <= decalage_max(b); d += 37) {
+        const Plage v = visibles(b, d);
+        VERIFIER(colonne_sous(b, d, 0) == v.premiere && colonne_sous(b, d, b.largeur - 1) == v.derniere);
+    }
+    return 0;
+}
+
 // ---- les entrées invalides -----------------------------------------------------------------------------------------------------
 
 constexpr int les_entrees_invalides_ne_donnent_rien() {
@@ -360,6 +391,7 @@ constexpr int les_entrees_invalides_ne_donnent_rien() {
     X(en_mouvement_l_echelle_passe_d_une_fenetre_a_l_autre)                                                            \
     X(les_valeurs_inconnues_ne_comptent_pas)                                                                           \
     X(meler_arrondit_au_plus_proche)                                                                                   \
+    X(colonne_sous_suit_les_bords)                                                                                     \
     X(les_entrees_invalides_ne_donnent_rien)
 
 TESTS_A_LA_COMPILATION(LISTE)

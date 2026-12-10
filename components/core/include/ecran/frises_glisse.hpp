@@ -116,6 +116,28 @@ constexpr Plage visibles(const Bande &b, int decalage) noexcept {
     return p;
 }
 
+// La colonne (son rang dans la bande, 0..n_total - 1) sous le pixel `x` de la frise (0 : son bord gauche), la frise étant décalée de
+// `decalage` ; -1 hors de la frise ([0, largeur)) ou au-delà de la dernière colonne. Le toucher d'un jour (la fenêtre du jour) et le
+// dessin lisent les mêmes bords : ceux de `bord`.
+constexpr int colonne_sous(const Bande &b, int decalage, int x) noexcept {
+    if (!valide(b) || x < 0 || x >= b.largeur) {
+        return -1;
+    }
+    const int bx = borner(b, decalage) + x; // le pixel de la bande
+    if (bx >= bord(b, b.n_total)) {
+        return -1;
+    }
+    int i = static_cast<int>(static_cast<std::int64_t>(bx) * b.n_visibles / b.largeur);
+    i = i < 0 ? 0 : (i > b.n_total - 1 ? b.n_total - 1 : i);
+    while (i > 0 && bx < bord(b, i)) {
+        --i;
+    }
+    while (i < b.n_total - 1 && bx >= bord(b, i + 1)) {
+        ++i;
+    }
+    return i;
+}
+
 // ---- le geste --------------------------------------------------------------------------------------------------------------------
 
 enum class Frise : std::int8_t { Aucune = -1, Heures = 0, Jours = 1 };

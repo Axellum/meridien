@@ -100,6 +100,8 @@ retenue par Axel (« D1a · ciel continu 72 h », parmi trois essais) pose le te
    - **La frise des heures de l'accueil B** dessine un trait par heure sur sa rangée du milieu (`trait_couverture` de `ui_frises.cpp`,
      `ColonneHeure::couverture_pct`, même opacité `opacite_nuage`), au lieu de trois rangées de traits. **La frise des 14 jours ne change pas** : elle
      lit des séries d'une heure (`sky_hourly`) que cette source ne donne pas, et ne lit pas la couverture totale.
+     *Note du 10/12/2026 ([ADR-0039](0039-ciel-des-frises.md))* : les frises de l'accueil B n'ont plus de traits de nuages ; elles
+     dessinent ce même ciel, où la couverture totale est la nappe du milieu, et `trait_couverture` a disparu.
    - **Ce que ça change à l'écran** : seulement les lieux dont la source ne donne aucun étage. Lorient, Strasbourg, Oslo et Adélaïde (Vigie, étages
      connus) sont **identiques au pixel** avant et après, aux deux tailles (rendus du banc comparés par somme de contrôle). Un cache de repli
      qui porte une couverture par heure sans étage dessine désormais une couche au lieu d'un ciel clair.
