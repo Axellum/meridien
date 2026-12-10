@@ -151,8 +151,11 @@ températures qui y passe, l'icône et les nuages. Trois largeurs dessinées (10
   repasse pas par les empreintes des zones : la colonne se repeint quand la frise quitte sa colonne 0 ou y revient.
 - **Pluie** : les mêmes règles qu'au point 2 (`pluie_de_l_heure`, `pluie_sans_pas`) ; 12 bâtonnets de 5 min (ou 4 de 15 min) hauts
   d'au plus 36 unités, sur la ligne de base des heures. La phrase est plus courte (nouvelle clé « fin %s », sept langues) ; « Pas de
-  pluie dans l'heure » et « Pluie — » ne sont plus écrits : la ligne de base vide (ou absente quand on ne sait rien) le dit.
-- **Vu sur** : tests du noyau sur le PC et rendus du banc PC seulement ; **non flashé, non vu sur une dalle.**
+  pluie dans l'heure » et « Pluie — » ne sont plus écrits : la ligne de base vide (ou absente quand on ne sait rien) le dit
+  (choix d'Axel du 10/12/2026, la 7B allumée sur ce firmware : « Laisser sans texte »).
+- **Vu sur** : tests du noyau et rendus du banc PC, puis la 7B, flashée le 10/12/2026 à 13 h 25 avec `1eaaded` (version lue sur
+  l'appareil, journal sans redémarrage, marges de pile et commande `frises`), puis avec le correctif de pile qui a suivi :
+  « Quatrième passage » des [mesures du glissé](../mesures/frises-glisse.md). Le Tab5 : non flashé.
 
 ## Alternatives écartées
 
