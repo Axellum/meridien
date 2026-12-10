@@ -173,13 +173,14 @@ MUTATIONS_VIGIE_POINT = [
     (P, "        p.serie_nuages_bas_pct[i] = visuel::PCT_INCONNU;", "        p.serie_nuages_bas_pct[i] = 0;",
      T, "le_repli_garde_ce_que_la_meteo_contient", "la série des nuages bas, inconnue, devient 0 %"),
     # --- la couverture TOTALE de chaque heure (AROME Outre-mer : la seule donnée de nuages) ---
-    (V, "f.nuages_total_pct = h.nuages_pct;", "f.nuages_total_pct = visuel::INCONNU;",
+    (V, "f.nuages_total_pct =\n                h.nuages_pct;", "f.nuages_total_pct =\n                visuel::INCONNU;",
      T, "fort_de_france_identique_a_python", "la couverture totale de chaque heure n'est plus lue : Fort-de-France a un ciel clair"),
-    (V, "f.nuages_total_pct = h.nuages_pct;", "f.nuages_total_pct = h.hauts_pct;",
+    (V, "f.nuages_total_pct =\n                h.nuages_pct;", "f.nuages_total_pct =\n                h.hauts_pct;",
      T, "fort_de_france_identique_a_python", "la couverture totale est lue à la place des nuages hauts"),
-    (P, "f.nuages_total_pct = entier(h.nuages_pct);", "f.nuages_total_pct = visuel::INCONNU;",
+    (P, "f.nuages_total_pct =\n            entier(h.nuages_pct);", "f.nuages_total_pct =\n            visuel::INCONNU;",
      T, "le_repli_garde_la_couverture_totale_de_chaque_heure", "le repli oublie la couverture totale de chaque heure"),
-    (P, "f.nuages_total_pct = entier(h.nuages_pct);", "f.nuages_total_pct = h.nuages_pct < 0 ? 0 : h.nuages_pct;",
+    (P, "f.nuages_total_pct =\n            entier(h.nuages_pct);",
+     "f.nuages_total_pct =\n            h.nuages_pct < 0 ? 0 : h.nuages_pct;",
      T, "le_repli_garde_la_couverture_totale_de_chaque_heure", "une couverture inconnue devient un ciel dégagé de 0 %"),
     # --- la série des températures de chaque heure (`temp_hourly`, 10/12/2026 : la courbe unique de la frise des jours) ---
     (V, "p.serie_temp_dix[i] = t;", "if (i > 0)\n            p.serie_temp_dix[i - 1] = t;",
