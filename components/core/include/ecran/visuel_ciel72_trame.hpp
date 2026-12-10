@@ -12,10 +12,17 @@
 // prolongement. Format RGB565 (5-6-5) avec un tramage ordonné 4 x 4 : sans lui, le dégradé du ciel de nuit (de 0x131D36 à 0x060A18) se
 // lirait en bandes. Les quantités du dessin de référence (rayons, épaisseurs) sont celles d'une zone de 212 pixels de haut ;
 // `Trame::echelle_pm` les met à l'échelle de l'écran.
+//
+// Les frises de l'accueil B (ciel_frises.hpp, ADR-0039) dessinent le MÊME ciel, sur un autre axe du temps : des colonnes (une heure, un
+// jour de minuit à minuit) posées sur une bande qui glisse (`Axe`, les bords de glisse::bord), dessinée par fenêtres ou par tranches
+// (`Trame::colonne_0`) au même pixel d'une fois à l'autre (le tramage suit la colonne de l'axe, pas celle du tampon). Le travail d'une
+// colonne vit dans `Travail` (3,8 Ko) : l'appelant le donne quand la pile est comptée (la tâche LVGL), sinon il est sur la pile. Un
+// `Supplement` peut peindre dans la colonne avant les nappes et après le prolongement (la pluie, la lumière, le passé : ciel_frises.hpp).
 #pragma once
 
 #include <cstdint>
 
+#include "ecran/frises_glisse.hpp"
 #include "ecran/visuel_ciel72.hpp"
 
 namespace ecran::ciel72 {
@@ -27,6 +34,16 @@ inline constexpr int TRAME_H_MAX = 768; // hauteur maximale du tampon (au-delà,
 // le rouge d'une forte chaleur passe sous 4,5:1 sur le bleu du jour (test_visuel_ciel72.cpp).
 inline constexpr int PROLONGEMENT_HAUT_256 = 60;
 inline constexpr int PROLONGEMENT_BAS_256 = 31;
+
+// L'axe du temps d'une frise : la colonne `i` couvre [instants[i], instants[i + 1]) et les pixels [bord(i), bord(i + 1)) de sa bande,
+// bord = glisse::bord({largeur, n_visibles, n}, i) : les mêmes bords que les colonnes de la frise, au pixel.
+struct Axe {
+    const std::int64_t *instants =
+        nullptr;     // n + 1 instants croissants (UTC) : le début de chaque colonne, puis la fin de la dernière
+    int n = 0;       // colonnes
+    int largeur = 0; // la largeur de la frise, pixels (`n_visibles` colonnes)
+    int n_visibles = 1;
+};
 
 struct Trame {
     int largeur = 0;      // pixels du tampon
@@ -41,6 +58,37 @@ struct Trame {
     int epaisseur_courbe_16 = 54; // épaisseur de la courbe du soleil, seizièmes de pixel (3,4 px)
     int centre_nappe[NB_ETAGES] = {38, 80, 124};   // ordonnée du centre de chaque nappe (haut, moyen, bas), pixels
     int epaisseur_nappe[NB_ETAGES] = {26, 38, 50}; // épaisseur d'une nappe à pleine couverture, pixels
+    // Les frises (ADR-0039) ; les valeurs par défaut sont celles de la page « 72 heures ».
+    const Axe *axe = nullptr; // nul : les `nb` heures du ciel s'étalent linéairement sur `largeur`
+    int colonne_0 = 0; // la colonne de l'axe posée dans la colonne 0 du tampon (une fenêtre, une tranche de la bande)
+    int tramage_x = 0; // décalage du motif de tramage (colonne de l'axe + tramage_x, ligne + tramage_y)
+    int tramage_y = 0;
+    bool soleil = true; // la courbe et le disque du soleil (la frise des heures n'en a pas)
+    int lissage_nappes =
+        1; // nappes en moyenne glissante sur autant d'heures (impair ; la frise des jours : 3, esquisse « lisse »)
+    bool nappes_de_nuit =
+        false; // les nappes passent du blanc à `Palette::nappe_nuit` la nuit (les frises ; la page « 72 heures » : non)
+    int etoiles_par_heure = 3;  // 1 à 4
+    int lueur_h10 = 34;         // demi-largeur de la lueur de l'aube et du crépuscule, en dixièmes d'heure de l'axe
+    int lueur_min = 0;          // sa demi-largeur minimale, pixels
+    int lueur_hauteur_pm = 500; // sa demi-hauteur, en millièmes de sa demi-largeur
+};
+
+// Le travail d'une colonne : 5 x TRAME_H_MAX octets.
+struct Travail {
+    std::uint8_t cr[TRAME_H_MAX] = {};
+    std::uint8_t cv[TRAME_H_MAX] = {};
+    std::uint8_t cb[TRAME_H_MAX] = {};
+    std::uint8_t a_ombre[TRAME_H_MAX] = {}; // les deux voiles verticaux du ciel, par ligne, 0..256
+    std::uint8_t a_voile[TRAME_H_MAX] = {};
+};
+
+// Ce qu'un dessin ajoute dans une colonne (`Supplement`) : rien. `x` : la colonne de l'axe ; `t_s` : l'instant de son centre ;
+// `h_ciel` : les lignes du ciel ; `h_tout` : le tampon entier ; les canaux 0..255 de chaque ligne.
+struct SansSupplement {
+    constexpr void avant_nappes(int, std::int64_t, std::uint8_t *, std::uint8_t *, std::uint8_t *, int,
+                                int) const noexcept {}
+    constexpr void apres(int, std::int64_t, std::uint8_t *, std::uint8_t *, std::uint8_t *, int, int) const noexcept {}
 };
 
 namespace detail {
@@ -108,7 +156,7 @@ constexpr std::uint32_t hachage(std::uint32_t k) noexcept {
 struct Entre {
     int i0 = 0, i1 = 0, f = 0;
 };
-constexpr Entre entre_heures(const Ciel &c, std::int64_t t_s) noexcept {
+template <int NH, int NJ> constexpr Entre entre_heures(const CielDe<NH, NJ> &c, std::int64_t t_s) noexcept {
     const std::int64_t u = t_s - c.debut_s - 1800; // depuis le centre de l'heure 0
     if (u <= 0) {
         return {0, 0, 0};
@@ -124,7 +172,7 @@ constexpr Entre entre_heures(const Ciel &c, std::int64_t t_s) noexcept {
 constexpr int interpoler(int a, int b, int f256) noexcept { return a + (b - a) * f256 / 256; }
 
 // Part de crépuscule à `t_s` (0 : nuit, 1000 : plein jour) : la montée dure 1 h 24 autour du lever et du coucher.
-constexpr int crepuscule_pm(const Ciel &c, std::int64_t t_s) noexcept {
+template <int NH, int NJ> constexpr int crepuscule_pm(const CielDe<NH, NJ> &c, std::int64_t t_s) noexcept {
     int meilleur = 0;
     for (int i = 0; i < c.nb_jours; ++i) {
         const soleil::LeverCoucher &s = c.jours[i].soleil;
@@ -146,7 +194,7 @@ constexpr int crepuscule_pm(const Ciel &c, std::int64_t t_s) noexcept {
 }
 
 // Vrai s'il fait nuit noire à `t_s` : ni jour ni crépuscule (une marge de 24 minutes autour du lever et du coucher).
-constexpr bool nuit_noire(const Ciel &c, std::int64_t t_s) noexcept {
+template <int NH, int NJ> constexpr bool nuit_noire(const CielDe<NH, NJ> &c, std::int64_t t_s) noexcept {
     for (int i = 0; i < c.nb_jours; ++i) {
         const soleil::LeverCoucher &s = c.jours[i].soleil;
         if (s.situation == soleil::Situation::Normal && t_s > s.lever_s - 1440 && t_s < s.coucher_s + 1440) {
@@ -174,6 +222,22 @@ constexpr int nappe_pm(const HeureCiel &h, int k) noexcept {
     return (v > t ? v : t) * 10;
 }
 
+// La nappe `k` de l'heure `i`, en moyenne sur les `lissage` heures qui l'entourent (1 : l'heure seule).
+template <int NH, int NJ> constexpr int nappe_lissee_pm(const CielDe<NH, NJ> &c, int i, int k, int lissage) noexcept {
+    if (lissage <= 1) {
+        return nappe_pm(c.h[i], k);
+    }
+    int somme = 0;
+    int n = 0;
+    for (int j = i - lissage / 2; j <= i + lissage / 2; ++j) {
+        if (j >= 0 && j < c.nb) {
+            somme += nappe_pm(c.h[j], k);
+            ++n;
+        }
+    }
+    return n > 0 ? somme / n : 0;
+}
+
 constexpr int absolu(int v) noexcept { return v < 0 ? -v : v; }
 constexpr int borne(int v, int bas, int haut) noexcept { return v < bas ? bas : (v > haut ? haut : v); }
 
@@ -190,6 +254,65 @@ constexpr int couverture_disque(int distance_q8, int rayon_q8) noexcept {
     return borne(rayon_q8 + 128 - distance_q8, 0, 256);
 }
 
+// ---- l'axe d'une frise ----
+constexpr int bord_axe(const Axe &a, int i) noexcept {
+    return glisse::bord(glisse::Bande{a.largeur, a.n_visibles, a.n}, i);
+}
+
+// La colonne de l'axe qui contient le pixel `x` de la bande (la première ou la dernière au-delà des bouts).
+constexpr int colonne_axe(const Axe &a, int x) noexcept {
+    int i = a.largeur > 0 ? static_cast<int>(static_cast<std::int64_t>(x) * a.n_visibles / a.largeur) : 0;
+    i = i < 0 ? 0 : (i > a.n - 1 ? a.n - 1 : i);
+    while (i > 0 && x < bord_axe(a, i)) {
+        --i;
+    }
+    while (i < a.n - 1 && x >= bord_axe(a, i + 1)) {
+        ++i;
+    }
+    return i;
+}
+
+// La colonne de l'axe qui contient l'instant `t_s` (la première ou la dernière au-delà des bouts).
+constexpr int colonne_instant(const Axe &a, std::int64_t t_s) noexcept {
+    const std::int64_t duree = a.instants[a.n] - a.instants[0];
+    int i = duree > 0 ? static_cast<int>((t_s - a.instants[0]) * a.n / duree) : 0;
+    i = i < 0 ? 0 : (i > a.n - 1 ? a.n - 1 : i);
+    while (i > 0 && t_s < a.instants[i]) {
+        --i;
+    }
+    while (i < a.n - 1 && t_s >= a.instants[i + 1]) {
+        ++i;
+    }
+    return i;
+}
+
+// L'instant au centre du pixel `x` de la bande ; au-delà des bouts, la première ou la dernière colonne prolongée.
+constexpr std::int64_t instant_axe(const Axe &a, int x) noexcept {
+    const int i = colonne_axe(a, x);
+    const int x0 = bord_axe(a, i);
+    const int w = bord_axe(a, i + 1) - x0;
+    const std::int64_t duree = a.instants[i + 1] - a.instants[i];
+    return a.instants[i] +
+           duree * (2 * static_cast<std::int64_t>(x - x0) + 1) / (2 * static_cast<std::int64_t>(w > 0 ? w : 1));
+}
+
+// L'abscisse de l'instant `t_s` sur la bande, en 256es de pixel.
+constexpr std::int64_t abscisse_q8_axe(const Axe &a, std::int64_t t_s) noexcept {
+    const int i = colonne_instant(a, t_s);
+    const int x0 = bord_axe(a, i);
+    const int w = bord_axe(a, i + 1) - x0;
+    const std::int64_t duree = a.instants[i + 1] - a.instants[i];
+    return static_cast<std::int64_t>(x0) * 256 + (t_s - a.instants[i]) * w * 256 / (duree > 0 ? duree : 1);
+}
+
+// La largeur d'une heure autour de `t_s`, en 256es de pixel.
+constexpr int heure_q8_axe(const Axe &a, std::int64_t t_s) noexcept {
+    const int i = colonne_instant(a, t_s);
+    const std::int64_t duree = a.instants[i + 1] - a.instants[i];
+    return static_cast<int>(static_cast<std::int64_t>(bord_axe(a, i + 1) - bord_axe(a, i)) * 256 * 3600 /
+                            (duree > 0 ? duree : 1));
+}
+
 constexpr std::uint16_t en_rgb565(int r, int v, int b, int x, int y) noexcept {
     static_assert(sizeof(int) >= 4, "entiers de 32 bits");
     constexpr int BAYER[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
@@ -202,12 +325,17 @@ constexpr std::uint16_t en_rgb565(int r, int v, int b, int x, int y) noexcept {
 
 } // namespace detail
 
-// Dessine le ciel dans `px` (RGB565, `stride` pixels par ligne, `p.largeur` x `p.hauteur` pixels). Sans effet si le ciel est vide ou le
-// tampon nul.
-constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int stride,
-                        const Palette &pal = kPalette) noexcept {
+// Dessine le ciel dans `px` (RGB565, `stride` pixels par ligne, `p.largeur` x `p.hauteur` pixels), le travail des colonnes dans `w`, et ce
+// que `sup` ajoute dans chaque colonne. Sans effet si le ciel est vide, le tampon nul ou l'axe sans colonne.
+template <int NH, int NJ, typename Supplement>
+constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *px, int stride, const Palette &pal,
+                        Travail &w, const Supplement &sup) noexcept {
     using namespace detail;
     if (c.nb <= 0 || p.largeur <= 0 || p.hauteur <= 0 || px == nullptr || stride < p.largeur) {
+        return;
+    }
+    const Axe *axe = p.axe;
+    if (axe != nullptr && (axe->instants == nullptr || axe->n <= 0 || axe->largeur <= 0 || axe->n_visibles <= 0)) {
         return;
     }
     const int W = p.largeur;
@@ -216,24 +344,28 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
                                                               : Htot; // le ciel seul : de là vient tout le dessin
     const int esc = p.echelle_pm;
     const std::int64_t duree_s = static_cast<std::int64_t>(c.nb) * 3600;
+    const int etoiles = p.etoiles_par_heure < 1 ? 1 : (p.etoiles_par_heure > 4 ? 4 : p.etoiles_par_heure);
 
-    std::uint8_t cr[TRAME_H_MAX] = {};
-    std::uint8_t cv[TRAME_H_MAX] = {};
-    std::uint8_t cb[TRAME_H_MAX] = {};
-    std::uint8_t a_ombre[TRAME_H_MAX] = {}; // les deux voiles verticaux du ciel, par ligne, 0..256
-    std::uint8_t a_voile[TRAME_H_MAX] = {};
+    std::uint8_t *const cr = w.cr;
+    std::uint8_t *const cv = w.cv;
+    std::uint8_t *const cb = w.cb;
     for (int y = 0; y < H; ++y) {
         const int f = (2 * y + 1) * 500 / H; // 0..1000 au centre de la ligne
-        a_ombre[y] = static_cast<std::uint8_t>(f < 620 ? 400 * (620 - f) / 620 * 256 / 1000 : 0);
-        a_voile[y] = static_cast<std::uint8_t>(f >= 620 ? 120 * (f - 620) / 380 * 256 / 1000 : 0);
+        w.a_ombre[y] = static_cast<std::uint8_t>(f < 620 ? 400 * (620 - f) / 620 * 256 / 1000 : 0);
+        w.a_voile[y] = static_cast<std::uint8_t>(f >= 620 ? 120 * (f - 620) / 380 * 256 / 1000 : 0);
     }
     const Rvb sol = rvb(pal.sol);
     const Rvb nuit = rvb(pal.nuit), gris = rvb(pal.jour_gris), bleu = rvb(pal.jour_bleu), ombre = rvb(pal.ombre),
               voile = rvb(pal.voile);
     const Rvb etoile = rvb(pal.etoile), lueur = rvb(pal.lueur), pale = rvb(pal.soleil_pale), or_ = rvb(pal.soleil_or);
-    const Rvb nappe_h = rvb(pal.nappe_haut), nappe_b = rvb(pal.nappe_bas);
+    const Rvb nappe_h = rvb(pal.nappe_haut), nappe_b = rvb(pal.nappe_bas), nappe_nuit = rvb(pal.nappe_nuit);
     const int px_par_heure_q8 =
-        static_cast<int>(static_cast<std::int64_t>(W) * 256 / c.nb); // largeur d'une heure, 256es de pixel
+        static_cast<int>(static_cast<std::int64_t>(W) * 256 / c.nb); // largeur d'une heure, 256es de pixel (sans axe)
+    // L'abscisse d'un instant, en 256es de pixel de l'axe ; la largeur d'une heure autour de lui.
+    const auto abscisse_q8 = [&](std::int64_t t) -> std::int64_t {
+        return axe != nullptr ? abscisse_q8_axe(*axe, t) : (t - c.debut_s) * px_par_heure_q8 / 3600;
+    };
+    const auto heure_q8 = [&](std::int64_t t) { return axe != nullptr ? heure_q8_axe(*axe, t) : px_par_heure_q8; };
 
     // épaisseur maximale de chaque nappe (seizièmes de pixel) : le dégradé d'une nappe va du haut au bas de SA plus grande étendue
     int dem_max[NB_ETAGES] = {0, 0, 0};
@@ -247,23 +379,35 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
     }
 
     for (int x = 0; x < W; ++x) {
-        const std::int64_t t_s =
-            c.debut_s + (2 * static_cast<std::int64_t>(x) + 1) * duree_s / (2 * static_cast<std::int64_t>(W));
+        const int xa = p.colonne_0 + x; // la colonne de l'axe
+        std::int64_t t_s = 0;
+        std::int64_t demi_colonne_s = 0; // une demi-colonne, en secondes : la pente de la courbe du soleil
+        if (axe != nullptr) {
+            t_s = instant_axe(*axe, xa);
+            const int i = colonne_axe(*axe, xa);
+            const int wc = bord_axe(*axe, i + 1) - bord_axe(*axe, i);
+            demi_colonne_s =
+                (axe->instants[i + 1] - axe->instants[i]) / (2 * static_cast<std::int64_t>(wc > 0 ? wc : 1));
+        } else {
+            t_s = c.debut_s + (2 * static_cast<std::int64_t>(xa) + 1) * duree_s / (2 * static_cast<std::int64_t>(W));
+            demi_colonne_s = duree_s / (static_cast<std::int64_t>(W) * 2);
+        }
         const Entre e = entre_heures(c, t_s);
 
         // 1. le fond : la couleur du ciel à cette heure, et les deux voiles
         const int sun = interpoler(c.h[e.i0].soleil_pm, c.h[e.i1].soleil_pm, e.f);
         const Rvb jour = entre(gris, bleu, borne(sun, 0, 1000) * 256 / 1000);
-        const Rvb fond = entre(nuit, jour, crepuscule_pm(c, t_s) * 256 / 1000);
+        const int jour256 = crepuscule_pm(c, t_s) * 256 / 1000;
+        const Rvb fond = entre(nuit, jour, jour256);
         for (int y = 0; y < H; ++y) {
             cr[y] = static_cast<std::uint8_t>(fond.r);
             cv[y] = static_cast<std::uint8_t>(fond.v);
             cb[y] = static_cast<std::uint8_t>(fond.b);
-            poser(cr, cv, cb, y, ombre, a_ombre[y]);
-            poser(cr, cv, cb, y, voile, a_voile[y]);
+            poser(cr, cv, cb, y, ombre, w.a_ombre[y]);
+            poser(cr, cv, cb, y, voile, w.a_voile[y]);
         }
 
-        // 2. les étoiles des heures voisines, les nuits ; trois par heure, voilées par les nuages
+        // 2. les étoiles des heures voisines, les nuits ; trois par heure (`etoiles_par_heure`), voilées par les nuages
         for (int i = e.i0 - 1; i <= e.i0 + 2; ++i) {
             if (i < 0 || i >= c.nb || !nuit_noire(c, c.debut_s + static_cast<std::int64_t>(i) * 3600 + 1800)) {
                 continue;
@@ -273,14 +417,17 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
                 continue;
             }
             const std::uint32_t heure_abs = static_cast<std::uint32_t>((c.debut_s / 3600 + i) & 0xFFFFFF);
-            for (int k = 0; k < 3; ++k) {
+            for (int k = 0; k < etoiles; ++k) {
                 const std::uint32_t cle = heure_abs * 16U + static_cast<std::uint32_t>(k) * 4U;
                 const int xf = static_cast<int>(hachage(cle) & 255U);
                 const int yf = static_cast<int>(hachage(cle + 1) & 255U);
                 const int rf = static_cast<int>(hachage(cle + 2) & 255U);
                 const int af = static_cast<int>(hachage(cle + 3) & 255U);
-                const int sx_q8 = static_cast<int>((static_cast<std::int64_t>(i) * 256 + xf) * W / c.nb);
-                const int dx = sx_q8 - (x * 256 + 128);
+                const int sx_q8 =
+                    axe != nullptr ? static_cast<int>(
+                                         abscisse_q8(c.debut_s + static_cast<std::int64_t>(i) * 3600 + xf * 3600 / 256))
+                                   : static_cast<int>((static_cast<std::int64_t>(i) * 256 + xf) * W / c.nb);
+                const int dx = sx_q8 - (xa * 256 + 128);
                 const int rayon_q8 = (205 + 230 * rf / 255) * esc / 1000; // 0,8 .. 1,7 px
                 if (absolu(dx) > rayon_q8 + 128) {
                     continue;
@@ -305,24 +452,25 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
             }
             for (int ev = 0; ev < 2; ++ev) {
                 const std::int64_t t_e = ev == 0 ? s.lever_s : s.coucher_s;
-                const int cx_q8 = static_cast<int>((t_e - c.debut_s) * px_par_heure_q8 / 3600);
-                const int rx_q8 = px_par_heure_q8 * 34 / 10; // 3,4 heures de large
-                const int dx = cx_q8 - (x * 256 + 128);
+                const int cx_q8 = static_cast<int>(abscisse_q8(t_e));
+                int rx_q8 = heure_q8(t_e) * p.lueur_h10 / 10;
+                rx_q8 = rx_q8 > p.lueur_min * 256 ? rx_q8 : p.lueur_min * 256;
+                const int dx = cx_q8 - (xa * 256 + 128);
                 if (rx_q8 <= 0 || absolu(dx) >= rx_q8) {
                     continue;
                 }
                 const Entre ee = entre_heures(c, t_e);
                 const int couv = couverture_basse_pm(c.h[ee.i0]);
                 const int op = 51 + 154 * (1000 - couv * 8 / 10) / 1000; // 0,2 + 0,6 x (1 - 0,8 x couverture), sur 256
-                const int ry_q8 = rx_q8 / 2;
+                const int ry_q8 = rx_q8 * p.lueur_hauteur_pm / 1000;
                 for (int y = 0; y < H; ++y) {
                     const int dy = H * 256 - (y * 256 + 128); // distance à l'horizon
                     if (dy >= ry_q8) {
                         continue;
                     }
                     const int u = dx * 256 / rx_q8;
-                    const int w = dy * 256 / ry_q8;
-                    const int rho2 = u * u + w * w; // (distance normalisée)^2, 65536 = le bord
+                    const int v = dy * 256 / ry_q8;
+                    const int rho2 = u * u + v * v; // (distance normalisée)^2, 65536 = le bord
                     if (rho2 >= 65536) {
                         continue;
                     }
@@ -333,8 +481,8 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
         }
 
         // 4. la courbe du soleil : plus haute à midi, grise sous les nuages, or au grand soleil
-        {
-            const std::int64_t dt = duree_s / (static_cast<std::int64_t>(W) * 2);
+        if (p.soleil) {
+            const std::int64_t dt = demi_colonne_s;
             const auto hauteur_q8 = [&](std::int64_t t) {
                 const int pm = hauteur_soleil_pm(c, t);
                 return (pm < 0 ? 0 : pm) * p.h_soleil * 256 / 1000; // pixels au-dessus de l'horizon, 256es de pixel
@@ -358,7 +506,7 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
         }
 
         // 5. le disque du soleil à midi solaire de chaque jour : pâle sous les nuages, or et lumineux au grand soleil
-        for (int j = 0; j < c.nb_jours; ++j) {
+        for (int j = 0; j < c.nb_jours && p.soleil; ++j) {
             const soleil::LeverCoucher &s = c.jours[j].soleil;
             if (s.situation != soleil::Situation::Normal || s.coucher_s <= s.lever_s) {
                 continue;
@@ -367,10 +515,10 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
             if (midi < c.debut_s || midi > c.debut_s + duree_s) {
                 continue;
             }
-            const int cx_q8 = static_cast<int>((midi - c.debut_s) * px_par_heure_q8 / 3600);
+            const int cx_q8 = static_cast<int>(abscisse_q8(midi));
             const int cy_q8 = (H - p.h_soleil) * 256;
             const int r_q8 = p.rayon_disque * 256;
-            const int dx = cx_q8 - (x * 256 + 128);
+            const int dx = cx_q8 - (xa * 256 + 128);
             if (absolu(dx) > r_q8 * 19 / 10 + 256) {
                 continue;
             }
@@ -388,13 +536,15 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
             }
         }
 
+        sup.avant_nappes(xa, t_s, cr, cv, cb, H, Htot);
+
         // 6. les trois nappes de nuages, par-dessus le soleil : l'épaisseur est la couverture (haut, moyen, bas)
         for (int k = 0; k < NB_ETAGES; ++k) {
             if (dem_max[k] <= 0) {
                 continue;
             }
-            const int a = nappe_pm(c.h[e.i0], k);
-            const int b = nappe_pm(c.h[e.i1], k);
+            const int a = nappe_lissee_pm(c, e.i0, k, p.lissage_nappes);
+            const int b = nappe_lissee_pm(c, e.i1, k, p.lissage_nappes);
             const int v = interpoler(a, b, e.f); // ‰
             const int dem =
                 (v > 30 ? 11 : 0) + v * p.epaisseur_nappe[k] * 8 / 1000; // demi-épaisseur, seizièmes de pixel
@@ -415,7 +565,9 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
                     continue;
                 }
                 const int g = borne((y * 16 + 8 - debut_gradient16) * 256 / (2 * dem_max[k]), 0, 256);
-                poser(cr, cv, cb, y, entre(nappe_h, nappe_b, g), recouvre * 16 * pal.opa_nappe[k] / 255);
+                const Rvb teinte = entre(nappe_h, nappe_b, g);
+                poser(cr, cv, cb, y, p.nappes_de_nuit ? entre(nappe_nuit, teinte, jour256) : teinte,
+                      recouvre * 16 * pal.opa_nappe[k] / 255);
             }
         }
 
@@ -429,12 +581,22 @@ constexpr void dessiner(const Ciel &c, const Trame &p, std::uint16_t *px, int st
             cb[y] = static_cast<std::uint8_t>(teinte.b);
         }
 
+        sup.apres(xa, t_s, cr, cv, cb, H, Htot);
+
         // 7. le tampon : RGB565 tramé
         for (int y = 0; y < Htot; ++y) {
             px[static_cast<std::size_t>(y) * static_cast<std::size_t>(stride) + static_cast<std::size_t>(x)] =
-                en_rgb565(cr[y], cv[y], cb[y], x, y);
+                en_rgb565(cr[y], cv[y], cb[y], xa + p.tramage_x, y + p.tramage_y);
         }
     }
+}
+
+// La page « 72 heures » : le travail des colonnes sur la pile, rien d'ajouté.
+template <int NH, int NJ>
+constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *px, int stride,
+                        const Palette &pal = kPalette) noexcept {
+    Travail w;
+    dessiner(c, p, px, stride, pal, w, SansSupplement{});
 }
 
 } // namespace ecran::ciel72

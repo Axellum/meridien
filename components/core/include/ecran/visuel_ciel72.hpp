@@ -56,6 +56,7 @@ struct Palette {
     std::uint32_t fond_page;           // fond de la page, derrière l'en-tête et autour de la carte
     std::uint32_t blanc;               // traits des minuits, pointes de pluie éclaircies
     std::uint8_t opa_nappe[NB_ETAGES]; // opacité de chaque nappe (haut, moyen, bas), 0..255
+    std::uint32_t nappe_nuit = 0;      // les nappes la nuit, quand la trame le demande (les frises, ADR-0039)
 };
 
 inline constexpr Palette kPalette = {
@@ -102,12 +103,16 @@ struct Pointe {            // le sommet d'un épisode de pluie assez forte
     std::int16_t cent_mm_h = 0;
 };
 
-struct Ciel {
-    int nb = 0;               // heures utilisables, 0..HEURES ; 0 : rien à dessiner
+// Un ciel de `NH` heures au plus, qui touche `NJ` jours locaux au plus. La page « 72 heures » a le sien (`Ciel`) ; les frises de
+// l'accueil B en ont un plus long, de minuit à minuit sur 14 jours (ciel_frises.hpp) : le même dessin (visuel_ciel72_trame.hpp).
+template <int NH, int NJ> struct CielDe {
+    static constexpr int NB_HEURES = NH;
+    static constexpr int NB_JOURS = NJ;
+    int nb = 0;               // heures utilisables, 0..NH ; 0 : rien à dessiner
     std::int64_t debut_s = 0; // début de la première heure
-    HeureCiel h[HEURES] = {};
+    HeureCiel h[NH] = {};
     int nb_jours = 0;
-    JourCiel jours[JOURS] = {};
+    JourCiel jours[NJ] = {};
     soleil::LeverCoucher
         soleil_avant; // le jour qui précède celui de la première heure et celui qui suit celui de la dernière : le creux
     soleil::LeverCoucher
@@ -121,6 +126,7 @@ struct Ciel {
     bool couche_connue =
         false; // aucun étage dans la fenêtre, mais au moins une heure a une couverture totale (`HeureCiel::couche`)
 };
+using Ciel = CielDe<HEURES, JOURS>; // la page « 72 heures »
 static_assert(sizeof(HeureCiel) == 20, "HeureCiel : 20 octets, la couche unique tient dans le remplissage");
 
 struct Entrees {
@@ -280,7 +286,7 @@ constexpr void composer(const Entrees &e, Ciel &c) noexcept {
 
 // Hauteur du soleil, de 0 à 1000 ‰ (0 : sur l'horizon, 1000 : à son sommet), ou -1 s'il est couché. PARABOLE 4 x (1 - x) entre le lever et le
 // coucher du jour qui les contient ; un jour sans lever ni coucher (polaire) n'a pas de courbe.
-constexpr int hauteur_soleil_pm(const Ciel &c, std::int64_t instant_s) noexcept {
+template <int NH, int NJ> constexpr int hauteur_soleil_pm(const CielDe<NH, NJ> &c, std::int64_t instant_s) noexcept {
     for (int i = 0; i < c.nb_jours; ++i) {
         const soleil::LeverCoucher &s = c.jours[i].soleil;
         if (s.situation != soleil::Situation::Normal || s.coucher_s <= s.lever_s) {
@@ -297,7 +303,7 @@ constexpr int hauteur_soleil_pm(const Ciel &c, std::int64_t instant_s) noexcept 
 // Profondeur du soleil sous l'horizon à `instant_s`, de 0 à 1000 ‰ (1000 : le plus bas de la nuit), ou -1 s'il est levé. Même parabole que
 // le jour, retournée : 0 au coucher, 1000 au milieu de la nuit, 0 au lever suivant (la nuit va du coucher d'un jour au lever du suivant, de la
 // veille de la fenêtre au lendemain de sa fin). En nuit polaire (le soleil ne se lève pas de la journée) : 1000, la nuit entière.
-constexpr int creux_nuit_pm(const Ciel &c, std::int64_t instant_s) noexcept {
+template <int NH, int NJ> constexpr int creux_nuit_pm(const CielDe<NH, NJ> &c, std::int64_t instant_s) noexcept {
     for (int k = -1; k < c.nb_jours; ++k) {
         const soleil::LeverCoucher &a = k < 0 ? c.soleil_avant : c.jours[k].soleil;
         const soleil::LeverCoucher &b = k + 1 < c.nb_jours ? c.jours[k + 1].soleil : c.soleil_apres;
