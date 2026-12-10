@@ -15,13 +15,14 @@ flashé : ni durée sur la carte, ni RAM interne libre à l'exécution, ni écra
 
 ## 1. La réponse
 
-Cinq lieux demandés le 09/12/2026 entre 16:40:40 et 16:41:13 UTC sur l'instance publique, avec `Accept-Encoding: gzip`, comme le fait
+Cinq lieux demandés le 09/12/2026 entre 16:40:40 et 16:41:13 UTC (Lorient : de nouveau le 10/12/2026 à 12:29:25 UTC, sur vigie-api
+`ff2f225`, la première qui donne `temp_hourly`) sur l'instance publique, avec `Accept-Encoding: gzip`, comme le fait
 l'appareil (`test/host/capturer_vigie_point.py` ; fichiers et provenance : [LISEZMOI_vigie_point.md](../../test/host/donnees/LISEZMOI_vigie_point.md)).
 L'instance avait trois minutes de service : vigie-api `f785b5b` (ADR 0080 de vigie_api), qui date chaque heure par son début.
 
 | Lieu | Service relayé | JSON (octets) | Sur le fil, gzip (octets) | Aller-retour depuis le PC | Heures | Jours | Série de 14 j (pluie / ciel) | Pluie proche |
 |---|---|---:|---:|---:|---:|---:|---|---|
-| Lorient | Météo-France (AROME, ARPEGE) | 63 112 | 10 853 | 321 ms | 72 | 14 | 335 / 336 | 12 pas de 5 min (PIAF) |
+| Lorient | Météo-France (AROME, ARPEGE) | 62 845 | 10 905 | 374 ms | 72 | 14 | 335 / 336 (+ 336 températures) | 12 pas de 5 min (PIAF) |
 | Strasbourg | Météo-France (AROME, ARPEGE) | 62 512 | 11 094 | 178 ms | 72 | 14 | 335 / 336 | 12 pas de 5 min (PIAF), pluie à la capture |
 | Oslo | Open-Meteo | 49 479 | 8 449 | 478 ms | 72 | 14 | 335 / 336 | 4 quarts d'heure du modèle |
 | Adélaïde | Open-Meteo | 47 025 | 7 742 | 567 ms | 72 | 14 | 334 / 335 | 4 quarts d'heure du modèle |

@@ -326,6 +326,23 @@ constexpr int lorient_n_a_ni_probabilite_ni_uv_par_heure() {
     return 0;
 }
 
+constexpr int lorient_a_la_temperature_de_chaque_heure() {
+    // Lorient est recapturée le 10/12/2026 sur vigie-api ff2f225, la première qui donne `temp_hourly` (vigie-api#265) : ses 336
+    // températures sont lues sur les heures des autres séries. Les quatre autres réponses sont d'une Vigie d'avant : le champ manque,
+    // la série reste inconnue de bout en bout et le reste de la lecture n'en souffre pas (la frise garde ses deux courbes).
+    const vis::Previsions &p = R_LORIENT.prev;
+    VERIFIER(R_LORIENT.lecture.diag_temp_14j.ok() && p.nb_serie == 336 && p.serie_debut_s == 1796904000);
+    for (int i = 0; i < p.nb_serie; ++i)
+        VERIFIER(p.serie_temp_dix[i] >= 25 && p.serie_temp_dix[i] <= 138); // 2,5 à 13,8 °C dans la réponse
+    VERIFIER(p.serie_temp_dix[0] == 137 && p.serie_temp_dix[335] == 52);
+    for (const Resultat *r : {&R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE}) {
+        VERIFIER(r->lecture.diag_temp_14j.erreur == Erreur::ChampAbsent && r->lecture.ok());
+        for (int i = 0; i < vis::PREV_SERIE_MAX; ++i)
+            VERIFIER(r->prev.serie_temp_dix[i] == vis::INCONNU_DIX);
+    }
+    return 0;
+}
+
 constexpr int strasbourg_a_la_pluie_du_radar_par_pas_de_5_minutes() {
     const vis::Previsions &p = R_STRASBOURG.prev;
     VERIFIER(p.proche_source == vis::SourcePluieProche::Radar && p.proche_pas_s == 300 && p.nb_proche == 12);
@@ -1284,6 +1301,7 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(le_credit_est_celui_que_vigie_donne)                                                                             \
     X(ce_que_vigie_ne_donne_pas_reste_inconnu)                                                                         \
     X(lorient_n_a_ni_probabilite_ni_uv_par_heure)                                                                      \
+    X(lorient_a_la_temperature_de_chaque_heure)                                                                        \
     X(strasbourg_a_la_pluie_du_radar_par_pas_de_5_minutes)                                                             \
     X(oslo_a_la_pluie_du_modele_ramenee_a_l_heure)                                                                     \
     X(adelaide_a_des_heures_qui_commencent_a_la_demi_heure)                                                            \
