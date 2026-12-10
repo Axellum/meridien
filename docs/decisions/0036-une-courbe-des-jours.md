@@ -12,18 +12,19 @@
 > The curve is built once over the whole series at the band's column edges, so it is the same at rest, while dragging (ADR-0035, modes A
 > and B) and in any slice of the layer. Status: **proposed**; seen on PC renders, first with a **rebuilt** Paris series, then on the
 > **real** series of Paris and Lorient once Vigie served it (deployed on 10/12/2026); flashed on the Waveshare 7B on
-> 10/12/2026 (`d23409b`): it starts and reads the series, stack and drag cost measured; **the screen itself not yet looked at by Axel**.
+> 10/12/2026 (`d23409b`): it starts and reads the series, stack and drag cost measured; **Axel looked at it on the 7B and approved it** (« c'est bon sur
+> la 7B, merge la 70 »).
 
 - **Statut** : **proposée**, écrite le 10/12/2026 après le choix d'Axel du même jour (« Oui, 1 avec A ») : la solution 1 (la vraie courbe,
   fournie par Vigie) et le dessin A de la planche (`brouillons/meridien-refonte/une-courbe/planche_une_courbe.png` du dépôt 00ProjetTab,
-  hors de ce dépôt).
+  hors de ce dépôt). Le 10/12, après l'avoir regardée sur la 7B : « c'est bon sur la 7B, merge la 70 ».
 - **Vu sur** : rendus du banc PC (`tools\rendre.ps1`) le 10/12/2026, LVGL 9.5.0, 1024x600 et 1280x720, sur la vraie réponse de Vigie pour
   Paris du 10/12/2026 à 10 h 49 dont la série `temp_hourly` est **reconstituée** (les 71 heures de `hourly`, puis les relevés toutes les
   3 heures de `medium_hourly` : 104 heures connues sur 169, sept jours) : l'accueil, la frise glissée, sous le doigt et à sa butée, la page
   « 14 jours ». Puis, Vigie déployée, sur de **vraies** séries : la réponse de Paris du 10/12/2026 à 13 h 18 (336 heures connues : la
   courbe traverse les 14 jours) et Lorient, recapturée à 13 h 29 dans `test/host/donnees/` (scène `vigie_point`, 56 rendus). Les quatre
   autres réponses enregistrées datent d'avant `temp_hourly` et rendent les deux courbes, comme avant. **Flashée sur la 7B** le 10/12/2026 (voir « Sur une
-  carte » plus bas) ; **l'écran lui-même n'a pas encore été regardé par Axel.**
+  carte » plus bas) ; **Axel l'a regardée sur la 7B et l'a validée** (« c'est bon sur la 7B »).
 - **Côté Vigie** : `temp_hourly` est ajoutée par vigie-api#265 (fusionnée le 10/12/2026), **déployée** sur le serveur public le
   10/12/2026 à 13 h 17 (`ff2f225`). Un écran sans ce firmware garde ses deux courbes ; ce firmware sur une Vigie plus ancienne aussi.
 
@@ -104,7 +105,7 @@ Une courbe devinée à partir du minimum et du maximum (le plus froid au lever, 
   (`swap_xy`, `mac type`). Pile : `tools/pile_statique.py` donne 5 776 o au pire pour la chaîne des minuteurs LVGL (comme `main` avec
   #71) ; au journal, `taskLVGL` garde 2 440 o jamais utilisés au plus bas pendant la commande `frises`, `main` 3 300 o. Glissé des jours
   (`frises`, `calque_b_glisse_mouvement`) : 2 images de la dalle par mouvement en mode B (médiane 33,1 ms, une fois 3), 1 en mode A,
-  comme avant la courbe unique (ADR-0035). **Non vu** : l'image sur la dalle et le glissé au doigt (l'œil d'Axel). La compilation pour la
+  comme avant la courbe unique (ADR-0035). **Vu par Axel** sur la dalle : « c'est bon sur la 7B ». La compilation pour la
   carte a trouvé ce que le banc ne voyait pas : GCC refusait un tampon de 8 octets pour « -12° » (`d23409b`).
 - **Le thème clair** : la teinte des nuits n'a pas d'esquisse.
 - **L'application aux autres écrans** (Tab5, carte Vigie de Home Assistant, site) : plus tard, sur la même donnée.
