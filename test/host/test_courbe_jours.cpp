@@ -1,0 +1,332 @@
+// Tests de la courbe unique des températures sur les jours : courbe_jours.hpp (choix d'Axel du 10/12/2026, solution 1, dessin A).
+//
+// Les sommets et les creux de la vraie prévision de Paris (Vigie, lue le 10/12/2026 à 10 h 49 pour la planche
+// brouillons/meridien-refonte/une-courbe/) sont ceux que la fonction `tournants` de la planche (courbe.js) trouve, exécutée par Node
+// sur les mêmes valeurs : en degrés (seuil 1,5) comme en dixièmes (seuil 15), elle donne les mêmes dix points. Les autres valeurs
+// sont écrites à la main, les résultats attendus calculés à la main. Chaque test est évalué à la compilation ET à l'exécution.
+#include <cstdint>
+
+#include "ecran/courbe_jours.hpp"
+#include "mini.hpp"
+
+using namespace ecran::courbe_jours;
+using ecran::accueil::CourbeMonotone;
+using ecran::accueil::Pt;
+using ecran::visuel::Previsions;
+namespace soleil = ecran::soleil;
+
+namespace {
+
+// 10 décembre 2026, minuit à Paris (UTC+1).
+constexpr std::int64_t MINUIT = 1'796'857'200;
+constexpr std::int64_t H(int h, int m = 0) { return MINUIT + h * HEURE_S + m * 60; }
+constexpr int X = INCONNU_DIX;
+
+template <int N> constexpr int remplir(Heure (&h)[N], const int (&v)[N]) {
+    for (int i = 0; i < N; ++i)
+        h[i] = Heure{H(i), v[i]};
+    return N;
+}
+
+// ---- les heures de la série ------------------------------------------------------------------------------------------------
+
+constexpr int les_heures_viennent_de_la_serie() {
+    Previsions p;
+    p.serie_debut_s = H(10);
+    p.nb_serie = 6;
+    const int v[6] = {112, X, 115, 118, X, 119};
+    for (int i = 0; i < 6; ++i)
+        p.serie_temp_dix[i] = static_cast<std::int16_t>(v[i]);
+    p.serie_temp_dix[6] = 50; // au-delà de la série : jamais lue
+    Heure h[8] = {};
+    // de l'heure en cours (10 h 49) à 16 h : les heures connues seulement, à leur instant
+    int n = heures_connues(p, H(10, 49), H(16), h, 8);
+    VERIFIER(n == 4);
+    VERIFIER(h[0].instant_s == H(10) && h[0].temp_dix == 112);
+    VERIFIER(h[1].instant_s == H(12) && h[1].temp_dix == 115);
+    VERIFIER(h[2].instant_s == H(13) && h[3].instant_s == H(15) && h[3].temp_dix == 119);
+    // à 11 h pile l'heure de 10 h est finie ; la fenêtre s'arrête avant 13 h ; au-delà de la série, rien
+    n = heures_connues(p, H(11), H(13), h, 8);
+    VERIFIER(n == 1 && h[0].instant_s == H(12));
+    VERIFIER(heures_connues(p, H(10), H(40), h, 8) == 4);
+    // la place manque : les premières
+    VERIFIER(heures_connues(p, H(10), H(16), h, 2) == 2 && h[1].temp_dix == 115);
+    VERIFIER(heures_connues(p, H(10), H(16), nullptr, 8) == 0 && heures_connues(p, H(10), H(16), h, 0) == 0);
+    // sans série (une Vigie d'avant le 10/12/2026)
+    Previsions vide;
+    VERIFIER(heures_connues(vide, H(10), H(16), h, 8) == 0);
+    return 0;
+}
+
+constexpr int la_courbe_unique_tolere_trois_heures_inconnues() {
+    Heure h[12] = {};
+    int n = 0;
+    for (int t = 10; t < 22; ++t)
+        h[n++] = Heure{H(t), 100};
+    VERIFIER(couvre(h, n, H(10, 49), H(22)));
+    // le début : 3 heures inconnues (10, 11 et 12 h) passent, 4 non
+    VERIFIER(couvre(h + 3, n - 3, H(10, 49), H(22)));
+    VERIFIER(!couvre(h + 4, n - 4, H(10, 49), H(22)));
+    // la fin : la dernière heure de la fenêtre est 21 h ; connue jusqu'à 18 h, oui ; jusqu'à 17 h, non
+    VERIFIER(couvre(h, n - 3, H(10, 49), H(22)));
+    VERIFIER(!couvre(h, n - 4, H(10, 49), H(22)));
+    // un trou : 13, 14 et 15 h inconnues, oui ; 12 à 15 h, non
+    Heure a[12] = {};
+    Heure b[12] = {};
+    int na = 0;
+    int nb = 0;
+    for (int t = 10; t < 22; ++t) {
+        if (t < 13 || t > 15)
+            a[na++] = Heure{H(t), 100};
+        if (t < 12 || t > 15)
+            b[nb++] = Heure{H(t), 100};
+    }
+    VERIFIER(couvre(a, na, H(10, 49), H(22)));
+    VERIFIER(!couvre(b, nb, H(10, 49), H(22)));
+    // moins de deux heures, fenêtre vide
+    VERIFIER(!couvre(h, 1, H(10, 49), H(11)) && !couvre(nullptr, 0, H(10), H(22)));
+    VERIFIER(!couvre(h, n, H(22), H(22)));
+    return 0;
+}
+
+// ---- les sommets et les creux ----------------------------------------------------------------------------------------------
+
+template <int N, int M>
+constexpr bool memes_tournants(const int (&v)[N], const Tournant (&attendu)[M], int n_max = TOURNANTS_MAX) {
+    Heure h[N] = {};
+    remplir(h, v);
+    Tournant t[TOURNANTS_MAX] = {};
+    const int n = tournants(h, N, SEUIL_TOURNANT_DIX, t, n_max);
+    if (n != M)
+        return false;
+    for (int i = 0; i < M; ++i)
+        if (t[i].indice != attendu[i].indice || t[i].sommet != attendu[i].sommet)
+            return false;
+    return true;
+}
+
+constexpr int un_extreme_n_est_dit_que_si_la_courbe_s_en_eloigne() {
+    // monte à 12 °C, redescend à 9 °C, remonte à 11,2 °C sans redescendre de 1,5 °C : le dernier sommet n'est pas confirmé
+    const int v[9] = {100, 110, 120, 105, 90, 95, 112, 111, 100};
+    VERIFIER(memes_tournants(v, {Tournant{2, true}, Tournant{4, false}}));
+    // le premier point n'est jamais étiqueté, même quand il est l'extrême
+    const int premier[4] = {200, 180, 150, 170};
+    VERIFIER(memes_tournants(premier, {Tournant{2, false}}));
+    // à égalité, le premier atteint
+    const int egal[4] = {100, 120, 120, 100};
+    VERIFIER(memes_tournants(egal, {Tournant{1, true}}));
+    // le seuil : 1,4 °C ne suffit pas, 1,5 °C oui
+    const int presque[3] = {100, 114, 100};
+    Heure h[3] = {};
+    remplir(h, presque);
+    Tournant t[4] = {};
+    VERIFIER(tournants(h, 3, SEUIL_TOURNANT_DIX, t, 4) == 0);
+    const int juste[3] = {100, 115, 100};
+    VERIFIER(memes_tournants(juste, {Tournant{1, true}}));
+    // en dents de scie : tous, puis seulement les premiers quand la place manque
+    const int scie[7] = {0, 20, 0, 20, 0, 20, 0};
+    VERIFIER(memes_tournants(
+        scie, {Tournant{1, true}, Tournant{2, false}, Tournant{3, true}, Tournant{4, false}, Tournant{5, true}}));
+    VERIFIER(memes_tournants(scie, {Tournant{1, true}, Tournant{2, false}, Tournant{3, true}}, 3));
+    VERIFIER(tournants(nullptr, 7, SEUIL_TOURNANT_DIX, t, 4) == 0 && tournants(h, 1, SEUIL_TOURNANT_DIX, t, 4) == 0);
+    return 0;
+}
+
+// Paris, vue le 10/12/2026 à 10 h 49 : de 10 h à +80 h heure par heure, puis toutes les 3 heures (la planche).
+constexpr int PARIS_HEURE[104] = {
+    10,  11,  12,  13,  14,  15,  16,  17,  18,  19,  20,  21,  22,  23,  24,  25,  26,  27,  28,  29,  30,
+    31,  32,  33,  34,  35,  36,  37,  38,  39,  40,  41,  42,  43,  44,  45,  46,  47,  48,  49,  50,  51,
+    52,  53,  54,  55,  56,  57,  58,  59,  60,  61,  62,  63,  64,  65,  66,  67,  68,  69,  70,  71,  72,
+    73,  74,  75,  76,  77,  78,  79,  80,  82,  85,  88,  91,  94,  97,  100, 103, 106, 109, 112, 115, 118,
+    121, 124, 127, 130, 133, 136, 139, 142, 145, 148, 151, 154, 157, 160, 163, 166, 169, 172, 175, 178};
+constexpr int PARIS_TEMP[104] = {
+    112, 114, 115, 118, 114, 115, 119, 120, 119, 114, 110, 109, 107, 104, 101, 98, 96, 97,  94,  93, 90,
+    91,  93,  91,  89,  96,  96,  94,  96,  97,  96,  92,  86,  81,  76,  69,  65, 58, 54,  48,  43, 38,
+    36,  27,  21,  17,  9,   11,  18,  30,  41,  51,  57,  56,  54,  55,  56,  58, 60, 62,  67,  70, 74,
+    83,  94,  101, 105, 103, 103, 103, 103, 102, 115, 118, 102, 87,  76,  72,  81, 90, 112, 115, 98, 92,
+    102, 101, 100, 104, 114, 113, 100, 99,  95,  87,  81,  89,  97,  87,  76,  75, 78, 83,  88,  95};
+
+constexpr int paris(Heure (&h)[104]) {
+    for (int i = 0; i < 104; ++i)
+        h[i] = Heure{H(PARIS_HEURE[i]), PARIS_TEMP[i]};
+    return 104;
+}
+
+constexpr int les_sommets_et_les_creux_de_paris_sont_ceux_de_la_planche() {
+    Heure h[104] = {};
+    paris(h);
+    Tournant t[TOURNANTS_MAX] = {};
+    const int n = tournants(h, 104, SEUIL_TOURNANT_DIX, t, TOURNANTS_MAX);
+    // Node, courbe.js : [7, 12, sommet] [46, 0.9, creux] [73, 11.8, sommet] [77, 7.2, creux] [81, 11.5, sommet] [83, 9.2, creux]
+    // [88, 11.4, sommet] [94, 8.1, creux] [96, 9.7, sommet] [99, 7.5, creux]
+    const Tournant attendu[10] = {{7, true},   {46, false}, {73, true},  {77, false}, {81, true},
+                                  {83, false}, {88, true},  {94, false}, {96, true},  {99, false}};
+    VERIFIER(n == 10);
+    for (int i = 0; i < 10; ++i)
+        VERIFIER(t[i].indice == attendu[i].indice && t[i].sommet == attendu[i].sommet);
+    VERIFIER(h[t[0].indice].temp_dix == 120 && h[t[1].indice].temp_dix == 9); // 12 °C jeudi à 17 h, 0,9 °C samedi à 8 h
+    VERIFIER(h[t[0].indice].instant_s == H(17) && h[t[1].indice].instant_s == H(24 + 32));
+    // la série couvre les sept jours de la frise, de l'heure en cours à la fin de mercredi (les pas de 3 heures passent)
+    VERIFIER(couvre(h, 104, H(10, 49), H(24 * 7)));
+    VERIFIER(!couvre(h, 104, H(10, 49), H(24 * 8)));
+    return 0;
+}
+
+// ---- l'échelle et les abscisses --------------------------------------------------------------------------------------------
+
+constexpr int le_maximum_est_en_haut_et_l_amplitude_au_moins_six_degres() {
+    Heure h[3] = {Heure{H(0), 112}, Heure{H(1), 90}, Heure{H(2), 130}};
+    const Echelle e = echelle_de(h, 3);
+    VERIFIER(e.lo_dix == 90 && e.hi_dix == 130);
+    // 4 °C d'écart : l'échelle garde 6 °C depuis le maximum (130 en haut, 70 en bas)
+    VERIFIER(ordonnee(e, 130, 100, 200) == 100);
+    VERIFIER(ordonnee(e, 90, 100, 200) == 167); // 100 + 40 × 100 / 60 = 166,7
+    VERIFIER(ordonnee(e, 70, 100, 200) == 200 && ordonnee(e, 0, 100, 200) == 200 && ordonnee(e, 140, 100, 200) == 100);
+    // 10 °C d'écart : toute la hauteur
+    const Echelle f{0, 100};
+    VERIFIER(ordonnee(f, 50, 100, 200) == 150 && ordonnee(f, 0, 100, 200) == 200 && ordonnee(f, 100, 100, 200) == 100);
+    VERIFIER(ordonnee(f, -5, 100, 200) == 200);
+    Heure paris_h[104] = {};
+    paris(paris_h);
+    const Echelle p = echelle_de(paris_h, 104);
+    VERIFIER(p.lo_dix == 9 && p.hi_dix == 120);
+    return 0;
+}
+
+constexpr int l_heure_est_placee_dans_sa_colonne_meme_un_jour_de_23_heures() {
+    // trois jours, le deuxième de 23 heures (passage à l'heure d'été), trois colonnes de 100 pixels
+    const std::int64_t debuts[4] = {H(0), H(24), H(47), H(71)};
+    const int bords[4] = {0, 100, 200, 300};
+    VERIFIER(abscisse(H(0), debuts, bords, 3) == 0);
+    VERIFIER(abscisse(H(12), debuts, bords, 3) == 50);
+    VERIFIER(abscisse(H(17), debuts, bords, 3) == 71); // 17 / 24 × 100 = 70,8
+    VERIFIER(abscisse(H(24), debuts, bords, 3) == 100);
+    VERIFIER(abscisse(H(35, 30), debuts, bords, 3) == 150); // 11 h 30 sur 23 heures
+    VERIFIER(abscisse(H(47), debuts, bords, 3) == 200);
+    VERIFIER(abscisse(H(70), debuts, bords, 3) == 296); // 23 / 24 × 100 = 95,8
+    VERIFIER(abscisse(H(71), debuts, bords, 3) == 300 && abscisse(H(90), debuts, bords, 3) == 300);
+    VERIFIER(abscisse(H(-5), debuts, bords, 3) == 0);
+    VERIFIER(abscisse(H(5), debuts, bords, 0) == 0 && abscisse(H(5), nullptr, bords, 3) == 0);
+    return 0;
+}
+
+// ---- la courbe -------------------------------------------------------------------------------------------------------------
+
+// Une courbe d'une heure par point est celle des frises (16 points au plus) quand elle a aussi peu de points.
+constexpr int la_courbe_longue_est_la_courbe_des_frises() {
+    const int y[12] = {100, 110, 120, 130, 140, 140, 130, 120, 120, 110, 100, 100};
+    Pt p[12] = {};
+    for (int i = 0; i < 12; ++i)
+        p[i] = Pt{24 + 47 * i, y[i]};
+    const CourbeMonotone courte = ecran::accueil::courbe_monotone(p, 12);
+    Courbe longue;
+    ecran::accueil::construire_courbe(longue, p, 12);
+    VERIFIER(longue.n == 12);
+    for (int x = 0; x <= 24 + 47 * 11 + 10; ++x)
+        VERIFIER(longue.y_en(x) == courte.y_en(x));
+    for (int i = 0; i < 12; ++i)
+        VERIFIER(longue.t[i] == courte.t[i]);
+    return 0;
+}
+
+// Les sept jours de Paris sur une frise de 7 colonnes de 98 pixels : la courbe passe par chaque heure et ne dépasse jamais l'intervalle
+// de deux heures voisines (ni bosse ni creux inventés entre deux heures), dans la hauteur donnée.
+constexpr int la_courbe_de_paris_passe_par_chaque_heure_sans_bosse() {
+    Heure h[104] = {};
+    paris(h);
+    std::int64_t debuts[8] = {};
+    int bords[8] = {};
+    for (int j = 0; j <= 7; ++j) {
+        debuts[j] = H(24 * j);
+        bords[j] = 6 + 98 * j;
+    }
+    // les heures de la frise, comme heures_connues les donne : jusqu'à mercredi 22 h (la suivante, jeudi 1 h, est après la frise)
+    constexpr int DANS_LA_FRISE = 100;
+    VERIFIER(h[DANS_LA_FRISE - 1].instant_s < H(24 * 7) && h[DANS_LA_FRISE].instant_s >= H(24 * 7));
+    const Echelle e = echelle_de(h, DANS_LA_FRISE);
+    Pt points[POINTS_MAX] = {};
+    Courbe c;
+    const int n = construire_courbe(h, DANS_LA_FRISE, e, 156, 218, debuts, bords, 7, points, c);
+    VERIFIER(n == DANS_LA_FRISE && c.n == DANS_LA_FRISE);
+    VERIFIER(points[0].x == 6 + 41 && points[0].y == 160); // 10 h : 98 × 10 / 24 = 40,8 ; 11,2 °C : 8 × 62 / 111 = 4,5
+    VERIFIER(points[7].y == 156 && points[46].y == 218);   // le sommet en haut, le creux en bas
+    for (int i = 0; i < n; ++i) {
+        VERIFIER(c.y_en(points[i].x) == points[i].y);
+        if (i + 1 < n) {
+            VERIFIER(points[i + 1].x > points[i].x);
+            const int lo = points[i].y < points[i + 1].y ? points[i].y : points[i + 1].y;
+            const int hi = points[i].y < points[i + 1].y ? points[i + 1].y : points[i].y;
+            for (int x = points[i].x; x <= points[i + 1].x; ++x)
+                VERIFIER(c.y_en(x) >= lo && c.y_en(x) <= hi);
+        }
+    }
+    return 0;
+}
+
+// ---- les nuits -------------------------------------------------------------------------------------------------------------
+
+constexpr int la_nuit_va_du_coucher_au_lever() {
+    Intervalle n[2] = {};
+    soleil::LeverCoucher lc;
+    lc.lever_s = H(8, 37);
+    lc.coucher_s = H(16, 53);
+    VERIFIER(nuits_du_jour(H(0), H(24), lc, n) == 2);
+    VERIFIER(n[0].debut_s == H(0) && n[0].fin_s == H(8, 37) && n[1].debut_s == H(16, 53) && n[1].fin_s == H(24));
+    // le lever avant le début du jour local ou le coucher après sa fin : un seul morceau, coupé au jour
+    lc.lever_s = H(-1);
+    VERIFIER(nuits_du_jour(H(0), H(24), lc, n) == 1 && n[0].debut_s == H(16, 53));
+    lc.lever_s = H(8, 37);
+    lc.coucher_s = H(25);
+    VERIFIER(nuits_du_jour(H(0), H(24), lc, n) == 1 && n[0].debut_s == H(0) && n[0].fin_s == H(8, 37));
+    // nuit polaire : tout le jour ; jour polaire : rien
+    soleil::LeverCoucher polaire;
+    polaire.situation = soleil::Situation::NuitPolaire;
+    VERIFIER(nuits_du_jour(H(0), H(24), polaire, n) == 1 && n[0].debut_s == H(0) && n[0].fin_s == H(24));
+    polaire.situation = soleil::Situation::JourPolaire;
+    VERIFIER(nuits_du_jour(H(0), H(24), polaire, n) == 0);
+    VERIFIER(nuits_du_jour(H(0), H(0), lc, n) == 0 && nuits_du_jour(H(0), H(24), lc, nullptr) == 0);
+    // le vrai soleil de Paris ce jour-là : lever vers 8 h 37, coucher vers 16 h 53 (heure de Paris)
+    const soleil::LeverCoucher vrai = soleil::lever_coucher_e5(H(0), 4'885'660, 235'220);
+    VERIFIER(vrai.situation == soleil::Situation::Normal);
+    VERIFIER(nuits_du_jour(H(0), H(24), vrai, n) == 2);
+    VERIFIER(n[0].fin_s > H(8, 30) && n[0].fin_s < H(8, 45) && n[1].debut_s > H(16, 45) && n[1].debut_s < H(17));
+    return 0;
+}
+
+// ---- les étiquettes --------------------------------------------------------------------------------------------------------
+
+constexpr int une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre() {
+    Boite b[5] = {Boite{-5, 0, 32, 20}, Boite{20, 0, 32, 20}, Boite{40, 0, 32, 20}, Boite{20, 40, 32, 20},
+                  Boite{290, 0, 32, 20}};
+    bool garde[5] = {};
+    VERIFIER(ranger_etiquettes(b, garde, 5, 0, 300) == 4);
+    VERIFIER(b[0].x == 0 && garde[0]);        // ramenée au bord gauche
+    VERIFIER(!garde[1]);                      // chevauche la première
+    VERIFIER(garde[2] && b[2].x == 40);       // chevauche seulement celle qui a été retirée
+    VERIFIER(garde[3]);                       // au-dessous : ne chevauche rien
+    VERIFIER(garde[4] && b[4].x == 300 - 32); // ramenée au bord droit
+    VERIFIER(se_chevauchent(Boite{0, 0, 10, 10}, Boite{9, 9, 10, 10}));
+    VERIFIER(!se_chevauchent(Boite{0, 0, 10, 10}, Boite{10, 0, 10, 10})); // bord contre bord
+    return 0;
+}
+
+#define LISTE(X)                                                                                                       \
+    X(les_heures_viennent_de_la_serie)                                                                                 \
+    X(la_courbe_unique_tolere_trois_heures_inconnues)                                                                  \
+    X(un_extreme_n_est_dit_que_si_la_courbe_s_en_eloigne)                                                              \
+    X(les_sommets_et_les_creux_de_paris_sont_ceux_de_la_planche)                                                       \
+    X(le_maximum_est_en_haut_et_l_amplitude_au_moins_six_degres)                                                       \
+    X(l_heure_est_placee_dans_sa_colonne_meme_un_jour_de_23_heures)                                                    \
+    X(la_courbe_longue_est_la_courbe_des_frises)                                                                       \
+    X(la_courbe_de_paris_passe_par_chaque_heure_sans_bosse)                                                            \
+    X(la_nuit_va_du_coucher_au_lever)                                                                                  \
+    X(une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre)
+
+TESTS_A_LA_COMPILATION(LISTE)
+
+} // namespace
+
+int main() {
+    static const Cas cas[] = {LISTE(CAS)};
+    return lancer_tous(cas);
+}
