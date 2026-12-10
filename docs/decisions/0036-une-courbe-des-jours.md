@@ -11,7 +11,8 @@
 > day's high and low (measured on Paris on 10/12/2026: up to 3.9 °C off, and 3 days out of 7 had their extreme at midnight or 11 pm).
 > The curve is built once over the whole series at the band's column edges, so it is the same at rest, while dragging (ADR-0035, modes A
 > and B) and in any slice of the layer. Status: **proposed**; seen on PC renders, first with a **rebuilt** Paris series, then on the
-> **real** series of Paris and Lorient once Vigie served it (deployed on 10/12/2026); **never flashed**.
+> **real** series of Paris and Lorient once Vigie served it (deployed on 10/12/2026); flashed on the Waveshare 7B on
+> 10/12/2026 (`d23409b`): it starts and reads the series, stack and drag cost measured; **the screen itself not yet looked at by Axel**.
 
 - **Statut** : **proposée**, écrite le 10/12/2026 après le choix d'Axel du même jour (« Oui, 1 avec A ») : la solution 1 (la vraie courbe,
   fournie par Vigie) et le dessin A de la planche (`brouillons/meridien-refonte/une-courbe/planche_une_courbe.png` du dépôt 00ProjetTab,
@@ -21,8 +22,8 @@
   3 heures de `medium_hourly` : 104 heures connues sur 169, sept jours) : l'accueil, la frise glissée, sous le doigt et à sa butée, la page
   « 14 jours ». Puis, Vigie déployée, sur de **vraies** séries : la réponse de Paris du 10/12/2026 à 13 h 18 (336 heures connues : la
   courbe traverse les 14 jours) et Lorient, recapturée à 13 h 29 dans `test/host/donnees/` (scène `vigie_point`, 56 rendus). Les quatre
-  autres réponses enregistrées datent d'avant `temp_hourly` et rendent les deux courbes, comme avant. **Jamais flashée, jamais vue sur une
-  carte.**
+  autres réponses enregistrées datent d'avant `temp_hourly` et rendent les deux courbes, comme avant. **Flashée sur la 7B** le 10/12/2026 (voir « Sur une
+  carte » plus bas) ; **l'écran lui-même n'a pas encore été regardé par Axel.**
 - **Côté Vigie** : `temp_hourly` est ajoutée par vigie-api#265 (fusionnée le 10/12/2026), **déployée** sur le serveur public le
   10/12/2026 à 13 h 17 (`ff2f225`). Un écran sans ce firmware garde ses deux courbes ; ce firmware sur une Vigie plus ancienne aussi.
 
@@ -98,9 +99,13 @@ Une courbe devinée à partir du minimum et du maximum (le plus froid au lever, 
   Fort-de-France gardent la météo du 09/12/2026, dont les tests vérifient des cas précis (pluie au radar, demi-heure), et servent de cas
   réel d'une Vigie d'avant le champ. Une série qui s'arrête avant la fin des 14 jours (Open-Meteo hors de France, outre-mer) n'a été vue
   qu'au banc, sur la série de Paris reconstituée (sept jours, puis les deux courbes).
-- **Sur une carte** : jamais flashée. Le coût du dessin en direct en mode B n'est pas mesuré : la mesure du calque (ADR-0035) donnait déjà
-  deux images par mouvement pour les jours en B ; la courbe unique a un trait au lieu de deux mais un voile plus haut, et refait sa courbe
-  de 336 points à chaque image. À lire sur la ligne `calque_b_glisse_mouvement` des jours de la commande série `frises`.
+- **Sur une carte** : flashée sur la Waveshare 7B (ESP32-P4 v3.2) le 10/12/2026 à 14 h 07, `d23409b` (`…-566-gd2340`). Elle démarre et
+  lit Vigie (72 heures, 14 jours, série de 336 heures, celle des températures sans erreur) ; le journal n'a que les deux erreurs connues
+  (`swap_xy`, `mac type`). Pile : `tools/pile_statique.py` donne 5 776 o au pire pour la chaîne des minuteurs LVGL (comme `main` avec
+  #71) ; au journal, `taskLVGL` garde 2 440 o jamais utilisés au plus bas pendant la commande `frises`, `main` 3 300 o. Glissé des jours
+  (`frises`, `calque_b_glisse_mouvement`) : 2 images de la dalle par mouvement en mode B (médiane 33,1 ms, une fois 3), 1 en mode A,
+  comme avant la courbe unique (ADR-0035). **Non vu** : l'image sur la dalle et le glissé au doigt (l'œil d'Axel). La compilation pour la
+  carte a trouvé ce que le banc ne voyait pas : GCC refusait un tampon de 8 octets pour « -12° » (`d23409b`).
 - **Le thème clair** : la teinte des nuits n'a pas d'esquisse.
 - **L'application aux autres écrans** (Tab5, carte Vigie de Home Assistant, site) : plus tard, sur la même donnée.
 
