@@ -6,9 +6,11 @@
 // (du coucher au lever) est une bande sombre derrière la courbe. Ce qui se décide sans LVGL est ici ; main/ui_frises.cpp dessine.
 // C++17 standard, aucun include ESP-IDF ni LVGL, évaluable à la compilation (test/host/test_courbe_jours.cpp).
 //
-// Sans série assez complète (une Vigie d'avant le 10/12/2026, le repli d'Open-Meteo, plus de 3 heures inconnues de suite), `couvre`
-// est faux et la frise garde ses deux courbes : rien n'est reconstruit à partir du minimum et du maximum d'un jour (mesuré sur Paris
-// le 10/12/2026 : jusqu'à 3,9 °C d'écart avec la vraie prévision, et 3 jours sur 7 avaient leur extrême à minuit ou à 23 h).
+// La courbe traverse les jours entiers dont la série donne les heures, de l'heure en cours jusqu'au premier trou de plus de 3 heures
+// inconnues (`heures_reliees`, `colonnes_traversees`) ; les jours d'après gardent leurs maximales et leurs minimales, comme avant.
+// Sans série (une Vigie d'avant le 10/12/2026, le repli d'Open-Meteo) ou si elle ne passe pas la fin du jour, la frise garde ses deux
+// courbes, au pixel d'avant. Rien n'est reconstruit à partir du minimum et du maximum d'un jour (mesuré sur Paris le 10/12/2026 :
+// jusqu'à 3,9 °C d'écart avec la vraie prévision, et 3 jours sur 7 avaient leur extrême à minuit ou à 23 h).
 //
 // Mémoire : les heures (16 octets chacune) et la courbe (12 octets par point) d'une fenêtre de 14 jours font environ 9,5 Ko :
 // l'appelant les range dans son état en PSRAM, jamais sur la pile de la tâche LVGL (`construire_courbe` remplit sur place).
@@ -66,23 +68,33 @@ constexpr int heures_connues(const visuel::Previsions &p, std::int64_t des_s, st
     return n;
 }
 
-// Les heures suffisent-elles à tracer la courbe de `des_s` à `fin_s` ? Il en faut deux au moins, la première au plus TROU_MAX_H
-// heures après `des_s`, la dernière au plus TROU_MAX_H heures avant la dernière heure de la fenêtre, et jamais plus de TROU_MAX_H
-// heures inconnues de suite entre deux connues : au-delà, une courbe qui enjamberait le trou inventerait des heures.
-constexpr bool couvre(const Heure *h, int n, std::int64_t des_s, std::int64_t fin_s) noexcept {
-    if (h == nullptr || n < 2 || fin_s <= des_s) {
-        return false;
+// Combien des premières heures la courbe relie-t-elle ? Aucune si la première est plus de TROU_MAX_H heures après `des_s` (l'heure
+// en cours) ; sinon toutes jusqu'au premier trou de plus de TROU_MAX_H heures inconnues de suite : une courbe qui l'enjamberait
+// inventerait des heures. Moins de deux : aucune.
+constexpr int heures_reliees(const Heure *h, int n, std::int64_t des_s) noexcept {
+    if (h == nullptr || n < 2 || h[0].instant_s - des_s > TROU_MAX_H * HEURE_S) {
+        return 0;
     }
     const std::int64_t pas_max = (TROU_MAX_H + 1) * HEURE_S;
-    if (h[0].instant_s - des_s > TROU_MAX_H * HEURE_S || h[n - 1].instant_s < fin_s - pas_max) {
-        return false;
+    int k = 1;
+    while (k < n && h[k].instant_s - h[k - 1].instant_s <= pas_max) {
+        ++k;
     }
-    for (int i = 0; i + 1 < n; ++i) {
-        if (h[i + 1].instant_s - h[i].instant_s > pas_max) {
-            return false;
-        }
+    return k >= 2 ? k : 0;
+}
+
+// Combien des premières colonnes (minuits `debut`, `debut[n_colonnes]` la fin de la dernière) la courbe des `n` heures reliées
+// traverse-t-elle entières ? Une colonne l'est quand sa fin n'est pas plus loin que TROU_MAX_H heures inconnues après la dernière
+// heure : ses dernières heures manquent comme dans un trou toléré.
+constexpr int colonnes_traversees(const Heure *h, int n, const std::int64_t *debut, int n_colonnes) noexcept {
+    if (h == nullptr || n < 2) {
+        return 0;
     }
-    return true;
+    int j = 0;
+    while (j < n_colonnes && h[n - 1].instant_s >= debut[j + 1] - (TROU_MAX_H + 1) * HEURE_S) {
+        ++j;
+    }
+    return j;
 }
 
 // ---- les sommets et les creux ----------------------------------------------------------------------------------------------
@@ -256,31 +268,59 @@ constexpr int ranger_etiquettes(Boite *b, bool *gardee, int n, int x_min, int x_
 // ---- la série d'une frise --------------------------------------------------------------------------------------------------
 
 // Tout ce que la courbe unique d'une frise lit, préparé une fois par série de prévisions (et quand l'heure passe), dans l'état de
-// l'appelant en PSRAM (≈ 6,5 Ko) : les heures connues, de l'heure en cours à la fin de la dernière colonne ; le minuit local de
-// chaque colonne et la fin de la dernière ; les nuits de chaque colonne ; les sommets et les creux. `n_heures` vaut 0 quand la série
-// ne couvre pas les colonnes (`couvre`) : la frise garde alors ses deux courbes, et rien de la courbe unique n'est dessiné.
+// l'appelant en PSRAM (≈ 6,6 Ko) : le minuit local de chaque colonne et la fin de la dernière ; les colonnes que la courbe traverse
+// (les `n_courbe` premières) ; ses heures, de l'heure en cours à la fin de la dernière qu'elle traverse ; leurs extrêmes et leurs
+// nuits, colonne par colonne ; les sommets et les creux. Les colonnes suivantes gardent leurs maximales et leurs minimales.
+// `n_heures` vaut 0 (et `n_courbe` aussi) sans courbe unique : la frise garde alors ses deux courbes, au pixel d'avant.
 struct Serie {
     Heure heures[POINTS_MAX];
     int n_heures = 0;
     std::int64_t debut[frises::COLONNES_JOURS_MAX + 1] = {}; // [n_colonnes] : la fin de la dernière colonne
     int n_colonnes = 0;
+    int n_courbe = 0;                                  // les colonnes [0, n_courbe) sont traversées par la courbe
+    Echelle extremes[frises::COLONNES_JOURS_MAX] = {}; // INCONNU_DIX hors de la courbe, ou une colonne sans heure
     Intervalle nuit[frises::COLONNES_JOURS_MAX][2] = {};
     int n_nuits[frises::COLONNES_JOURS_MAX] = {};
     Tournant tournant[TOURNANTS_MAX];
     int n_tournants = 0;
 };
 
+// Le plus bas et le plus haut de la courbe dans la colonne `j` (°C × 10) ; INCONNU_DIX aux deux sans aucune heure (`preparer` les
+// range dans `Serie::extremes`).
+constexpr Echelle extremes_de_colonne(const Serie &s, int j) noexcept {
+    Echelle e{INCONNU_DIX, INCONNU_DIX};
+    if (j < 0 || j >= s.n_colonnes) {
+        return e;
+    }
+    bool vu = false;
+    for (int i = 0; i < s.n_heures; ++i) {
+        const Heure &h = s.heures[i];
+        if (h.instant_s < s.debut[j] || h.instant_s >= s.debut[j + 1]) {
+            continue;
+        }
+        e.lo_dix = !vu || h.temp_dix < e.lo_dix ? h.temp_dix : e.lo_dix;
+        e.hi_dix = !vu || h.temp_dix > e.hi_dix ? h.temp_dix : e.hi_dix;
+        vu = true;
+    }
+    return e;
+}
+
 // Prépare `s` pour les `n` colonnes `c` (frises::colonnes_jours, rangées par jour). La dernière finit au minuit du jour suivant de
 // `p` ; sans lui, 24 heures après son début. La courbe part de l'heure en cours (`maintenant_s` ; 0, sans heure sûre : du début de
-// la première colonne). Les nuits au lieu (degrés × 100 000) ; sans lieu, aucune.
+// la première colonne) et s'arrête à la fin de la dernière colonne qu'elle traverse entière. Les nuits au lieu (degrés × 100 000),
+// seulement sur ces colonnes-là ; sans lieu, aucune.
 constexpr void preparer(Serie &s, const visuel::Previsions *p, const frises::ColonneJour *c, int n,
                         std::int64_t maintenant_s, bool lieu_connu, std::int32_t latitude_e5,
                         std::int32_t longitude_e5) noexcept {
     s.n_heures = 0;
     s.n_tournants = 0;
     s.n_colonnes = 0;
+    s.n_courbe = 0;
     for (int &k : s.n_nuits) {
         k = 0;
+    }
+    for (Echelle &e : s.extremes) {
+        e = Echelle{INCONNU_DIX, INCONNU_DIX};
     }
     if (p == nullptr || c == nullptr || n <= 0) {
         return;
@@ -301,38 +341,43 @@ constexpr void preparer(Serie &s, const visuel::Previsions *p, const frises::Col
     s.debut[s.n_colonnes] = fin;
     const std::int64_t des = maintenant_s > s.debut[0] ? maintenant_s : s.debut[0];
     const int nh = heures_connues(*p, des, fin, s.heures, POINTS_MAX);
-    if (!couvre(s.heures, nh, des, fin)) {
-        return;
+    const int reliees = heures_reliees(s.heures, nh, des);
+    const int traversees = colonnes_traversees(s.heures, reliees, s.debut, s.n_colonnes);
+    int k = 0;
+    while (k < reliees && s.heures[k].instant_s < s.debut[traversees]) {
+        ++k; // les heures de la dernière colonne traversée, pas celles d'après
     }
-    s.n_heures = nh;
-    s.n_tournants = tournants(s.heures, nh, SEUIL_TOURNANT_DIX, s.tournant, TOURNANTS_MAX);
+    if (k < 2) {
+        return; // aucune colonne traversée, ou une seule heure
+    }
+    s.n_heures = k;
+    s.n_courbe = traversees;
+    s.n_tournants = tournants(s.heures, s.n_heures, SEUIL_TOURNANT_DIX, s.tournant, TOURNANTS_MAX);
+    for (int j = 0; j < s.n_courbe; ++j) {
+        s.extremes[j] = extremes_de_colonne(s, j);
+    }
     if (!lieu_connu) {
         return;
     }
-    for (int j = 0; j < s.n_colonnes; ++j) {
+    for (int j = 0; j < s.n_courbe; ++j) {
         const soleil::LeverCoucher lc = soleil::lever_coucher_e5(s.debut[j], latitude_e5, longitude_e5);
         s.n_nuits[j] = nuits_du_jour(s.debut[j], s.debut[j + 1], lc, s.nuit[j]);
     }
 }
 
-// Le plus bas et le plus haut de la courbe dans la colonne `j` (°C × 10) ; INCONNU_DIX aux deux sans aucune heure. L'échelle d'une
-// frise qui glisse se calcule sur ses colonnes visibles (frises_glisse::etendue) : avec la courbe unique, sur ces extrêmes-là.
-constexpr Echelle extremes_de_colonne(const Serie &s, int j) noexcept {
-    Echelle e{INCONNU_DIX, INCONNU_DIX};
-    if (j < 0 || j >= s.n_colonnes) {
-        return e;
+// La colonne `j` montre-t-elle la courbe ? Il faut que la courbe la traverse et y ait des heures (à 22 h, une série qui commence à
+// minuit traverse le jour sans y passer) ; sinon elle garde sa maximale et sa minimale.
+constexpr bool sur_la_courbe(const Serie &s, int j) noexcept {
+    return j >= 0 && j < s.n_courbe && s.extremes[j].hi_dix != INCONNU_DIX;
+}
+
+// L'étendue des températures de la colonne `j` (`c`, la même colonne) pour l'échelle d'une frise : les extrêmes de ses heures sur la
+// courbe, sinon sa minimale et sa maximale (une colonne après le trou, ou sans courbe unique).
+constexpr Echelle echelle_de_colonne(const Serie &s, const frises::ColonneJour &c, int j) noexcept {
+    if (sur_la_courbe(s, j)) {
+        return s.extremes[j];
     }
-    bool vu = false;
-    for (int i = 0; i < s.n_heures; ++i) {
-        const Heure &h = s.heures[i];
-        if (h.instant_s < s.debut[j] || h.instant_s >= s.debut[j + 1]) {
-            continue;
-        }
-        e.lo_dix = !vu || h.temp_dix < e.lo_dix ? h.temp_dix : e.lo_dix;
-        e.hi_dix = !vu || h.temp_dix > e.hi_dix ? h.temp_dix : e.hi_dix;
-        vu = true;
-    }
-    return e;
+    return Echelle{c.min_dix, c.max_dix};
 }
 
 } // namespace ecran::courbe_jours

@@ -6,8 +6,8 @@ remplacement, test qui doit échouer, nom de la fonction de test qui doit être 
 main sur les règles de la courbe : les heures connues de l'heure en cours à la fin du dernier jour, pas plus de 3 heures
 inconnues de suite, le zigzag de la planche (seuil de 1,5 °C, jamais le premier point, à égalité le premier atteint), le maximum
 en haut sur 6 °C au moins, l'heure placée dans sa colonne même un jour de 23 heures, les nuits du coucher au lever, les
-étiquettes dans la frise sans chevauchement, la série d'une frise (fin au minuit suivant, nuits de chaque jour au
-lieu, extrêmes par colonne) ; et la recherche de l'intervalle de la courbe monotone devenue générique.
+étiquettes dans la frise sans chevauchement, la série d'une frise (fin au minuit suivant, jours entiers traversés,
+nuits de chaque jour au lieu, extrêmes par colonne) ; et la recherche de l'intervalle de la courbe monotone devenue générique.
 """
 
 T = "test_courbe_jours.cpp"
@@ -24,8 +24,10 @@ MUTATIONS_COURBE_JOURS = [
      T, "les_heures_viennent_de_la_serie", "une heure inconnue devient un point de la courbe"),
     (C, "h[0].instant_s - des_s > TROU_MAX_H * HEURE_S", "h[0].instant_s - des_s > (TROU_MAX_H + 1) * HEURE_S",
      T, "la_courbe_unique_tolere_trois_heures_inconnues", "quatre heures inconnues au début passent"),
-    (C, "if (h[i + 1].instant_s - h[i].instant_s > pas_max) {", "if (false) {",
+    (C, "while (k < n && h[k].instant_s - h[k - 1].instant_s <= pas_max) {", "while (k < n) {",
      T, "la_courbe_unique_tolere_trois_heures_inconnues", "la courbe enjambe un trou de quatre heures"),
+    (C, "h[n - 1].instant_s >= debut[j + 1] - (TROU_MAX_H + 1) * HEURE_S", "h[n - 1].instant_s >= debut[j + 1] - (TROU_MAX_H + 2) * HEURE_S",
+     T, "la_courbe_unique_tolere_trois_heures_inconnues", "un jour dont les 4 dernières heures manquent est traversé"),
     # --- les sommets et les creux ---
     (C, "if (haut != 0 && k < n_max) {", "if (k < n_max) {",
      T, "un_extreme_n_est_dit_que_si_la_courbe_s_en_eloigne", "le premier point (la température du moment) est étiqueté"),
@@ -61,12 +63,19 @@ MUTATIONS_COURBE_JOURS = [
      "const std::int64_t des = s.debut[0];",
      T, "la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant",
      "la courbe part de minuit au lieu de l'heure en cours : jamais de courbe unique l'après-midi"),
-    (C, "if (!couvre(s.heures, nh, des, fin)) {", "if (false) {",
-     T, "une_serie_trouee_garde_les_deux_courbes", "une série trouée de 4 heures donne quand même une courbe unique"),
-    (C, "s.n_tournants = tournants(s.heures, nh, SEUIL_TOURNANT_DIX, s.tournant, TOURNANTS_MAX);", "s.n_tournants = 0;",
+    (C, "while (k < reliees && s.heures[k].instant_s < s.debut[traversees]) {", "while (k < reliees) {",
+     T, "une_serie_trouee_s_arrete_au_dernier_jour_entier", "la courbe déborde sur le jour qu'elle ne traverse pas"),
+    (C, "    s.n_courbe = traversees;\n", "",
+     T, "une_serie_trouee_s_arrete_au_dernier_jour_entier", "aucune colonne n'est dite traversée : la courbe n'a pas de jours"),
+    (C, "s.n_tournants = tournants(s.heures, s.n_heures, SEUIL_TOURNANT_DIX, s.tournant, TOURNANTS_MAX);", "s.n_tournants = 0;",
      T, "la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant", "aucune étiquette de sommet ni de creux"),
     (C, "    for (int &k : s.n_nuits) {\n        k = 0;\n    }\n", "",
-     T, "une_serie_trouee_garde_les_deux_courbes", "les nuits d'une réponse d'avant restent sur une frise sans courbe unique"),
+     T, "une_serie_trouee_s_arrete_au_dernier_jour_entier", "les nuits d'une réponse d'avant restent sur une frise sans courbe unique"),
+    (C, "for (int j = 0; j < s.n_courbe; ++j) {\n        const soleil::LeverCoucher",
+     "for (int j = 0; j < s.n_colonnes; ++j) {\n        const soleil::LeverCoucher",
+     T, "une_serie_trouee_s_arrete_au_dernier_jour_entier", "des nuits sur les jours que la courbe ne traverse pas"),
+    (C, "return j >= 0 && j < s.n_courbe && s.extremes[j].hi_dix != INCONNU_DIX;", "return j >= 0 && j < s.n_courbe;",
+     T, "les_extremes_d_une_colonne_sont_ceux_de_ses_heures", "un jour traversé sans heure perd sa maximale et sa minimale"),
     (C, "    if (!lieu_connu) {\n        return;\n    }\n", "",
      T, "la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant",
      "sans lieu, des nuits sont posées pour 0° N, 0° E"),
