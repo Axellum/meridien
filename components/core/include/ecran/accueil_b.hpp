@@ -44,13 +44,15 @@ inline constexpr int REF_COURT = 600;
 inline constexpr int RANGEE_PASTILLES = 34; // unités ajoutées à la carte du moment en paysage
 inline constexpr int PAS_RANGEE = 32;       // une rangée de plus : 26 unités de pastille et 6 d'écart
 inline constexpr int MAX_RANGEES = 2;
-inline constexpr int COLONNE_HEURE = 52; // largeur visée d'une colonne d'heure, en unités
+// Largeur visée d'une colonne d'heure, en unités : six heures à la 7B (choix d'Axel du 10/12/2026, frises sans icône, ADR-0039 ; elle
+// en montrait dix de 52 unités).
+inline constexpr int COLONNE_HEURE = 91;
 // La colonne « maintenant » (la première heure, de maintenant à + 1 h, avec la pluie par 5 min) : 128 unités de cadre, puis un écart de
 // 3 unités jusqu'à la frise, DANS la zone de la colonne pour que la courbe des températures y passe sans trou (choix d'Axel du
 // 10/12/2026, esquisse P2 ; elle faisait 156 unités et se tenait à part, 6 unités avant la frise).
 inline constexpr int COLONNE_MAINTENANT = 128;
 inline constexpr int ECART_MAINTENANT = 3;
-inline constexpr int NB_JOURS = 7;
+inline constexpr int NB_JOURS = 5; // cinq jours visibles, plus larges ; les autres (14 au plus) au glissé (ADR-0039)
 
 enum Tuile : int { T_VENT, T_PRESSION, T_HUMIDITE, T_NUAGES, T_NOMBRE };
 

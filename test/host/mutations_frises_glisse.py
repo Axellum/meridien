@@ -75,4 +75,12 @@ MUTATIONS_FRISES_GLISSE = [
     (G, "const Etendue e1 = etendue(serie_a, serie_b, b.n_total, k + 1, b.n_visibles, inconnu);",
      "const Etendue e1 = etendue(serie_a, serie_b, b.n_total, k + 2, b.n_visibles, inconnu);", T,
      "en_mouvement_l_echelle_passe_d_une_fenetre_a_l_autre", "en mouvement, l'échelle vise la fenêtre d'après la suivante"),
+    # Le jour sous le doigt (ADR-0039).
+    (G, "    if (bx >= bord(b, b.n_total)) {\n        return -1;\n    }\n", "", T, "colonne_sous_suit_les_bords",
+     "un toucher après le dernier jour (source courte) ouvre le dernier jour"),
+    (G, "const int bx = borner(b, decalage) + x; // le pixel de la bande", "const int bx = x; // le pixel de la bande", T,
+     "colonne_sous_suit_les_bords", "frise glissée, le toucher ouvre le jour de la fenêtre et non celui de la bande"),
+    (G, "    while (i < b.n_total - 1 && bx >= bord(b, i + 1)) {\n        ++i;\n    }\n    return i;\n}\n\n// ---- le geste",
+     "    while (i < b.n_total - 1 && bx > bord(b, i + 1)) {\n        ++i;\n    }\n    return i;\n}\n\n// ---- le geste", T,
+     "colonne_sous_suit_les_bords", "le bord gauche d'un jour ouvre le jour d'avant"),
 ]
