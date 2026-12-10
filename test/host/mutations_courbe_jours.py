@@ -6,7 +6,8 @@ remplacement, test qui doit échouer, nom de la fonction de test qui doit être 
 main sur les règles de la courbe : les heures connues de l'heure en cours à la fin du dernier jour, pas plus de 3 heures
 inconnues de suite, le zigzag de la planche (seuil de 1,5 °C, jamais le premier point, à égalité le premier atteint), le maximum
 en haut sur 6 °C au moins, l'heure placée dans sa colonne même un jour de 23 heures, les nuits du coucher au lever, les
-étiquettes dans la frise sans chevauchement ; et la recherche de l'intervalle de la courbe monotone devenue générique.
+étiquettes dans la frise sans chevauchement, la série d'une frise (fin au minuit suivant, nuits de chaque jour au
+lieu, extrêmes par colonne) ; et la recherche de l'intervalle de la courbe monotone devenue générique.
 """
 
 T = "test_courbe_jours.cpp"
@@ -49,6 +50,34 @@ MUTATIONS_COURBE_JOURS = [
      T, "une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre", "la dernière étiquette sort de la frise"),
     (C, "gardee[i] = !(gardee[j] && se_chevauchent(b[i], b[j]));", "gardee[i] = !se_chevauchent(b[i], b[j]);",
      T, "une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre", "une étiquette retirée en retire encore d'autres"),
+    # --- la série d'une frise ---
+    (C, "std::int64_t fin = dernier + 24 * HEURE_S;", "std::int64_t fin = dernier + 23 * HEURE_S;",
+     T, "la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant",
+     "sans jour suivant, la dernière colonne finit une heure trop tôt"),
+    (C, "if (p->jours[i].date_s > dernier) {", "if (p->jours[i].date_s > dernier + 24 * HEURE_S) {",
+     T, "la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant",
+     "un jour de 23 heures après la dernière colonne est ignoré : elle déborde d'une heure"),
+    (C, "const std::int64_t des = maintenant_s > s.debut[0] ? maintenant_s : s.debut[0];",
+     "const std::int64_t des = s.debut[0];",
+     T, "la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant",
+     "la courbe part de minuit au lieu de l'heure en cours : jamais de courbe unique l'après-midi"),
+    (C, "if (!couvre(s.heures, nh, des, fin)) {", "if (false) {",
+     T, "une_serie_trouee_garde_les_deux_courbes", "une série trouée de 4 heures donne quand même une courbe unique"),
+    (C, "s.n_tournants = tournants(s.heures, nh, SEUIL_TOURNANT_DIX, s.tournant, TOURNANTS_MAX);", "s.n_tournants = 0;",
+     T, "la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant", "aucune étiquette de sommet ni de creux"),
+    (C, "    for (int &k : s.n_nuits) {\n        k = 0;\n    }\n", "",
+     T, "une_serie_trouee_garde_les_deux_courbes", "les nuits d'une réponse d'avant restent sur une frise sans courbe unique"),
+    (C, "    if (!lieu_connu) {\n        return;\n    }\n", "",
+     T, "la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant",
+     "sans lieu, des nuits sont posées pour 0° N, 0° E"),
+    (C, "soleil::lever_coucher_e5(s.debut[j], latitude_e5", "soleil::lever_coucher_e5(s.debut[0], latitude_e5",
+     T, "les_nuits_de_chaque_colonne_sont_celles_du_lieu", "chaque jour prend le lever et le coucher du premier"),
+    (C, "if (h.instant_s < s.debut[j] || h.instant_s >= s.debut[j + 1]) {",
+     "if (h.instant_s < s.debut[j] || h.instant_s > s.debut[j + 1]) {",
+     T, "les_extremes_d_une_colonne_sont_ceux_de_ses_heures", "le minuit suivant compte dans les extrêmes de la colonne"),
+    (C, "e.lo_dix = !vu || h.temp_dix < e.lo_dix ? h.temp_dix : e.lo_dix;",
+     "e.lo_dix = !vu || h.temp_dix > e.lo_dix ? h.temp_dix : e.lo_dix;",
+     T, "les_extremes_d_une_colonne_sont_ceux_de_ses_heures", "le plus bas d'une colonne est son plus haut"),
     # --- la courbe monotone générique (accueil.hpp) ---
     (A, "int j = n - 2;", "int j = n - 3;",
      "test_accueil.cpp", "la_courbe_entiere_suit_la_reference_en_flottants_a_un_pixel_pres",

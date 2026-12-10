@@ -310,6 +310,132 @@ constexpr int une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre() {
     return 0;
 }
 
+// ---- la série d'une frise --------------------------------------------------------------------------------------------------
+
+// La prévision de Paris rangée comme Vigie la donne : une série d'une valeur par heure à partir de 10 h (les heures 3 h en 3 h
+// au-delà de +72 h y laissent deux heures inconnues), et huit jours de minuit à minuit.
+constexpr void previsions_de_paris(Previsions &p) {
+    p.serie_debut_s = H(10);
+    p.nb_serie = 169; // de 10 h le 10/12 à 178 h
+    for (int k = 0; k < p.nb_serie; ++k)
+        p.serie_temp_dix[k] = static_cast<std::int16_t>(X);
+    for (int i = 0; i < 104; ++i)
+        p.serie_temp_dix[PARIS_HEURE[i] - 10] = static_cast<std::int16_t>(PARIS_TEMP[i]);
+    p.nb_jours = 8;
+    for (int d = 0; d < 8; ++d)
+        p.jours[d].date_s = H(24 * d);
+}
+
+constexpr int la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant() {
+    Previsions p;
+    previsions_de_paris(p);
+    ecran::frises::ColonneJour c[3];
+    for (int j = 0; j < 3; ++j)
+        c[j].date_s = H(24 * j);
+    Serie s;
+    preparer(s, &p, c, 3, H(10, 49), false, 0, 0);
+    VERIFIER(s.n_colonnes == 3 && s.debut[0] == H(0) && s.debut[1] == H(24) && s.debut[2] == H(48));
+    VERIFIER(s.debut[3] == H(72)); // le minuit du jour suivant
+    // de l'heure en cours (10 h) à 71 h : 62 heures, toutes connues
+    VERIFIER(s.n_heures == 62);
+    VERIFIER(s.heures[0].instant_s == H(10) && s.heures[0].temp_dix == 112);
+    VERIFIER(s.heures[61].instant_s == H(71) && s.heures[61].temp_dix == 70);
+    // le sommet de 17 h (12 °C) et le creux de 56 h (0,9 °C) ; la montée de la fin n'est pas encore confirmée
+    VERIFIER(s.n_tournants == 2);
+    VERIFIER(s.tournant[0].indice == 7 && s.tournant[0].sommet && s.tournant[1].indice == 46 && !s.tournant[1].sommet);
+    // sans lieu, aucune nuit
+    VERIFIER(s.n_nuits[0] == 0 && s.n_nuits[1] == 0 && s.n_nuits[2] == 0);
+    // le jour suivant de 23 heures (le changement d'heure) : la dernière colonne finit à son minuit, pas 24 h plus loin
+    p.jours[3].date_s = H(71);
+    preparer(s, &p, c, 3, H(10, 49), false, 0, 0);
+    VERIFIER(s.debut[3] == H(71) && s.n_heures == 61);
+    // sans jour suivant : 24 heures après le début de la dernière
+    p.nb_jours = 3;
+    preparer(s, &p, c, 3, H(10, 49), false, 0, 0);
+    VERIFIER(s.debut[3] == H(72) && s.n_heures == 62);
+    // sans heure sûre, la courbe partirait de minuit : la série commence 10 heures plus tard, pas de courbe unique
+    preparer(s, &p, c, 3, 0, false, 0, 0);
+    VERIFIER(s.n_colonnes == 3 && s.n_heures == 0 && s.n_tournants == 0);
+    // sans prévisions ni colonnes : rien
+    preparer(s, nullptr, c, 3, H(10, 49), false, 0, 0);
+    VERIFIER(s.n_colonnes == 0 && s.n_heures == 0);
+    preparer(s, &p, c, 0, H(10, 49), false, 0, 0);
+    VERIFIER(s.n_colonnes == 0 && s.n_heures == 0);
+    return 0;
+}
+
+constexpr int une_serie_trouee_garde_les_deux_courbes() {
+    Previsions p;
+    previsions_de_paris(p);
+    for (int t = 30; t < 34; ++t)
+        p.serie_temp_dix[t - 10] = static_cast<std::int16_t>(X); // 4 heures inconnues de suite
+    ecran::frises::ColonneJour c[3];
+    for (int j = 0; j < 3; ++j)
+        c[j].date_s = H(24 * j);
+    Serie s;
+    preparer(s, &p, c, 3, H(10, 49), true, 4'885'660, 235'220);
+    VERIFIER(s.n_colonnes == 3 && s.n_heures == 0 && s.n_tournants == 0);
+    VERIFIER(s.n_nuits[0] == 0 && s.n_nuits[1] == 0 && s.n_nuits[2] == 0); // ni nuits : la frise d'avant, au pixel
+    // 3 heures seulement : la courbe unique
+    p.serie_temp_dix[30 - 10] = 93;
+    preparer(s, &p, c, 3, H(10, 49), true, 4'885'660, 235'220);
+    VERIFIER(s.n_heures == 59 && s.n_nuits[1] == 2);
+    // le trou revient (une nouvelle réponse) : les nuits posées avant ne restent pas
+    p.serie_temp_dix[30 - 10] = static_cast<std::int16_t>(X);
+    preparer(s, &p, c, 3, H(10, 49), true, 4'885'660, 235'220);
+    VERIFIER(s.n_heures == 0 && s.n_nuits[0] == 0 && s.n_nuits[1] == 0 && s.n_nuits[2] == 0);
+    return 0;
+}
+
+constexpr int les_nuits_de_chaque_colonne_sont_celles_du_lieu() {
+    Previsions p;
+    previsions_de_paris(p);
+    ecran::frises::ColonneJour c[3];
+    for (int j = 0; j < 3; ++j)
+        c[j].date_s = H(24 * j);
+    Serie s;
+    preparer(s, &p, c, 3, H(10, 49), true, 4'885'660, 235'220);
+    for (int j = 0; j < 3; ++j) {
+        // avant le lever (vers 8 h 37) et après le coucher (vers 16 h 53), coupées au jour de la colonne
+        VERIFIER(s.n_nuits[j] == 2);
+        VERIFIER(s.nuit[j][0].debut_s == H(24 * j) && s.nuit[j][1].fin_s == H(24 * j + 24));
+        VERIFIER(s.nuit[j][0].fin_s > H(24 * j + 8, 30) && s.nuit[j][0].fin_s < H(24 * j + 8, 45));
+        VERIFIER(s.nuit[j][1].debut_s > H(24 * j + 16, 45) && s.nuit[j][1].debut_s < H(24 * j + 17));
+        // le soleil de CE jour, pas celui du premier
+        const soleil::LeverCoucher lc = soleil::lever_coucher_e5(H(24 * j), 4'885'660, 235'220);
+        VERIFIER(s.nuit[j][0].fin_s == lc.lever_s && s.nuit[j][1].debut_s == lc.coucher_s);
+    }
+    VERIFIER(s.nuit[1][0].fin_s != s.nuit[0][0].fin_s + 24 * HEURE_S ||
+             s.nuit[2][0].fin_s != s.nuit[1][0].fin_s + 24 * HEURE_S);
+    return 0;
+}
+
+constexpr int les_extremes_d_une_colonne_sont_ceux_de_ses_heures() {
+    Previsions p;
+    previsions_de_paris(p);
+    ecran::frises::ColonneJour c[3];
+    for (int j = 0; j < 3; ++j)
+        c[j].date_s = H(24 * j);
+    Serie s;
+    preparer(s, &p, c, 3, H(10, 49), false, 0, 0);
+    // aujourd'hui, de 10 h à 23 h ; demain ; après-demain
+    Echelle e = extremes_de_colonne(s, 0);
+    VERIFIER(e.lo_dix == 104 && e.hi_dix == 120);
+    e = extremes_de_colonne(s, 1);
+    VERIFIER(e.lo_dix == 58 && e.hi_dix == 101);
+    e = extremes_de_colonne(s, 2);
+    VERIFIER(e.lo_dix == 9 && e.hi_dix == 70);
+    // hors des colonnes, ou sans courbe unique : inconnus
+    e = extremes_de_colonne(s, 3);
+    VERIFIER(e.lo_dix == X && e.hi_dix == X);
+    e = extremes_de_colonne(s, -1);
+    VERIFIER(e.lo_dix == X && e.hi_dix == X);
+    preparer(s, &p, c, 3, 0, false, 0, 0);
+    e = extremes_de_colonne(s, 0);
+    VERIFIER(e.lo_dix == X && e.hi_dix == X);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(les_heures_viennent_de_la_serie)                                                                                 \
     X(la_courbe_unique_tolere_trois_heures_inconnues)                                                                  \
@@ -320,7 +446,11 @@ constexpr int une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre() {
     X(la_courbe_longue_est_la_courbe_des_frises)                                                                       \
     X(la_courbe_de_paris_passe_par_chaque_heure_sans_bosse)                                                            \
     X(la_nuit_va_du_coucher_au_lever)                                                                                  \
-    X(une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre)
+    X(une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre)                                                  \
+    X(la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant)                                                \
+    X(une_serie_trouee_garde_les_deux_courbes)                                                                         \
+    X(les_nuits_de_chaque_colonne_sont_celles_du_lieu)                                                                 \
+    X(les_extremes_d_une_colonne_sont_ceux_de_ses_heures)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

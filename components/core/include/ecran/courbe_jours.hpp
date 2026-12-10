@@ -17,6 +17,7 @@
 #include <cstdint>
 
 #include "ecran/accueil.hpp"
+#include "ecran/accueil_frises.hpp"
 #include "ecran/soleil.hpp"
 #include "ecran/visuel_previsions.hpp"
 
@@ -250,6 +251,88 @@ constexpr int ranger_etiquettes(Boite *b, bool *gardee, int n, int x_min, int x_
         k += gardee[i] ? 1 : 0;
     }
     return k;
+}
+
+// ---- la série d'une frise --------------------------------------------------------------------------------------------------
+
+// Tout ce que la courbe unique d'une frise lit, préparé une fois par série de prévisions (et quand l'heure passe), dans l'état de
+// l'appelant en PSRAM (≈ 6,5 Ko) : les heures connues, de l'heure en cours à la fin de la dernière colonne ; le minuit local de
+// chaque colonne et la fin de la dernière ; les nuits de chaque colonne ; les sommets et les creux. `n_heures` vaut 0 quand la série
+// ne couvre pas les colonnes (`couvre`) : la frise garde alors ses deux courbes, et rien de la courbe unique n'est dessiné.
+struct Serie {
+    Heure heures[POINTS_MAX];
+    int n_heures = 0;
+    std::int64_t debut[frises::COLONNES_JOURS_MAX + 1] = {}; // [n_colonnes] : la fin de la dernière colonne
+    int n_colonnes = 0;
+    Intervalle nuit[frises::COLONNES_JOURS_MAX][2] = {};
+    int n_nuits[frises::COLONNES_JOURS_MAX] = {};
+    Tournant tournant[TOURNANTS_MAX];
+    int n_tournants = 0;
+};
+
+// Prépare `s` pour les `n` colonnes `c` (frises::colonnes_jours, rangées par jour). La dernière finit au minuit du jour suivant de
+// `p` ; sans lui, 24 heures après son début. La courbe part de l'heure en cours (`maintenant_s` ; 0, sans heure sûre : du début de
+// la première colonne). Les nuits au lieu (degrés × 100 000) ; sans lieu, aucune.
+constexpr void preparer(Serie &s, const visuel::Previsions *p, const frises::ColonneJour *c, int n,
+                        std::int64_t maintenant_s, bool lieu_connu, std::int32_t latitude_e5,
+                        std::int32_t longitude_e5) noexcept {
+    s.n_heures = 0;
+    s.n_tournants = 0;
+    s.n_colonnes = 0;
+    for (int &k : s.n_nuits) {
+        k = 0;
+    }
+    if (p == nullptr || c == nullptr || n <= 0) {
+        return;
+    }
+    s.n_colonnes = n < frises::COLONNES_JOURS_MAX ? n : frises::COLONNES_JOURS_MAX;
+    for (int j = 0; j < s.n_colonnes; ++j) {
+        s.debut[j] = c[j].date_s;
+    }
+    const std::int64_t dernier = s.debut[s.n_colonnes - 1];
+    std::int64_t fin = dernier + 24 * HEURE_S;
+    const int nb = p->nb_jours < visuel::PREV_JOURS_MAX ? p->nb_jours : visuel::PREV_JOURS_MAX;
+    for (int i = 0; i < nb; ++i) {
+        if (p->jours[i].date_s > dernier) {
+            fin = p->jours[i].date_s; // le jour suivant : 23 ou 25 heures plus loin au changement d'heure
+            break;
+        }
+    }
+    s.debut[s.n_colonnes] = fin;
+    const std::int64_t des = maintenant_s > s.debut[0] ? maintenant_s : s.debut[0];
+    const int nh = heures_connues(*p, des, fin, s.heures, POINTS_MAX);
+    if (!couvre(s.heures, nh, des, fin)) {
+        return;
+    }
+    s.n_heures = nh;
+    s.n_tournants = tournants(s.heures, nh, SEUIL_TOURNANT_DIX, s.tournant, TOURNANTS_MAX);
+    if (!lieu_connu) {
+        return;
+    }
+    for (int j = 0; j < s.n_colonnes; ++j) {
+        const soleil::LeverCoucher lc = soleil::lever_coucher_e5(s.debut[j], latitude_e5, longitude_e5);
+        s.n_nuits[j] = nuits_du_jour(s.debut[j], s.debut[j + 1], lc, s.nuit[j]);
+    }
+}
+
+// Le plus bas et le plus haut de la courbe dans la colonne `j` (°C × 10) ; INCONNU_DIX aux deux sans aucune heure. L'échelle d'une
+// frise qui glisse se calcule sur ses colonnes visibles (frises_glisse::etendue) : avec la courbe unique, sur ces extrêmes-là.
+constexpr Echelle extremes_de_colonne(const Serie &s, int j) noexcept {
+    Echelle e{INCONNU_DIX, INCONNU_DIX};
+    if (j < 0 || j >= s.n_colonnes) {
+        return e;
+    }
+    bool vu = false;
+    for (int i = 0; i < s.n_heures; ++i) {
+        const Heure &h = s.heures[i];
+        if (h.instant_s < s.debut[j] || h.instant_s >= s.debut[j + 1]) {
+            continue;
+        }
+        e.lo_dix = !vu || h.temp_dix < e.lo_dix ? h.temp_dix : e.lo_dix;
+        e.hi_dix = !vu || h.temp_dix > e.hi_dix ? h.temp_dix : e.hi_dix;
+        vu = true;
+    }
+    return e;
 }
 
 } // namespace ecran::courbe_jours
