@@ -152,5 +152,25 @@ bool ui_principal_recuire_formes();
 // Un doigt simulé, par le vrai chemin du glissé (celui du toucher, sans l'anneau ni l'ouverture d'une page) : `phase` 0 le pose en
 // (x, y), 1 le déplace en (x, y), 2 le lève. Vrai tant qu'une frise suit le doigt.
 bool ui_principal_doigt_simule(int phase, int x, int y);
+// Le calque du glissé (ADR-0035) : faux, un glissé redessine la frise à chaque mouvement (le chemin d'avant le calque, pour comparer) ;
+// vrai par défaut.
+void ui_principal_calque_permis(bool oui);
+// L'échelle des températures du calque (ADR-0035), basculée à chaud : 'B' (au démarrage) la bande sans l'échelle, l'échelle dessinée
+// en direct par-dessus (le rendu d'avant le calque) ; 'A' tout dans la bande, à une échelle pour toute la bande. Les bandes sont
+// refaites ensuite (d'ici là, un glissé redessine la frise). Pas gardé : au démarrage, B.
+void ui_principal_mode_glisse(char mode);
+char ui_principal_mode_glisse_courant();
+// Banc : la largeur des tranches des bandes imposée (0 : celle du mode), avant qu'elles soient préparées. Une bande dessinée par
+// d'autres tranches doit donner le même pixel : c'est la preuve qu'elle n'a pas de couture.
+void ui_principal_pas_tranches(int px);
+// Rend la mémoire des deux bandes du calque (elles sont refaites ensuite, tranche par tranche, quand personne ne touche).
+void ui_principal_bandes_rendre();
+// Dessine tout de suite la tranche suivante de la bande de la frise `frise` (0 : heures, 1 : jours) : 1 s'il en reste, 0 quand la
+// bande est prête, -1 s'il n'y a rien à préparer (la frise ne défile pas, pas de mémoire).
+int ui_principal_bande_tranche(int frise);
+// Vrai : le calque est affiché (une frise glisse, ou vient d'être lâchée et n'est pas encore revenue dessous).
+bool ui_principal_calque_montre();
+// La frise lâchée revient tout de suite sous le calque, qui se cache (sinon, peu après le lâcher).
+void ui_principal_calque_rendre();
 
 } // namespace ecran

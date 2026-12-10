@@ -140,6 +140,16 @@ struct Vue {
     glisse::Doigt doigt;
     bool doigt_pose = false;
     std::uint32_t dernier_toucher_ms = 0; // lv_tick_get()
+    // Le calque du glissé (ADR-0035) : pendant le glissé, l'image de toute la bande de la frise (préparée d'avance dans la PSRAM) est
+    // déplacée dans un cadre posé sur la frise et la cache ; la frise immobile, dessous, n'est plus repeinte. Créés avec l'écran,
+    // cachés au repos. `calque` : la frise qu'il montre (Aucune : caché) ; `calque_repos` : le décalage auquel la frise immobile qu'il
+    // cache est restée dans l'image du fond (au lâcher, elle revient alignée sous le calque par une minuterie, puis il se cache).
+    lv_obj_t *calque_cadre = nullptr;   // le rectangle de la frise : coupe la bande
+    lv_obj_t *calque_image = nullptr;   // la bande, opaque, déclarée couvrante, posée à x = -décalage
+    lv_obj_t *calque_echelle = nullptr; // courbes, points, températures : en direct, à l'échelle mêlée
+    lv_obj_t *calque_coin[4] = {};      // les coins du verre de la carte qui entrent dans la frise (fixes)
+    glisse::Frise calque = glisse::Frise::Aucune;
+    int calque_repos[2] = {0, 0};
 };
 
 constexpr const char *TIRET = "\xE2\x80\x94"; // —
@@ -264,6 +274,7 @@ void glisse_bouger(int x, int y);
 void glisse_lever();
 bool glisse_appui_court(); // le doigt n'a jamais quitté le seuil de glissement depuis qu'il s'est posé : un appui court
 bool glisse_en_cours();    // une frise suit le doigt (l'appui long n'ouvre pas la roue)
+void creer_calque_b(lv_obj_t *ecran); // le cadre, la bande, l'échelle et les coins du calque du glissé (cachés)
 void dessiner_pastille_b(const dz::Pinceau &pc, lv_obj_t *objet, const lv_area_t &a);
 
 // ui_principal_dessin.cpp
@@ -280,6 +291,10 @@ void remplir_fond(lv_draw_buf_t *buf, std::uint32_t haut,
                   std::uint32_t bas); // le dégradé tramé, du haut au bas de l'image
 // Le même dégradé dans un rectangle de l'image seulement (au même pixel que l'image entière) : une frise recuite seule (ADR-0035).
 void remplir_fond_zone(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas, const lv_area_t &zone);
+// Le même dégradé dans les colonnes [x1, x2] d'une AUTRE image, toute sa hauteur, dont le pixel (0, 0) est le pixel (ox, oy) d'un écran
+// haut de `hauteur_ecran` lignes : la bande du calque d'une frise et les coins du verre (ADR-0035), au pixel de l'écran.
+void remplir_fond_ailleurs(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas, int x1, int x2, int ox, int oy,
+                           int hauteur_ecran);
 void cuire_verre();
 void appliquer_ciel();
 

@@ -24,7 +24,9 @@
 #include <new>
 
 #include "ecran/accueil_frises.hpp"
+#include "ecran/frises_calque.hpp"
 #include "ecran/grandeurs.hpp"
+#include "src/core/lv_obj_event_private.h" // le résultat du test de couverture du calque (l'API publique ne sait que l'affaiblir)
 #include "ui_frises.h"
 
 namespace ecran {
@@ -42,6 +44,23 @@ constexpr int FORMES_MAX = 2400;
 // Les formes de la frise qui suit le doigt (ADR-0035), dessinées en direct : ses colonnes visibles et leurs deux voisines, au plus
 // quinze colonnes des heures (Tab5) ou dix jours. Une colonne des jours en a environ 110.
 constexpr int FORMES_GLISSE_MAX = 1400;
+
+// La bande d'une frise pour le calque du glissé (ADR-0035) : l'image RGB565 de toutes ses colonnes, préparée d'avance (PSRAM).
+// `cle` : ce que montre l'image entière (0 : rien de prêt) ; `voulue` : ce qu'elle doit montrer, préparée tranche par tranche
+// (`tranche` : la prochaine) ; `r` : la bande sur l'écran au décalage 0 (le coin de la frise, la largeur de toutes ses colonnes) ;
+// `coin` : les coins du verre de la carte qui entrent dans la frise (RGB565A8, fixes, posés sur la bande) ; `refusee` : la bande pour
+// laquelle la mémoire a manqué (pas de nouvel essai tant qu'elle ne change pas).
+struct BandeCalque {
+    lv_draw_buf_t *image = nullptr;
+    std::uint32_t cle = 0;
+    std::uint32_t voulue = 0;
+    int tranche = 0;
+    Rect r;
+    lv_draw_buf_t *coin[4] = {};
+    Rect r_coin[4];
+    int n_coins = 0;
+    std::uint32_t refusee = 0;
+};
 
 // Les formes par carte : chacune a son empreinte, une carte n'est repeinte que si les siennes changent. La frise des heures est à
 // part de sa carte (le verre, la colonne de la pluie de l'heure) : c'est elle seule qui glisse.
@@ -80,6 +99,14 @@ struct EtatB {
     std::uint32_t groupe[G_NOMBRE] =
         {}; // empreinte des formes par carte (maintenant, tuiles, soleil, heures, frise, jours)
     std::uint32_t groupe_cuit[G_NOMBRE] = {};
+    // Le calque du glissé (ADR-0035) : les deux bandes, les formes d'une tranche de bande, et une géométrie de travail (la frise
+    // immobile cachée sous le calque, une tranche de bande) qui ne tient pas sur la pile de la tâche LVGL.
+    BandeCalque bandes[2];
+    fu::Forme formes_bande[FORMES_GLISSE_MAX];
+    fu::GeoHeures geo_travail_h;
+    fu::GeoJours geo_travail_j;
+    fu::VoileCuit
+        voile_bande; // mode A : le voile des jours d'une tranche (celui de la frise reste cuit) ; rendu, la bande prête
 };
 
 EtatB *s_etat = nullptr;
@@ -622,16 +649,15 @@ gl::Bande bande(const EtatB &e, gl::Frise f) {
 // Les colonnes posées et leur échelle. Au repos : la fenêtre visible, exactement la frise immobile qui commencerait à cette colonne
 // (au décalage 0 : la frise d'avant le glissé, au pixel). Pendant le glissé : les colonnes visibles et leurs deux voisines (la courbe
 // et la ligne de la lumière continuent jusqu'aux bords), à l'échelle mêlée des deux fenêtres entre lesquelles la frise se trouve.
-fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int *n) {
+fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int d, bool bouge, int *n) {
     const gl::Bande b = bande(e, f);
-    const int d = g.decalage_frise[rang(f)];
     const bool jours = f == gl::Frise::Jours;
     const int *serie_a = jours ? e.max_j : e.temp_h;
     const int *serie_b = jours ? e.min_j : nullptr;
     fu::Fenetre w;
     w.n_visibles = b.n_visibles;
     w.decalage = d;
-    if (g.frise_en_mouvement == f) {
+    if (bouge) {
         const gl::Plage p = gl::visibles(b, d);
         w.premiere = std::max(0, p.premiere - 1);
         *n = std::max(0, std::min(b.n_total, p.derniere + 2) - w.premiere);
@@ -726,19 +752,46 @@ std::uint32_t empreinte_formes(const fu::Forme *f, int n) {
     return e.h;
 }
 
-// La géométrie de la frise des heures dans son état (fenetre) et ses formes : dans `fs` au repos, dans les formes dessinées en direct
-// quand elle suit le doigt.
-void poser_heures(EtatB &e, fu::Formes &fs) {
+const fu::RangsJours &rangs_jours() { return g.b.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE; }
+
+// La géométrie d'une frise à son décalage, celle que sa zone (ou l'échelle dessinée sur le calque) dessine : la frise immobile au
+// repos, la frise qui suit le doigt en mouvement (ses colonnes voisines, l'échelle mêlée).
+void poser_geometrie(EtatB &e, gl::Frise f) {
     const accueil_b::Disposition &d = g.b;
     int n = 0;
-    const fu::Fenetre w = fenetre(e, gl::Frise::Heures, &n);
-    e.premiere_h = w.premiere;
-    e.geo_h = fu::geometrie_heures({d.frise.x, d.frise.y, d.frise.w, d.frise.h}, e.heures + w.premiere, n,
-                                   fu::RANGS_HEURES_ACCUEIL, d.k_pm, w);
+    const fu::Fenetre w = fenetre(e, f, g.decalage_frise[rang(f)], g.frise_en_mouvement == f, &n);
+    if (f == gl::Frise::Jours) {
+        e.premiere_j = w.premiere;
+        e.geo_j = fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours + w.premiere, n,
+                                      rangs_jours(), d.k_pm, w);
+    } else {
+        e.premiere_h = w.premiere;
+        e.geo_h = fu::geometrie_heures({d.frise.x, d.frise.y, d.frise.w, d.frise.h}, e.heures + w.premiere, n,
+                                       fu::RANGS_HEURES_ACCUEIL, d.k_pm, w);
+    }
+}
+
+// La frise des heures dans son état et ses formes : dans `fs` au repos, dans les formes dessinées en direct quand elle suit le doigt.
+// Sous le calque (ADR-0035), la frise immobile cachée reste dans l'image du fond telle qu'au début du glissé : ses formes y restent,
+// posées à leur décalage de repos (l'image ne change pas) ; la géométrie posée est celle de l'échelle dessinée sur le calque.
+void poser_heures(EtatB &e, fu::Formes &fs) {
+    const accueil_b::Disposition &d = g.b;
+    poser_geometrie(e, gl::Frise::Heures);
+    if (g.calque == gl::Frise::Heures) {
+        int n = 0;
+        const fu::Fenetre w = fenetre(e, gl::Frise::Heures, g.calque_repos[0], false, &n);
+        e.geo_travail_h = fu::geometrie_heures({d.frise.x, d.frise.y, d.frise.w, d.frise.h}, e.heures + w.premiere, n,
+                                               fu::RANGS_HEURES_ACCUEIL, d.k_pm, w);
+        fu::formes_heures(fs, e.geo_travail_h, e.heures + w.premiere, e.nouveau_jour + w.premiere,
+                          fu::RANGS_HEURES_ACCUEIL, d.k_pm, e.sommet_lumiere, theme_meteo(), palette());
+        e.nb_glisse = 0;
+        return;
+    }
+    const int k = e.premiere_h;
     fu::Formes vives{e.formes_glisse, 0, FORMES_GLISSE_MAX, false};
     const bool bouge = g.frise_en_mouvement == gl::Frise::Heures;
-    fu::formes_heures(bouge ? vives : fs, e.geo_h, e.heures + w.premiere, e.nouveau_jour + w.premiere,
-                      fu::RANGS_HEURES_ACCUEIL, d.k_pm, e.sommet_lumiere, theme_meteo(), palette());
+    fu::formes_heures(bouge ? vives : fs, e.geo_h, e.heures + k, e.nouveau_jour + k, fu::RANGS_HEURES_ACCUEIL, d.k_pm,
+                      e.sommet_lumiere, theme_meteo(), palette());
     if (bouge) {
         e.nb_glisse = vives.n;
     }
@@ -746,16 +799,24 @@ void poser_heures(EtatB &e, fu::Formes &fs) {
 
 void poser_jours(EtatB &e, fu::Formes &fs) {
     const accueil_b::Disposition &d = g.b;
-    const fu::RangsJours &rj = d.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE;
-    int n = 0;
-    const fu::Fenetre w = fenetre(e, gl::Frise::Jours, &n);
-    e.premiere_j = w.premiere;
-    e.geo_j = fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours + w.premiere, n, rj, d.k_pm, w);
+    const fu::RangsJours &rj = rangs_jours();
+    poser_geometrie(e, gl::Frise::Jours);
+    // « Aujourd'hui » (son cadre, son nom) est la colonne 0 de la bande, pas la première posée.
+    if (g.calque == gl::Frise::Jours) {
+        int n = 0;
+        const fu::Fenetre w = fenetre(e, gl::Frise::Jours, g.calque_repos[1], false, &n);
+        e.geo_travail_j =
+            fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours + w.premiere, n, rj, d.k_pm, w);
+        fu::formes_jours(fs, e.geo_travail_j, e.jours + w.premiere, e.aujourdhui && w.premiere == 0, rj, d.k_pm,
+                         e.sommet_lumiere, theme_meteo(), palette());
+        e.nb_glisse = 0;
+        return;
+    }
+    const int k = e.premiere_j;
     fu::Formes vives{e.formes_glisse, 0, FORMES_GLISSE_MAX, false};
     const bool bouge = g.frise_en_mouvement == gl::Frise::Jours;
-    // « Aujourd'hui » (son cadre, son nom) est la colonne 0 de la bande, pas la première posée.
-    fu::formes_jours(bouge ? vives : fs, e.geo_j, e.jours + w.premiere, e.aujourdhui && w.premiere == 0, rj, d.k_pm,
-                     e.sommet_lumiere, theme_meteo(), palette());
+    fu::formes_jours(bouge ? vives : fs, e.geo_j, e.jours + k, e.aujourdhui && k == 0, rj, d.k_pm, e.sommet_lumiere,
+                     theme_meteo(), palette());
     if (bouge) {
         e.nb_glisse = vives.n;
     }
@@ -828,6 +889,14 @@ void preparer_formes(EtatB &e) {
 }
 
 void recuire_frise(EtatB &e, gl::Frise f); // plus bas, avec la cuisson
+// Le calque du glissé (ADR-0035), plus bas.
+std::uint32_t cle_bande(const EtatB &e, gl::Frise f);
+void demander_bandes();
+void cacher_calque();
+bool montrer_calque(EtatB &e, gl::Frise f);
+void poser_calque(EtatB &e);
+void rendre_frise();
+void rendre_bientot();
 
 } // namespace
 
@@ -844,12 +913,23 @@ void preparer_b(std::uint32_t *neuf) {
     }
     if (ep != nullptr) {
         preparer_colonnes(*ep);
+        // Ce que montre la bande du calque a changé pendant qu'il est affiché (de nouvelles données, un autre ciel, thème, langue) : il
+        // est caché, la frise reprend le chemin d'avant (redessinée sous le doigt, ou immobile à son décalage si elle est lâchée).
+        const gl::Frise fc = g.calque;
+        const bool calque_perime = fc != gl::Frise::Aucune && cle_bande(*ep, fc) != ep->bandes[rang(fc)].cle;
+        if (calque_perime) {
+            cacher_calque();
+        }
         preparer_formes(*ep);
+        if (calque_perime) {
+            recuire_frise(*ep, fc);
+        }
         for (int f = 0; f < 2; ++f) {
             if (revenue[f]) {
                 recuire_frise(*ep, f == 1 ? gl::Frise::Jours : gl::Frise::Heures);
             }
         }
+        demander_bandes(); // une bande à refaire : la minuterie du calque la prépare, par tranches, quand personne ne touche
     }
     const int langue = i18n::indice(i18n::langue_courante());
     const std::uint32_t cle_fuseau = ecran::heure::cle_du_fuseau(fuseau());
@@ -1054,19 +1134,21 @@ std::uint32_t cle_cuisson(const EtatB &e) {
     return cle.h;
 }
 
-// Peint les formes dans l'image du fond, seulement dans `zone` (l'image entière, ou la carte d'une frise).
-void peindre_formes(const EtatB &e, const lv_area_t &zone) {
-    lv_layer_t couche;
+// Une couche de dessin dans l'image `image`, dont le pixel (0, 0) est le pixel (ox, oy) de l'écran, coupée à `zone` (coordonnées de
+// l'écran) : les dessins y posent leurs tâches, vider_couche les exécute. Des appels directs (pas de rappel) : la garde de pile
+// (tools/pile_statique.py) suit tout le chemin.
+void ouvrir_couche(lv_layer_t &couche, lv_draw_buf_t *image, int ox, int oy, const lv_area_t &zone) {
     lv_layer_init(&couche);
-    const lv_area_t tout = {0, 0, static_cast<int32_t>(g.ciel_image->header.w) - 1,
-                            static_cast<int32_t>(g.ciel_image->header.h) - 1};
-    couche.draw_buf = g.ciel_image;
-    couche.color_format = static_cast<lv_color_format_t>(g.ciel_image->header.cf);
-    couche.buf_area = tout;
+    couche.draw_buf = image;
+    couche.color_format = static_cast<lv_color_format_t>(image->header.cf);
+    couche.buf_area = {ox, oy, ox + static_cast<int32_t>(image->header.w) - 1,
+                       oy + static_cast<int32_t>(image->header.h) - 1};
     couche._clip_area = zone;
     couche.phy_clip_area = zone;
     lv_draw_unit_send_event(nullptr, LV_EVENT_CHILD_CREATED, &couche);
-    fu::dessiner_formes({&couche, g.theme}, e.formes, e.nb_formes);
+}
+
+void vider_couche(lv_layer_t &couche) {
     couche.all_tasks_added = true;
     while (couche.draw_task_head != nullptr) {
         lv_draw_dispatch_wait_for_request();
@@ -1077,6 +1159,14 @@ void peindre_formes(const EtatB &e, const lv_area_t &zone) {
     }
     lv_draw_unit_send_event(nullptr, LV_EVENT_SCREEN_LOAD_START, &couche);
     lv_draw_unit_send_event(nullptr, LV_EVENT_CHILD_DELETED, &couche);
+}
+
+// Peint les formes dans l'image du fond, seulement dans `zone` (l'image entière, ou la carte d'une frise).
+void peindre_formes(const EtatB &e, const lv_area_t &zone) {
+    lv_layer_t couche;
+    ouvrir_couche(couche, g.ciel_image, 0, 0, zone);
+    fu::dessiner_formes({&couche, g.theme}, e.formes, e.nb_formes);
+    vider_couche(couche);
 }
 
 } // namespace
@@ -1188,7 +1278,13 @@ void reposer(EtatB &e, gl::Frise f) {
 void glisse_poser(int x, int y) {
     g.doigt_pose = true;
     g.dernier_toucher_ms = lv_tick_get();
-    g.doigt = gl::poser(g.est_accueil ? frise_sous(x, y) : gl::Frise::Aucune, x, y);
+    const gl::Frise sous = g.est_accueil ? frise_sous(x, y) : gl::Frise::Aucune;
+    // La frise lâchée il y a un instant est encore sous le calque : un doigt sur l'AUTRE frise la fait revenir tout de suite (il n'y a
+    // qu'un calque) ; sur la même, le calque reste et un nouveau glissé repart de lui.
+    if (g.calque != gl::Frise::Aucune && g.calque != sous) {
+        rendre_frise();
+    }
+    g.doigt = gl::poser(sous, x, y);
 }
 
 void glisse_bouger(int x, int y) {
@@ -1203,9 +1299,15 @@ void glisse_bouger(int x, int y) {
         g.doigt = gl::bouger(g.doigt, x, y, g.seuil_glissement, peut ? g.decalage_frise[rang(f)] : 0, peut);
         if (g.doigt.geste == gl::Geste::Glisse) {
             g.frise_en_mouvement = f;
-            preparer_formes(*e);  // la frise sort des formes cuites (ses formes vont au dessin direct)
-            recuire_frise(*e, f); // sa carte, sans elle
-            repeindre_frise(f);
+            // Le calque : la bande préparée d'avance cache la frise, l'image du fond ne change pas. Sinon (bande pas prête ou plus à
+            // jour) : le chemin d'avant, la frise sort des formes cuites et se dessine en direct.
+            if (g.calque == f) {
+                poser_calque(*e); // lâchée il y a un instant, encore sous le calque : le glissé repart de lui
+            } else if (!montrer_calque(*e, f)) {
+                preparer_formes(*e);  // la frise sort des formes cuites (ses formes vont au dessin direct)
+                recuire_frise(*e, f); // sa carte, sans elle
+                repeindre_frise(f);
+            }
         }
     }
     if (g.doigt.geste != gl::Geste::Glisse) {
@@ -1217,6 +1319,10 @@ void glisse_bouger(int x, int y) {
         return;
     }
     g.decalage_frise[rang(f)] = d;
+    if (g.calque == f) {
+        poser_calque(*e); // la bande glisse, l'échelle se redessine par-dessus
+        return;
+    }
     reposer(*e, f);
     repeindre_frise(f);
 }
@@ -1231,6 +1337,13 @@ void glisse_lever() {
         return;
     }
     g.decalage_frise[rang(f)] = gl::aligner(bande(*e, f), g.decalage_frise[rang(f)]);
+    if (g.calque == f) {
+        // Sous le calque : la bande s'aligne d'un coup ; la frise immobile, alignée, revient dessous peu après (rendre_frise), une
+        // fois cette image à l'écran : le lâcher ne paie pas la cuisson.
+        poser_calque(*e);
+        rendre_bientot();
+        return;
+    }
     e->nb_glisse = 0;
     preparer_formes(*e);  // la frise alignée revient dans les formes cuites
     recuire_frise(*e, f); // sa carte, avec elle
@@ -1820,17 +1933,61 @@ fu::PolicesFrise polices_frise() {
     return f;
 }
 
+// Le dessin direct de la frise des heures posée sur `geo` (sa première colonne : `k`), tout ou une partie (ADR-0035, le calque) : la
+// zone dessine tout, la bande du calque ce qui ne dépend pas de l'échelle, le calque l'échelle.
+void dessiner_heures_parties(const dz::Pinceau &pc, const EtatB &e, const fu::GeoHeures &geo, int k,
+                             fu::Parties parties) {
+    fu::PolicesFrise fh = polices_frise();
+    fh.petit = &g.petit;
+    fu::dessiner_heures(pc, geo, e.heures + k, e.nouveau_jour + k, e.etiquette + k, fu::RANGS_HEURES_ACCUEIL, g.b.k_pm,
+                        theme_meteo(), palette(), fh, parties);
+}
+
 void dessiner_heures_b(const Ctx &c) {
     const EtatB *e = s_etat;
     if (e == nullptr) {
         return;
     }
-    const fu::PolicesFrise f = polices_frise();
-    fu::PolicesFrise fh = f;
-    fh.petit = &g.petit;
-    const int k = e->premiere_h; // la première colonne posée (le glissé, ADR-0035)
-    fu::dessiner_heures(c.pc, e->geo_h, e->heures + k, e->nouveau_jour + k, e->etiquette + k, fu::RANGS_HEURES_ACCUEIL,
-                        g.b.k_pm, theme_meteo(), palette(), fh);
+    dessiner_heures_parties(c.pc, *e, e->geo_h, e->premiere_h, fu::Parties::Tout); // premiere_h : le glissé, ADR-0035
+}
+
+// Le voile des jours dans une tranche de la bande du calque (mode A) : son image à lui (celle de la frise reste cuite), pas de borne à
+// la frise, et ses bandes posées sur une grille qui part de `ancre` (le milieu de la colonne 0 de la bande) : la même d'une tranche à
+// l'autre, la bande n'a pas de couture.
+struct VoileTranche {
+    fu::VoileCuit *cuit = nullptr;
+    int ancre = 0;
+};
+
+// La frise des jours, de même ; le voile entre les courbes dépend de l'échelle. `vt` : la tranche de bande du mode A, sinon la frise.
+void dessiner_jours_parties(const dz::Pinceau &pc, const EtatB &e, const fu::GeoJours &gj, int k, fu::Parties parties,
+                            const VoileTranche *vt = nullptr) {
+    const fr::PaletteFrises &p = palette();
+    // La bande entre les maximales et les minimales (un dégradé de l'une à l'autre, 35 % puis 12 %), cuite dans son image.
+    if (parties != fu::Parties::SansEchelle && gj.haut.n >= 2 && gj.bas.n >= 2) {
+        const int y0 = gj.b.y + fu::u(rangs_jours().t_haut, g.b.k_pm);
+        const int y1 = gj.b.y + gj.b.h - fu::u(rangs_jours().t_bas_depuis_bas, g.b.k_pm);
+        const DegradeGlobal d = {p.courbe_max, p.courbe_min, 89, 31, y0, y1};
+        const int pas = std::max(2, ub(4));
+        if (vt != nullptr) {
+            const int debut = std::max(gj.haut.p[0].x, gj.bas.p[0].x);
+            const int fin = std::min(gj.haut.p[gj.haut.n - 1].x, gj.bas.p[gj.bas.n - 1].x);
+            const int sur_grille = vt->ancre + std::max(0, debut - vt->ancre + pas - 1) / pas * pas;
+            voile_entre(pc, gj.haut, gj.bas, sur_grille, fin, pas, d, *vt->cuit);
+        } else {
+            if (s_voile_a_chaque_dessin) {
+                g.voile[VOILE_JOURS].cle = 0;
+            }
+            // Bornée à la frise : pendant le glissé, les courbes vont jusqu'aux colonnes voisines, hors de la frise (ADR-0035) ; au
+            // repos, elles commencent et finissent au milieu d'une colonne de la frise et la borne ne change rien.
+            voile_entre(pc, gj.haut, gj.bas, std::max({gj.haut.p[0].x, gj.bas.p[0].x, gj.b.x}),
+                        std::min({gj.haut.p[gj.haut.n - 1].x, gj.bas.p[gj.bas.n - 1].x, gj.b.x + gj.b.w}), pas, d,
+                        g.voile[VOILE_JOURS]);
+        }
+    }
+    // « Aujourd'hui » est la colonne 0 de la bande, pas la première posée.
+    fu::dessiner_jours(pc, gj, e.jours + k, e.aujourdhui && k == 0, e.nom_jour + k, rangs_jours(), g.b.k_pm,
+                       theme_meteo(), p, polices_frise(), parties);
 }
 
 void dessiner_jours_b(const Ctx &c) {
@@ -1838,29 +1995,7 @@ void dessiner_jours_b(const Ctx &c) {
     if (e == nullptr) {
         return;
     }
-    const fr::PaletteFrises &p = palette();
-    const fu::GeoJours &gj = e->geo_j;
-    // La bande entre les maximales et les minimales (un dégradé de l'une à l'autre, 35 % puis 12 %), cuite dans son image.
-    if (gj.haut.n >= 2 && gj.bas.n >= 2) {
-        const int y0 =
-            gj.b.y + fu::u((g.b.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE).t_haut, g.b.k_pm);
-        const int y1 =
-            gj.b.y + gj.b.h -
-            fu::u((g.b.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE).t_bas_depuis_bas, g.b.k_pm);
-        const DegradeGlobal d = {p.courbe_max, p.courbe_min, 89, 31, y0, y1};
-        if (s_voile_a_chaque_dessin) {
-            g.voile[VOILE_JOURS].cle = 0;
-        }
-        // Bornée à la frise : pendant le glissé, les courbes vont jusqu'aux colonnes voisines, hors de la frise (ADR-0035) ; au
-        // repos, elles commencent et finissent au milieu d'une colonne de la frise et la borne ne change rien.
-        voile_entre(c.pc, gj.haut, gj.bas, std::max({gj.haut.p[0].x, gj.bas.p[0].x, gj.b.x}),
-                    std::min({gj.haut.p[gj.haut.n - 1].x, gj.bas.p[gj.bas.n - 1].x, gj.b.x + gj.b.w}),
-                    std::max(2, ub(4)), d, g.voile[VOILE_JOURS]);
-    }
-    const int k = e->premiere_j; // la première colonne posée (le glissé, ADR-0035) ; « aujourd'hui » est la colonne 0
-    fu::dessiner_jours(c.pc, gj, e->jours + k, e->aujourdhui && k == 0, e->nom_jour + k,
-                       g.b.portrait ? fu::RANGS_JOURS_PORTRAIT : fu::RANGS_JOURS_PAYSAGE, g.b.k_pm, theme_meteo(), p,
-                       polices_frise());
+    dessiner_jours_parties(c.pc, *e, e->geo_j, e->premiere_j, fu::Parties::Tout); // premiere_j : le glissé, ADR-0035
 }
 
 } // namespace
@@ -1895,6 +2030,522 @@ void dessiner_b(int zone, const Ctx &c) {
         break;
     }
 }
+
+// ---- le calque du glissé (ADR-0035) ---------------------------------------------------------------------------------------------
+//
+// Choix d'Axel du 10/12/2026 : « au calque ». Chaque frise qui défile a sa BANDE, une image RGB565 de toutes ses colonnes (le ciel,
+// le verre de la carte, les formes et ce qui ne dépend pas de l'échelle des températures), préparée d'avance dans la PSRAM, tranche
+// par tranche, par une minuterie qui ne travaille que quand personne ne touche l'écran. Pendant le glissé, la bande est posée dans un
+// cadre sur la frise, décalée, opaque et déclarée couvrante : LVGL ne repeint qu'elle, la frise immobile dessous reste dans l'image du
+// fond telle qu'elle était. Par-dessus : les coins du verre de la carte (fixes) et l'échelle (les courbes, les points, les
+// températures, le voile), dessinée en direct à l'échelle mêlée du mouvement, comme avant. Au lâcher, la bande s'aligne ; peu après, la
+// frise immobile alignée revient dessous et le calque se cache (même image). Une bande pas prête : le glissé d'avant (redessin).
+// Deux façons de poser l'échelle, basculées à chaud par la console (« glisse_a », « glisse_b ») pour qu'Axel les essaie au doigt sur
+// le même firmware ; au démarrage, B :
+//   - B : la bande sans l'échelle, l'échelle dessinée en direct par-dessus (le rendu d'avant le calque) ;
+//   - A : tout dans la bande, à UNE échelle pour toute la bande (rien de dessiné en direct ; l'échelle de la courbe change d'un coup
+//     quand le glissé commence et quand la frise immobile revient). Ses tranches sont deux fois plus étroites et posent trois voisines
+//     de chaque côté : la courbe lissée (16 points au plus) est la même d'une tranche à l'autre.
+
+namespace {
+
+namespace ca = calque;
+
+constexpr std::uint32_t PERIODE_TRANCHES_MS = 40; // une tranche de bande au plus par passage
+constexpr std::uint32_t DELAI_RENDU_MS = 40;      // le lâcher à l'écran, puis la frise immobile revient sous le calque
+
+lv_timer_t *s_tranches = nullptr;  // prépare les bandes
+lv_timer_t *s_rendu = nullptr;     // fait revenir la frise lâchée sous le calque
+bool s_calque_permis = true;       // mesure : faux, le glissé redessine la frise (le chemin d'avant)
+bool s_echelle_dans_bande = false; // mode A (voir plus haut) ; pas gardé : au démarrage, B
+int s_pas_force = 0; // banc : largeur des tranches imposée (0 : celle du mode), pour prouver qu'il n'y a pas de couture
+
+ca::Rect en_ca(const Rect &r) { return {r.x, r.y, r.w, r.h}; }
+
+Rect rect_frise(gl::Frise f) { return en_rect(f == gl::Frise::Jours ? g.b.jours : g.b.frise); }
+
+lv_obj_t *zone_de(gl::Frise f) { return g.zone[f == gl::Frise::Jours ? Z_SEMAINE : Z_HEURES]; }
+
+float k_pixels() { return static_cast<float>(g.b.k_pm) / 1000.0F; }
+
+// Ce que montre la bande d'une frise : tout ce que son dessin lit, sauf l'échelle (dessinée en direct). 0 : pas de bande (la frise ne
+// défile pas). Une valeur qui change (une réponse de Vigie, l'heure qui passe, le thème, la langue, le ciel, la disposition) fait
+// refaire la bande ; un toucher ne la change jamais.
+std::uint32_t cle_bande(const EtatB &e, gl::Frise f) {
+    const gl::Bande b = bande(e, f);
+    if (!gl::defile(b) || g.theme == nullptr) {
+        return 0;
+    }
+    const accueil_b::Disposition &d = g.b;
+    Empreinte c;
+    c.u(static_cast<std::uint32_t>(rang(f) + 1));
+    for (const Rect &r : {rect_frise(f), en_rect(d.heures)}) {
+        c.i(r.x);
+        c.i(r.y);
+        c.i(r.w);
+        c.i(r.h);
+    }
+    c.i(b.n_visibles);
+    c.i(b.n_total);
+    c.i(d.k_pm);
+    c.u(d.portrait);
+    c.i(g.hauteur);
+    c.u(static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(g.theme)));
+    c.u(g.theme->fond);
+    c.u(g.theme->carte);
+    c.u(g.theme->texte);
+    c.u(g.e.meteo.perimee); // la palette et le thème grisés
+    c.u(g.ciel_haut);
+    c.u(g.ciel_bas);
+    c.u(static_cast<std::uint32_t>(i18n::indice(i18n::langue_courante())));
+    c.u(s_echelle_dans_bande ? 2U : 1U); // A et B ne dessinent pas la même bande
+    c.i(e.sommet_lumiere);
+    if (f == gl::Frise::Jours) {
+        c.u(e.aujourdhui);
+        for (int i = 0; i < e.nj; ++i) {
+            const fr::ColonneJour &j = e.jours[i];
+            c.i(j.date_s);
+            c.i(j.code);
+            c.i(j.min_dix);
+            c.i(j.max_dix);
+            c.i(j.pluie_dix_mm);
+            c.i(j.ensoleillement_min);
+            c.i(j.soleil_pm);
+            c.i(j.vent_dix_kmh);
+            c.i(j.direction_deg);
+            c.u(j.nuages_connus);
+            for (const auto &segment : j.nuages_pct) {
+                for (const int v : segment) {
+                    c.i(v);
+                }
+            }
+            c.u(j.lumiere_connue);
+            for (const int v : j.lumiere_wm2) {
+                c.i(v);
+            }
+            c.u(j.pluie_horaire);
+            for (const int v : j.pluie_cent_mm_h) {
+                c.i(v);
+            }
+            c.s(e.nom_jour[i]);
+        }
+    } else {
+        for (int i = 0; i < e.nh; ++i) {
+            const fr::ColonneHeure &h = e.heures[i];
+            c.i(h.instant_s);
+            c.i(h.temp_dix);
+            c.i(h.code);
+            c.u(h.jour);
+            c.i(h.couverture_pct);
+            c.i(h.soleil_pm);
+            for (const int v : h.nuages_pct) {
+                c.i(v);
+            }
+            c.i(h.lumiere_wm2);
+            c.i(h.pluie_cent_mm_h);
+            c.i(h.vent_dix_kmh);
+            c.i(h.rafales_dix_kmh);
+            c.i(h.direction_deg);
+            c.u(e.nouveau_jour[i]);
+            c.s(e.etiquette[i]);
+        }
+    }
+    return c.h | 1U; // jamais 0 : 0 dit « pas de bande »
+}
+
+// La largeur d'une tranche : celle de la frise ; en mode A, la moitié (avec trois voisines de chaque côté, une tranche reste sous les
+// 16 points de la courbe lissée).
+int pas_tranches(gl::Frise f) {
+    if (s_pas_force > 0) {
+        return s_pas_force;
+    }
+    const int w = rect_frise(f).w;
+    return s_echelle_dans_bande ? (w + 1) / 2 : w;
+}
+
+// L'image de la bande à la taille voulue : réutilisée si elle y tient, sinon rendue et refaite.
+bool dimensionner(BandeCalque &bc, int w, int h) {
+    const auto lw = static_cast<std::uint32_t>(w);
+    const auto lh = static_cast<std::uint32_t>(h);
+    if (bc.image != nullptr) {
+        if (bc.image->header.w == lw && bc.image->header.h == lh) {
+            return true;
+        }
+        if (lv_draw_buf_reshape(bc.image, LV_COLOR_FORMAT_RGB565, lw, lh, LV_STRIDE_AUTO) != nullptr) {
+            return true;
+        }
+        if (g.calque_image != nullptr) {
+            lv_image_set_src(g.calque_image, nullptr); // l'image cachée ne garde pas l'adresse d'une bande rendue
+        }
+        lv_draw_buf_destroy(bc.image);
+        bc.image = nullptr;
+    }
+    bc.image = lv_draw_buf_create(lw, lh, LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+    return bc.image != nullptr;
+}
+
+void rendre_coins(BandeCalque &bc) {
+    for (lv_obj_t *o : g.calque_coin) {
+        if (o != nullptr) {
+            lv_image_set_src(o, nullptr); // les coins cachés ne gardent pas l'adresse d'une image rendue
+        }
+    }
+    for (lv_draw_buf_t *&c : bc.coin) {
+        if (c != nullptr) {
+            lv_draw_buf_destroy(c);
+            c = nullptr;
+        }
+    }
+    bc.n_coins = 0;
+}
+
+// Les coins du verre de la carte des heures qui entrent dans sa frise : le ciel et le verre de la carte (fond et filet), sans la
+// frise ; opaques sur le filet et au-delà, transparents dans le verre plein (la bande s'y voit). La frise des jours n'a pas de verre.
+void preparer_coins(EtatB &e, gl::Frise f, BandeCalque &bc) {
+    rendre_coins(bc);
+    if (f != gl::Frise::Heures) {
+        return;
+    }
+    const Rect carte = en_rect(g.b.heures);
+    const float k = k_pixels();
+    const float rayon = 14 * k; // celui de carte_verre
+    const float filet = std::max(1.0F, k);
+    ca::Rect r[4];
+    const int n = ca::coins(en_ca(rect_frise(f)), en_ca(carte), static_cast<int>(std::ceil(rayon)), r);
+    fu::Formes fs{e.formes_bande, 0, FORMES_GLISSE_MAX, false};
+    carte_verre(fs, carte, 14, palette().verre_frise);
+    for (int i = 0; i < n; ++i) {
+        const auto w = static_cast<std::uint32_t>(r[i].w);
+        const auto h = static_cast<std::uint32_t>(r[i].h);
+        lv_draw_buf_t *rgb = lv_draw_buf_create(w, h, LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+        lv_draw_buf_t *coin = lv_draw_buf_create(w, h, LV_COLOR_FORMAT_RGB565A8, LV_STRIDE_AUTO);
+        if (rgb == nullptr || coin == nullptr) {
+            if (rgb != nullptr) {
+                lv_draw_buf_destroy(rgb);
+            }
+            if (coin != nullptr) {
+                lv_draw_buf_destroy(coin);
+            }
+            continue;
+        }
+        remplir_fond_ailleurs(rgb, g.ciel_haut, g.ciel_bas, 0, r[i].w - 1, r[i].x, r[i].y, g.hauteur);
+        const lv_area_t zone = {r[i].x, r[i].y, r[i].x + r[i].w - 1, r[i].y + r[i].h - 1};
+        lv_layer_t couche;
+        ouvrir_couche(couche, rgb, r[i].x, r[i].y, zone);
+        fu::dessiner_formes({&couche, g.theme}, e.formes_bande, fs.n);
+        vider_couche(couche);
+        // RGB565A8 (LVGL 9.5) : le plan RGB565 (pas : stride), puis le masque A8 (pas : stride / 2).
+        const std::uint32_t pas = coin->header.stride;
+        auto *masque = static_cast<std::uint8_t *>(coin->data) + static_cast<std::size_t>(pas) * h;
+        for (int y = 0; y < r[i].h; ++y) {
+            std::memcpy(static_cast<std::uint8_t *>(coin->data) + static_cast<std::size_t>(y) * pas,
+                        static_cast<const std::uint8_t *>(rgb->data) + static_cast<std::size_t>(y) * rgb->header.stride,
+                        static_cast<std::size_t>(w) * 2);
+            for (int x = 0; x < r[i].w; ++x) {
+                masque[static_cast<std::size_t>(y) * (pas / 2) + static_cast<std::size_t>(x)] =
+                    ca::sur_le_bord(r[i].x + x, r[i].y + y, en_ca(carte), rayon, filet) ? 255 : 0;
+            }
+        }
+        lv_draw_buf_destroy(rgb);
+        bc.coin[bc.n_coins] = coin;
+        bc.r_coin[bc.n_coins] = {r[i].x, r[i].y, r[i].w, r[i].h};
+        ++bc.n_coins;
+    }
+}
+
+// Une tranche [debut, fin) de la bande : son ciel (tramé à sa place sur l'écran au décalage 0), le verre de la carte des heures
+// (plein, sur toute la bande), puis les colonnes qui la touchent et leurs voisines, posées comme la frise entière au décalage 0.
+// B : sans ce qui dépend de l'échelle des températures ; A : tout, à l'échelle de toute la bande.
+void dessiner_tranche(EtatB &e, gl::Frise f, const BandeCalque &bc, const ca::Tranche &t) {
+    if (t.fin <= t.debut) {
+        return;
+    }
+    const bool a = s_echelle_dans_bande;
+    const Rect &r = bc.r;
+    remplir_fond_ailleurs(bc.image, g.ciel_haut, g.ciel_bas, t.debut, t.fin - 1, r.x, r.y, g.hauteur);
+    const gl::Bande b = bande(e, f);
+    const gl::Plage p = ca::colonnes(b, t.debut, t.fin, a ? 3 : 1);
+    const int n = p.derniere - p.premiere + 1;
+    fu::Fenetre w;
+    w.premiere = p.premiere;
+    w.n_visibles = b.n_visibles;
+    w.decalage = 0; // B : l'échelle reste inconnue, rien de ce qui en dépend n'est posé
+    if (a) {
+        const bool jours = f == gl::Frise::Jours;
+        w.echelle = gl::etendue(jours ? e.max_j : e.temp_h, jours ? e.min_j : nullptr, b.n_total, 0, b.n_total,
+                                visuel::INCONNU_DIX);
+    }
+    const fu::Parties parties = a ? fu::Parties::Tout : fu::Parties::SansEchelle;
+    const accueil_b::Disposition &d = g.b;
+    const Rect fr = rect_frise(f);
+    fu::Formes fs{e.formes_bande, 0, FORMES_GLISSE_MAX, false};
+    if (f == gl::Frise::Jours) {
+        e.geo_travail_j =
+            fu::geometrie_jours({fr.x, fr.y, fr.w, fr.h}, e.jours + p.premiere, n, rangs_jours(), d.k_pm, w);
+        fu::formes_jours(fs, e.geo_travail_j, e.jours + p.premiere, e.aujourdhui && p.premiere == 0, rangs_jours(),
+                         d.k_pm, e.sommet_lumiere, theme_meteo(), palette());
+    } else {
+        // Le verre de la carte des heures, plein : ses coins (arrondis, avec le filet) sont au-delà des deux bouts de la bande.
+        const Rect carte = en_rect(d.heures);
+        const float k = k_pixels();
+        const float marge = 14 * k + 2;
+        const fr::Teinte &v = palette().verre_frise;
+        fu::rect(fs, static_cast<float>(r.x) - marge, static_cast<float>(carte.y), static_cast<float>(r.w) + 2 * marge,
+                 static_cast<float>(carte.h), 14 * k, v.rgb, v.opa);
+        e.geo_travail_h = fu::geometrie_heures({fr.x, fr.y, fr.w, fr.h}, e.heures + p.premiere, n,
+                                               fu::RANGS_HEURES_ACCUEIL, d.k_pm, w);
+        fu::formes_heures(fs, e.geo_travail_h, e.heures + p.premiere, e.nouveau_jour + p.premiere,
+                          fu::RANGS_HEURES_ACCUEIL, d.k_pm, e.sommet_lumiere, theme_meteo(), palette());
+    }
+    if (fs.plein) {
+        LV_LOG_WARN("ACCUEIL_B : plus de %d formes dans une tranche de bande, les dernières ne sont pas dessinées",
+                    FORMES_GLISSE_MAX);
+    }
+    const lv_area_t zone = {r.x + t.debut, r.y, r.x + t.fin - 1, r.y + r.h - 1};
+    lv_layer_t couche;
+    ouvrir_couche(couche, bc.image, r.x, r.y, zone);
+    const dz::Pinceau pc = {&couche, g.theme};
+    fu::dessiner_formes(pc, e.formes_bande, fs.n);
+    // Mode A : les courbes et le voile posés sur une grille qui part du milieu de la colonne 0 de la bande, la même pour toutes les
+    // tranches (sinon chaque tranche couperait ses traits ailleurs et la courbe aurait un coude à chaque couture).
+    const int ancre = r.x + (gl::bord(b, 0) + gl::bord(b, 1)) / 2;
+    if (f == gl::Frise::Jours) {
+        e.geo_travail_j.ancre = ancre;
+        VoileTranche vt;
+        vt.cuit = &e.voile_bande;
+        vt.ancre = ancre;
+        dessiner_jours_parties(pc, e, e.geo_travail_j, p.premiere, parties, &vt);
+    } else {
+        e.geo_travail_h.ancre = ancre;
+        dessiner_heures_parties(pc, e, e.geo_travail_h, p.premiere, parties);
+    }
+    vider_couche(couche);
+}
+
+// La tranche suivante de la bande de `f`, si elle n'est pas prête : 1 si une tranche vient d'être dessinée, 0 si la bande est prête,
+// -1 s'il n'y a rien à préparer (la frise ne défile pas, pas de mémoire pour elle).
+int avancer_bande(EtatB &e, gl::Frise f) {
+    BandeCalque &bc = e.bandes[rang(f)];
+    const std::uint32_t cle = cle_bande(e, f);
+    if (cle == 0 || cle == bc.refusee) {
+        return -1;
+    }
+    if (cle == bc.cle) {
+        return 0;
+    }
+    if (cle != bc.voulue) {
+        bc.voulue = cle;
+        bc.tranche = 0;
+    }
+    const gl::Bande b = bande(e, f);
+    const Rect fr = rect_frise(f);
+    const int largeur = gl::bord(b, b.n_total);
+    if (bc.tranche == 0) {
+        bc.cle = 0; // l'image va changer : plus rien de prêt
+        if (!dimensionner(bc, largeur, fr.h)) {
+            LV_LOG_WARN("ACCUEIL_B : pas de mémoire pour la bande de la frise (%d x %d) : le glissé la redessinera",
+                        largeur, fr.h);
+            bc.refusee = cle;
+            bc.voulue = 0;
+            return -1;
+        }
+        bc.r = {fr.x, fr.y, largeur, fr.h};
+        preparer_coins(e, f, bc);
+    }
+    const int pas = pas_tranches(f);
+    dessiner_tranche(e, f, bc, ca::tranche(largeur, pas, bc.tranche));
+    if (++bc.tranche >= ca::nb_tranches(largeur, pas)) {
+        bc.cle = bc.voulue;
+        fu::rendre_voile(e.voile_bande); // mode A : plus de tranche à dessiner, son image ne sert plus
+    }
+    return 1;
+}
+
+void sur_tranches(lv_timer_t *t) {
+    EtatB *e = s_etat;
+    if (e == nullptr || !g.est_accueil || g.ecran == nullptr) {
+        lv_timer_pause(t);
+        return;
+    }
+    // Jamais sous le doigt ni pendant que le calque montre une bande ; ni quand une autre page est à l'écran : plus tard.
+    if (g.doigt_pose || g.calque != gl::Frise::Aucune || lv_screen_active() != g.ecran) {
+        return;
+    }
+    for (const gl::Frise f : {gl::Frise::Heures, gl::Frise::Jours}) {
+        if (avancer_bande(*e, f) > 0) {
+            return; // une tranche par passage
+        }
+    }
+    lv_timer_pause(t);
+}
+
+void sur_rendu(lv_timer_t *t) {
+    lv_timer_pause(t);
+    if (g.calque == gl::Frise::Aucune || g.frise_en_mouvement != gl::Frise::Aucune) {
+        return; // déjà revenue, ou un nouveau glissé est reparti du calque
+    }
+    if (g.doigt_pose) { // un doigt posé (un appui, peut-être un glissé qui commence) : plus tard
+        lv_timer_reset(t);
+        lv_timer_resume(t);
+        return;
+    }
+    rendre_frise();
+}
+
+void sur_dessin_echelle(lv_event_t *ev) {
+    const EtatB *e = s_etat;
+    if (e == nullptr || g.calque == gl::Frise::Aucune || s_echelle_dans_bande) {
+        return; // mode A : l'échelle est dans la bande
+    }
+    const dz::Pinceau pc = {lv_event_get_layer(ev), g.theme};
+    if (g.calque == gl::Frise::Jours) {
+        dessiner_jours_parties(pc, *e, e->geo_j, e->premiere_j, fu::Parties::Echelle);
+    } else {
+        dessiner_heures_parties(pc, *e, e->geo_h, e->premiere_h, fu::Parties::Echelle);
+    }
+}
+
+// La bande est opaque : elle se déclare couvrante, LVGL ne repeint pas ce qu'elle cache (lv_image ne couvre jamais rien de lui-même).
+void sur_couverture(lv_event_t *ev) {
+    auto *info = static_cast<lv_cover_check_info_t *>(lv_event_get_param(ev));
+    lv_area_t c;
+    lv_obj_get_coords(static_cast<lv_obj_t *>(lv_event_get_current_target(ev)), &c);
+    const lv_area_t &a = *info->area;
+    if (info->res != LV_COVER_RES_MASKED && a.x1 >= c.x1 && a.y1 >= c.y1 && a.x2 <= c.x2 && a.y2 <= c.y2) {
+        info->res = LV_COVER_RES_COVER;
+    }
+}
+
+lv_obj_t *creer_objet(lv_obj_t *parent, bool image) {
+    lv_obj_t *o = image ? lv_image_create(parent) : lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    ++g.objets;
+    return o;
+}
+
+} // namespace
+
+void creer_calque_b(lv_obj_t *ecran) {
+    g.calque_cadre = creer_objet(ecran, false);
+    lv_obj_add_flag(g.calque_cadre, LV_OBJ_FLAG_HIDDEN);
+    g.calque_image = creer_objet(g.calque_cadre, true);
+    lv_obj_add_event_cb(g.calque_image, sur_couverture, LV_EVENT_COVER_CHECK, nullptr);
+    // Les coins du verre, puis l'échelle : comme sur la frise immobile, les courbes passent au-dessus du verre de la carte.
+    for (lv_obj_t *&coin : g.calque_coin) {
+        coin = creer_objet(g.calque_cadre, true);
+        lv_obj_add_flag(coin, LV_OBJ_FLAG_HIDDEN);
+    }
+    g.calque_echelle = creer_objet(g.calque_cadre, false);
+    lv_obj_add_event_cb(g.calque_echelle, sur_dessin_echelle, LV_EVENT_DRAW_MAIN, nullptr);
+    if (s_tranches == nullptr) { // une fois pour tout l'appareil : l'accueil reconstruit garde ses minuteries
+        s_tranches = lv_timer_create(sur_tranches, PERIODE_TRANCHES_MS, nullptr);
+        lv_timer_pause(s_tranches);
+        s_rendu = lv_timer_create(sur_rendu, DELAI_RENDU_MS, nullptr);
+        lv_timer_pause(s_rendu);
+    }
+}
+
+namespace {
+
+void demander_bandes() {
+    if (s_tranches != nullptr) {
+        lv_timer_resume(s_tranches); // elle se met en pause quand les deux bandes sont prêtes
+    }
+}
+
+// Le calque montre la bande de `f`, si elle est prête et à jour : la frise immobile reste dessous, cachée, dans l'image du fond.
+bool montrer_calque(EtatB &e, gl::Frise f) {
+    BandeCalque &bc = e.bandes[rang(f)];
+    if (!s_calque_permis || g.calque_cadre == nullptr || bc.image == nullptr || bc.cle == 0 ||
+        bc.cle != cle_bande(e, f)) {
+        return false;
+    }
+    const Rect fr = rect_frise(f);
+    lv_obj_set_pos(g.calque_cadre, fr.x, fr.y);
+    lv_obj_set_size(g.calque_cadre, fr.w, fr.h);
+    lv_image_set_src(g.calque_image, bc.image);
+    lv_obj_set_size(g.calque_image, static_cast<int32_t>(bc.image->header.w), static_cast<int32_t>(bc.image->header.h));
+    lv_obj_set_size(g.calque_echelle, fr.w, fr.h);
+    lv_obj_set_flag(g.calque_echelle, LV_OBJ_FLAG_HIDDEN, s_echelle_dans_bande); // A : rien en direct
+    for (int i = 0; i < 4; ++i) {
+        lv_obj_t *o = g.calque_coin[i];
+        if (i < bc.n_coins) {
+            lv_image_set_src(o, bc.coin[i]);
+            lv_obj_set_pos(o, bc.r_coin[i].x - fr.x, bc.r_coin[i].y - fr.y);
+            lv_obj_set_size(o, bc.r_coin[i].w, bc.r_coin[i].h);
+            lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    g.calque = f;
+    g.calque_repos[rang(f)] = g.decalage_frise[rang(f)]; // la frise immobile reste là, dans l'image du fond
+    lv_obj_remove_flag(g.calque_cadre, LV_OBJ_FLAG_HIDDEN);
+    if (zone_de(f) != nullptr) {
+        lv_obj_add_flag(zone_de(f), LV_OBJ_FLAG_HIDDEN); // son dessin direct ne coûte plus rien, même hors du cadre
+    }
+    poser_calque(e);
+    return true;
+}
+
+// La bande au décalage de la frise, l'échelle refaite à ce décalage.
+void poser_calque(EtatB &e) {
+    const gl::Frise f = g.calque;
+    if (f == gl::Frise::Aucune) {
+        return;
+    }
+    lv_obj_set_x(g.calque_image, -g.decalage_frise[rang(f)]);
+    if (!s_echelle_dans_bande) { // B : l'échelle dessinée par-dessus, à la géométrie du mouvement
+        poser_geometrie(e, f);
+        lv_obj_invalidate(g.calque_echelle);
+    }
+}
+
+void cacher_calque() {
+    const gl::Frise f = g.calque;
+    if (f == gl::Frise::Aucune) {
+        return;
+    }
+    g.calque = gl::Frise::Aucune;
+    if (s_rendu != nullptr) {
+        lv_timer_pause(s_rendu);
+    }
+    lv_obj_add_flag(g.calque_cadre, LV_OBJ_FLAG_HIDDEN);
+    const Rect fr = rect_frise(f);
+    if (zone_de(f) != nullptr && !vide(fr)) {
+        lv_obj_remove_flag(zone_de(f), LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+// La frise lâchée revient sous le calque, alignée, et le calque se cache : la même image, la frise immobile de nouveau.
+void rendre_frise() {
+    const gl::Frise f = g.calque;
+    if (f == gl::Frise::Aucune || g.frise_en_mouvement == f) {
+        return;
+    }
+    cacher_calque();
+    EtatB *e = s_etat;
+    if (e == nullptr) {
+        return;
+    }
+    e->nb_glisse = 0;
+    preparer_formes(*e);  // la frise alignée revient dans les formes cuites
+    recuire_frise(*e, f); // sa carte, avec elle
+    repeindre_frise(f);
+}
+
+void rendre_bientot() {
+    if (s_rendu == nullptr) {
+        rendre_frise();
+        return;
+    }
+    lv_timer_reset(s_rendu);
+    lv_timer_resume(s_rendu);
+}
+
+} // namespace
 
 } // namespace principal
 
@@ -1945,5 +2596,61 @@ bool ui_principal_doigt_simule(int phase, int x, int y) {
     }
     return glisse_en_cours() && g.frise_en_mouvement != gl::Frise::Aucune;
 }
+
+void ui_principal_calque_permis(bool oui) { principal::s_calque_permis = oui; }
+
+void ui_principal_mode_glisse(char mode) {
+    using namespace principal;
+    const bool a = mode == 'A' || mode == 'a';
+    if (a == s_echelle_dans_bande) {
+        return;
+    }
+    rendre_frise(); // un calque affiché montre une bande de l'autre mode
+    s_echelle_dans_bande = a;
+    demander_bandes(); // l'empreinte des bandes a changé : refaites ; d'ici là, le glissé redessine la frise
+}
+
+char ui_principal_mode_glisse_courant() { return principal::s_echelle_dans_bande ? 'A' : 'B'; }
+
+void ui_principal_pas_tranches(int px) { principal::s_pas_force = px > 0 ? px : 0; }
+
+void ui_principal_bandes_rendre() {
+    using namespace principal;
+    EtatB *e = s_etat;
+    if (e == nullptr) {
+        return;
+    }
+    rendre_frise(); // une bande affichée n'est pas rendue sous le calque
+    if (g.calque_image != nullptr) {
+        lv_image_set_src(g.calque_image, nullptr);
+    }
+    for (BandeCalque &bc : e->bandes) {
+        if (bc.image != nullptr) {
+            lv_draw_buf_destroy(bc.image);
+        }
+        rendre_coins(bc);
+        bc = BandeCalque{};
+    }
+    fu::rendre_voile(e->voile_bande);
+    demander_bandes();
+}
+
+int ui_principal_bande_tranche(int frise) {
+    using namespace principal;
+    EtatB *e = s_etat;
+    if (e == nullptr || !g.est_accueil || g.calque != gl::Frise::Aucune) {
+        return -1;
+    }
+    const gl::Frise f = frise == 1 ? gl::Frise::Jours : gl::Frise::Heures;
+    const int r = avancer_bande(*e, f);
+    if (r <= 0) {
+        return r;
+    }
+    return e->bandes[rang(f)].cle == 0 ? 1 : 0;
+}
+
+bool ui_principal_calque_montre() { return principal::g.calque != principal::gl::Frise::Aucune; }
+
+void ui_principal_calque_rendre() { principal::rendre_frise(); }
 
 } // namespace ecran

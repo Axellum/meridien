@@ -275,10 +275,22 @@ void dessiner_formes(const dz::Pinceau &pc, const Forme *f, int n) {
         const int y = arrondi(e.y0);
         const int w = std::max(1, arrondi(e.x1) - x);
         const int h = std::max(1, arrondi(e.y1) - y);
-        if (x > clip.x2 || y > clip.y2 || x + w - 1 < clip.x1 || y + h - 1 < clip.y1) {
+        const int r = arrondi(e.rayon);
+        int bx1 = x, by1 = y, bx2 = x + w - 1, by2 = y + h - 1;
+        if (e.type == Forme::DISQUE || e.type == Forme::LUNE) {
+            // Dessinés autour de leur centre arrondi (dz::disque : [c - r, c + r - 1]) : un pixel peut dépasser des bornes arrondies.
+            // Sans lui, une zone coupée là (une tranche de bande du calque, ADR-0035) perdrait le bord du point.
+            const int cx = arrondi((e.x0 + e.x1) / 2);
+            const int cy = arrondi((e.y0 + e.y1) / 2);
+            const int rr = std::max(1, r);
+            bx1 = std::min(bx1, cx - rr);
+            by1 = std::min(by1, cy - rr);
+            bx2 = std::max(bx2, cx + rr - 1);
+            by2 = std::max(by2, cy + rr - 1);
+        }
+        if (bx1 > clip.x2 || by1 > clip.y2 || bx2 < clip.x1 || by2 < clip.y1) {
             continue; // hors de la zone repeinte
         }
-        const int r = arrondi(e.rayon);
         switch (e.type) {
         case Forme::RECT:
             if (e.a_haut == e.a_bas && e.a_haut == e.a_milieu) {
@@ -358,12 +370,15 @@ void petit_soleil(const dz::Pinceau &pc, int cx, int cy, int r, std::uint32_t rg
     }
 }
 
-void trace_courbe(const dz::Pinceau &pc, const accueil::CourbeMonotone &c, std::uint32_t rgb, int epaisseur, int pas) {
+void trace_courbe(const dz::Pinceau &pc, const accueil::CourbeMonotone &c, std::uint32_t rgb, int epaisseur, int pas,
+                  int ancre) {
     if (c.n < 2) {
         return;
     }
     for (int xa = c.p[0].x; xa < c.p[c.n - 1].x;) {
-        const int xb = std::min(c.p[c.n - 1].x, xa + pas);
+        // Le trait suivant finit `pas` plus loin ; sur une grille, au prochain point de la grille (le premier trait est plus court).
+        const int suivant = ancre == SANS_ANCRE || xa < ancre ? xa + pas : ancre + ((xa - ancre) / pas + 1) * pas;
+        const int xb = std::min(c.p[c.n - 1].x, suivant);
         dz::trait(pc, xa, c.y_en(xa), xb, c.y_en(xb), epaisseur, rgb);
         xa = xb;
     }
@@ -477,22 +492,29 @@ void formes_heures(Formes &fs, const GeoHeures &g, const ColonneHeure *c, const 
 
 void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
                      const char (*etiquette)[16], const RangsHeures &r, int k_pm, const visuel::ThemePrincipal &t,
-                     const PaletteFrises &p, const PolicesFrise &f) {
+                     const PaletteFrises &p, const PolicesFrise &f, Parties parties) {
     const int y = g.b.y;
-    trace_courbe(pc, g.courbe, p.courbe_max, std::max(2, u(3, k_pm)), std::max(3, u(6, k_pm)));
+    const bool echelle = parties != Parties::SansEchelle; // la courbe et les températures
+    const bool reste = parties != Parties::Echelle;       // icônes, vent, heures
+    if (echelle) {
+        trace_courbe(pc, g.courbe, p.courbe_max, std::max(2, u(3, k_pm)), std::max(3, u(6, k_pm)), g.ancre);
+    }
     char s[24];
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
         const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
-        if (visuel::connu(c[i].code)) {
+        if (reste && visuel::connu(c[i].code)) {
             const int cote = u(r.ico_s, k_pm);
             icones::meteo(pc.couche, visuel::icone_pour_code(c[i].code, c[i].jour), cote, cx - cote / 2,
                           y + u(r.ico, k_pm) - cote / 2, t);
         }
-        if (g.y_temp[i] != INCONNUE) {
+        if (echelle && g.y_temp[i] != INCONNUE) {
             std::snprintf(s, sizeof s, "%d\xC2\xB0", visuel::arrondi_dix(c[i].temp_dix));
             texte_centre(pc, *f.temp, s, cx, g.y_temp[i] - u(9, k_pm), cw + u(8, k_pm),
                          visuel::couleur_temperature(c[i].temp_dix, t.rampe));
+        }
+        if (!reste) {
+            continue;
         }
         if (visuel::connu(c[i].vent_dix_kmh) && c[i].vent_dix_kmh >= 0) {
             const bool fort =
@@ -640,35 +662,44 @@ void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool prem
 
 void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui,
                     const char (*nom)[16], const RangsJours &r, int k_pm, const visuel::ThemePrincipal &t,
-                    const PaletteFrises &p, const PolicesFrise &f) {
+                    const PaletteFrises &p, const PolicesFrise &f, Parties parties) {
     const int y = g.b.y;
     const int h = g.b.h;
-    trace_courbe(pc, g.haut, p.courbe_max, std::max(2, u(3, k_pm)), std::max(3, u(8, k_pm)));
-    trace_courbe(pc, g.bas, p.courbe_min, std::max(2, u(3, k_pm)), std::max(3, u(8, k_pm)));
+    const bool echelle = parties != Parties::SansEchelle; // les courbes, les points et les températures
+    const bool reste = parties != Parties::Echelle;       // nom, icône, soleil, cumul, vent
+    if (echelle) {
+        trace_courbe(pc, g.haut, p.courbe_max, std::max(2, u(3, k_pm)), std::max(3, u(8, k_pm)), g.ancre);
+        trace_courbe(pc, g.bas, p.courbe_min, std::max(2, u(3, k_pm)), std::max(3, u(8, k_pm)), g.ancre);
+    }
     char s[24];
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
         const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
         const bool auj = i == 0 && premier_aujourdhui;
-        texte_centre(pc, *f.nom, nom[i], cx, y + u(r.nom, k_pm), cw, auj ? p.accent : t.texte);
-        if (visuel::connu(c[i].code)) {
+        if (reste) {
+            texte_centre(pc, *f.nom, nom[i], cx, y + u(r.nom, k_pm), cw, auj ? p.accent : t.texte);
+        }
+        if (reste && visuel::connu(c[i].code)) {
             const int cote = u(r.ico_s, k_pm);
             icones::meteo(pc.couche, visuel::icone_pour_code(c[i].code, true), cote, cx - cote / 2,
                           y + u(r.ico, k_pm) - cote / 2, t);
         }
         const int rp = std::max(2, u(4.5F, k_pm));
         const int ep = std::max(1, u(2.4F, k_pm));
-        if (g.y_max[i] != INCONNUE) {
+        if (echelle && g.y_max[i] != INCONNUE) {
             point_cercle(pc, cx, g.y_max[i], rp, ep, p.fond_point, t.texte);
             std::snprintf(s, sizeof s, "%d\xC2\xB0", visuel::arrondi_dix(c[i].max_dix));
             texte_centre(pc, *f.max, s, cx, g.y_max[i] - u(11, k_pm), cw,
                          visuel::couleur_temperature(c[i].max_dix, t.rampe));
         }
-        if (g.y_min[i] != INCONNUE) {
+        if (echelle && g.y_min[i] != INCONNUE) {
             point_cercle(pc, cx, g.y_min[i], rp, ep, p.fond_point, t.texte);
             std::snprintf(s, sizeof s, "%d\xC2\xB0", visuel::arrondi_dix(c[i].min_dix));
             texte_centre(pc, *f.min, s, cx, g.y_min[i] + u(25, k_pm), cw,
                          visuel::couleur_temperature(c[i].min_dix, t.rampe));
+        }
+        if (!reste) {
+            continue;
         }
         // Les heures de soleil, sous la ligne de la lumière.
         if (c[i].ensoleillement_min >= 0) {
