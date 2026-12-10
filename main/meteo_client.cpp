@@ -494,6 +494,7 @@ void journaliser_vigie(const VigieTravail &v, const Essai &e) {
     journaliser_diagnostic("la pluie proche", v.lecture.diag_proche);
     journaliser_diagnostic("la série de pluie", v.lecture.diag_pluie_14j);
     journaliser_diagnostic("la série du ciel", v.lecture.diag_ciel_14j);
+    journaliser_diagnostic("la série des températures", v.lecture.diag_temp_14j);
     journaliser_diagnostic("la qualité de l'air", v.lecture.diag_air);
 }
 

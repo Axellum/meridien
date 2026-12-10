@@ -107,9 +107,12 @@ MUTATIONS_VIGIE_POINT = [
     (V, "if (diag_quarts.ok() && d == INCONNU_DIX)", "if (false)",
      T, "la_pluie_proche_est_toujours_une_intensite", "un quart d'heure nul entre dans l'écran actuel"),
     # --- séries de 14 jours ---
-    (V, "if (debut_pose && (debut - p.serie_debut_s) % PAS_HEURE_S != 0) {", "if (false) {",
+    (V, "if (debut_pose && (debut - p.serie_debut_s) % PAS_HEURE_S != 0) {\n        diag = echec(Erreur::TableauxIncoherents, "
+        "\"sky_hourly.start_utc\");",
+     "if (false) {\n        diag = echec(Erreur::TableauxIncoherents, \"sky_hourly.start_utc\");",
      T, "les_series_se_tiennent_seules", "un ciel décalé d'une demi-heure sur la pluie est accepté"),
-    (V, "const std::int64_t decalage = (debut - origine) / PAS_HEURE_S;", "const std::int64_t decalage = 0;",
+    (V, "(debut - origine) / PAS_HEURE_S; // rang de la série de la première valeur\n    json::Parcours pb(bas)",
+     "0; // rang de la série de la première valeur\n    json::Parcours pb(bas)",
      T, "les_series_se_tiennent_seules", "un ciel qui commence une heure après la pluie n'est plus décalé"),
     (V, "if (moyens.taille() != n || hauts.taille() != n || lumiere.taille() != n) {", "if (false) {",
      T, "les_series_se_tiennent_seules", "des colonnes de ciel de longueurs différentes sont acceptées"),
@@ -178,4 +181,20 @@ MUTATIONS_VIGIE_POINT = [
      T, "le_repli_garde_la_couverture_totale_de_chaque_heure", "le repli oublie la couverture totale de chaque heure"),
     (P, "f.nuages_total_pct = entier(h.nuages_pct);", "f.nuages_total_pct = h.nuages_pct < 0 ? 0 : h.nuages_pct;",
      T, "le_repli_garde_la_couverture_totale_de_chaque_heure", "une couverture inconnue devient un ciel dégagé de 0 %"),
+    # --- la série des températures de chaque heure (`temp_hourly`, 10/12/2026 : la courbe unique de la frise des jours) ---
+    (V, "p.serie_temp_dix[i] = t;", "if (i > 0)\n            p.serie_temp_dix[i - 1] = t;",
+     T, "la_serie_des_temperatures_se_place_sur_les_autres", "la série des températures est recalée d'une heure"),
+    (V, "if (diag.ok() && t != INCONNU_DIX && !dans(t, -900, 600))", "if (false)",
+     T, "la_serie_des_temperatures_se_place_sur_les_autres", "une température de 61 °C est gardée"),
+    (V, "if (debut_pose && (debut - p.serie_debut_s) % PAS_HEURE_S != 0) {\n        diag = echec(Erreur::TableauxIncoherents, "
+        "\"temp_hourly.start_utc\");",
+     "if (false) {\n        diag = echec(Erreur::TableauxIncoherents, \"temp_hourly.start_utc\");",
+     T, "la_serie_des_temperatures_se_place_sur_les_autres",
+     "une série décalée d'une demi-heure est posée sur la mauvaise heure au lieu d'être refusée"),
+    (V, "        for (std::int16_t &t : p.serie_temp_dix)\n            t = static_cast<std::int16_t>(visuel::INCONNU_DIX);\n", "",
+     T, "la_serie_des_temperatures_se_place_sur_les_autres", "une série refusée garde les valeurs lues avant l'erreur"),
+    (V, "    if (nb_temp > prev.nb_serie)\n        prev.nb_serie = nb_temp;\n", "",
+     T, "la_serie_des_temperatures_se_place_sur_les_autres", "une série des températures plus longue que les autres est coupée"),
+    (P, "        p.serie_temp_dix[i] = static_cast<std::int16_t>(visuel::INCONNU_DIX);\n", "",
+     T, "la_serie_des_temperatures_se_place_sur_les_autres", "une température inconnue de la série devient 0 °C"),
 ]

@@ -85,9 +85,9 @@ l'écran (48 octets), quelques pointeurs et compteurs.
 
 | Quoi | Octets | Où |
 |---|---:|---|
-| Lecture de Vigie : mémoire de l'analyse (3 728) + prévisions lues (7 800) + diagnostics (120) | ≈ 11 660 | `meteo_client.cpp`, première requête à Vigie |
-| Prévisions publiées avec la météo | 7 800 | `meteo_etat.cpp`, première publication |
-| Copie lue par l'écran principal | 7 800 | `ecran_principal.cpp`, premier rafraîchissement |
+| Lecture de Vigie : mémoire de l'analyse (3 728) + prévisions lues (8 472) + diagnostics (132) | ≈ 12 332 | `meteo_client.cpp`, première requête à Vigie |
+| Prévisions publiées avec la météo | 8 472 | `meteo_etat.cpp`, première publication |
+| Copie lue par l'écran principal | 8 472 | `ecran_principal.cpp`, premier rafraîchissement |
 
 **Pendant une requête seulement** : deux tampons de 160 Ko en PSRAM (réponse reçue et texte décompressé, `http_commun.h`), rendus après
 chaque essai ; Open-Meteo en prend deux de 64 Ko.

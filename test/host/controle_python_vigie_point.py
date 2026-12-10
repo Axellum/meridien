@@ -211,7 +211,8 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
 
     rain = doc.get("rain_hourly")
     sky = doc.get("sky_hourly")
-    debut_serie = rain["start_utc"] if rain else (sky["start_utc"] if sky else 0)
+    temp = doc.get("temp_hourly")  # vigie-api du 10/12/2026 ; absente des captures plus anciennes
+    debut_serie = rain["start_utc"] if rain else (sky["start_utc"] if sky else (temp["start_utc"] if temp else 0))
     pluie = [DIX] * SERIE_MAX
     nb_pluie = 0
     if rain:
@@ -233,6 +234,16 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
                     ciel[nom][i] = PCT if v is None else int(v)
                 ciel["lumiere"][i] = ent(sky["shortwave_wm2"][k])
                 nb_ciel = i + 1
+    temperatures = [DIX] * SERIE_MAX
+    nb_temp = 0
+    if temp and any(v is not None for v in temp["temp_c"]):
+        assert temp["interval_minutes"] == 60 and (temp["start_utc"] - debut_serie) % 3600 == 0
+        dec = (temp["start_utc"] - debut_serie) // 3600
+        for k, v in enumerate(temp["temp_c"]):
+            i = dec + k
+            if 0 <= i < SERIE_MAX:
+                temperatures[i] = ou(v, 1)
+                nb_temp = i + 1
 
     frise = list(range(i0, min(n, i0 + HEURES_FRISE)))
     p.ajouter("prev.nb_heures", len(frise))
@@ -276,7 +287,7 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
         p.ajouter(f"{nom}.uv", ou(j.get("uv_max"), 1))
         p.ajouter(f"{nom}.neige", ou(j.get("snowfall_cm"), 1))
 
-    nb_serie = max(nb_pluie, nb_ciel)
+    nb_serie = max(nb_pluie, nb_ciel, nb_temp)
     p.ajouter("prev.nb_serie", nb_serie)
     p.ajouter("prev.serie_debut_s", debut_serie if nb_serie else 0)
     for i in range(nb_serie):
@@ -285,6 +296,7 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
         p.ajouter(f"prev.serie[{i}].moyens", ciel["moyens"][i])
         p.ajouter(f"prev.serie[{i}].hauts", ciel["hauts"][i])
         p.ajouter(f"prev.serie[{i}].lumiere", ciel["lumiere"][i])
+        p.ajouter(f"prev.serie[{i}].temp", temperatures[i])
 
     if nc.get("rate_5m_mm_h") is not None:  # radar : des intensités de 5 min
         valeurs, facteur, pas, source = nc["rate_5m_mm_h"], 1, 300, 1

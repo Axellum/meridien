@@ -16,7 +16,8 @@
 // INCONNU_DIX (-32768), un pourcentage d'une série vaut PCT_INCONNU (255). Jamais 0 : un 0 est toujours une mesure (« pas de
 // pluie », « ciel clair », « nuit »). Instants : secondes UNIX UTC ; l'écran les passe en heure locale avec le fuseau du lieu.
 //
-// Taille : 7 800 octets sur le PC (static_assert en bas ; la couverture totale par heure du 09/12/2026 n'y change rien). JAMAIS sur une pile ni en variable statique de RAM interne : en PSRAM, remplie et
+// Taille : 8 472 octets sur le PC (static_assert en bas ; la couverture totale par heure du 09/12/2026 n'y change rien, la série
+// des températures du 10/12/2026 ajoute 672 octets). JAMAIS sur une pile ni en variable statique de RAM interne : en PSRAM, remplie et
 // lue dans la tâche LVGL (comme `MeteoDetail` dans ecran_principal.cpp), pas de copie par valeur.
 #pragma once
 
@@ -113,6 +114,11 @@ struct Previsions {
     std::uint8_t serie_nuages_moyens_pct[PREV_SERIE_MAX] = {};
     std::uint8_t serie_nuages_hauts_pct[PREV_SERIE_MAX] = {};
     std::int16_t serie_lumiere_wm2[PREV_SERIE_MAX] = {}; // W/m², INCONNU si inconnue
+    // Ajouté le 10/12/2026 (courbe unique des jours, demande d'Axel) : la température à l'instant `serie_debut_s + 3600 i` (début
+    // de l'heure i, comme `HeureFrise::temp_dix`), °C × 10, INCONNU_DIX si inconnue. `temp_hourly` de Vigie : les heures de
+    // `hourly` puis celles d'Open-Meteo, jusqu'au 14e jour. Une seule courbe de température sur les jours, au lieu du maximum et
+    // du minimum : on voit QUAND un jour est au plus chaud et au plus froid.
+    std::int16_t serie_temp_dix[PREV_SERIE_MAX] = {};
 
     // Pluie proche : pas de `proche_pas_s` secondes (300 radar PIAF, 900 modèles) à partir de `proche_debut_s`. Toujours une
     // INTENSITÉ (mm/h × 100), pour que les bâtonnets aient la même échelle quelle que soit la source : un cumul de 15 min est
