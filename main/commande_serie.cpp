@@ -19,6 +19,9 @@
 #if MERIDIEN_BANC_ESSAI
 #include "banc_wifi.h"
 #endif
+#if MERIDIEN_BANC_TLS
+#include "banc_tls.h"
+#endif
 
 namespace ecran {
 
@@ -261,6 +264,11 @@ void traiter(const char *ligne) {
     }
 #if MERIDIEN_BANC_ESSAI
     if (banc_wifi_lancer(ligne)) { // « wifi_scan », « wifi_faux »… (banc d'essai de l'interface Wi-Fi)
+        return;
+    }
+#endif
+#if MERIDIEN_BANC_TLS
+    if (banc_tls_lancer(ligne)) { // « tls_vigie », « tls_p384 »… (banc du flash de la 7B, banc_tls.h)
         return;
     }
 #endif
