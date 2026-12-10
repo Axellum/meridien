@@ -48,6 +48,9 @@ toute la page et sur quatorze colonnes, avec l'en-tête de la page « 72 heures 
    qui a glissé (`roue::a_glisse`) n'ouvre rien ; la frise des heures n'ouvre jamais cette page, ni celle des jours la page « 72 heures ».
    Vérifié au banc avec un vrai pointeur LVGL : un appui sur une tuile et un glissé sur la frise n'ouvrent rien, deux allers-retours
    rendent un accueil identique au pixel près.
+   *Note du 10/12/2026* : depuis l'[ADR-0038](0038-fenetre-d-un-jour.md), un appui court sur une colonne de la frise des jours ouvre la
+   **fenêtre de ce jour** (`ui_principal_sur_toucher_jours(ui_jour_ouvrir)`) ; cette page s'ouvre depuis son bouton « Les 14 jours › »,
+   ou directement quand l'accueil n'a pas de prévisions riches (elle dit alors « Météo indisponible »).
 6. **La pile** : rien de gros sur la pile d'une tâche. L'état de la page (colonnes, 1 600 formes au plus, noms, polices : 90 448 octets
    mesurés au banc sur PC) vient de `lv_malloc` (PSRAM d'abord) ; la composition est une fonction à part (`[[gnu::noinline]]`) pour que sa
    trame ne s'ajoute pas à celle du dessin. Les glyphes des grandes polices vont en PSRAM (`ressources::glyphes_en_psram`, partagée).
