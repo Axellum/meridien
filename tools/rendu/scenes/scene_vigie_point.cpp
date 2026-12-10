@@ -245,6 +245,23 @@ void construire_accueil(const banc::Contexte &c, std::size_t i) {
     lv_screen_load(g_accueil);
     ecran::ui_principal_sur_toucher_heures(noter_puis_ouvrir);
     ecran::ui_principal_sur_toucher_jours(noter_puis_ouvrir_jours);
+    // Les bandes du calque du glissé (ADR-0035), comme l'appareil les prépare quand personne ne touche : toutes leurs tranches avant le
+    // premier doigt. BANC_SANS_CALQUE=1 : le glissé redessine la frise (le chemin d'avant le calque), pour comparer les deux rendus.
+    // BANC_GLISSE_A=1 : l'échelle des températures dans la bande (mode A, « glisse_a » sur l'appareil) ; sinon B, comme au démarrage.
+    ecran::ui_principal_mode_glisse(std::getenv("BANC_GLISSE_A") != nullptr ? 'A' : 'B');
+    // BANC_PAS_TRANCHE=<px> : les bandes dessinées par tranches de cette largeur ; le rendu doit rester le même au pixel (pas de couture).
+    const char *pas = std::getenv("BANC_PAS_TRANCHE");
+    ecran::ui_principal_pas_tranches(pas != nullptr ? std::atoi(pas) : 0);
+    if (std::getenv("BANC_SANS_CALQUE") != nullptr) {
+        ecran::ui_principal_calque_permis(false);
+    } else {
+        for (int f = 0; f < 2; ++f) {
+            int tranches = 0;
+            while (ecran::ui_principal_bande_tranche(f) > 0) {
+                exiger(++tranches < 100, "la bande d'une frise ne finit pas d'être préparée");
+            }
+        }
+    }
     lv_refr_now(nullptr);
 }
 
