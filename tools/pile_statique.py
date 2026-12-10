@@ -126,6 +126,119 @@ CHEMINS = (
         "lvgl",
         ("lvgl_port_task", "lv_timer_handler", "ecran::(anonymous namespace)::rafraichir_page(_lv_timer_t*)"),
     ),
+    # Le glissé des frises de l'accueil B (ADR-0035) : le doigt bouge (au début du glissé, les formes refaites et la carte de la frise
+    # recuite sans elle ; ensuite, la frise reposée à son décalage), le doigt se lève (alignée, recuite avec elle).
+    Chemin(
+        "tâche LVGL, glissé d'une frise (le doigt bouge)",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_event_send",
+            "ecran::principal::sur_toucher(_lv_event_t*)",
+            "ecran::principal::glisse_bouger(int, int)",
+        ),
+    ),
+    Chemin(
+        "tâche LVGL, glissé d'une frise (le doigt se lève)",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_event_send",
+            "ecran::principal::sur_toucher(_lv_event_t*)",
+            "ecran::principal::glisse_lever()",
+        ),
+    ),
+    # Le doigt se pose : la frise lâchée il y a un instant, encore sous le calque, revient tout de suite s'il se pose sur l'autre frise
+    # (ses formes refaites, sa carte recuite).
+    Chemin(
+        "tâche LVGL, glissé d'une frise (le doigt se pose)",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_event_send",
+            "ecran::principal::sur_toucher(_lv_event_t*)",
+            "ecran::principal::glisse_poser(int, int)",
+        ),
+    ),
+    # Le calque du glissé (ADR-0035) : la minuterie qui prépare une tranche de bande (ciel, verre, formes, icônes et textes de ses
+    # colonnes, dessinés dans l'image de la bande), celle qui fait revenir la frise lâchée sous le calque (formes refaites, carte
+    # recuite), et l'échelle dessinée sur la bande à chaque mouvement (courbes, points, températures, voile).
+    Chemin(
+        "tâche LVGL, tranche d'une bande du calque",
+        "lvgl",
+        ("lvgl_port_task", "lv_timer_handler", "ecran::principal::(anonymous namespace)::sur_tranches(_lv_timer_t*)"),
+    ),
+    # sur_rendu finit par un saut (appel terminal) vers rendre_frise, que le calcul ne suit pas : rendre_frise est un maillon.
+    Chemin(
+        "tâche LVGL, la frise revient sous le calque",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_timer_handler",
+            "ecran::principal::(anonymous namespace)::sur_rendu(_lv_timer_t*)",
+            "ecran::principal::(anonymous namespace)::rendre_frise()",
+        ),
+    ),
+    Chemin(
+        "tâche LVGL, échelle dessinée sur le calque",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_timer_handler",
+            "lv_display_refr_timer",
+            "lv_event_send",
+            "ecran::principal::(anonymous namespace)::sur_dessin_echelle(_lv_event_t*)",
+        ),
+    ),
+    # Le repeint de la frise qui suit le doigt : ses formes dessinées en direct sur le fond, puis la zone (texte, courbes, voile).
+    Chemin(
+        "tâche LVGL, formes de la frise qui glisse",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_timer_handler",
+            "lv_display_refr_timer",
+            "lv_event_send",
+            "ecran::principal::sur_dessin_fond_b(_lv_event_t*)",
+        ),
+    ),
+    # La commande série « frises » (mesure_frises.cpp), lancée par lv_async_call : les bandes du calque préparées et le doigt simulé
+    # par le vrai chemin du glissé, puis chaque repeint qu'elle force (lv_refr_now) avec les dessins de l'accueil.
+    Chemin(
+        "tâche LVGL, mesure « frises » (doigt simulé)",
+        "lvgl",
+        ("lvgl_port_task", "lv_timer_handler", "ecran::(anonymous namespace)::mesurer(void*)"),
+    ),
+    Chemin(
+        "tâche LVGL, mesure « frises » (repeint)",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_timer_handler",
+            "ecran::(anonymous namespace)::mesurer(void*)",
+            "lv_refr_now",
+            "lv_event_send",
+            "ecran::principal::sur_dessin(_lv_event_t*)",
+        ),
+    ),
+    # Les commandes série « glisse_a » / « glisse_b » (lv_async_call) : la frise revient sous un calque affiché, les bandes redemandées.
+    Chemin(
+        "tâche LVGL, bascule de l'échelle du calque",
+        "lvgl",
+        ("lvgl_port_task", "lv_timer_handler", "ecran::(anonymous namespace)::basculer_glisse(void*)"),
+    ),
+    Chemin(
+        "tâche LVGL, mesure « frises » (repeint au calque)",
+        "lvgl",
+        (
+            "lvgl_port_task",
+            "lv_timer_handler",
+            "ecran::(anonymous namespace)::mesurer(void*)",
+            "lv_refr_now",
+            "lv_event_send",
+            "ecran::principal::(anonymous namespace)::sur_dessin_echelle(_lv_event_t*)",
+        ),
+    ),
 )
 
 _FONCTION = re.compile(r"^([0-9a-f]{8}) <([^>]+)>:$")

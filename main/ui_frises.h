@@ -17,6 +17,7 @@
 
 #include "ecran/accueil.hpp"
 #include "ecran/accueil_frises.hpp"
+#include "ecran/frises_glisse.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ui_meteo_dessin.h"
 
@@ -93,8 +94,12 @@ void fleche_vent(const dz::Pinceau &pc, int cx, int cy, int taille, int angle_de
 void petite_fleche(const dz::Pinceau &pc, int cx, int cy, int angle_deg, int taille, int epaisseur, std::uint32_t rgb);
 // Un petit soleil (disque et huit rayons) de rayon extérieur `r`.
 void petit_soleil(const dz::Pinceau &pc, int cx, int cy, int r, std::uint32_t rgb);
-// Une courbe monotone d'une seule couleur, en petits traits arrondis.
-void trace_courbe(const dz::Pinceau &pc, const accueil::CourbeMonotone &c, std::uint32_t rgb, int epaisseur, int pas);
+// Une courbe monotone d'une seule couleur, en petits traits arrondis de `pas` pixels, posés à partir de son premier point ; ou, si
+// `ancre` est donnée, sur une grille qui part d'`ancre` (le calque du glissé, ADR-0035 : la courbe d'une bande dessinée par tranches
+// est la même d'une tranche à l'autre).
+inline constexpr int SANS_ANCRE = INT32_MIN;
+void trace_courbe(const dz::Pinceau &pc, const accueil::CourbeMonotone &c, std::uint32_t rgb, int epaisseur, int pas,
+                  int ancre = SANS_ANCRE);
 // Un point de courbe : un disque du fond cerclé de la couleur du texte (l'esquisse).
 void point_cercle(const dz::Pinceau &pc, int cx, int cy, int r, int epaisseur, std::uint32_t fond, std::uint32_t bord);
 
@@ -203,9 +208,30 @@ struct GeoHeures {
     int bord[frises::COLONNES_HEURES_MAX + 1] = {};
     int y_temp[frises::COLONNES_HEURES_MAX] = {}; // INT32_MIN : température inconnue
     accueil::CourbeMonotone courbe;
+    int ancre = SANS_ANCRE; // la grille des traits de la courbe (trace_courbe) ; posée par le calque du glissé
 };
 
 GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const RangsHeures &r, int k_pm);
+
+// La place d'une frise qui glisse au doigt (ADR-0035) : ses colonnes sont celles d'une BANDE plus longue que la boîte
+// (glisse::Bande : `n_visibles` colonnes dans la largeur de la boîte, mêmes bords que la frise immobile), décalée de `decalage` pixels
+// vers la gauche ; `c[0]` est la colonne `premiere` de la bande. Les températures sont posées sur `echelle` (au repos : les extrêmes
+// des colonnes visibles, comme la frise immobile ; en mouvement : glisse::echelle). La frise immobile de `n` colonnes est la fenêtre
+// { 0, n, 0, extrêmes de c[0..n) } : les surcharges sans fenêtre la prennent, au même pixel qu'avant.
+struct Fenetre {
+    int premiere = 0;
+    int n_visibles = 1;
+    int decalage = 0;
+    glisse::Etendue echelle;
+};
+GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const RangsHeures &r, int k_pm,
+                           const Fenetre &f);
+// Ce qu'un dessin direct d'une frise pose (ADR-0035, le calque du glissé) : tout, ce qui ne dépend pas de l'échelle des températures
+// (préparé d'avance dans la bande du calque), ou seulement ce qui en dépend (courbes, points et températures, dessinés en direct sur le
+// calque avec l'échelle mêlée du mouvement). `Tout` est l'ordre d'avant ; les deux autres, posés l'un sur l'autre, donnent le même
+// pixel parce que ce qui dépend de l'échelle ne croise rien d'autre que les formes du fond.
+enum class Parties : std::uint8_t { Tout, SansEchelle, Echelle };
+
 // `nouveau_jour[i]` : la colonne i commence un jour (séparateur pointillé, nom du jour au lieu de l'heure).
 void formes_heures(Formes &fs, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
                    const RangsHeures &r, int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t,
@@ -213,7 +239,7 @@ void formes_heures(Formes &fs, const GeoHeures &g, const ColonneHeure *c, const 
 // `etiquette[i]` : « 11h » ou le nom du jour.
 void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
                      const char (*etiquette)[16], const RangsHeures &r, int k_pm, const visuel::ThemePrincipal &t,
-                     const PaletteFrises &p, const PolicesFrise &f);
+                     const PaletteFrises &p, const PolicesFrise &f, Parties parties = Parties::Tout);
 
 struct GeoJours {
     Boite b;
@@ -222,6 +248,7 @@ struct GeoJours {
     int y_max[frises::COLONNES_JOURS_MAX] = {}; // INT32_MIN : inconnue
     int y_min[frises::COLONNES_JOURS_MAX] = {};
     accueil::CourbeMonotone haut, bas; // vides si une seule valeur connue
+    int ancre = SANS_ANCRE; // la grille des traits des courbes (trace_courbe) ; posée par le calque du glissé
 };
 
 // La première colonne est aujourd'hui : le jour local (au fuseau) qui contient `maintenant_s`. Faux sans heure sûre (0).
@@ -230,13 +257,14 @@ bool premier_est_aujourdhui(const ColonneJour *c, int n, std::int64_t maintenant
 void nommer_jours(const ColonneJour *c, int n, bool premier_aujourdhui, const heure::Fuseau &fuseau, char (*nom)[16]);
 
 GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm);
+GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm, const Fenetre &f);
 // `premier_aujourdhui` : la première colonne est aujourd'hui (cadre de l'accent).
 void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui, const RangsJours &r,
                   int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t, const PaletteFrises &p);
 // `nom[i]` : « Auj. », « Jeu 10 ». Le voile entre les deux courbes est posé par l'appelant (il garde l'image cuite).
 void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui,
                     const char (*nom)[16], const RangsJours &r, int k_pm, const visuel::ThemePrincipal &t,
-                    const PaletteFrises &p, const PolicesFrise &f);
+                    const PaletteFrises &p, const PolicesFrise &f, Parties parties = Parties::Tout);
 
 // Une longueur de l'esquisse (unités de la 7B) -> pixels.
 inline int u(float unites, int k_pm) {

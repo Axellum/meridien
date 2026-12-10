@@ -14,6 +14,11 @@
 // heure des prévisions n'est pas l'heure en cours, ou si le toucher n'ouvre pas la page avec ces prévisions.
 // Variantes : « <lieu>-accueil » (l'accueil B), « <lieu>-72h » (la page ouverte par le toucher de la frise des heures) et « <lieu>-14j »
 // (la page « 14 jours », ADR-0034, ouverte par le toucher de la frise des jours : ui_principal_sur_toucher_jours → ui_jours14_ouvrir).
+// Le glissé des frises (ADR-0035), à Lorient et à Fort-de-France, par un vrai doigt qui glisse : « <lieu>-heures-3 » et
+// « <lieu>-jours-2 » (lâchées, alignées), « -en-cours » (le doigt encore posé, entre deux colonnes), « -bout » (la butée),
+// « <lieu>-retour » (revenues seules après 30 s : au pixel de « <lieu>-accueil »), « lorient-heure-suivante » (une heure plus tard,
+// les mêmes heures), « lorient-gestes » (ce qui n'ouvre rien, puis l'appui court qui ouvre la page). La scène vérifie le décalage de
+// chaque frise (ui_principal_decalage_frise) et sort en ECHEC s'il n'est pas celui attendu.
 //
 // Directives lues par tools/rendu/rendre.py (une scène = ce seul fichier ; voir docs/outils.md) :
 // rendu-sources: main/ui_principal.cpp main/ui_principal_outils.cpp main/ui_principal_donnees.cpp main/ui_principal_disposition.cpp main/ui_principal_barre.cpp main/ui_principal_horloge.cpp main/ui_principal_voiles.cpp main/ui_principal_carte_heure.cpp main/ui_principal_heures.cpp main/ui_principal_bandeau.cpp main/ui_principal_mode_auto.cpp main/ui_principal_jours.cpp main/ui_principal_dessin.cpp main/ui_principal_toucher.cpp main/ui_principal_ciel.cpp main/ui_principal_b.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_ciel72.cpp main/ui_ciel72_ouvrir.cpp main/ui_jours14.cpp main/ui_jours14_ouvrir.cpp
@@ -32,7 +37,9 @@
 
 #include "banc.h"
 #include "ecran/accueil_b.hpp"
+#include "ecran/frises_glisse.hpp"
 #include "ecran/meteo_detail.hpp"
+#include "ecran/roue_commande.hpp"
 #include "ecran/vigie_point.hpp"
 #include "lvgl.h"
 #include "meteo_etat.h"
@@ -179,6 +186,10 @@ void poser(int32_t x, int32_t y, bool appuye) {
     lv_indev_read(g_doigt);
 }
 
+// Les entrées du dernier passage de l'accueil (statiques : 1,8 Ko) ; le glissé les repasse (le retour à « maintenant », l'heure
+// suivante).
+ecran::EntreesPrincipal s_entrees;
+
 // Lit la capture `i` comme l'appareil (meteo_client.cpp, lire_corps_vigie) puis la publie (meteo_etat.cpp) ; rend l'instant.
 int64_t lire_et_publier(std::size_t i) {
     const Lieu &l = LIEUX[i];
@@ -227,13 +238,30 @@ void construire_accueil(const banc::Contexte &c, std::size_t i) {
     if (!ecran::ui_principal_creer(g_accueil, ressources, c.largeur, c.hauteur)) {
         echec("accueil non créé");
     }
-    ecran::EntreesPrincipal e =
-        donnees::entrees(c, recu - c.instant_utc_s, vis::vue_depuis_detail(s_detail, CAPTURES[i].ville));
+    ecran::EntreesPrincipal &e = s_entrees;
+    e = donnees::entrees(c, recu - c.instant_utc_s, vis::vue_depuis_detail(s_detail, CAPTURES[i].ville));
     e.previsions = &s_previsions;
     ecran::ui_principal_mettre_a_jour(e);
     lv_screen_load(g_accueil);
     ecran::ui_principal_sur_toucher_heures(noter_puis_ouvrir);
     ecran::ui_principal_sur_toucher_jours(noter_puis_ouvrir_jours);
+    // Les bandes du calque du glissé (ADR-0035), comme l'appareil les prépare quand personne ne touche : toutes leurs tranches avant le
+    // premier doigt. BANC_SANS_CALQUE=1 : le glissé redessine la frise (le chemin d'avant le calque), pour comparer les deux rendus.
+    // BANC_GLISSE_A=1 : l'échelle des températures dans la bande (mode A, « glisse_a » sur l'appareil) ; sinon B, comme au démarrage.
+    ecran::ui_principal_mode_glisse(std::getenv("BANC_GLISSE_A") != nullptr ? 'A' : 'B');
+    // BANC_PAS_TRANCHE=<px> : les bandes dessinées par tranches de cette largeur ; le rendu doit rester le même au pixel (pas de couture).
+    const char *pas = std::getenv("BANC_PAS_TRANCHE");
+    ecran::ui_principal_pas_tranches(pas != nullptr ? std::atoi(pas) : 0);
+    if (std::getenv("BANC_SANS_CALQUE") != nullptr) {
+        ecran::ui_principal_calque_permis(false);
+    } else {
+        for (int f = 0; f < 2; ++f) {
+            int tranches = 0;
+            while (ecran::ui_principal_bande_tranche(f) > 0) {
+                exiger(++tranches < 100, "la bande d'une frise ne finit pas d'être préparée");
+            }
+        }
+    }
     lv_refr_now(nullptr);
 }
 
@@ -271,6 +299,198 @@ void page_jours(const banc::Contexte &c, std::size_t i) {
     lv_refr_now(nullptr);
 }
 
+// ---- le glissé des frises (ADR-0035) : un vrai doigt qui glisse, puis ce que l'écran montre ----
+
+// Le doigt se pose en (x, y), glisse de (dx, dy) par pas de 6 pixels au plus (comme un doigt lu toutes les 33 ms), et se lève si
+// `lever` (sinon il reste posé : l'image est la frise EN MOUVEMENT).
+void glisser(int32_t x, int32_t y, int32_t dx, int32_t dy, bool lever) {
+    poser(x, y, true);
+    const int32_t ax = dx < 0 ? -dx : dx;
+    const int32_t ay = dy < 0 ? -dy : dy;
+    const int32_t pas = (ax > ay ? ax : ay) / 6 + 1;
+    for (int32_t k = 1; k <= pas; ++k) {
+        poser(x + dx * k / pas, y + dy * k / pas, true);
+    }
+    if (lever) {
+        poser(x + dx, y + dy, false);
+    }
+    tourner();
+}
+
+lv_point_t centre_de(const ecran::accueil_b::Rect &r) { return {r.x + r.w / 2, r.y + r.h / 2}; }
+
+// La bande d'une frise vue par la scène : ses bords ne dépendent que de la largeur et du nombre de colonnes de la fenêtre.
+ecran::glisse::Bande bande_de(const ecran::accueil_b::Disposition &d, int frise) {
+    return frise == 0 ? ecran::glisse::Bande{d.frise.w, d.n_heures, 1000}
+                      : ecran::glisse::Bande{d.jours.w, d.n_jours, 1000};
+}
+
+// Au repos, une frise est toujours sur le bord d'une colonne : rend laquelle, ou -1.
+int colonne_au_repos(const ecran::accueil_b::Disposition &d, int frise) {
+    const int dec = ecran::ui_principal_decalage_frise(frise);
+    const ecran::glisse::Bande b = bande_de(d, frise);
+    for (int k = 0; k < 100; ++k) {
+        if (ecran::glisse::bord(b, k) == dec) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+ecran::accueil_b::Disposition disposition_de(const banc::Contexte &c) {
+    return ecran::accueil_b::disposer(c.largeur, c.hauteur, 1);
+}
+
+// Fait glisser la frise `frise` (0 : heures, 1 : jours) de `colonnes` colonnes vers la gauche (et un peu plus : l'alignement la
+// ramène), le doigt posé au milieu de la frise ; le seuil de glissement est compté en plus.
+void glisser_frise(const banc::Contexte &c, int frise, float colonnes, bool lever) {
+    const ecran::accueil_b::Disposition d = disposition_de(c);
+    const ecran::accueil_b::Rect &r = frise == 0 ? d.frise : d.jours;
+    const float largeur = static_cast<float>(r.w) / static_cast<float>(frise == 0 ? d.n_heures : d.n_jours);
+    const int32_t seuil = ecran::roue::glissement(ecran::roue::ecran_de(c.largeur, c.hauteur));
+    const lv_point_t p = centre_de(r);
+    glisser(p.x, p.y, -static_cast<int32_t>(colonnes * largeur) - seuil - 6, 0, lever);
+}
+
+// La frise des heures déplacée de trois colonnes : alignée au lâcher, elle commence trois heures plus loin ; la colonne « maintenant »
+// ne bouge pas, rien ne s'ouvre.
+void heures_3(const banc::Contexte &c, std::size_t i) {
+    construire_accueil(c, i);
+    const ecran::accueil_b::Disposition d = disposition_de(c);
+    glisser_frise(c, 0, 3.15F, true);
+    exiger(colonne_au_repos(d, 0) == 3, "lâchée, la frise des heures n'est pas alignée trois colonnes plus loin");
+    exiger(ecran::ui_principal_decalage_frise(1) == 0, "la frise des jours a bougé avec celle des heures");
+    exiger(g_ouvertures == 0 && g_ouvertures_jours == 0 && lv_screen_active() == g_accueil,
+           "un glissé a ouvert une page");
+    lv_refr_now(nullptr);
+}
+
+// En mouvement : le doigt est encore posé, la frise entre deux colonnes, dessinée en direct.
+void heures_en_cours(const banc::Contexte &c, std::size_t i) {
+    construire_accueil(c, i);
+    const ecran::accueil_b::Disposition d = disposition_de(c);
+    glisser_frise(c, 0, 2.5F, false);
+    exiger(ecran::ui_principal_decalage_frise(0) > 0 && colonne_au_repos(d, 0) == -1,
+           "le doigt posé, la frise des heures n'est pas entre deux colonnes");
+    lv_refr_now(nullptr);
+}
+
+// Glisse la frise jusqu'à sa butée de droite : un glissé ne dépasse pas le bord de l'écran (LVGL y borne le doigt), on recommence
+// tant qu'elle avance, comme un doigt. Rend le décalage de la butée.
+int jusqu_au_bout(const banc::Contexte &c, int frise) {
+    int avant = -1;
+    for (int k = 0; k < 40 && ecran::ui_principal_decalage_frise(frise) != avant; ++k) {
+        avant = ecran::ui_principal_decalage_frise(frise);
+        glisser_frise(c, frise, 6.0F, true);
+    }
+    return ecran::ui_principal_decalage_frise(frise);
+}
+
+// La butée de droite : la frise s'arrête à sa dernière fenêtre, un glissé de plus ne la pousse pas plus loin.
+void heures_bout(const banc::Contexte &c, std::size_t i) {
+    construire_accueil(c, i);
+    const int bout = jusqu_au_bout(c, 0);
+    glisser_frise(c, 0, 5.0F, true);
+    exiger(bout > 0 && ecran::ui_principal_decalage_frise(0) == bout, "la frise des heures passe sa butée de droite");
+    lv_refr_now(nullptr);
+}
+
+void jours_2(const banc::Contexte &c, std::size_t i) {
+    construire_accueil(c, i);
+    const ecran::accueil_b::Disposition d = disposition_de(c);
+    glisser_frise(c, 1, 2.2F, true);
+    exiger(colonne_au_repos(d, 1) == 2, "lâchée, la frise des jours n'est pas alignée deux colonnes plus loin");
+    exiger(ecran::ui_principal_decalage_frise(0) == 0, "la frise des heures a bougé avec celle des jours");
+    exiger(g_ouvertures == 0 && g_ouvertures_jours == 0 && lv_screen_active() == g_accueil,
+           "un glissé a ouvert une page");
+    lv_refr_now(nullptr);
+}
+
+void jours_en_cours(const banc::Contexte &c, std::size_t i) {
+    construire_accueil(c, i);
+    const ecran::accueil_b::Disposition d = disposition_de(c);
+    glisser_frise(c, 1, 1.4F, false);
+    exiger(ecran::ui_principal_decalage_frise(1) > 0 && colonne_au_repos(d, 1) == -1,
+           "le doigt posé, la frise des jours n'est pas entre deux colonnes");
+    lv_refr_now(nullptr);
+}
+
+void jours_bout(const banc::Contexte &c, std::size_t i) {
+    construire_accueil(c, i);
+    const int bout = jusqu_au_bout(c, 1);
+    glisser_frise(c, 1, 3.0F, true);
+    exiger(bout > 0 && ecran::ui_principal_decalage_frise(1) == bout, "la frise des jours passe sa butée de droite");
+    lv_refr_now(nullptr);
+}
+
+// Les deux frises déplacées puis laissées : rien ne bouge avant 30 s sans toucher, puis elles reviennent seules à « maintenant ».
+// L'image doit être celle de « <lieu>-accueil », au pixel (comparée hors de la scène).
+void retour(const banc::Contexte &c, std::size_t i) {
+    construire_accueil(c, i);
+    glisser_frise(c, 0, 3.15F, true);
+    glisser_frise(c, 1, 2.2F, true);
+    exiger(ecran::ui_principal_decalage_frise(0) > 0 && ecran::ui_principal_decalage_frise(1) > 0,
+           "les frises n'ont pas glissé");
+    banc::avancer_ms(29999);
+    ecran::ui_principal_mettre_a_jour(s_entrees);
+    exiger(ecran::ui_principal_decalage_frise(0) > 0 && ecran::ui_principal_decalage_frise(1) > 0,
+           "une frise est revenue avant 30 s");
+    banc::avancer_ms(1);
+    ecran::ui_principal_mettre_a_jour(s_entrees);
+    exiger(ecran::ui_principal_decalage_frise(0) == 0 && ecran::ui_principal_decalage_frise(1) == 0,
+           "après 30 s sans toucher, les frises ne sont pas revenues à « maintenant »");
+    lv_refr_now(nullptr);
+}
+
+// Une heure plus tard (les mêmes prévisions), la frise déplacée de trois colonnes montre toujours les mêmes heures : la première
+// colonne a disparu, elle n'est plus qu'à deux colonnes de « maintenant ».
+void heure_suivante(const banc::Contexte &c, std::size_t i) {
+    construire_accueil(c, i);
+    const ecran::accueil_b::Disposition d = disposition_de(c);
+    glisser_frise(c, 0, 3.15F, true);
+    exiger(colonne_au_repos(d, 0) == 3, "la frise des heures n'a pas glissé de trois colonnes");
+    const int64_t plus_tard = LIEUX[i].recu + 3600;
+    banc::definir_instant(plus_tard);
+    s_entrees = donnees::entrees(c, plus_tard - c.instant_utc_s, vis::vue_depuis_detail(s_detail, CAPTURES[i].ville));
+    s_entrees.previsions = &s_previsions;
+    ecran::ui_principal_mettre_a_jour(s_entrees);
+    exiger(colonne_au_repos(d, 0) == 2, "une heure plus tard, la frise ne montre plus les mêmes heures");
+    lv_refr_now(nullptr);
+}
+
+// Ce qui ne glisse pas et ce qui n'ouvre rien : un glissé vertical sur une frise, un glissé sur une tuile, un glissé revenu à son
+// point de départ. Puis un appui court, qui ouvre toujours la page « 72 heures » : l'image est la page.
+void gestes(const banc::Contexte &c, std::size_t i) {
+    construire_accueil(c, i);
+    const ecran::accueil_b::Disposition d = disposition_de(c);
+    const lv_point_t h = centre_de(d.frise);
+    glisser(h.x, h.y, 0, 60, true);
+    exiger(ecran::ui_principal_decalage_frise(0) == 0 && g_ouvertures == 0,
+           "un glissé vertical a fait défiler la frise ou ouvert la page");
+    const lv_point_t t = centre_de(d.tuiles[ecran::accueil_b::T_VENT]);
+    glisser(t.x, t.y, -120, 0, true);
+    exiger(ecran::ui_principal_decalage_frise(0) == 0 && ecran::ui_principal_decalage_frise(1) == 0 &&
+               g_ouvertures == 0,
+           "un glissé sur une tuile a fait défiler une frise ou ouvert une page");
+    poser(h.x, h.y, true);
+    for (int k = 1; k <= 10; ++k) {
+        poser(h.x - 6 * k, h.y, true);
+    }
+    for (int k = 9; k >= 0; --k) {
+        poser(h.x - 6 * k, h.y, true);
+    }
+    poser(h.x, h.y, false);
+    tourner();
+    exiger(g_ouvertures == 0 && lv_screen_active() == g_accueil, "un glissé revenu à son départ a ouvert la page");
+    exiger(ecran::ui_principal_decalage_frise(0) == 0, "un glissé revenu à son départ a laissé la frise déplacée");
+    poser(h.x, h.y, true);
+    poser(h.x, h.y, false);
+    tourner();
+    exiger(g_ouvertures == 1 && lv_screen_active() != g_accueil,
+           "après des glissés, un appui court n'ouvre plus la page");
+    lv_refr_now(nullptr);
+}
+
 // Une fonction par variante (la table du banc ne passe que le contexte).
 template <std::size_t I> void accueil_de(const banc::Contexte &c) {
     g_variante = "accueil";
@@ -283,6 +503,11 @@ template <std::size_t I> void page_de(const banc::Contexte &c) {
 template <std::size_t I> void jours_de(const banc::Contexte &c) {
     g_variante = "14j";
     page_jours(c, I);
+}
+// Le glissé : une variante par geste.
+template <void (*F)(const banc::Contexte &, std::size_t), std::size_t I> void glisse_de(const banc::Contexte &c) {
+    g_variante = "glissé";
+    F(c, I);
 }
 
 } // namespace
@@ -305,6 +530,28 @@ const Scene kScenes[] = {
     {"oslo-14j", "Oslo : la page « 14 jours »", jours_de<2>},
     {"adelaide-14j", "Adélaïde : la page « 14 jours » (nuit locale)", jours_de<3>},
     {"fort-de-france-14j", "Fort-de-France : la page « 14 jours »", jours_de<4>},
+    // Le glissé des frises (ADR-0035).
+    {"lorient-heures-3", "Lorient : la frise des heures glissée de trois colonnes, lâchée", glisse_de<heures_3, 0>},
+    {"lorient-heures-en-cours", "Lorient : la frise des heures sous le doigt, entre deux colonnes",
+     glisse_de<heures_en_cours, 0>},
+    {"lorient-heures-bout", "Lorient : la frise des heures à sa butée de droite", glisse_de<heures_bout, 0>},
+    {"lorient-jours-2", "Lorient : la frise des jours glissée de deux colonnes, lâchée", glisse_de<jours_2, 0>},
+    {"lorient-jours-en-cours", "Lorient : la frise des jours sous le doigt, entre deux colonnes",
+     glisse_de<jours_en_cours, 0>},
+    {"lorient-jours-bout", "Lorient : la frise des jours à sa butée de droite", glisse_de<jours_bout, 0>},
+    {"lorient-retour", "Lorient : les deux frises revenues seules après 30 s (= lorient-accueil)",
+     glisse_de<retour, 0>},
+    {"lorient-heure-suivante", "Lorient : une heure plus tard, la frise glissée montre les mêmes heures",
+     glisse_de<heure_suivante, 0>},
+    {"lorient-gestes", "Lorient : après des glissés qui n'ouvrent rien, un appui court ouvre la page",
+     glisse_de<gestes, 0>},
+    {"fort-de-france-heures-3", "Fort-de-France : la frise des heures glissée de trois colonnes",
+     glisse_de<heures_3, 4>},
+    {"fort-de-france-heures-bout", "Fort-de-France : la frise des heures à sa butée (39 heures)",
+     glisse_de<heures_bout, 4>},
+    {"fort-de-france-jours-bout", "Fort-de-France : la frise des jours à sa butée", glisse_de<jours_bout, 4>},
+    {"fort-de-france-retour", "Fort-de-France : les deux frises revenues seules après 30 s (= fort-de-france-accueil)",
+     glisse_de<retour, 4>},
 };
 const std::size_t kNombreScenes = sizeof kScenes / sizeof kScenes[0];
 } // namespace banc

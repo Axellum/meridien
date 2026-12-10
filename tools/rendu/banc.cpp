@@ -57,7 +57,7 @@ bool abrege(const std::string &t) {
     return t.find("\xE2\x80\xA6") != std::string::npos || (t.size() >= 3 && t.compare(t.size() - 3, 3, "...") == 0);
 }
 
-void controler_texte(const lv_draw_label_dsc_t *dsc, const lv_area_t *zone) {
+void controler_texte(const lv_layer_t *couche, const lv_draw_label_dsc_t *dsc, const lv_area_t *zone) {
     if (dsc == nullptr || zone == nullptr || dsc->text == nullptr || dsc->font == nullptr || dsc->text[0] == '\0')
         return;
     // text_length vaut LV_TEXT_LEN_MAX par défaut (lv_draw_label_dsc_init) : le texte s'arrête alors à son zéro final.
@@ -85,7 +85,13 @@ void controler_texte(const lv_draw_label_dsc_t *dsc, const lv_area_t *zone) {
         x1 = zone->x2 + 1 - utile;
     const int32_t x2 = x1 + utile - 1;
     const int32_t y2 = zone->y1 + (taille.y < hauteur ? taille.y : hauteur) - 1;
-    if (x1 < -tolerance || x2 >= g_largeur + tolerance || zone->y1 < -tolerance || y2 >= g_hauteur + tolerance) {
+    // Une image préparée hors de l'écran (la bande d'une frise, ADR-0035, plus large que lui) n'est pas l'écran : ses bords ne comptent
+    // pas.
+    const bool image_hors_ecran =
+        couche != nullptr && (couche->buf_area.x1 < 0 || couche->buf_area.y1 < 0 || couche->buf_area.x2 >= g_largeur ||
+                              couche->buf_area.y2 >= g_hauteur);
+    if (!image_hors_ecran &&
+        (x1 < -tolerance || x2 >= g_largeur + tolerance || zone->y1 < -tolerance || y2 >= g_hauteur + tolerance)) {
         // Un texte entièrement hors de l'écran (page suivante d'un défilement) n'est pas un débordement.
         const bool visible = x2 >= 0 && x1 < g_largeur && y2 >= 0 && zone->y1 < g_hauteur;
         if (visible)
@@ -237,7 +243,7 @@ long long _time64(long long *sortie) {
 // Tout texte dessiné (libellés LVGL et textes peints par l'interface) : contrôle de place, puis le vrai dessin.
 void __real_lv_draw_label(lv_layer_t *layer, const lv_draw_label_dsc_t *dsc, const lv_area_t *coords);
 void __wrap_lv_draw_label(lv_layer_t *layer, const lv_draw_label_dsc_t *dsc, const lv_area_t *coords) {
-    controler_texte(dsc, coords);
+    controler_texte(layer, dsc, coords);
     __real_lv_draw_label(layer, dsc, coords);
 }
 }
@@ -260,6 +266,8 @@ void definir_zone(const char *nom, float latitude, float longitude, const char *
 }
 
 void definir_instant(int64_t instant_utc_s) { g_instant = instant_utc_s; }
+
+void avancer_ms(uint32_t ms) { g_ms += ms; }
 
 } // namespace banc
 

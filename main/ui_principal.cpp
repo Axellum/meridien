@@ -129,6 +129,9 @@ bool ui_principal_creer(lv_obj_t *ecran, const RessourcesPrincipal &ressources, 
     lv_obj_set_ext_click_area(g.pastille, px(12));
     lv_obj_add_event_cb(g.pastille, sur_pastille, LV_EVENT_CLICKED, nullptr);
     lv_obj_add_event_cb(g.pastille, sur_dessin_pastille, LV_EVENT_DRAW_MAIN, nullptr);
+    if (g.est_accueil) {
+        creer_calque_b(ecran); // le calque du glissé des frises (ADR-0035), par-dessus les zones, caché
+    }
 
     // Retour tactile : un anneau sous le doigt, sur la couche supérieure (coordonnées d'écran exactes).
     lv_obj_t *couche = lv_display_get_layer_top(lv_obj_get_display(ecran));

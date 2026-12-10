@@ -134,4 +134,43 @@ EtatCiel ui_principal_ciel();
 void ui_principal_differer_verre(bool differer);
 void ui_principal_cuire_verre_differe();
 
+// Le glissé des frises de l'accueil B (ADR-0035) : de combien de pixels la frise des heures (`frise` 0) ou des jours (1) a glissé
+// depuis « maintenant » ; -1 hors de l'accueil B. Pour le banc de rendu et le journal. À appeler dans la tâche LVGL, verrou pris.
+int ui_principal_decalage_frise(int frise);
+
+// Pour la mesure du glissé des frises sur la carte (commande série « frises », main/mesure_frises.cpp). À appeler dans la tâche
+// LVGL, verrou pris.
+// Le rectangle de la frise des heures (`frise` 0) ou des jours (1) de l'accueil B, en pixels de l'écran ; faux sans accueil B.
+bool ui_principal_rect_frise(int frise, lv_area_t *zone);
+// Vrai : les formes de l'accueil B sont AUSSI dessinées en direct à chaque repeint (le coût d'une frise décalée, dont les formes ne
+// seraient plus dans l'image du fond). Les pixels sont faux (formes en double) tant que c'est vrai : repeindre l'écran après.
+void ui_principal_formes_en_direct(bool oui);
+// Vrai : le voile des jours est recuit à chaque dessin (le coût d'un voile qui change à chaque mouvement).
+void ui_principal_voile_a_chaque_dessin(bool oui);
+// Recuit toutes les formes de l'accueil B dans l'image du fond (le coût d'un alignement qui les recuirait) ; faux sans image.
+bool ui_principal_recuire_formes();
+// Un doigt simulé, par le vrai chemin du glissé (celui du toucher, sans l'anneau ni l'ouverture d'une page) : `phase` 0 le pose en
+// (x, y), 1 le déplace en (x, y), 2 le lève. Vrai tant qu'une frise suit le doigt.
+bool ui_principal_doigt_simule(int phase, int x, int y);
+// Le calque du glissé (ADR-0035) : faux, un glissé redessine la frise à chaque mouvement (le chemin d'avant le calque, pour comparer) ;
+// vrai par défaut.
+void ui_principal_calque_permis(bool oui);
+// L'échelle des températures du calque (ADR-0035), basculée à chaud : 'B' (au démarrage) la bande sans l'échelle, l'échelle dessinée
+// en direct par-dessus (le rendu d'avant le calque) ; 'A' tout dans la bande, à une échelle pour toute la bande. Les bandes sont
+// refaites ensuite (d'ici là, un glissé redessine la frise). Pas gardé : au démarrage, B.
+void ui_principal_mode_glisse(char mode);
+char ui_principal_mode_glisse_courant();
+// Banc : la largeur des tranches des bandes imposée (0 : celle du mode), avant qu'elles soient préparées. Une bande dessinée par
+// d'autres tranches doit donner le même pixel : c'est la preuve qu'elle n'a pas de couture.
+void ui_principal_pas_tranches(int px);
+// Rend la mémoire des deux bandes du calque (elles sont refaites ensuite, tranche par tranche, quand personne ne touche).
+void ui_principal_bandes_rendre();
+// Dessine tout de suite la tranche suivante de la bande de la frise `frise` (0 : heures, 1 : jours) : 1 s'il en reste, 0 quand la
+// bande est prête, -1 s'il n'y a rien à préparer (la frise ne défile pas, pas de mémoire).
+int ui_principal_bande_tranche(int frise);
+// Vrai : le calque est affiché (une frise glisse, ou vient d'être lâchée et n'est pas encore revenue dessous).
+bool ui_principal_calque_montre();
+// La frise lâchée revient tout de suite sous le calque, qui se cache (sinon, peu après le lâcher).
+void ui_principal_calque_rendre();
+
 } // namespace ecran
