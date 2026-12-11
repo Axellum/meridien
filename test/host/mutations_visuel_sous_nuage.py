@@ -20,7 +20,7 @@ MUTATIONS_VISUEL_SOUS_NUAGE = [
      T, "la_quantite_de_pluie_donne_l_intensite", "3,7 mm/h passe dans le palier modéré"),
     (H, "if (cent < PLUIE_MIN_CENT)", "if (cent <= PLUIE_MIN_CENT)",
      T, "la_quantite_de_pluie_donne_l_intensite", "0,1 mm/h est du bruit"),
-    (H, "inline constexpr int PLUIE_MIN_CENT = 10;", "inline constexpr int PLUIE_MIN_CENT = 0;",
+    (H, "    10; // 0,1 mm/h : en dessous", "    0; // 0,1 mm/h : en dessous",
      T, "la_quantite_de_pluie_donne_l_intensite", "le bruit de modèle (moins de 0,1 mm/h) est dessiné comme de la pluie"),
     # --- la table des codes WMO ---
     (H, "s.brouillard = 1;", "s.brouillard = 0;",
@@ -42,7 +42,7 @@ MUTATIONS_VISUEL_SOUS_NUAGE = [
      T, "le_quart_d_heure_d_arome_pi_decide_du_genre", "la bruine d'AROME-PI dessinée en pluie"),
     (H, "q.pluie_cent_mm * 4", "q.pluie_cent_mm",
      T, "le_quart_d_heure_d_arome_pi_decide_du_genre", "un cumul de 15 minutes lu comme des mm/h"),
-    (H, "niveau = e.pluie_cent_mm_h == INCONNU_DIX ? 1 : niveau_mm;", "niveau = niveau_mm;",
+    (H, "                         ? 1\n                         : niveau_mm;", "                         ? 0\n                         : niveau_mm;",
      T, "le_quart_d_heure_d_arome_pi_decide_du_genre", "un genre de précipitation sans quantité ne dessine plus rien"),
     # --- honnêteté : jamais de signe sans donnée ---
     (H, "    if (niveau == 0)\n        p = Precip::Rien;\n", "",
