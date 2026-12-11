@@ -18,7 +18,7 @@
 // ui_jour_ouvrir) et « <lieu>-14j » (la page « 14 jours », ADR-0034, ouverte par « Les 14 jours › » de cette fenêtre).
 // Le glissé des frises (ADR-0035), à Lorient et à Fort-de-France, par un vrai doigt qui glisse : « <lieu>-heures-3 » et
 // « <lieu>-jours-2 » (lâchées, alignées), « -en-cours » (le doigt encore posé, entre deux colonnes), « -bout » (la butée),
-// « <lieu>-retour » (revenues seules après 30 s : au pixel de « <lieu>-accueil »), « lorient-heure-suivante » (une heure plus tard,
+// « <lieu>-retour » (revenues seules après 30 s : au pixel de « <lieu>-accueil »), « strasbourg-heures-3 » (minuit dans la frise des heures), « lorient-heure-suivante » (une heure plus tard,
 // les mêmes heures), « lorient-gestes » (ce qui n'ouvre rien, puis l'appui court qui ouvre la page). La scène vérifie le décalage de
 // chaque frise (ui_principal_decalage_frise) et sort en ECHEC s'il n'est pas celui attendu.
 //
@@ -581,6 +581,9 @@ const Scene kScenes[] = {
      glisse_de<heure_suivante, 0>},
     {"lorient-gestes", "Lorient : après des glissés qui n'ouvrent rien, un appui court ouvre la page",
      glisse_de<gestes, 0>},
+    {"strasbourg-heures-3",
+     "Strasbourg : la frise des heures glissée de trois colonnes, minuit et le nom du jour visibles",
+     glisse_de<heures_3, 1>},
     {"fort-de-france-heures-3", "Fort-de-France : la frise des heures glissée de trois colonnes",
      glisse_de<heures_3, 4>},
     {"fort-de-france-heures-bout", "Fort-de-France : la frise des heures à sa butée (39 heures)",

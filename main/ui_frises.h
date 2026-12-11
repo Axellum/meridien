@@ -341,6 +341,12 @@ struct RangsCielHeures {
     float lumiere = 154,
           lumiere_h = 16; // l'aire de la lumière : son sommet est le ciel clair du midi du jour (sommet_lumiere)
     float vent = 170, heure = 187;
+    // Sous le nuage (ADR-0037) : ce qui tombe entre le bas de la nappe basse (67 au plus couvert) et le haut des barres de pluie, une
+    // rangée de gouttes comme l'esquisse ; l'éclair plus haut (sur le bas du nuage, comme l'esquisse) ; le brouillard posé sur l'horizon.
+    float signes = 70, signes_bas = 79;
+    float eclair = 63, eclair_bas = 82;
+    float brume = 18;
+    int pas_signes_s = 900; // les signes au quart d'heure, là où AROME-PI le donne
 };
 inline constexpr RangsCielHeures RANGS_CIEL_HEURES = {};
 
@@ -353,6 +359,12 @@ struct RangsCielJours {
     float nom = 19, soleil_y = 36, soleil_base = 41;      // l'en-tête : le nom du jour, ses heures de soleil
     float lumiere_depuis_bas = 72, lumiere_h = 30;        // son sommet : comme les heures
     float cumul_depuis_bas = 42, vent_depuis_bas = 17;
+    // Sous le nuage (ADR-0037, l'esquisse) : ce qui tombe et l'éclair sous la nappe basse (119 au plus couvert), au-dessus des barres ;
+    // le brouillard posé sur l'horizon.
+    float signes = 122, signes_bas = 145;
+    float eclair = 122, eclair_bas = 145;
+    float brume = 18;
+    int pas_signes_s = 3600; // les signes à l'heure : un quart d'heure n'y a qu'un pixel et demi
 };
 inline constexpr RangsCielJours RANGS_CIEL_JOURS = {};
 
@@ -366,15 +378,19 @@ struct AxeCiel {
     const std::int64_t *instants = nullptr;
     int n_total = 0;
     const ciel_frises::Frises *f = nullptr;
+    // Aucun signe sous le nuage avant cet instant (0 : partout) : le passé du jour est éteint dans l'image du ciel, et un signe posé
+    // par-dessus y serait en pleine couleur.
+    std::int64_t signes_depuis_s = 0;
 };
 
 // Les formes posées sur le ciel de la frise des heures, pour les colonnes [premiere, premiere + g.n) de la bande (aux bords de `g`) : les
-// barres de pluie sur l'horizon (au pas de la source), les repères des quarts d'heure, le pointillé de minuit, le point du lever et du
-// coucher. `nouveau_jour` : indexé comme les colonnes de `g`.
+// barres de pluie sur l'horizon (au pas de la source, au quart d'heure là où AROME-PI le donne), les repères des quarts d'heure (là
+// seulement), le pointillé de minuit, le point du lever et du coucher. `nouveau_jour` : indexé comme les colonnes de `g`.
 void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeCiel &a, const bool *nouveau_jour,
                         const RangsCielHeures &r, int k_pm, const visuel::ThemePrincipal &t);
-// Le texte de la frise des heures sur son ciel, sans l'échelle des températures : le vent et ses rafales, l'heure, le nom du jour après
-// minuit (`nom_jour`), l'heure du lever et du coucher. `c`, `nouveau_jour`, `etiquette`, `nom_jour` : indexés comme les colonnes de `g`.
+// Le dessin de la frise des heures sur son ciel, sans l'échelle des températures : ce qui tombe sous le nuage (ADR-0037, brique
+// ui_sous_nuage), le vent et ses rafales, l'heure, le nom du jour après minuit (`nom_jour`), l'heure du lever et du coucher. `c`,
+// `nouveau_jour`, `etiquette`, `nom_jour` : indexés comme les colonnes de `g`.
 void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
                           const ColonneHeure *c, const bool *nouveau_jour, const char (*etiquette)[16],
                           const char (*nom_jour)[16], const RangsCielHeures &r, int k_pm, bool francais,
@@ -384,11 +400,11 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
 // barres de pluie sur l'horizon, le cadre d'aujourd'hui. `premier_aujourdhui` : la colonne 0 de `g` est aujourd'hui.
 void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, bool premier_aujourdhui,
                        const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p);
-// Le texte de la frise des jours sur son ciel, sans l'échelle : le nom du jour, son soleil et ses heures de soleil, le cumul de pluie,
-// le vent.
-void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui,
-                         const char (*nom)[16], const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t,
-                         const PaletteFrises &p, const PolicesFrise &f);
+// Le dessin de la frise des jours sur son ciel, sans l'échelle : ce qui tombe sous le nuage (comme les heures, colonnes [premiere,
+// premiere + g.n) de l'axe `a`), le nom du jour, son soleil et ses heures de soleil, le cumul de pluie, le vent.
+void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const ColonneJour *c,
+                         bool premier_aujourdhui, const char (*nom)[16], const RangsCielJours &r, int k_pm,
+                         const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f);
 
 // Une longueur de l'esquisse (unités de la 7B) -> pixels.
 inline int u(float unites, int k_pm) {

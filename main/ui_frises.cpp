@@ -14,6 +14,7 @@
 #include "ecran/visuel_textes.hpp"
 #include "src/draw/sw/lv_draw_sw_grad.h" // lv_draw_sw_grad_color_calculate : les couleurs mêmes du remplissage (voile_entre)
 #include "ui_meteo_icones.h"
+#include "ui_sous_nuage.h"
 
 namespace ecran::frises_ui {
 
@@ -1162,6 +1163,56 @@ void pointille_v(Formes &fs, float x, float y0, float y1, float epaisseur, float
     }
 }
 
+// Où poser ce qui tombe sous le nuage dans une frise, en pixels de l'écran.
+struct ZonesSignes {
+    int haut = 0, bas = 0;               // ce qui tombe
+    int eclair_haut = 0, eclair_bas = 0; // l'éclair
+    int horizon = 0, brume = 0;          // le brouillard : une bande de `brume` pixels posée sur l'horizon
+    int pas_s = 3600;                    // le pas de lecture des signes (ciel_frises::pour_chaque_suite)
+};
+
+// Les zones d'une frise au ciel dessiné (RangsCielHeures ou RangsCielJours) dont le haut est en `y`.
+template <class Rangs> ZonesSignes zones_signes(const Rangs &r, int y, int k_pm) {
+    ZonesSignes z;
+    z.haut = y + u(r.signes, k_pm);
+    z.bas = y + u(r.signes_bas, k_pm);
+    z.eclair_haut = y + u(r.eclair, k_pm);
+    z.eclair_bas = y + u(r.eclair_bas, k_pm);
+    z.horizon = y + u(r.horizon, k_pm);
+    z.brume = u(r.brume, k_pm);
+    z.pas_s = r.pas_signes_s;
+    return z;
+}
+
+// Ce qui tombe sous le nuage (ADR-0037), colonne par colonne : pour chacune des trois parts (le brouillard, ce qui tombe, l'éclair),
+// les suites de pas voisins au même signe (ciel_frises::pour_chaque_suite, au pas de la frise), dessinées par la brique commune
+// (ui_sous_nuage). La graine est l'instant où la suite commence : une colonne se repeint à l'identique, dans la frise comme dans les
+// tranches de sa bande. Rien avant `depuis_s` (le passé du jour).
+void signes_sous_nuage(const dz::Pinceau &pc, const int *bord, const std::int64_t *inst, int n,
+                       const ciel_frises::Frises &f, std::int64_t depuis_s, const ZonesSignes &z, int k_pm) {
+    for (int i = 0; i < n; ++i) {
+        const std::int64_t t0 = inst[i];
+        const std::int64_t t1 = inst[i + 1];
+        const int x0 = bord[i];
+        const int w = bord[i + 1] - bord[i];
+        if (t1 <= t0 || w <= 0 || t1 <= depuis_s) {
+            continue;
+        }
+        const auto x_de = [&](std::int64_t t) { return x0 + static_cast<int>((t - t0) * w / (t1 - t0)); };
+        const auto suites = [&](auto part, int y0, int y1) {
+            ciel_frises::pour_chaque_suite(f, t0, t1, z.pas_s, depuis_s, part,
+                                           [&](std::int64_t a, std::int64_t b, const sous_nuage::Signe &s) {
+                                               const int xa = x_de(a);
+                                               sous_nuage_ui::dessiner(pc, s, xa, y0, x_de(b) - xa, y1 - y0, k_pm,
+                                                                       static_cast<std::uint32_t>(a / 60));
+                                           });
+        };
+        suites(ciel_frises::le_brouillard, z.horizon - z.brume, z.horizon);
+        suites(ciel_frises::ce_qui_tombe, z.haut, z.bas);
+        suites(ciel_frises::l_orage, z.eclair_haut, z.eclair_bas);
+    }
+}
+
 } // namespace
 
 void texte_halo(const dz::Pinceau &pc, const dz::Police &p, const char *s, int x, int base, int w,
@@ -1189,14 +1240,16 @@ void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeC
     const float y_hor = y + uf(r.horizon, k_pm);
     const ciel_frises::Frises &f = *a.f;
     barres_pluie(fs, g.bord, inst, g.n, f, y_hor, uf(r.barre, k_pm), k_pm, t);
-    // Les repères des quarts d'heure, sous l'horizon : seulement dans les heures que la source donne au quart d'heure.
+    // Les repères des quarts d'heure, sous l'horizon : seulement là où la source donne le quart d'heure (AROME-PI), pas dans toutes les
+    // heures comme l'esquisse : un repère dirait une précision que l'heure n'a pas.
     for (int i = 0; i < g.n; ++i) {
-        if (inst[i] >= f.quarts_fin_s) {
-            continue;
-        }
         const float x = static_cast<float>(g.bord[i]);
         const float cw = static_cast<float>(g.bord[i + 1] - g.bord[i]);
         for (int q = 1; q < 4; ++q) {
+            const std::int64_t tq = inst[i] + static_cast<std::int64_t>(q) * ciel_frises::PAS_QUART_S;
+            if (tq < f.quarts_debut_s || tq > f.quarts_fin_s || f.quarts_fin_s == 0) {
+                continue;
+            }
             rect(fs, x + cw * static_cast<float>(q) / 4.0F - 0.5F, y_hor + uf(1, k_pm), std::max(1.0F, uf(1, k_pm)),
                  uf(3, k_pm), 0, ciel72::kPalette.blanc, 64);
         }
@@ -1229,6 +1282,11 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
                           const PolicesFrise &f) {
     const int y = g.b.y;
     char s[32];
+    // Ce qui tombe sous le nuage, d'abord : le texte passe par-dessus.
+    if (sur_l_axe(a, premiere, g.n)) {
+        signes_sous_nuage(pc, g.bord, a.instants + premiere, g.n, *a.f, a.signes_depuis_s, zones_signes(r, y, k_pm),
+                          k_pm);
+    }
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
         const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
@@ -1319,12 +1377,16 @@ void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCie
     }
 }
 
-void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui,
-                         const char (*nom)[16], const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t,
-                         const PaletteFrises &p, const PolicesFrise &f) {
+void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const ColonneJour *c,
+                         bool premier_aujourdhui, const char (*nom)[16], const RangsCielJours &r, int k_pm,
+                         const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f) {
     const int y = g.b.y;
     const int h = g.b.h;
     char s[24];
+    if (sur_l_axe(a, premiere, g.n)) {
+        signes_sous_nuage(pc, g.bord, a.instants + premiere, g.n, *a.f, a.signes_depuis_s, zones_signes(r, y, k_pm),
+                          k_pm);
+    }
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
         const int cx = (g.bord[i] + g.bord[i + 1]) / 2;

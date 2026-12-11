@@ -12,8 +12,10 @@
 > has header cases (name, drawn sun, hours of sun), the light area scaled to the day's clear-sky noon with the clear-sky potential dotted,
 > today framed and its past dimmed; the hourly frieze has the rain bars on the horizon, midnight dashed with the day's name, sunrise and
 > sunset on the horizon. The "72 heures" page and the "14 jours" page are unchanged to the pixel. Status: **proposed**; seen on PC renders
-> only (five real Vigie answers, 1024x600 and 1280x720); compiled for the 7B; **never flashed**. The quarter hours of AROME-PI, the weather
-> code hour by hour and the signs under the cloud (drops, snow, fog, lightning…) come with the "données" batch (ADR-0037), not yet merged.
+> only (five real Vigie answers, 1024x600 and 1280x720); compiled for the 7B; **never flashed**. Since 11/12/2026 (second batch, after
+> the "données" batch, ADR-0037): the signs under the cloud (drops, drizzle, snow, hail, mix, fog, lightning) in both friezes, from the
+> weather code of each hour (never the day's code drawn as an hour's), and the 15-minute steps of AROME-PI in the hourly frieze (rain,
+> kind, fog, hail, gusts, quarter-hour ticks where they exist).
 
 - **Statut** : **proposée**, écrite le 10/12/2026 d'après le choix d'Axel du même jour : refaire les frises de l'accueil B sans icônes
   météo, accueil « B · cases plus larges », le temps raconté par un ciel dessiné comme la page « 72 heures » (esquisse
@@ -26,6 +28,10 @@
   fenêtre d'un jour (ADR-0038, `c11902e`), ses 18 rendus aussi. **Aucune carte** : compilée
   pour la Waveshare 7B, jamais flashée. Captures : `docs/captures/ecran/vigie_point-<lieu>-accueil-<taille>.png` (cinq lieux, deux
   tailles) et `vigie_point-lorient-jours-glisses-1024x600.png` (la frise des jours sous le doigt).
+- **Vu sur (point 10, ce qui tombe)** : rendus du banc PC le 11/12/2026, branche `claude/frises-b-donnees` sur `main` `9eb4b0f`, mêmes
+  scènes et mêmes réponses de Vigie, plus `strasbourg-heures-3` (minuit dans la frise des heures) et une vraie réponse de Lorient avec
+  `code_hourly` (rendue en local, non gardée). Seules les frises des accueils changent : la page « 72 heures » et la fenêtre d'un jour
+  restent **identiques au pixel**. **Aucune carte**.
 
 ## Contexte
 
@@ -68,7 +74,7 @@ branche `claude/frises-donnees`, ADR-0037), la fenêtre d'un jour (ADR-0038) et 
    - **la colonne « maintenant »** : le ciel de l'heure qui vient, la phrase de la pluie en haut à gauche (« Pluie », « dans 16 min »), les
      barres de 5 minutes sur l'horizon, la température, le vent ; plus d'icône ;
    - **la frise des heures** : le ciel continu, les barres de pluie posées sur l'horizon au grain de leur bloc, les repères de quart
-     d'heure là où la source en donne (aucun tant que le lot « données » n'est pas fusionné), minuit en pointillé avec le nom du jour, le
+     d'heure là où la source en donne (les heures couvertes par AROME-PI, point 10), minuit en pointillé avec le nom du jour, le
      lever et le coucher en points d'or sur l'horizon avec leur heure, l'aire de la lumière et le pointillé du ciel clair, la courbe des
      températures, le vent et ses rafales (« raf. 45 »), l'heure ;
    - **la frise des jours** : sous chaque jour, une case d'en-tête (le nom, un petit soleil dessiné et ses heures de soleil « 7,0 h »,
@@ -103,6 +109,33 @@ branche `claude/frises-donnees`, ADR-0037), la fenêtre d'un jour (ADR-0038) et 
    1 904 o sur 8 192) ne change pas ; une tranche de la bande du calque passe de 4 144 à 4 496 o (la trame du ciel), le toucher vers la
    page « 72 heures » de 5 456 à 5 568 o, les dessins de l'accueil de 4 816 à 4 864 o. Le binaire de la 7B passe de 2 837 328 à
    2 887 648 octets (+50 320, +1,8 %). La marge réelle de la pile sur la carte n'est pas mesurée.
+10. **Ce qui tombe sous le nuage** (branché le 11/12/2026, second lot, après la fusion du lot « données », ADR-0037, `9eb4b0f`) :
+    - **une seule règle du grain** : `visuel::grain_source_h` (plus de copie dans `ciel_frises.hpp`) ;
+    - **chaque bloc porte un signe** (`ciel_frises::Bloc::signe`, `sous_nuage::classer`) : le plus marquant de ses heures (l'orage, puis la
+      précipitation la plus forte, puis celle dont le genre vient du type de temps, puis le brouillard le plus épais), chacune classée avec
+      **le type de temps de cette heure** : l'heure des prévisions riches d'abord, puis `serie_code` (`sous_nuage::code_heure`, la seule
+      lecture du code de l'heure, partagée avec la fenêtre d'un jour, ADR-0038). Le code d'un jour (le repli
+      `HeuresPuisJour` de Vigie au-delà de `serie_code_horaire_nb`) n'est **jamais** dessiné comme celui d'une heure : la quantité seule dit
+      alors qu'il pleut ; un bloc au grain du jour ne lit pas les codes. Un bloc existe dès qu'il a une pluie visible **ou** un signe (une
+      neige annoncée sans quantité, un brouillard sec) ; seul un bloc de pluie visible voile le ciel ;
+    - **les quarts d'heure d'AROME-PI** (pas de 15 minutes seulement) prennent la place de l'heure qu'ils couvrent : leur pluie, leur genre,
+      leur visibilité, leur grêle (`sous_nuage::creneau_de_quart`) ; un quart dont ni la pluie ni le genre ne sont connus garde ce que dit
+      l'heure. Les repères de quart d'heure ne sont dessinés que dans ces heures-là (`Frises::quarts_debut_s`, `quarts_fin_s`). La rafale
+      d'une heure devient la plus forte de ses quatre quarts, **seulement si les quatre sont connus** (`rafales_quarts_dix_kmh`) : jamais
+      deux sources mêlées dans une heure ;
+    - **le dessin** (`main/ui_frises.cpp` → la brique commune `sous_nuage_ui::dessiner`) : dans chaque colonne, en trois parts posées
+      chacune à sa place (le brouillard en bande de 18 unités sur l'horizon, ce qui tombe entre le nuage et l'horizon, l'éclair à cheval
+      sur les deux), les suites de pas voisins au même signe (`ciel_frises::pour_chaque_suite`, testée) : au quart d'heure dans la frise
+      des heures, **à l'heure dans celle des jours** (un quart d'heure n'y a qu'un pixel et demi : chaque heure y prend le plus marquant de
+      ses quarts). Une colonne ne dépend que d'elle : le même dessin au repos et dans les tranches de la bande ;
+    - **rien dans le passé du jour** : la frise des jours ne dessine pas de signe avant le quart d'heure en cours (son passé est éteint) ;
+    - **pile et taille**, mesurées le 11/12/2026 sur l'ELF de la 7B (ESP-IDF 5.5.5, `a7610a0`, comparé au binaire du lot des données à
+      `efea6a2`, le même firmware que `main` `9eb4b0f`) : `tools/pile_statique.py` dit que les 22 chaînes tiennent, la pire inchangée
+      (tâche LVGL, minuteurs, marge 1 904 o ; celle de la fenêtre d'un jour, 2 320 o, inchangée aussi) ; une tranche de la bande du
+      calque passe de 4 496 à 4 528 o. Le binaire passe de 2 934 672 à 2 949 280 octets (+14 608, +0,5 %).
+
+    Écarts à l'esquisse, choisis ici : les repères de quart d'heure seulement là où AROME-PI les donne (l'esquisse en met dans chaque
+    heure) ; la barre de la neige garde la couleur de la pluie (les flocons disent la neige).
 
 ## Alternatives écartées
 
@@ -120,14 +153,12 @@ branche `claude/frises-donnees`, ADR-0037), la fenêtre d'un jour (ADR-0038) et 
 
 ## Ce qui n'est pas fait ou pas vérifié
 
-- **Le lot « données » (ADR-0037)** n'est pas fusionné : les quarts d'heure d'AROME-PI (pluie, type, brouillard, rafales au quart
-  d'heure), le code du temps heure par heure (`serie_code`) et **les signes sous le nuage** ne sont pas branchés. `ciel_frises::Frises`
-  a la place (`quarts_fin_s`, les repères de quart d'heure) ; la neige garde la couleur de la pluie. À faire par la branche fusionnée la
-  seconde.
+- **Les signes sous le nuage et les quarts d'heure** (point 10) : vus sur les rendus du PC seulement, dont une vraie réponse de Vigie
+  avec `code_hourly` (Lorient, 10/12/2026 à 19 h 14, beaucoup de bruine), rendue en local et non gardée dans le dépôt ; les captures de
+  `test/host/donnees/` n'ont pas `code_hourly`.
 - **Sur une carte** : jamais flashée. Le temps de trame d'une image au repos et d'une tranche de la bande sur le P4 (il tient la tâche
   LVGL), la fluidité du glissé, la PSRAM libre et la marge de pile réelle ne sont pas mesurés ; l'aspect n'a été vu que sur le PC.
 - **Le thème clair** : le ciel est le même image de nuit et de jour, sans esquisse claire.
-- **Les signes au-delà de 72 h** : ils suivront les blocs (un signe par bloc de 3 ou 6 h, jamais par heure).
 
 ## Ce qui la remettrait en cause
 
