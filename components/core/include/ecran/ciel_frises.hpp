@@ -3,8 +3,9 @@
 // bas) sur un ciel plus long, de minuit à minuit sur quatorze jours, que ce fichier COMPOSE une fois par réponse de Vigie. Les deux frises,
 // et la colonne « maintenant », en dessinent chacune une fenêtre sur leur propre axe du temps (`ciel72::Axe`).
 //
-// Ce que la trame du ciel ne sait pas et qu'ajoute `Supplement`, colonne par colonne : le voile bleu de la pluie sous le nuage, l'horizon,
-// l'aire dorée de la lumière (ce qui arrive, plein, sous ce qui arriverait par ciel clair, pointillé) et le passé du jour, éteint.
+// Ce que la trame du ciel ne sait pas et qu'ajoute `Supplement`, colonne par colonne : le voile bleu de la pluie sous le nuage, l'horizon
+// et le passé du jour, éteint. La lumière prévue est dans la trame, en aire dorée sous la courbe du soleil (ADR-0040) : le composeur donne
+// à chaque heure du ciel sa lumière (`HeureCiel::lumiere_wm2`, au grain de la source) et sa part de soleil.
 //
 // L'HONNÊTETÉ DU GRAIN (choix d'Axel du 10/12/2026) : au-delà de 72 heures, les nuages, la lumière et la pluie ne sont connus que par
 // 3 heures, puis par 6 heures (mesuré le 10/12/2026 sur Lorient), même si Vigie sert une valeur par heure. Ils sont dessinés à ce grain :
@@ -19,7 +20,7 @@
 // d'un jour (le repli `HeuresPuisJour` de Vigie) n'est jamais dessiné comme celui d'une heure.
 //
 // C++17 standard, aucun include ESP-IDF ni LVGL, aucune allocation, évaluable à la compilation (test/host/test_ciel_frises.cpp). Le
-// ciel composé (`Frises`, 15 Ko) vit dans la PSRAM de l'appelant ; `composer` n'a presque rien sur la pile.
+// ciel composé (`Frises`, 13 Ko) vit dans la PSRAM de l'appelant ; `composer` n'a presque rien sur la pile.
 #pragma once
 
 #include <cstdint>
@@ -51,14 +52,10 @@ inline constexpr int GRAIN_JOUR = 24;
 struct Palette {
     std::uint32_t voile_pluie; // le voile sous le nuage qui pleut
     std::uint32_t horizon;     // le trait de l'horizon (l'or du soleil)
-    std::uint32_t lumiere;     // l'aire de la lumière, en haut, et son trait
-    std::uint32_t lumiere_bas; // l'aire de la lumière, en bas
-    std::uint32_t potentiel;   // le pointillé du ciel clair
     std::uint32_t passe;       // le voile du passé du jour
     std::uint32_t nappe_nuit;  // les nappes de nuages la nuit : ardoise (le jour, celles de la page « 72 heures »)
 };
-inline constexpr Palette kPalette = {
-    0x4FA8FF, visuel::kThemeCiel.lueur_soleil, visuel::kThemeCiel.lueur_soleil, 0xFFB03A, 0xFFE3A0, 0x0D131D, 0x7E8CA6};
+inline constexpr Palette kPalette = {0x4FA8FF, visuel::kThemeCiel.lueur_soleil, 0x0D131D, 0x7E8CA6};
 
 // Le temps qu'il fait au grain de sa source : [debut_s, fin_s), son intensité de pluie moyenne et ce que l'on dessine sous le nuage. Un
 // bloc existe si sa pluie est visible (au moins 0,1 mm/h) OU si son signe n'est pas vide (un brouillard sec, une neige que le code
@@ -73,10 +70,8 @@ static_assert(sizeof(Bloc) == 24, "Bloc : 24 octets, le signe tient dans le remp
 
 // Ce que les frises dessinent du temps qu'il fait, heure par heure de `ciel.debut_s` à `ciel.debut_s + 3600 × ciel.nb`.
 struct Frises {
-    Ciel ciel;
-    std::int16_t lumiere_wm2[HEURES] = {}; // la lumière au grain de la source ; visuel::INCONNU si inconnue
-    std::int16_t clair_wm2[HEURES] = {};   // le ciel clair au lieu, au milieu de l'heure (0 la nuit)
-    std::uint8_t grain[HEURES] = {};       // le grain de la source à cette heure (1, 3, 6 ou GRAIN_JOUR)
+    Ciel ciel;                       // la lumière de chaque heure, au grain de la source : `ciel.h[i].lumiere_wm2`
+    std::uint8_t grain[HEURES] = {}; // le grain de la source à cette heure (1, 3, 6 ou GRAIN_JOUR)
     int nb_blocs = 0;
     Bloc blocs[BLOCS_MAX] = {};
     // AROME-PI donne le temps au quart d'heure dans [quarts_debut_s, quarts_fin_s) ; vide (0, 0) hors de France.
@@ -261,7 +256,6 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
         const int g = jd >= 0 ? GRAIN_JOUR : detail::grain_a(p, t);
         f.grain[i] = static_cast<std::uint8_t>(g);
         const int clair = visuel::ciel_clair_wm2(soleil::hauteur_deg(t + 1800, lat, lon));
-        f.clair_wm2[i] = static_cast<std::int16_t>(clair);
         int lum = visuel::INCONNU;
         if (ih >= 0) {
             // L'heure des prévisions riches : tout ce qu'elle dit.
@@ -353,7 +347,7 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
             c.nuages_connus = c.nuages_connus || h.nuage[k] >= 0;
         }
         c.couche_connue = c.couche_connue || h.couche >= 0;
-        f.lumiere_wm2[i] = static_cast<std::int16_t>(lum);
+        h.lumiere_wm2 = static_cast<std::int16_t>(lum);
         // La part de soleil : la lumière mesurée sur le ciel clair ; sans elle, les nuages moyens et bas (comme la page 72 heures).
         const int couv =
             h.nuage[ciel72::MOYEN] >= 0 || h.nuage[ciel72::BAS] >= 0
@@ -592,63 +586,13 @@ constexpr int rafales_quarts_dix_kmh(const visuel::Previsions &p, std::int64_t t
     return plus_forte * 10;
 }
 
-// La lumière et le ciel clair à l'instant `t` (W/m²), de droite en droite entre les milieux des heures ; -1 : inconnue.
-struct Lumiere {
-    int wm2 = -1;
-    int clair = 0;
-};
-constexpr Lumiere lumiere_a(const Frises &f, std::int64_t t) noexcept {
-    const Ciel &c = f.ciel;
-    if (c.nb <= 0) {
-        return {};
-    }
-    const std::int64_t u = t - c.debut_s - 1800;
-    int i0 = 0, i1 = 0, fr = 0;
-    if (u > 0) {
-        i0 = static_cast<int>(u / 3600);
-        if (i0 >= c.nb - 1) {
-            i0 = i1 = c.nb - 1;
-        } else {
-            i1 = i0 + 1;
-            fr = static_cast<int>(u % 3600 * 1000 / 3600);
-        }
-    }
-    Lumiere l;
-    l.clair = f.clair_wm2[i0] + (f.clair_wm2[i1] - f.clair_wm2[i0]) * fr / 1000;
-    const int a = f.lumiere_wm2[i0];
-    const int b = f.lumiere_wm2[i1];
-    if (a >= 0 && b >= 0) {
-        l.wm2 = a + (b - a) * fr / 1000;
-    } else if (a >= 0 && fr < 500) {
-        l.wm2 = a;
-    } else if (b >= 0 && fr >= 500) {
-        l.wm2 = b;
-    }
-    return l;
-}
-
-// Ce que la trame du ciel ajoute dans chaque colonne d'une frise. Les lignes sont celles du tampon (0 : le haut du ciel) ; une hauteur
-// nulle n'ajoute rien.
+// Ce que la trame du ciel ajoute dans chaque colonne d'une frise. Les lignes sont celles du tampon (0 : le haut du ciel).
 struct Supplement {
     const Frises *f = nullptr;
     Palette pal = kPalette;
-    int echelle_pm = 1000;
     int voile_haut = -1; // la ligne où commence le voile de la pluie (le milieu de la nappe basse) ; < 0 : pas de voile
     bool horizon = true; // le trait de l'horizon (sur la première ligne sous le ciel)
-    int lumiere_base = 0;     // la ligne de base de l'aire de la lumière
-    int lumiere_hauteur = 0;  // sa hauteur au sommet de l'échelle, pixels
-    int lumiere_sommet = 300; // le sommet de l'échelle, W/m²
-    int secondes_par_px =
-        0; // la durée d'une colonne de pixels (la pente du trait de la lumière) ; 0 : trait sans pente
-    std::int64_t lumiere_depuis_s = 0; // pas de lumière avant cet instant (le passé du jour)
-    std::int64_t passe_avant_s = 0;    // le passé, éteint, avant cet instant (0 : rien)
-    bool potentiel = true;             // le pointillé de la lumière par ciel clair
-
-    // L'ordonnée de `wm2` dans l'aire de la lumière, en 256es de pixel.
-    constexpr int y_lumiere_q8(int wm2) const noexcept {
-        const int part = ciel72::detail::borne(wm2 * 1000 / (lumiere_sommet > 0 ? lumiere_sommet : 1), 0, 1050);
-        return lumiere_base * 256 - part * lumiere_hauteur * 256 / 1000;
-    }
+    std::int64_t passe_avant_s = 0; // le passé, éteint, avant cet instant (0 : rien)
 
     constexpr void avant_nappes(int, std::int64_t t, std::uint8_t *cr, std::uint8_t *cv, std::uint8_t *cb, int h_ciel,
                                 int) const noexcept {
@@ -671,7 +615,7 @@ struct Supplement {
         }
     }
 
-    constexpr void apres(int x, std::int64_t t, std::uint8_t *cr, std::uint8_t *cv, std::uint8_t *cb, int h_ciel,
+    constexpr void apres(int, std::int64_t t, std::uint8_t *cr, std::uint8_t *cv, std::uint8_t *cb, int h_ciel,
                          int h_tout) const noexcept {
         using namespace ciel72::detail;
         if (f == nullptr) {
@@ -680,56 +624,6 @@ struct Supplement {
         // L'horizon : un trait d'or à 45 %.
         if (horizon && h_ciel < h_tout) {
             poser(cr, cv, cb, h_ciel, rvb(pal.horizon), 115);
-        }
-        // La lumière : l'aire dorée (85 % en haut de l'échelle, 25 % sur la base), le trait de ce qui arrive, le pointillé du ciel
-        // clair, la base.
-        if (lumiere_hauteur > 0 && t >= lumiere_depuis_s) {
-            const Lumiere l = lumiere_a(*f, t);
-            const int y_base = lumiere_base;
-            if (y_base >= 0 && y_base < h_tout) {
-                poser(cr, cv, cb, y_base, rvb(pal.lumiere), 64);
-            }
-            if (l.wm2 > 0) {
-                const int yq = y_lumiere_q8(l.wm2);
-                const Rvb haut = rvb(pal.lumiere), bas = rvb(pal.lumiere_bas);
-                for (int y = yq / 256; y < y_base && y < h_tout; ++y) {
-                    if (y < 0) {
-                        continue;
-                    }
-                    const int couvre = borne((y + 1) * 256 - yq, 0, 256); // la part du pixel sous la courbe
-                    const int g = borne(
-                        (y - (y_base - lumiere_hauteur)) * 256 / (lumiere_hauteur > 0 ? lumiere_hauteur : 1), 0, 256);
-                    poser(cr, cv, cb, y, entre(haut, bas, g), (218 - 154 * g / 256) * couvre / 256);
-                }
-                // le trait, 1,8 pixel : sa coupe verticale mesure l'épaisseur x sqrt(1 + pente^2)
-                const Lumiere la = lumiere_a(*f, t - secondes_par_px);
-                const Lumiere lb = lumiere_a(*f, t + secondes_par_px);
-                const int pente_q8 = la.wm2 >= 0 && lb.wm2 >= 0
-                                         ? borne((y_lumiere_q8(lb.wm2) - y_lumiere_q8(la.wm2)) / 2, -4000, 4000)
-                                         : 0;
-                const int longueur_q8 =
-                    static_cast<int>(racine_entiere(static_cast<std::uint32_t>(65536 + pente_q8 * pente_q8)));
-                const int demi_q8 = 230 * echelle_pm / 1000 * longueur_q8 / 256;
-                for (int y = (yq - demi_q8) / 256 - 1; y <= (yq + demi_q8) / 256 + 1; ++y) {
-                    if (y < 0 || y >= h_tout) {
-                        continue;
-                    }
-                    poser(cr, cv, cb, y, rvb(pal.lumiere), borne(demi_q8 + 128 - absolu(y * 256 + 128 - yq), 0, 256));
-                }
-            }
-            // le pointillé du ciel clair : 2 pixels sur 5, à 50 %
-            const int pas = 5 * echelle_pm / 1000 > 2 ? 5 * echelle_pm / 1000 : 3;
-            if (potentiel && l.clair > 1 && x % pas < (pas * 2 + 2) / 5) {
-                const int yq = y_lumiere_q8(l.clair);
-                const int demi_q8 = 166 * echelle_pm / 1000;
-                for (int y = (yq - demi_q8) / 256 - 1; y <= (yq + demi_q8) / 256 + 1; ++y) {
-                    if (y < 0 || y >= h_tout) {
-                        continue;
-                    }
-                    poser(cr, cv, cb, y, rvb(pal.potentiel),
-                          borne(demi_q8 + 128 - absolu(y * 256 + 128 - yq), 0, 256) / 2);
-                }
-            }
         }
         // Le passé du jour : éteint (42 %).
         if (passe_avant_s != 0 && t < passe_avant_s) {

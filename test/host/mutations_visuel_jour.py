@@ -121,10 +121,8 @@ MUTATIONS_VISUEL_JOUR = [
     # --- les échelles ---
     (J, "const int marge = amp < AMPLITUDE_MIN_DIX ? (AMPLITUDE_MIN_DIX - amp) / 2 : 0;", "const int marge = 0;",
      T, "samedi_douze_est_connu_heure_par_heure", "une journée plate n'est plus centrée dans l'échelle"),
-    (J, "hauteur_deg(t + HEURE_S / 2, lat, lon)", "hauteur_deg(t + HEURE_S, lat, lon)",
-     T, "la_lumiere_d_un_ciel_clair_donne_le_haut_de_l_echelle", "le ciel clair est pris à la fin de l'heure"),
-    (J, "j.haut_lumiere_wm2 = detail::max_i(j.haut_lumiere_wm2, clair);", "(void)clair;",
-     T, "en_ete_l_echelle_de_la_lumiere_suit_le_ciel_clair", "en été, le ciel clair sort de l'échelle"),
+    (J, "            h.lumiere_wm2 = p.serie_lumiere_wm2[k];", "            h.lumiere_wm2 = INCONNU;",
+     T, "la_lumiere_de_la_serie_arrive_dans_le_ciel_du_jour", "la lumière de la série n'arrive plus dans le ciel du jour"),
     (J, "return static_cast<int>((t - j.debut_s) * 1000 / (j.fin_s - j.debut_s));",
      "return static_cast<int>((t - j.debut_s) * 1000 / 86400);",
      T, "un_changement_d_heure_donne_un_jour_de_23_ou_25_heures", "un jour de 25 heures déborde de l'axe"),

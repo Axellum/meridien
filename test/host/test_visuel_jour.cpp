@@ -251,7 +251,10 @@ constexpr int un_jour_sans_aucune_heure_garde_ses_tuiles_et_ne_dit_aucun_grain()
     VERIFIER(j.indice == 3 && j.jour_mois == 12 && j.nb == 24);
     VERIFIER(j.debut_s == 1797048000LL); // minuit à la Martinique (UTC−4)
     VERIFIER(j.grain_max == 0 && texte_grain(j) == TexteGrain::Aucun && j.nb_blocs == 0);
-    VERIFIER(!j.ciel.nuages_connus && !j.lumiere_connue && !visuel::connu(j.temp_bas_dix));
+    VERIFIER(!j.ciel.nuages_connus && !visuel::connu(j.temp_bas_dix));
+    for (int i = 0; i < j.nb; ++i) {
+        VERIFIER(j.ciel.h[i].lumiere_wm2 < 0); // aucune lumière : pas d'aire sous la courbe du soleil (ADR-0040)
+    }
     VERIFIER(hauteur_temp_pm(j, 250) == -1);
     const Tuiles &t = j.tuiles;
     VERIFIER(t.tmin_dix == 240 && t.tmax_dix == 297 && t.vent_dix == 197 && t.heure_vent == -1);
@@ -263,19 +266,12 @@ constexpr int un_jour_sans_aucune_heure_garde_ses_tuiles_et_ne_dit_aucun_grain()
     return 0;
 }
 
-constexpr int la_lumiere_d_un_ciel_clair_donne_le_haut_de_l_echelle() {
+// La lumière de la série arrive dans le ciel du jour : l'aire dorée sous la courbe du soleil la lit là (ADR-0040).
+constexpr int la_lumiere_de_la_serie_arrive_dans_le_ciel_du_jour() {
     const Banc b = composer_jour(PREV_LORIENT, LORIENT, 2, LORIENT.recu);
     const Jour &j = b.j;
-    VERIFIER(j.lumiere_connue);
-    int haut = 0;
-    for (int i = 0; i < j.nb; ++i) {
-        haut = j.clair_wm2[i] > haut ? j.clair_wm2[i] : haut;
-    }
-    VERIFIER(j.clair_wm2[0] == 0 && j.clair_wm2[23] == 0); // la nuit
-    // Le midi solaire de Lorient est vers 13 h 07 (heure d'hiver) : l'heure de 13 h est la plus claire ; en décembre, le soleil est bas.
-    VERIFIER(haut > 150 && haut < HAUT_LUMIERE_MIN_WM2 && j.clair_wm2[13] == haut);
-    VERIFIER(j.haut_lumiere_wm2 == HAUT_LUMIERE_MIN_WM2);
-    VERIFIER(j.ciel.h[13].lumiere_wm2 >= 0); // la lumière mesurée de la série
+    VERIFIER(j.ciel.h[13].lumiere_wm2 > 0); // la lumière mesurée de la série, au milieu du jour
+    VERIFIER(j.ciel.h[0].lumiere_wm2 <= 0); // minuit : rien
     return 0;
 }
 
@@ -310,20 +306,6 @@ constexpr Jour composer_faux(const visuel::Previsions &p, const heure::Fuseau &f
     Jour j{};
     composer(Entrees{&p, &f, 4774800, -337000, 0, 0}, travail, j);
     return j;
-}
-
-constexpr int en_ete_l_echelle_de_la_lumiere_suit_le_ciel_clair() {
-    // Le 21 juin, le soleil de midi monte à 66 ° à Lorient : un ciel clair donne bien plus que 320 W/m², et l'échelle le suit.
-    constexpr std::int64_t JUIN = 1781992800LL; // 21/06/2026, 0 h à Paris (UTC+2)
-    VERIFIER(heure::en_heure_locale(JUIN, PARIS).jour == 21 && heure::en_heure_locale(JUIN, PARIS).heure == 0);
-    const Fausses f(JUIN, JUIN);
-    const Jour e = composer_faux(f.p, PARIS);
-    int ete = 0;
-    for (int i = 0; i < e.nb; ++i) {
-        ete = e.clair_wm2[i] > ete ? e.clair_wm2[i] : ete;
-    }
-    VERIFIER(ete > 800 && e.haut_lumiere_wm2 == ete);
-    return 0;
 }
 
 constexpr int un_changement_d_heure_donne_un_jour_de_23_ou_25_heures() {
@@ -714,8 +696,7 @@ constexpr int le_passe_d_aujourd_hui_est_estompe_dans_le_tampon_du_ciel() {
     X(vendredi_dix_huit_est_connu_par_six_heures)                                                                      \
     X(un_jour_mele_dit_ou_le_grain_change_et_ses_extremes_restent_ceux_du_jour)                                        \
     X(un_jour_sans_aucune_heure_garde_ses_tuiles_et_ne_dit_aucun_grain)                                                \
-    X(la_lumiere_d_un_ciel_clair_donne_le_haut_de_l_echelle)                                                           \
-    X(en_ete_l_echelle_de_la_lumiere_suit_le_ciel_clair)                                                               \
+    X(la_lumiere_de_la_serie_arrive_dans_le_ciel_du_jour)                                                              \
     X(un_changement_d_heure_donne_un_jour_de_23_ou_25_heures)                                                          \
     X(les_blocs_suivent_les_pas_de_la_source_et_une_heure_inconnue_les_coupe)                                          \
     X(le_grain_suit_l_ecart_au_debut_de_la_serie)                                                                      \

@@ -435,7 +435,6 @@ constexpr Trame petite_trame() {
     t.hauteur = 40;
     t.echelle_pm = 145; // 40 / 276
     t.h_soleil = 30;
-    t.rayon_disque = 3;
     t.epaisseur_courbe_16 = 20;
     t.centre_nappe[HAUT] = 8;
     t.centre_nappe[MOYEN] = 16;
@@ -446,7 +445,7 @@ constexpr Trame petite_trame() {
     return t;
 }
 
-constexpr int le_ciel_de_nuit_est_sombre_et_celui_de_midi_est_bleu_avec_un_disque_dore() {
+constexpr int le_ciel_de_nuit_est_sombre_et_celui_de_midi_est_bleu() {
     Banc b(24); // 24 heures à partir de minuit : 2 px par heure
     b.composer();
     Image im;
@@ -455,10 +454,7 @@ constexpr int le_ciel_de_nuit_est_sombre_et_celui_de_midi_est_bleu_avec_un_disqu
     VERIFIER(luminosite(im.en(2, 20)) < 200);
     VERIFIER(luminosite(im.en(25, 3)) > luminosite(im.en(2, 20)) + 100);
     VERIFIER(bleu5(im.en(25, 3)) * 8 > rouge5(im.en(25, 3)) * 8); // le ciel de jour tire sur le bleu
-    // le disque du soleil à midi : or (rouge et vert hauts, bleu bas), au sommet de la courbe : 40 - 30 = 10 px de haut
-    const std::uint16_t d = im.en(25, 10);
-    VERIFIER(rouge5(d) >= 28 && vert6(d) >= 44 && bleu5(d) <= 14);
-    // la même colonne, loin du disque et de la courbe, n'a pas d'or
+    // au-dessus de la courbe (à 40 - 30 = 10 px du haut), pas d'or : plus de disque au sommet (ADR-0040)
     VERIFIER(rouge5(im.en(25, 2)) < 24 || bleu5(im.en(25, 2)) > 14);
     return 0;
 }
@@ -777,7 +773,7 @@ constexpr int la_nuit_noire_laisse_vingt_quatre_minutes_autour_du_lever_et_du_co
     return 0;
 }
 
-// ---- le tampon : la courbe, le disque, le tramage, le pas de ligne ----------------------------------------------------------------
+// ---- le tampon : la courbe, la lumière, le tramage, le pas de ligne ----------------------------------------------------------------
 
 constexpr bool proche_de(std::uint16_t v, std::uint32_t rgb, int tolerance) {
     const int r = static_cast<int>((rgb >> 16) & 255U);
@@ -812,14 +808,80 @@ constexpr int la_courbe_du_soleil_est_opaque_en_son_centre() {
     return 0;
 }
 
-constexpr int le_disque_est_centre_sur_le_sommet_de_la_courbe() {
+// La lumière prévue est une aire d'or SOUS la courbe du soleil, de hauteur « part de soleil x hauteur de la courbe » (ADR-0040). Au grand
+// soleil (la lumière mesurée dépasse le ciel clair), elle remplit l'arc ; au-dessus de la courbe et la nuit, rien ne change.
+constexpr int au_grand_soleil_la_lumiere_remplit_l_arc() {
+    Banc sans(24), avec(24);
+    for (int i = 0; i < 24; ++i) {
+        avec.p.heures[i].lumiere_wm2 = 1999;
+    }
+    sans.composer();
+    avec.composer();
+    VERIFIER(avec.c.h[12].soleil_pm == 1000 &&
+             sans.c.h[12].soleil_pm == 1000); // la même courbe d'or : seule l'aire change
+    Image a, b;
+    dessiner(sans.c, petite_trame(), a.px, 48);
+    dessiner(avec.c, petite_trame(), b.px, 48);
+    // à midi, sous la courbe (à 10 px du haut) : de l'or, plus de rouge que le ciel ; jusqu'en bas
+    VERIFIER(rouge5(b.en(25, 20)) > rouge5(a.en(25, 20)) + 4);
+    VERIFIER(rouge5(b.en(25, 38)) > rouge5(a.en(25, 38)));
+    // au-dessus de la courbe et la nuit : rien de changé
+    VERIFIER(b.en(25, 3) == a.en(25, 3));
+    VERIFIER(b.en(2, 30) == a.en(2, 30));
+    return 0;
+}
+
+// À moitié de soleil, l'aire monte à mi-hauteur de la courbe : à midi la courbe est à 30 px de l'horizon, l'aire à 15 px (25 px du haut).
+constexpr int la_moitie_du_soleil_remplit_la_moitie_de_l_arc() {
     Banc b(24);
     b.composer();
-    Image im;
+    for (int i = 0; i < 24; ++i) {
+        b.c.h[i].soleil_pm = 500;
+    }
+    Image ref, im;
+    dessiner(b.c, petite_trame(), ref.px, 48); // la même courbe, sans lumière connue : sans aire
+    for (int i = 0; i < 24; ++i) {
+        b.c.h[i].lumiere_wm2 = 100;
+    }
     dessiner(b.c, petite_trame(), im.px, 48);
-    // le centre est à 40 - 30 = 10 px du haut, le rayon est de 3 px : le pixel de la ligne 8 touche le haut du disque, or franc ;
-    // un disque trop bas (de 2 px) ne l'atteindrait pas
-    VERIFIER(proche_de(im.en(25, 8), kPalette.soleil_or, 12));
+    VERIFIER(im.en(25, 20) == ref.en(25, 20));                // entre la courbe et le haut de l'aire : le ciel
+    VERIFIER(rouge5(im.en(25, 30)) > rouge5(ref.en(25, 30))); // dans l'aire : de l'or
+    return 0;
+}
+
+// Une lumière inconnue ne devient jamais une aire : la part de soleil que le composeur déduit alors des nuages (ici 1000 ‰, ciel dégagé)
+// colore la courbe, rien de plus. Sous la courbe, le ciel est celui d'une trame sans soleil.
+constexpr int une_lumiere_inconnue_ne_devient_jamais_une_aire() {
+    Banc b(24); // la lumière du banc est inconnue
+    b.composer();
+    VERIFIER(b.c.h[12].lumiere_wm2 < 0 && b.c.h[12].soleil_pm == 1000);
+    Trame sans_soleil = petite_trame();
+    sans_soleil.soleil = false;
+    Image avec_courbe, sans_courbe;
+    dessiner(b.c, petite_trame(), avec_courbe.px, 48);
+    dessiner(b.c, sans_soleil, sans_courbe.px, 48);
+    VERIFIER(avec_courbe.en(25, 20) == sans_courbe.en(25, 20));
+    VERIFIER(avec_courbe.en(25, 30) == sans_courbe.en(25, 30));
+    return 0;
+}
+
+// La part de l'aire entre deux heures : de l'une à l'autre si les deux lumières sont connues ; une heure connue à côté d'une inconnue tient
+// sa moitié de l'intervalle ; sinon inconnue (-1).
+constexpr int la_part_de_l_aire_ne_vient_que_des_heures_dont_la_lumiere_est_connue() {
+    Banc b(24);
+    b.composer();
+    b.c.h[10].lumiere_wm2 = 100;
+    b.c.h[10].soleil_pm = 200;
+    b.c.h[11].lumiere_wm2 = 100;
+    b.c.h[11].soleil_pm = 600;
+    VERIFIER(b.c.h[9].lumiere_wm2 < 0 && b.c.h[12].lumiere_wm2 < 0); // le banc : inconnues autour
+    const std::int64_t centre10 = b.c.debut_s + 10 * 3600 + 1800;
+    VERIFIER(detail::part_lumiere_pm(b.c, centre10) == 200);
+    VERIFIER(detail::part_lumiere_pm(b.c, centre10 + 1800) == 400);        // à mi-chemin de 10 h et 11 h
+    VERIFIER(detail::part_lumiere_pm(b.c, centre10 + 3600 + 1700) == 600); // la moitié de 11 h vers 12 h
+    VERIFIER(detail::part_lumiere_pm(b.c, centre10 + 3600 + 1900) == -1);  // l'autre moitié : celle de 12 h, inconnue
+    VERIFIER(detail::part_lumiere_pm(b.c, centre10 - 1700) == 200);        // la moitié de 10 h vers 9 h
+    VERIFIER(detail::part_lumiere_pm(b.c, centre10 - 1900) == -1);         // celle de 9 h, inconnue
     return 0;
 }
 
@@ -1012,7 +1074,7 @@ constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
     X(le_creux_de_nuit_va_du_coucher_au_lever_en_passant_par_son_point_bas)                                            \
     X(le_creux_d_une_fenetre_qui_part_ou_finit_de_nuit_a_ses_deux_bouts)                                               \
     X(en_nuit_polaire_le_creux_est_au_plus_bas_toute_la_journee)                                                       \
-    X(le_ciel_de_nuit_est_sombre_et_celui_de_midi_est_bleu_avec_un_disque_dore)                                        \
+    X(le_ciel_de_nuit_est_sombre_et_celui_de_midi_est_bleu)                                                            \
     X(le_tampon_est_trame_donc_un_degrade_ne_fait_pas_de_bandes)                                                       \
     X(une_nappe_pleine_est_claire_et_une_couverture_inconnue_ne_dessine_rien)                                          \
     X(la_nappe_est_plus_fine_quand_la_couverture_baisse)                                                               \
@@ -1028,7 +1090,10 @@ constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
     X(le_crepuscule_monte_sur_quarante_deux_minutes_de_chaque_cote_du_lever)                                           \
     X(la_nuit_noire_laisse_vingt_quatre_minutes_autour_du_lever_et_du_coucher)                                         \
     X(la_courbe_du_soleil_est_opaque_en_son_centre)                                                                    \
-    X(le_disque_est_centre_sur_le_sommet_de_la_courbe)                                                                 \
+    X(au_grand_soleil_la_lumiere_remplit_l_arc)                                                                        \
+    X(la_moitie_du_soleil_remplit_la_moitie_de_l_arc)                                                                  \
+    X(une_lumiere_inconnue_ne_devient_jamais_une_aire)                                                                 \
+    X(la_part_de_l_aire_ne_vient_que_des_heures_dont_la_lumiere_est_connue)                                            \
     X(le_tramage_alterne_les_deux_niveaux_de_chaque_canal)                                                             \
     X(un_pas_de_ligne_trop_court_est_refuse)                                                                           \
     X(les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere)                                                       \

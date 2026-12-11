@@ -16,6 +16,8 @@
 
 - **Statut** : **proposée**, écrite le 10/12/2026 d'après l'esquisse F1 retenue par Axel le même jour (`brouillons/meridien-refonte/ciel-frises`,
   `fenetreJour(…, 'F1')`, dépôt 00ProjetTab, hors de ce dépôt).
+- *Note du 11/12/2026* : le disque du soleil et la lumière dessinée à part en bas sont remplacés par la lumière prévue dans
+  l'arc du soleil ([ADR-0040](0040-la-lumiere-dans-l-arc-du-soleil.md)).
 - **Vu sur** : rendus du banc PC (`tools\rendre.ps1`, LVGL 9.5.0) le 10/12/2026, 1024x600 et 1280x720, en français, anglais, allemand et
   turc, sur les vraies réponses de Vigie de `test/host/donnees/` (Lorient reçue le 10/12/2026 à 12:29 UTC, Strasbourg et Fort-de-France
   le 09/12/2026 vers 16:41 UTC) : scène `jour` (aujourd'hui, samedi 12, vendredi 18 à Lorient ; samedi 12 à Strasbourg et à
