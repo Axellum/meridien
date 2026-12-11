@@ -59,6 +59,9 @@ target_sources(${COMPONENT_LIB} PRIVATE "ui_ciel72.cpp" "ui_ciel72_ouvrir.cpp")
 # Page "14 jours" (ADR-0034) : quatorze colonnes de jours pleine page, les briques de la frise des jours (ui_frises.cpp). ui_jours14.cpp
 # est du LVGL pur (rendu aussi sur le PC) ; ui_jours14_ouvrir.cpp est la colle de l'appareil. L'accueil l'ouvre au toucher de la frise des jours.
 target_sources(${COMPONENT_LIB} PRIVATE "ui_jours14.cpp" "ui_jours14_ouvrir.cpp")
+# Ce qu'on dessine sous le nuage des frises sans icones (ADR-0037) : gouttes, flocons, grains, eclair, brouillard. LVGL pur (rendu aussi sur
+# le PC) ; les regles sont dans le noyau pur (ecran/visuel_sous_nuage.hpp). Aucune frise ne l'appelle encore : la brique est livree avant elles.
+target_sources(${COMPONENT_LIB} PRIVATE "ui_sous_nuage.cpp")
 # Mesure du glisse des frises sur la carte (commande serie "frises") : colle de l'appareil, pas compilee par le banc du PC.
 target_sources(${COMPONENT_LIB} PRIVATE "mesure_frises.cpp")
 # Alertes officielles de Vigie (session alertes-vigie) : client reseau, etat partage, reglages. Meme raison : target_sources() et non la
