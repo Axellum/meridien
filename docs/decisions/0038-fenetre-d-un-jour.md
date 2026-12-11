@@ -10,8 +10,8 @@
 > 6-hour steps is never drawn as hourly, and the window says so. What falls under the cloud (drops, drizzle, flakes, hail, fog dashes,
 > lightning) is drawn with the common brick of ADR-0037 (added on 11/12/2026): one sign per source step, from the weather code of the
 > hour and the rain of the step; AROME-PI's quarter hours replace the hour where they exist (France, the next 5 to 6 hours); the
-> lightning once per step; a **day's** code (Vigie without `code_hourly`, beyond 72 h) only gives the kind of a measured rain (drizzle,
-> snow), never fog, a storm or hail. The composition of the day is in the pure core (`ecran/visuel_jour.hpp`, tested on real Vigie
+> lightning once per step; a **day's** code (Vigie without `code_hourly`, beyond 72 h) is never read. Same rules as the friezes of home
+> screen B (ADR-0039): a day has the same signs in its column and in its window. The composition of the day is in the pure core (`ecran/visuel_jour.hpp`, tested on real Vigie
 > answers). Status: **proposed**; seen on PC renders only, not on a board.
 
 - **Statut** : **proposée**, écrite le 10/12/2026 d'après l'esquisse F1 retenue par Axel le même jour (`brouillons/meridien-refonte/ciel-frises`,
@@ -25,8 +25,8 @@
   `jours-ouverte`, qui montre désormais la fenêtre ; la page 14 jours atteinte par « Les 14 jours › » est celle d'avant. **Aucune carte** :
   le toucher sur la vraie 7B reste à essayer après un flash demandé par Axel.
 - **Vu sur** (ce qui tombe sous le nuage, 11/12/2026) : rendus du banc PC, scène `jour`, fr, 1024x600 et 1280x720 : Strasbourg aujourd'hui
-  (mercredi 9, pluie et bruine d'AROME-PI au quart d'heure de 17 h 30 à 23 h), Strasbourg samedi 19 (par 6 h, flocons du code du jour 85),
-  Lorient vendredi 18 (par 6 h, bruine du code du jour 53), Lorient samedi 12 (bruine des heures de 0 h, 1 h et 20 h) ; et, en rendu
+  (mercredi 9, pluie et bruine d'AROME-PI au quart d'heure de 17 h 30 à 23 h), Strasbourg samedi 19 et Lorient vendredi 18 (par 6 h,
+  la pluie de chaque pas, le code du jour non lu), Lorient samedi 12 (bruine des heures de 0 h, 1 h et 20 h) ; et, en rendu
   local, une vraie réponse de Lorient avec `code_hourly` (point « Ce qui reste »). **Aucune carte.**
 
 ## Contexte
@@ -94,16 +94,18 @@ Deux difficultés propres aux jours lointains :
 7. **Ce qui tombe sous le nuage** (ajouté le 11/12/2026, après la fusion du lot des données) : gouttes, bruine, flocons, grêle, brouillard
    et éclair, **avec la brique commune** de l'ADR-0037 (`sous_nuage::classer` pour les règles, `sous_nuage_ui::dessiner` pour les formes
    et les couleurs du thème), jamais d'autres règles. Le noyau (`jour::composer`) donne :
-   - **un signe par pas de la source** (`Bloc::signe`) : le type de temps de la première heure du pas (`serie_code`, sinon le code de
-     `hourly` quand la source n'a pas de série des codes, comme le repli d'Open-Meteo) et la pluie moyenne du pas. Au grain de 3 ou
-     6 heures, un seul signe pour le pas entier, jamais heure par heure ;
-   - **le code d'un jour** (`serie_code_source` = `HeuresPuisJour`, au-delà de `serie_code_horaire_nb` : une Vigie sans `code_hourly`) ne
-     place rien dans le temps : il ne donne que le **genre** d'une pluie mesurée (bruine, neige ; la pluie sinon), à l'intensité de la
-     pluie ; jamais un brouillard, un orage, une grêle, ni un signe sur un pas sec. Un jour « averses de neige » dessine des flocons sous
-     ses pas mouillés, pas sur toute la journée ;
+   - **un signe par pas de la source** (`Bloc::signe`) : le type de temps de la première heure du pas (le code de `hourly`, puis
+     `serie_code` : `code_hourly`, ou le repli de Vigie dans ses 72 premières heures) et la pluie moyenne du pas. Au grain de 3 ou
+     6 heures, un seul signe pour le pas entier, jamais heure par heure. Le code de l'heure se lit par **`sous_nuage::code_heure`**
+     (`visuel_sous_nuage.hpp`, testée par `test_visuel_sous_nuage.cpp`) : la seule lecture, partagée avec les frises B (ADR-0039) ;
+   - **le code d'un jour n'est jamais lu** (`serie_code_source` = `HeuresPuisJour`, au-delà de `serie_code_horaire_nb` : une Vigie sans
+     `code_hourly`) : il ne dit pas ce qui tombe à une heure donnée (ADR-0037) ; la pluie du pas se dessine seule (des gouttes à son
+     intensité, rien sur un pas sec). Une première version en tirait le genre (de la neige sous chaque pas mouillé d'un jour « averses de
+     neige ») : retirée avant la fusion pour que la fenêtre et la frise des jours (ADR-0039) disent la même chose d'un même jour ;
    - **les quarts d'heure d'AROME-PI** (France, les 5 à 6 prochaines heures, `sous_nuage::creneau_de_quart` avec le code de l'heure qui les
      contient) remplacent l'heure là où ils existent : une tranche par quart d'heure (« aucun » veut dire rien, même si l'heure dit
-     pluie) ; la part d'un pas que les quarts ne couvrent pas garde le signe du pas (`Jour::tranches`, dans l'ordre du temps) ;
+     pluie) ; un quart dont ni la pluie ni le genre ne sont connus garde le signe du pas (jamais un trou inventé dans une pluie connue) ;
+     la part d'un pas que les quarts ne couvrent pas garde le signe du pas (`Jour::tranches`, dans l'ordre du temps) ;
    - **l'éclair une fois par pas** (le code de l'heure le dit ; AROME-PI ne dit pas l'orage) : jamais quatre par heure.
 
    Le dessin suit l'esquisse F1 : la pluie, la neige et la grêle entre la nappe basse et les barres de pluie (`y_haut + 132` à
@@ -142,7 +144,7 @@ de `sur_toucher` passe de 48 à 112 o (le calcul du jour touché, mis en ligne p
 - Le lot des données (ADR-0037) est branché depuis le 11/12/2026 (point 7) ; la colonne touchée vient des frises B (point 1).
 - `code_hourly` est servi par l'instance publique de Vigie depuis le 10/12/2026 au soir (vigie-api `7f75526`), mais
   aucune capture de `test/host/donnees/` ne l'a (elles sont plus anciennes) : les tests du noyau le vérifient sur des prévisions
-  fabriquées (`le_code_d_un_jour_ne_dit_que_le_genre_d_une_pluie_mesuree`), et une vraie réponse de Lorient qui le porte (reçue le
+  fabriquées (`le_code_d_un_jour_n_est_jamais_lu`), et une vraie réponse de Lorient qui le porte (reçue le
   10/12/2026 à 18:14 UTC, 335 heures, aucune nulle) n'a été vue qu'en rendu local, non versé au dépôt : samedi 12 heure par heure
   (bruine à 2 h, pluie à 3 h, bruine à 4 h et 8 h), lundi 14 par 3 h, mercredi 16 et samedi 19 par 6 h (bruine, bruine dense), chaque
   pas avec son propre code. Une recapture des réponses de test le versera aux tests (elle change tous les attendus de Lorient).

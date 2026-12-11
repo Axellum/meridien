@@ -22,11 +22,12 @@
 //     s'arrête) ceux du jour de la source, sans heure. Même chose pour le vent le plus fort, ses rafales et son heure.
 //   - CE QUI TOMBE, SOUS LE NUAGE (gouttes, bruine, flocons, grêle, brouillard, éclair) : les règles de la brique commune
 //     (visuel_sous_nuage.hpp, ADR-0037), jamais d'autres. Un signe par pas de la source (le bloc de pluie : une heure au grain horaire, 3
-//     ou 6 heures au-delà), d'après le type de temps de l'heure (`serie_code`, sinon le code de `hourly`) et la pluie du pas. Là où
-//     AROME-PI donne ses quarts d'heure (France, les 5 à 6 prochaines heures), le quart d'heure remplace l'heure : un signe par quart.
-//     L'éclair est posé une fois par pas (le code de l'heure le dit ; AROME-PI ne dit pas l'orage). Le code d'un JOUR (le repli d'une
-//     Vigie sans `code_hourly`, au-delà de 72 h) ne place rien dans le temps : il ne dit que le genre (bruine, neige) d'une pluie mesurée,
-//     jamais un brouillard, un orage, une grêle ni une intensité.
+//     ou 6 heures au-delà), d'après le type de temps de l'heure (le code de `hourly`, sinon `serie_code`) et la pluie du pas. Là où
+//     AROME-PI donne ses quarts d'heure (France, les 5 à 6 prochaines heures), le quart d'heure remplace l'heure : un signe par quart ;
+//     un quart dont ni la pluie ni le genre ne sont connus garde le signe du pas. L'éclair est posé une fois par pas (le code de l'heure
+//     le dit ; AROME-PI ne dit pas l'orage). Le code d'un JOUR (le repli d'une Vigie sans `code_hourly`, au-delà de 72 h) n'est jamais
+//     lu : il ne dit pas ce qui tombe à une heure donnée (ADR-0037) ; la pluie du pas se dessine seule. Mêmes règles que les frises B
+//     (ciel_frises.hpp, ADR-0039) : un même jour a les mêmes signes dans sa colonne et dans sa fenêtre.
 #pragma once
 
 #include <cstddef>
@@ -247,45 +248,26 @@ constexpr visuel::HeureFrise heure_du_jour(const visuel::Previsions &p, std::int
     return h;
 }
 
-// Le type de temps (code WMO 0..99, ou INCONNU) de l'heure qui commence à `t` : `serie_code` d'abord (14 jours), le code de `hourly`
-// sinon (une source sans série des codes : le repli d'Open-Meteo, MET Norway). `du_jour` : ce n'est que le code du JOUR (le repli
-// d'une Vigie sans `code_hourly`, au-delà des heures de `hourly`), qui ne dit pas ce qui tombe à cette heure-là.
-struct CodeHeure {
-    int code = INCONNU;
-    bool du_jour = false;
-};
-
-constexpr CodeHeure code_de_l_heure(const visuel::Previsions &p, std::int64_t t) noexcept {
-    CodeHeure c;
-    if (p.serie_code_nb > 0 && t >= p.serie_code_debut_s) {
-        const std::int64_t k = (t - p.serie_code_debut_s) / HEURE_S;
-        if (k < p.serie_code_nb && k < visuel::PREV_SERIE_MAX && p.serie_code[k] <= 99) { // CODE_INCONNU vaut 255
-            c.code = p.serie_code[k];
-            c.du_jour = p.serie_code_source == visuel::SourceSerieCode::HeuresPuisJour && k >= p.serie_code_horaire_nb;
-            return c;
-        }
-    }
-    const int hh = indice_heure(p, t);
-    c.code = hh >= 0 ? sous_nuage::code_ou_inconnu(p.heures[hh].code) : INCONNU;
-    return c;
+// Ce qui tombe pendant un pas de la source : la brique commune (`sous_nuage::classer`) sur le code de sa première heure
+// (`sous_nuage::code_heure`, la lecture partagée avec les frises : `hourly`, puis `serie_code`, jamais le code d'un jour ; les heures
+// d'un même pas portent le même code) et la pluie moyenne du pas.
+constexpr sous_nuage::Signe signe_du_pas(int code, int pluie_cent) noexcept {
+    sous_nuage::Creneau e;
+    e.code = code;
+    e.pluie_cent_mm_h = pluie_cent;
+    return sous_nuage::classer(e);
 }
 
-// Ce qui tombe pendant un pas de la source : la brique commune (`sous_nuage::classer`) sur le code de sa première heure (les heures d'un
-// même pas portent le même code) et la pluie moyenne du pas. Le code d'un jour ne dit que le genre d'une pluie mesurée.
-constexpr sous_nuage::Signe signe_du_pas(const CodeHeure &c, int pluie_cent) noexcept {
-    sous_nuage::Creneau e;
-    e.pluie_cent_mm_h = pluie_cent;
-    if (!c.du_jour) {
-        e.code = c.code;
-        return sous_nuage::classer(e);
+// Le signe du pas qui contient l'instant `t` (vide si aucun pas de pluie ne le contient).
+constexpr sous_nuage::Signe signe_a(const Jour &j, std::int64_t t) noexcept {
+    for (int k = 0; k < j.nb_blocs; ++k) {
+        const Bloc &b = j.blocs[k];
+        if (t >= j.debut_s + static_cast<std::int64_t>(b.debut) * HEURE_S &&
+            t < j.debut_s + static_cast<std::int64_t>(b.fin) * HEURE_S) {
+            return b.signe;
+        }
     }
-    sous_nuage::Signe s = sous_nuage::classer(e); // la pluie seule : de la pluie, ou rien
-    const sous_nuage::Precip genre = sous_nuage::par_code(c.code).precip;
-    if (s.precip == sous_nuage::Precip::Pluie &&
-        (genre == sous_nuage::Precip::Bruine || genre == sous_nuage::Precip::Neige)) {
-        s.precip = genre;
-    }
-    return s;
+    return {};
 }
 
 constexpr bool heure_connue(const visuel::HeureFrise &h) noexcept {
@@ -341,12 +323,13 @@ constexpr void poser_tranche(Jour &j, std::int64_t debut_s, std::int64_t fin_s, 
 }
 
 // Le signe de chaque bloc, puis les tranches : les blocs avant les quarts d'heure d'AROME-PI, les quarts d'heure (bornés au jour), les
-// blocs après eux. Un bloc que les quarts d'heure couvrent en partie ne garde que la part qu'ils ne couvrent pas.
+// blocs après eux. Un bloc que les quarts d'heure couvrent en partie ne garde que la part qu'ils ne couvrent pas. Un quart dont ni la
+// pluie ni le genre ne sont connus garde le signe du pas qui le contient (jamais un trou inventé dans une pluie connue).
 constexpr void ranger_tranches(const visuel::Previsions &p, Jour &j) noexcept {
     for (int k = 0; k < j.nb_blocs; ++k) {
         Bloc &b = j.blocs[k];
-        b.signe =
-            signe_du_pas(code_de_l_heure(p, j.debut_s + static_cast<std::int64_t>(b.debut) * HEURE_S), b.pluie_cent);
+        b.signe = signe_du_pas(sous_nuage::code_heure(p, j.debut_s + static_cast<std::int64_t>(b.debut) * HEURE_S),
+                               b.pluie_cent);
     }
     j.nb_tranches = 0;
     j.nb_quarts = 0;
@@ -377,11 +360,16 @@ constexpr void ranger_tranches(const visuel::Previsions &p, Jour &j) noexcept {
                 continue;
             }
             ++j.nb_quarts;
+            const std::int64_t a = debut > j.debut_s ? debut : j.debut_s;
+            const std::int64_t z = fin < j.fin_s ? fin : j.fin_s;
+            const visuel::PasAromePi &q = p.aromepi[k];
+            if (q.pluie_cent_mm == visuel::INCONNU_DIX && q.genre == visuel::GenreAromePi::Inconnu) {
+                poser_tranche(j, a, z, signe_a(j, a), false);
+                continue;
+            }
             // le code de l'heure (UTC, celle des séries) qui contient le quart d'heure : son brouillard reste celui de l'heure
-            const CodeHeure c = code_de_l_heure(p, debut - debut % HEURE_S);
-            const sous_nuage::Signe s =
-                sous_nuage::classer(sous_nuage::creneau_de_quart(p.aromepi[k], c.du_jour ? INCONNU : c.code));
-            poser_tranche(j, debut > j.debut_s ? debut : j.debut_s, fin < j.fin_s ? fin : j.fin_s, s, true);
+            const int code = sous_nuage::code_heure(p, debut);
+            poser_tranche(j, a, z, sous_nuage::classer(sous_nuage::creneau_de_quart(q, code)), true);
         }
     }
     for (int k = 0; k < j.nb_blocs; ++k) {

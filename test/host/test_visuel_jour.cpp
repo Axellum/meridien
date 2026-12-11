@@ -508,11 +508,20 @@ constexpr int un_signe_par_pas_d_apres_le_code_de_l_heure_et_sa_pluie() {
     h.p.heures[5].code = 71;
     const Jour m = composer_faux(h.p, PARIS);
     VERIFIER(m.blocs[5].signe == signe(sn::Precip::Neige, 1) && m.blocs[4].signe.vide() && m.nb_tranches == 1);
+    // Les deux : le code de `hourly` d'abord (comme les frises B), la série des codes pour une heure qu'il ne connaît pas.
+    poser_codes(h.p, 3, visuel::SourceSerieCode::CodeHourly, 72);
+    h.p.serie_code[5] = 3;  // `hourly` dit 71 : la neige
+    h.p.serie_code[7] = 71; // `hourly` ne connaît pas 7 h : la série
+    h.p.heures[7].code = INCONNU;
+    const Jour n = composer_faux(h.p, PARIS);
+    VERIFIER(n.blocs[5].signe == signe(sn::Precip::Neige, 1) && n.blocs[7].signe == signe(sn::Precip::Neige, 1) &&
+             n.nb_tranches == 2);
     return 0;
 }
 
-constexpr int le_code_d_un_jour_ne_dit_que_le_genre_d_une_pluie_mesuree() {
-    // Au-delà des 72 heures de `hourly`, une Vigie sans `code_hourly` ne donne que le code du JOUR : il ne place rien dans le temps.
+constexpr int le_code_d_un_jour_n_est_jamais_lu() {
+    // Au-delà des 72 heures de `hourly`, une Vigie sans `code_hourly` ne donne que le code du JOUR : il ne dit pas ce qui tombe à une
+    // heure donnée (ADR-0037). La pluie du pas se dessine seule, comme dans les frises B.
     constexpr std::int64_t MINUIT = MINUIT_10_PARIS + 7 * 86400;
     Fausses f(MINUIT, MINUIT - 150 * 3600);
     for (int i = 0; i < 13; ++i) {
@@ -521,12 +530,11 @@ constexpr int le_code_d_un_jour_ne_dit_que_le_genre_d_une_pluie_mesuree() {
     poser_codes(f.p, 85, visuel::SourceSerieCode::HeuresPuisJour, 72); // averses de neige, le code du jour
     const Jour j = composer_faux(f.p, PARIS);
     VERIFIER(j.nb_blocs == 5);
-    VERIFIER(j.blocs[0].signe == signe(sn::Precip::Neige, 1) && j.blocs[1].signe == signe(sn::Precip::Neige, 1));
-    VERIFIER(j.blocs[2].signe ==
-             signe(sn::Precip::Neige, 2)); // l'intensité est celle de la pluie (0,5 mm/h), pas celle du code
-    VERIFIER(j.blocs[3].signe.vide() && j.nb_tranches == 3); // un pas sec reste sec, même un jour « averses de neige »
+    VERIFIER(j.blocs[0].signe == signe(sn::Precip::Pluie, 1) && j.blocs[1].signe == signe(sn::Precip::Pluie, 1));
+    VERIFIER(j.blocs[2].signe == signe(sn::Precip::Pluie, 2));         // 0,5 mm/h
+    VERIFIER(j.blocs[3].signe.vide() && j.nb_tranches == 3);           // un pas sec reste sec
     poser_codes(f.p, 53, visuel::SourceSerieCode::HeuresPuisJour, 72); // bruine
-    VERIFIER(composer_faux(f.p, PARIS).blocs[2].signe == signe(sn::Precip::Bruine, 2));
+    VERIFIER(composer_faux(f.p, PARIS).blocs[2].signe == signe(sn::Precip::Pluie, 2));
     poser_codes(f.p, 95, visuel::SourceSerieCode::HeuresPuisJour,
                 72); // orage : jamais un éclair sur chaque pas du jour
     VERIFIER(composer_faux(f.p, PARIS).blocs[2].signe == signe(sn::Precip::Pluie, 2));
@@ -534,9 +542,11 @@ constexpr int le_code_d_un_jour_ne_dit_que_le_genre_d_une_pluie_mesuree() {
                 72); // brouillard : pas de brouillard toute la journée
     const Jour b = composer_faux(f.p, PARIS);
     VERIFIER(b.blocs[2].signe == signe(sn::Precip::Pluie, 2) && b.blocs[3].signe.vide());
-    // Le même code, vraiment horaire (`code_hourly`), se dessine : l'éclair, et l'intensité du code.
+    // Le même code, vraiment horaire (`code_hourly`), se dessine : l'éclair, l'intensité du code, la neige.
     poser_codes(f.p, 95, visuel::SourceSerieCode::CodeHourly, 72);
     VERIFIER(composer_faux(f.p, PARIS).blocs[3].signe == signe(sn::Precip::Pluie, 2, 0, true));
+    poser_codes(f.p, 85, visuel::SourceSerieCode::CodeHourly, 72);
+    VERIFIER(composer_faux(f.p, PARIS).blocs[0].signe.precip == sn::Precip::Neige);
     // Le repli dans ses 72 premières heures : le code de chaque heure de `hourly`, horaire.
     poser_codes(f.p, 95, visuel::SourceSerieCode::HeuresPuisJour, 336);
     VERIFIER(composer_faux(f.p, PARIS).blocs[3].signe == signe(sn::Precip::Pluie, 2, 0, true));
@@ -576,9 +586,11 @@ constexpr int les_quarts_d_heure_d_arome_pi_remplacent_l_heure() {
     VERIFIER(tranche_est(j.tranches[0], 600, 630, signe(sn::Precip::Pluie, 2), false)); // 10 h, jusqu'au premier quart
     // 10 h 30 : AROME-PI dit « aucun » : rien, même si l'heure dit pluie (pas de tranche) ; 10 h 45 : de la neige (0,4 mm/h).
     VERIFIER(tranche_est(j.tranches[1], 645, 660, signe(sn::Precip::Neige, 1), true));
-    // 11 h : rien ne tombe, visibilité de 150 m ; 11 h 15 : aucune réponse, le brouillard de l'heure.
+    // 11 h : rien ne tombe, visibilité de 150 m ; 11 h 15 : ni pluie ni genre connus : le signe de l'heure (sa pluie, son brouillard),
+    // jamais un trou inventé (comme les frises B).
     VERIFIER(tranche_est(j.tranches[2], 660, 675, signe(sn::Precip::Rien, 0, 2), true));
-    VERIFIER(tranche_est(j.tranches[3], 675, 690, signe(sn::Precip::Rien, 0, 1), true));
+    VERIFIER(j.blocs[11].signe == signe(sn::Precip::Pluie, 2, 1));
+    VERIFIER(tranche_est(j.tranches[3], 675, 690, j.blocs[11].signe, false));
     // 11 h 30 : la grêle l'emporte sur la pluie ; le brouillard de l'heure reste (la brique : le code le dit, la visibilité non).
     VERIFIER(tranche_est(j.tranches[4], 690, 705, signe(sn::Precip::Grele, 3, 1), true));
     VERIFIER(tranche_est(j.tranches[5], 705, 720, signe(sn::Precip::Rien, 0, 1), true));
@@ -618,8 +630,9 @@ constexpr int strasbourg_aujourd_hui_au_quart_d_heure() {
     return 0;
 }
 
-constexpr int un_jour_lointain_dit_le_genre_du_jour_sous_chaque_pas_mouille() {
-    // Lorient, vendredi 18 : le code du jour est 53 (bruine) ; chaque pas de 6 h mouillé a sa bruine, à l'intensité de sa pluie.
+constexpr int un_jour_lointain_ne_lit_pas_le_code_du_jour() {
+    // Lorient, vendredi 18 : le code du jour est 53 (bruine), mais il n'est pas celui d'une heure : chaque pas de 6 h mouillé a sa
+    // pluie, à l'intensité de sa pluie (les captures sont d'une Vigie sans `code_hourly`).
     const Banc b = composer_jour(PREV_LORIENT, LORIENT, 8, LORIENT.recu);
     const Jour &j = b.j;
     VERIFIER(PREV_LORIENT.serie_code_source == visuel::SourceSerieCode::HeuresPuisJour && j.nb_blocs == 5 &&
@@ -627,15 +640,14 @@ constexpr int un_jour_lointain_dit_le_genre_du_jour_sous_chaque_pas_mouille() {
     VERIFIER(j.nb_tranches == 5);
     constexpr int bornes[5][3] = {{0, 60, 1}, {60, 420, 1}, {420, 780, 2}, {780, 1140, 1}, {1140, 1440, 1}};
     for (int k = 0; k < 5; ++k) {
-        VERIFIER(j.blocs[k].signe == signe(sn::Precip::Bruine, bornes[k][2]));
-        VERIFIER(
-            tranche_est(j.tranches[k], bornes[k][0], bornes[k][1], signe(sn::Precip::Bruine, bornes[k][2]), false));
+        VERIFIER(j.blocs[k].signe == signe(sn::Precip::Pluie, bornes[k][2]));
+        VERIFIER(tranche_est(j.tranches[k], bornes[k][0], bornes[k][1], signe(sn::Precip::Pluie, bornes[k][2]), false));
     }
-    // Strasbourg, samedi 19 : le code du jour est 85 (averses de neige) : des flocons sous les pas mouillés, à l'intensité de leur pluie.
+    // Strasbourg, samedi 19 : le code du jour est 85 (averses de neige) : pas de flocons, la pluie de chaque pas mouillé.
     const Banc s = composer_jour(PREV_STRASBOURG, STRASBOURG, 10, STRASBOURG.recu);
     VERIFIER(s.j.jour_mois == 19 && s.j.grain_max == 6 && s.j.nb_tranches == 4 && s.j.blocs[0].signe.vide());
-    VERIFIER(tranche_est(s.j.tranches[0], 60, 420, signe(sn::Precip::Neige, 2), false));   // 0,9 mm/h
-    VERIFIER(tranche_est(s.j.tranches[2], 780, 1140, signe(sn::Precip::Neige, 1), false)); // 0,4 mm/h
+    VERIFIER(tranche_est(s.j.tranches[0], 60, 420, signe(sn::Precip::Pluie, 2), false));   // 0,9 mm/h
+    VERIFIER(tranche_est(s.j.tranches[2], 780, 1140, signe(sn::Precip::Pluie, 1), false)); // 0,4 mm/h
     // Lorient aujourd'hui : 19 quarts d'heure, rien ne tombe et la visibilité reste au-dessus de 1 km : aucun quart ne dessine.
     const Banc a = composer_jour(PREV_LORIENT, LORIENT, 0, LORIENT.recu);
     VERIFIER(a.j.nb_quarts == 19);
@@ -710,10 +722,10 @@ constexpr int le_passe_d_aujourd_hui_est_estompe_dans_le_tampon_du_ciel() {
     X(la_pluie_seche_dit_pas_de_pluie_ou_moins_d_un_demi_millimetre)                                                   \
     X(une_journee_plate_garde_cinq_degres_d_echelle)                                                                   \
     X(un_signe_par_pas_d_apres_le_code_de_l_heure_et_sa_pluie)                                                         \
-    X(le_code_d_un_jour_ne_dit_que_le_genre_d_une_pluie_mesuree)                                                       \
+    X(le_code_d_un_jour_n_est_jamais_lu)                                                                               \
     X(les_quarts_d_heure_d_arome_pi_remplacent_l_heure)                                                                \
     X(strasbourg_aujourd_hui_au_quart_d_heure)                                                                         \
-    X(un_jour_lointain_dit_le_genre_du_jour_sous_chaque_pas_mouille)                                                   \
+    X(un_jour_lointain_ne_lit_pas_le_code_du_jour)                                                                     \
     X(sans_previsions_sans_fuseau_ou_hors_des_jours_rien_n_est_compose)                                                \
     X(le_passe_d_aujourd_hui_est_estompe_dans_le_tampon_du_ciel)
 

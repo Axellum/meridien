@@ -238,6 +238,32 @@ constexpr Signe classer(const Creneau &e) noexcept {
 
 constexpr int code_ou_inconnu(int code) noexcept { return code >= 0 && code <= 99 ? code : INCONNU; }
 
+// Le type de temps (code WMO 0..99, ou INCONNU) de l'heure UTC qui contient `t`, pour dessiner ce qui tombe : le code de
+// `Previsions::heures` d'abord (72 h), puis `serie_code` (`code_hourly`, ou le repli de Vigie dans ses `serie_code_horaire_nb`
+// premières heures). Jamais le code d'un JOUR : au-delà de `serie_code_horaire_nb`, le repli `HeuresPuisJour` porte le code du jour
+// entier, qui ne dit pas ce qui tombe à cette heure-là (ADR-0037). La seule lecture du code de l'heure : la fenêtre d'un jour
+// (visuel_jour.hpp, ADR-0038) et les frises (ciel_frises.hpp, ADR-0039) s'en servent.
+constexpr int code_heure(const visuel::Previsions &p, std::int64_t t) noexcept {
+    const std::int64_t h = t - ((t % 3600) + 3600) % 3600; // l'heure UTC qui contient t
+    const int nb_heures = p.nb_heures < visuel::PREV_HEURES_MAX ? p.nb_heures : visuel::PREV_HEURES_MAX;
+    if (nb_heures > 0 && h >= p.heures[0].instant_s && (h - p.heures[0].instant_s) % 3600 == 0) {
+        const std::int64_t k = (h - p.heures[0].instant_s) / 3600;
+        if (k < nb_heures && p.heures[k].instant_s == h && code_ou_inconnu(p.heures[k].code) != INCONNU) {
+            return p.heures[k].code;
+        }
+    }
+    if (p.serie_code_source == visuel::SourceSerieCode::Aucune || h < p.serie_code_debut_s ||
+        (h - p.serie_code_debut_s) % 3600 != 0) {
+        return INCONNU;
+    }
+    const std::int64_t i = (h - p.serie_code_debut_s) / 3600;
+    const int nb = p.serie_code_nb < visuel::PREV_SERIE_MAX ? p.serie_code_nb : visuel::PREV_SERIE_MAX;
+    if (i >= nb || (p.serie_code_source == visuel::SourceSerieCode::HeuresPuisJour && i >= p.serie_code_horaire_nb)) {
+        return INCONNU;
+    }
+    return code_ou_inconnu(p.serie_code[i]); // CODE_INCONNU (255) : INCONNU
+}
+
 // Une heure de `Previsions::heures` (le code de l'heure et sa pluie).
 constexpr Creneau creneau_de_heure(const visuel::HeureFrise &h) noexcept {
     Creneau c;

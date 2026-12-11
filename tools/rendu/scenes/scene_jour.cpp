@@ -6,12 +6,12 @@
 // Variantes (le jour est choisi par son indice dans la réponse ; la scène vérifie sa date avant de l'ouvrir) :
 //   - « lorient-aujourdhui » : jeudi 10 décembre, reçu à 12:29 UTC (13 h 29 à Lorient) : le passé du jour estompé, connu heure par heure ;
 //   - « lorient-samedi-12 » : samedi 12 décembre, la série au grain horaire jusqu'au bout (3 h de pluie, un front l'après-midi) ;
-//   - « lorient-vendredi-18 » : vendredi 18 décembre, la série par pas de 6 h (pluie en blocs de 6 h, « prévision par 6 h ») ; le code du
-//     jour (53, bruine) met de la bruine sous chaque pas mouillé ;
+//   - « lorient-vendredi-18 » : vendredi 18 décembre, la série par pas de 6 h (pluie en blocs de 6 h, « prévision par 6 h ») ; des gouttes
+//     sous chaque pas mouillé (le code du jour, 53, n'est pas celui d'une heure : il n'est pas lu) ;
 //   - « strasbourg-aujourdhui » : mercredi 9 décembre, reçu à 16:41 UTC : la pluie et la bruine d'AROME-PI au quart d'heure, de 17 h 30
 //     à 23 h (ADR-0037) ;
 //   - « strasbourg-samedi-12 » : le jour où la série passe de 1 h à 3 h (« heure par heure jusqu'à 17h, puis par 3 h ») ;
-//   - « strasbourg-samedi-19 » : par pas de 6 h, le code du jour 85 (averses de neige) : des flocons sous chaque pas mouillé ;
+//   - « strasbourg-samedi-19 » : par pas de 6 h, un jour « averses de neige » (code du jour 85, non lu) : la pluie de chaque pas ;
 //   - « fort-de-france-samedi-12 » : AROME Outre-mer, un jour sans aucune heure (« pas de détail heure par heure ») ;
 //   - « lorient-14j » : « Les 14 jours › » touché du doigt dans la fenêtre d'aujourd'hui : la page « 14 jours » (ADR-0034) s'ouvre ;
 //   - « lorient-fermee » : la croix touchée du doigt : l'écran d'avant revient (le fond du banc) et la fenêtre est supprimée.
@@ -263,7 +263,8 @@ const Scene kScenes[] = {
      jour_de<STRASBOURG, 0, 9>},
     {"strasbourg-samedi-12", "Strasbourg : samedi 12 décembre, heure par heure puis par 3 h",
      jour_de<STRASBOURG, 3, 12>},
-    {"strasbourg-samedi-19", "Strasbourg : samedi 19 décembre, par 6 h, averses de neige (le code du jour)",
+    {"strasbourg-samedi-19",
+     "Strasbourg : samedi 19 décembre, par 6 h, la pluie de chaque pas (le code du jour n'est pas lu)",
      jour_de<STRASBOURG, 10, 19>},
     {"fort-de-france-samedi-12", "Fort-de-France : samedi 12 décembre, sans aucune heure",
      jour_de<FORT_DE_FRANCE, 3, 12>},
