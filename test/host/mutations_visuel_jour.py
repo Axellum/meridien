@@ -83,8 +83,8 @@ MUTATIONS_VISUEL_JOUR = [
     # --- ce qui tombe sous le nuage ---
     (J, "    e.code = code;\n", "",
      T, "un_signe_par_pas_d_apres_le_code_de_l_heure_et_sa_pluie", "le type de temps de l'heure est oublié : la pluie seule"),
-    (J, "signe_du_pas(sous_nuage::code_heure(p, j.debut_s + static_cast<std::int64_t>(b.debut) * HEURE_S), b.pluie_cent);",
-     "signe_du_pas(INCONNU, b.pluie_cent);",
+    (J, "b.signe = signe_du_pas(sous_nuage::code_heure(p, j.debut_s + static_cast<std::int64_t>(b.debut) * HEURE_S),",
+     "b.signe = signe_du_pas(INCONNU,",
      T, "un_signe_par_pas_d_apres_le_code_de_l_heure_et_sa_pluie", "le pas ne lit plus le type de temps de son heure"),
     (J, "const int code = sous_nuage::code_heure(p, debut);", "const int code = INCONNU;",
      T, "les_quarts_d_heure_d_arome_pi_remplacent_l_heure", "le quart d'heure perd le brouillard de son heure"),
