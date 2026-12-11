@@ -25,3 +25,8 @@ s-maxage=900`). Les `.inc` sont les mêmes octets en littéral brut C++ pour `#i
 `lieux_vigie_point.inc` sont écrits par le contrôle Python, jamais à la main. Une recapture change tous les attendus : les
 régénérer, puis relire l'écart avant de commiter. Les données gardent la licence du service qui les a produites
 ([THIRD_PARTY.md](../../../THIRD_PARTY.md)).
+
+## `short_term` et `code_hourly` (ADR-0037, 10/12/2026)
+
+- Lorient (19 pas) et Strasbourg (22 pas) ont `short_term` (AROME-PI, quarts d'heure, France) ; Oslo, Adélaïde et Fort-de-France l'ont à `null`. Les attendus (`attendu_vigie_point_*.inc`) portent ces pas, écrits par `controle_python_vigie_point.py` (jamais à la main).
+- **Aucune capture n'a `code_hourly`** (vigie-api ne le sert pas encore) : leur série de codes est le repli (code de chaque heure de `hourly`, puis code du jour). Le chemin `code_hourly` est testé sur une variante FABRIQUÉE de la capture de Lorient (un `code_hourly` inventé glissé dans la vraie réponse), dite telle dans `test_vigie_point.cpp`.

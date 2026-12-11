@@ -16,8 +16,8 @@
 // INCONNU_DIX (-32768), un pourcentage d'une série vaut PCT_INCONNU (255). Jamais 0 : un 0 est toujours une mesure (« pas de
 // pluie », « ciel clair », « nuit »). Instants : secondes UNIX UTC ; l'écran les passe en heure locale avec le fuseau du lieu.
 //
-// Taille : 8 472 octets sur le PC (static_assert en bas ; la couverture totale par heure du 09/12/2026 n'y change rien, la série
-// des températures du 10/12/2026 ajoute 672 octets). JAMAIS sur une pile ni en variable statique de RAM interne : en PSRAM, remplie et
+// Taille : voir le static_assert en bas (la couverture totale par heure du 09/12/2026 n'y change rien, la série des températures
+// du 10/12/2026 ajoute 672 octets, les pas d'AROME-PI et la série des types de temps du 10/12/2026 : ADR-0037). JAMAIS sur une pile ni en variable statique de RAM interne : en PSRAM, remplie et
 // lue dans la tâche LVGL (comme `MeteoDetail` dans ecran_principal.cpp), pas de copie par valeur.
 #pragma once
 
@@ -33,12 +33,70 @@ inline constexpr int PREV_JOURS_MAX =
     14; // `daily` de Vigie : 14 jours, le premier est aujourd'hui (jour local du lieu)
 inline constexpr int PREV_SERIE_MAX = 336; // `rain_hourly` / `sky_hourly` : 14 jours heure par heure
 inline constexpr int PREV_PROCHE_MAX = 12; // `rain_nowcast` : 12 pas de 5 min (PIAF) ou 4 pas de 15 min (modèles)
+inline constexpr int PREV_AROMEPI_MAX =
+    24; // `short_term.steps` : 6 h de pas de 15 min au plus (19 à 22 vus sur les captures)
 inline constexpr std::uint8_t PCT_INCONNU = 255;
+inline constexpr std::uint8_t CODE_INCONNU =
+    255; // `serie_code` : un code WMO va de 0 à 99, et 0 est « ciel clair » : jamais l'inconnu
 inline constexpr std::size_t PREV_SOURCE_MAX = 48; // octets, zéro final compris
 
 // D'où viennent les séries (la page « Sources » le dit ; l'accueil peut dire « radar » plutôt que « modèle » pour la pluie proche).
 enum class SourcePrevisions : std::uint8_t { Aucune = 0, Vigie = 1, OpenMeteo = 2, MetNo = 3, Nws = 4, Exemple = 5 };
 enum class SourcePluieProche : std::uint8_t { Aucune = 0, Radar = 1, Modele = 2 };
+
+// Le GRAIN RÉEL des sources au-delà de la première heure (ADR-0037). Une prévision qui vient d'un modèle en pas de 3 h ou de 6 h
+// n'est pas une prévision horaire, même si Vigie rend une valeur par heure (les nuages y sont interpolés, la pluie répartie à parts
+// égales sur le pas) : un écran qui la dessinerait comme si elle l'était mentirait sur sa précision. Mesuré le 10/12/2026 sur les
+// captures de Vigie (test/host/donnees/vigie_point_*.json, Lorient, Strasbourg, Oslo ; Adélaïde ne permet pas de conclure, Fort-de-France
+// n'a que 38 heures) : nuages, lumière, pluie et type de temps vraiment horaires jusqu'à ≈ +72 h après le début de la série ; ensuite
+// par pas de 3 h ; puis par pas de 6 h (la pluie en plateaux de 6 h alignés sur 0, 6, 12, 18 h UTC, les nuages en courbe lisse). Le
+// passage au pas de 6 h se voit entre +132 h et +144 h selon l'âge du calcul du modèle (les nuages sont lisses dès +132 h à Lorient,
+// +126 h à Strasbourg ; des plateaux de pluie de 3 h encore à +131 h) : on prend +144 h, la borne du modèle ; entre +132 h et
+// +144 h, la source est donc un peu plus grossière (6 h) que ce que la règle dit (3 h). Le passage au pas de 3 h se voit vers
+// +78 h à +84 h (le modèle est horaire jusqu'à +90 h de SON calcul, qui date de quelques heures) : on prend +72 h, du côté prudent.
+inline constexpr int GRAIN_1H_JUSQU_A_H = 72;  // heures depuis le début de la série : [0, 72) est horaire
+inline constexpr int GRAIN_3H_JUSQU_A_H = 144; // [72, 144) par pas de 3 h, [144, ...) par pas de 6 h
+
+// Le pas (1, 3 ou 6 heures) de la source de l'heure qui commence `heures_depuis_debut` heures après le début de la série
+// (`serie_debut_s`, l'heure en cours à la réception). Avant le début : 1 (on n'invente pas un grain plus grossier).
+constexpr int grain_source_h(int heures_depuis_debut) noexcept {
+    return heures_depuis_debut < GRAIN_1H_JUSQU_A_H ? 1 : (heures_depuis_debut < GRAIN_3H_JUSQU_A_H ? 3 : 6);
+}
+
+// Le genre de précipitation d'un pas de 15 min d'AROME-PI (`short_term.steps[].precipitation` de Vigie, vigie-api
+// app/collectors/meteofrance_shortterm.py : la table du diagnostic de type de précipitation de Météo-France). `Inconnu` vaut 0 : une
+// structure remise à zéro ne dit pas « il ne pleut pas », et une valeur que Vigie écrirait un jour sans que cette liste la connaisse
+// reste `Inconnu` (jamais devinée).
+enum class GenreAromePi : std::uint8_t {
+    Inconnu = 0,
+    Aucun,         // "none" : il ne précipite pas (une mesure, pas un inconnu)
+    Pluie,         // "rain"
+    Bruine,        // "drizzle"
+    Verglacante,   // "freezing" : pluie ou bruine verglaçante
+    Neige,         // "snow"
+    NeigeFondue,   // "wet_snow" : neige mouillée
+    PluieNeige,    // "rain_snow" : pluie et neige mêlées
+    GlaceGranules, // "ice_pellets" : granules de glace
+    NeigeRoulee,   // "snow_pellets" : neige roulée
+    Grele,         // "hail"
+};
+
+// Un pas de 15 min d'AROME-PI : ce que le modèle prévoit pour les 15 minutes [début, début + 15 min). Hors de France : aucun pas.
+struct PasAromePi {
+    int visibilite_m =
+        INCONNU; // la plus basse du pas, m ; 20000 = le plafond du modèle ; INCONNU si Vigie ne la donne pas
+    std::int16_t pluie_cent_mm =
+        static_cast<std::int16_t>(INCONNU_DIX); // cumul des 15 min, mm × 100 (moyenne du bloc), INCONNU_DIX si nul
+    std::int16_t rafales_kmh =
+        static_cast<std::int16_t>(INCONNU); // la plus forte rafale du pas, km/h ; INCONNU si absente
+    std::int16_t grele_dix_kg_m2 = static_cast<std::int16_t>(
+        INCONNU_DIX); // diagnostic de grêle d'AROME, kg/m² × 10 ; 80 = petite grêle, 160 = grêle
+    GenreAromePi genre = GenreAromePi::Inconnu;
+};
+
+// Le type de temps de chaque heure de `serie_code` vient de : rien / du code de chaque heure de `hourly` puis, au-delà, du code du JOUR
+// (le repli, une Vigie sans `code_hourly`) / de `code_hourly` de Vigie (code de chaque heure sur 14 jours, au grain des sources).
+enum class SourceSerieCode : std::uint8_t { Aucune = 0, HeuresPuisJour = 1, CodeHourly = 2 };
 
 // Une heure = [instant_s, instant_s + 3600). Valeurs instantanées au début de l'heure, cumuls (pluie) et moyennes (lumière, UV)
 // sur l'heure entière, comme `hourly` de Vigie.
@@ -120,6 +178,30 @@ struct Previsions {
     // du minimum : on voit QUAND un jour est au plus chaud et au plus froid.
     std::int16_t serie_temp_dix[PREV_SERIE_MAX] = {};
 
+    // Ajouté le 10/12/2026 (frises sans icônes, ADR-0037) : le TYPE DE TEMPS (code WMO) de chaque heure, pour dessiner sous le nuage
+    // ce qui tombe (gouttes, flocons, brouillard, éclair : visuel_sous_nuage.hpp). L'heure i est [serie_code_debut_s + 3600 i, + 3600).
+    // `serie_code_debut_s` est `serie_debut_s` quand une série existe (nuages, pluie, température) ; sinon la première heure de
+    // `heures`. Un code vaut 0..99 ou CODE_INCONNU (une heure que rien ne donne : jamais 0, qui est « ciel clair »).
+    //   - `CodeHourly` : `code_hourly` de Vigie, tel quel (336 heures au plus). Son grain réel est celui des autres séries au-delà de
+    //     +72 h (`grain_source_h`) : les heures voisines d'un même pas se répètent.
+    //   - `HeuresPuisJour` (Vigie sans `code_hourly`) : le code de chaque heure de `hourly` (72 h) puis, pour chaque heure d'un jour
+    //     plus loin, le code de ce JOUR (`daily[].code`) : pas un code horaire, et il ne se dessine pas comme tel.
+    // `serie_code_horaire_nb` : les premières heures de la série dont le code est vraiment celui de l'heure (jamais le code d'un
+    // jour, jamais au-delà du grain horaire de la source) ; au-delà, `grain_source_h` dit le pas, ou le code est celui du jour.
+    int serie_code_nb =
+        0; // 0..PREV_SERIE_MAX : heures de la série qui portent un code (les suivantes sont CODE_INCONNU)
+    std::int64_t serie_code_debut_s = 0;
+    SourceSerieCode serie_code_source = SourceSerieCode::Aucune;
+    int serie_code_horaire_nb = 0;
+    std::uint8_t serie_code[PREV_SERIE_MAX] = {};
+
+    // Ajouté le 10/12/2026 (ADR-0037) : les pas de 15 min d'AROME-PI (`short_term` de Vigie, France seulement ; ailleurs 0 pas). Le
+    // pas k est [aromepi_debut_s + 900 k, + 900) ; Vigie écrit la FIN de chaque pas (`time_utc`), le début est lu une fois en moins.
+    int nb_aromepi = 0; // 0..PREV_AROMEPI_MAX
+    std::int64_t aromepi_debut_s = 0;
+    int aromepi_pas_s = 0; // 900
+    PasAromePi aromepi[PREV_AROMEPI_MAX] = {};
+
     // Pluie proche : pas de `proche_pas_s` secondes (300 radar PIAF, 900 modèles) à partir de `proche_debut_s`. Toujours une
     // INTENSITÉ (mm/h × 100), pour que les bâtonnets aient la même échelle quelle que soit la source : un cumul de 15 min est
     // multiplié par 4. Le lot « données » recale le premier pas sur ce que la source dit (voir `RainNowcast` de vigie_api).
@@ -129,6 +211,11 @@ struct Previsions {
     SourcePluieProche proche_source = SourcePluieProche::Aucune;
     std::int16_t proche_cent_mm_h[PREV_PROCHE_MAX] = {}; // INCONNU_DIX si inconnue
 };
+
+static_assert(grain_source_h(0) == 1 && grain_source_h(71) == 1 && grain_source_h(72) == 3 &&
+                  grain_source_h(143) == 3 && grain_source_h(144) == 6 && grain_source_h(335) == 6 &&
+                  grain_source_h(-5) == 1,
+              "le grain réel des sources : 1 h, puis 3 h dès +72 h, puis 6 h dès +144 h");
 
 static_assert(sizeof(Previsions) < 12 * 1024,
               "Previsions doit rester petite : relire le commentaire de taille en tête");

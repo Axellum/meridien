@@ -42,6 +42,10 @@ PCT = 255
 LIEUX = ["lorient", "strasbourg", "oslo", "adelaide", "fort_de_france"]
 HEURES_ECRAN, JOURS_ECRAN, QUARTS_MAX = 24, 7, 9
 HEURES_FRISE, JOURS_FRISE, SERIE_MAX, PROCHE_MAX = 72, 14, 336, 12
+AROMEPI_MAX, CODE_INCONNU, GRAIN_1H_JUSQU_A_H = 24, 255, 72
+# Genre de précipitation d'AROME-PI -> numéro de visuel::GenreAromePi (vigie_api, app/models/shortterm.py : PrecipitationKind ; 0 = inconnu)
+GENRES_AROMEPI = {"none": 1, "rain": 2, "drizzle": 3, "freezing": 4, "snow": 5, "wet_snow": 6, "rain_snow": 7,
+                  "ice_pellets": 8, "snow_pellets": 9, "hail": 10}
 DIRECTION_HEURES_MIN = 12
 
 
@@ -309,6 +313,69 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
     p.ajouter("prev.proche_source", source)
     for k, v in enumerate(valeurs):
         p.ajouter(f"prev.proche[{k}]", DIX if v is None else demi_haut(quatre_decimales(v) * facteur * 100))
+
+    # ---------------- pas de 15 min d'AROME-PI (`short_term`, France seulement ; ADR-0037) ----------------
+    court = doc.get("short_term")
+    pas = []
+    if court and court.get("steps"):
+        assert court["interval_minutes"] == 15
+        pas = court["steps"][:AROMEPI_MAX]
+        for k, s in enumerate(pas):  # `time_utc` est la FIN du pas, les pas se suivent de 900 s sans trou
+            assert s["time_utc"] == pas[0]["time_utc"] + 900 * k
+    p.ajouter("prev.nb_aromepi", len(pas))
+    p.ajouter("prev.aromepi_debut_s", pas[0]["time_utc"] - 900 if pas else 0)
+    p.ajouter("prev.aromepi_pas_s", 900 if pas else 0)
+    for k, s in enumerate(pas):
+        nom = f"prev.aromepi[{k}]"
+        p.ajouter(f"{nom}.visibilite", ent(s.get("visibility_m")))
+        p.ajouter(f"{nom}.pluie_cent", ou(s.get("rain_mm"), 2))
+        p.ajouter(f"{nom}.rafales", ent(s.get("wind_gust_kmh")))
+        p.ajouter(f"{nom}.grele_dix", ou(s.get("hail_kg_m2"), 1))
+        p.ajouter(f"{nom}.genre", GENRES_AROMEPI.get(s.get("precipitation"), 0))
+
+    # ---------------- type de temps de chaque heure ----------------
+    code = [CODE_INCONNU] * SERIE_MAX
+    nb_code, origine, source, horaire = 0, 0, 0, 0
+    ch = doc.get("code_hourly")  # vigie-api du 10/12/2026 ; absente des captures de ce jour : alors le repli
+    if ch and any(v is not None for v in ch["code"]):
+        assert ch["interval_minutes"] == 60 and (not nb_serie or (ch["start_utc"] - debut_serie) % 3600 == 0)
+        origine = debut_serie if nb_serie else ch["start_utc"]
+        dec = (ch["start_utc"] - origine) // 3600
+        for k, v in enumerate(ch["code"]):
+            i = dec + k
+            if 0 <= i < SERIE_MAX:
+                code[i] = CODE_INCONNU if v is None else int(v)
+                nb_code = i + 1
+        source, horaire = 2, min(nb_code, GRAIN_1H_JUSQU_A_H)
+    else:  # le code de chaque heure de `hourly` (72 h), puis le code du JOUR pour chaque heure des jours suivants
+        if nb_serie or frise:
+            origine = debut_serie if nb_serie else heures[frise[0]]["time_utc"]
+            for i in frise:
+                rang = (heures[i]["time_utc"] - origine) // 3600
+                if 0 <= rang < SERIE_MAX:
+                    horaire = rang + 1  # jusqu'où `hourly` va, qu'une heure y ait un code ou non
+                    if heures[i].get("weather_code") is not None:
+                        code[rang] = int(heures[i]["weather_code"])
+                        nb_code = rang + 1
+            for j in jours[:JOURS_FRISE]:
+                if j.get("code") is None:
+                    continue
+                d0, d1 = bornes(j)
+                for rang in range(horaire, SERIE_MAX):
+                    t = origine + 3600 * rang
+                    if d0 <= t < d1:
+                        code[rang] = int(j["code"])
+                        nb_code = max(nb_code, rang + 1)
+            source = 1 if nb_code else 0
+            horaire = min(horaire, nb_code)
+    if not nb_code:
+        origine = source = horaire = 0
+    p.ajouter("prev.serie_code_nb", nb_code)
+    p.ajouter("prev.serie_code_debut_s", origine)
+    p.ajouter("prev.serie_code_source", source)
+    p.ajouter("prev.serie_code_horaire_nb", horaire)
+    for i in range(nb_code):
+        p.ajouter(f"prev.serie_code[{i}]", code[i])
     return p
 
 
