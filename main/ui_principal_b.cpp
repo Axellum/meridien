@@ -755,6 +755,12 @@ fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int d, bool bouge, int *n) {
     e.nh =
         (m.connue || p != nullptr) ? fr::colonnes_heures(p, m, maintenant, lieu, e.heures, fr::COLONNES_HEURES_MAX) : 0;
     for (int i = 0; i < e.nh; ++i) {
+        // Les rafales au quart d'heure d'AROME-PI (France, ADR-0037), là où il couvre l'heure entière : la plus forte des quatre.
+        const int rafales =
+            p != nullptr ? ciel_frises::rafales_quarts_dix_kmh(*p, e.heures[i].instant_s) : visuel::INCONNU_DIX;
+        if (rafales != visuel::INCONNU_DIX) {
+            e.heures[i].rafales_dix_kmh = rafales;
+        }
         e.temp_h[i] = e.heures[i].temp_dix;
         e.instant_h[i] = e.heures[i].instant_s;
         const ecran::heure::HeureLocale h = heure_du(e.heures[i].instant_s);
@@ -1093,6 +1099,9 @@ fu::AxeCiel axe_frise(const EtatB &e, gl::Frise f) {
     a.instants = jours ? e.axe_j : e.axe_h;
     a.n_total = jours ? e.nj : e.nh;
     a.f = &e.frises;
+    // Les jours : pas de signe sous le nuage dans le passé d'aujourd'hui, éteint au quart d'heure comme son ciel (supplement_ciel).
+    const std::int64_t m = g.e.maintenant_s;
+    a.signes_depuis_s = jours && m > 0 ? m - m % 900 : 0;
     return a;
 }
 
@@ -2477,8 +2486,8 @@ void dessiner_jours_parties(const dz::Pinceau &pc, const EtatB &e, const fu::Geo
                            theme_meteo(), p, polices_frise(), fu::Parties::Echelle);
     }
     if (parties != fu::Parties::Echelle) {
-        fu::dessiner_ciel_jours(pc, gj, e.jours + k, e.aujourdhui && k == 0, e.nom_jour + k, fu::RANGS_CIEL_JOURS,
-                                g.b.k_pm, theme_meteo(), p, polices_frise());
+        fu::dessiner_ciel_jours(pc, gj, k, axe_frise(e, gl::Frise::Jours), e.jours + k, e.aujourdhui && k == 0,
+                                e.nom_jour + k, fu::RANGS_CIEL_JOURS, g.b.k_pm, theme_meteo(), p, polices_frise());
     }
 }
 
