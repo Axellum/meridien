@@ -1,0 +1,470 @@
+// Tests du noyau pur : ce qu'on dessine sous le nuage d'un créneau (ADR-0037) : le classement (genre, intensité, brouillard, orage) et
+// le semis des symboles. Tous évalués à la compilation et à l'exécution.
+#include "ecran/visuel_previsions.hpp"
+#include "ecran/visuel_sous_nuage.hpp"
+#include "mini.hpp"
+
+using namespace ecran::sous_nuage;
+using ecran::visuel::GenreAromePi;
+using ecran::visuel::INCONNU;
+using ecran::visuel::INCONNU_DIX;
+
+namespace {
+
+constexpr Signe signe(Precip p, int intensite, int brouillard = 0, bool orage = false) {
+    Signe s;
+    s.precip = p;
+    s.intensite = static_cast<std::uint8_t>(intensite);
+    s.brouillard = static_cast<std::uint8_t>(brouillard);
+    s.orage = orage;
+    return s;
+}
+
+constexpr Creneau avec_code(int code, int pluie = INCONNU_DIX) {
+    Creneau c;
+    c.code = code;
+    c.pluie_cent_mm_h = pluie;
+    return c;
+}
+
+// La table complète des codes WMO 0 à 99 : ce que chacun dessine. Tout code absent de la liste ne dessine RIEN.
+constexpr int codes_de_la_table_wmo() {
+    for (int code = 0; code <= 99; ++code) {
+        Signe attendu;
+        switch (code) {
+        case 45:
+        case 48:
+            attendu = signe(Precip::Rien, 0, 1);
+            break;
+        case 51:
+        case 56:
+            attendu = signe(Precip::Bruine, 1);
+            break;
+        case 53:
+            attendu = signe(Precip::Bruine, 2);
+            break;
+        case 55:
+        case 57:
+            attendu = signe(Precip::Bruine, 3);
+            break;
+        case 61:
+        case 66:
+        case 80:
+            attendu = signe(Precip::Pluie, 1);
+            break;
+        case 63:
+        case 81:
+            attendu = signe(Precip::Pluie, 2);
+            break;
+        case 65:
+        case 67:
+        case 82:
+            attendu = signe(Precip::Pluie, 3);
+            break;
+        case 71:
+        case 77:
+        case 85:
+            attendu = signe(Precip::Neige, 1);
+            break;
+        case 73:
+            attendu = signe(Precip::Neige, 2);
+            break;
+        case 75:
+        case 86:
+            attendu = signe(Precip::Neige, 3);
+            break;
+        case 95:
+            attendu = signe(Precip::Pluie, 2, 0, true);
+            break;
+        case 96:
+            attendu = signe(Precip::Grele, 2, 0, true);
+            break;
+        case 97:
+            attendu = signe(Precip::Pluie, 3, 0, true);
+            break;
+        case 98:
+            attendu = signe(Precip::Rien, 0, 0, true);
+            break;
+        case 99:
+            attendu = signe(Precip::Grele, 3, 0, true);
+            break;
+        default:
+            break;
+        }
+        VERIFIER(par_code(code) == attendu);
+        VERIFIER(classer(avec_code(code)) == attendu); // sans pluie connue, le code seul décide
+    }
+    return 0;
+}
+
+constexpr int le_ciel_clair_et_nuageux_ne_dessinent_rien() {
+    for (int code = 0; code <= 3; ++code)
+        VERIFIER(classer(avec_code(code)).vide());
+    return 0;
+}
+
+// HONNÊTETÉ : rien ne dit ce qui tombe, rien n'est dessiné.
+constexpr int sans_donnee_aucun_signe_n_est_invente() {
+    VERIFIER(classer(Creneau{}).vide());
+    VERIFIER(classer(avec_code(INCONNU, INCONNU_DIX)).vide());
+    VERIFIER(classer(avec_code(-1)).vide());
+    VERIFIER(classer(avec_code(100)).vide());
+    VERIFIER(classer(avec_code(255)).vide());
+    VERIFIER(classer(avec_code(0, 0)).vide());
+    VERIFIER(classer(avec_code(INCONNU, 9)).vide()); // 0,09 mm/h : sous le bruit
+    VERIFIER(classer(avec_code(2, 5)).vide());
+    VERIFIER(par_code(0) == Signe{});
+    // une pluie inconnue ne vaut pas zéro, ni une pluie : sous un code qui ne dit rien, rien
+    VERIFIER(classer(avec_code(3, INCONNU_DIX)).vide());
+    // une visibilité inconnue ne fait pas de brouillard, ni une visibilité négative
+    Creneau c;
+    c.visibilite_m = -5;
+    VERIFIER(classer(c).vide());
+    c.visibilite_m = INCONNU;
+    VERIFIER(classer(c).vide());
+    // un grêle inconnu, ou sous le seuil, ne dessine pas de grain
+    c = Creneau{};
+    c.grele_dix_kg_m2 = INCONNU_DIX;
+    VERIFIER(classer(c).vide());
+    c.grele_dix_kg_m2 = 79;
+    VERIFIER(classer(c).vide());
+    return 0;
+}
+
+constexpr int la_quantite_de_pluie_donne_l_intensite() {
+    VERIFIER(niveau_pluie(INCONNU_DIX) == 0);
+    VERIFIER(niveau_pluie(0) == 0);
+    VERIFIER(niveau_pluie(9) == 0);
+    VERIFIER(niveau_pluie(10) == 1);
+    VERIFIER(niveau_pluie(42) == 1);
+    VERIFIER(niveau_pluie(43) == 2);
+    VERIFIER(niveau_pluie(369) == 2);
+    VERIFIER(niveau_pluie(370) == 3);
+    VERIFIER(niveau_pluie(5000) == 3);
+    // sans code mais avec de la pluie mesurée : de la pluie
+    VERIFIER(classer(avec_code(INCONNU, 10)) == signe(Precip::Pluie, 1));
+    VERIFIER(classer(avec_code(INCONNU, 100)) == signe(Precip::Pluie, 2));
+    VERIFIER(classer(avec_code(INCONNU, 800)) == signe(Precip::Pluie, 3));
+    // sous un ciel nuageux, une pluie mesurée est de la pluie (le code n'a pas toujours le dernier mot)
+    VERIFIER(classer(avec_code(3, 100)) == signe(Precip::Pluie, 2));
+    // la quantité relève l'intensité d'un code faible, jamais ne l'abaisse
+    VERIFIER(classer(avec_code(61, 800)) == signe(Precip::Pluie, 3));
+    VERIFIER(classer(avec_code(65, 12)) == signe(Precip::Pluie, 3));
+    VERIFIER(classer(avec_code(61, 0)) == signe(Precip::Pluie, 1)); // le code annonce de la pluie : au moins faible
+    // la quantité ne change pas le genre : une bruine abondante reste de la bruine
+    VERIFIER(classer(avec_code(51, 800)) == signe(Precip::Bruine, 3));
+    VERIFIER(classer(avec_code(71, 300)) == signe(Precip::Neige, 2));
+    return 0;
+}
+
+constexpr int un_orage_dessine_l_eclair_et_la_pluie_ensemble() {
+    const Signe s = classer(avec_code(95, 150));
+    VERIFIER(s.orage);
+    VERIFIER(s.precip == Precip::Pluie);
+    VERIFIER(s.intensite == 2);
+    VERIFIER(!s.vide());
+    // l'orage seul (98 : pas de précipitation dite)
+    const Signe t = classer(avec_code(98));
+    VERIFIER(t.orage && t.precip == Precip::Rien && t.intensite == 0 && !t.vide());
+    // orage avec grêle
+    VERIFIER(classer(avec_code(99)) == signe(Precip::Grele, 3, 0, true));
+    return 0;
+}
+
+constexpr int le_brouillard_peut_etre_seul() {
+    const Signe s = classer(avec_code(45));
+    VERIFIER(s.brouillard == 1 && s.precip == Precip::Rien && s.intensite == 0 && !s.orage);
+    VERIFIER(classer(avec_code(48)).brouillard == 1);
+    // la visibilité : < 1 000 m réduite, < 200 m très réduite (seuils de vigie-api)
+    Creneau c;
+    c.visibilite_m = 999;
+    VERIFIER(classer(c).brouillard == 1);
+    c.visibilite_m = 1000;
+    VERIFIER(classer(c).brouillard == 0);
+    c.visibilite_m = 200;
+    VERIFIER(classer(c).brouillard == 1);
+    c.visibilite_m = 199;
+    VERIFIER(classer(c).brouillard == 2);
+    c.visibilite_m = 0;
+    VERIFIER(classer(c).brouillard == 2);
+    // le code 45 ET une visibilité très réduite : le plus fort
+    c.code = 45;
+    c.visibilite_m = 100;
+    VERIFIER(classer(c).brouillard == 2);
+    c.visibilite_m = 5000;
+    VERIFIER(classer(c).brouillard == 1);
+    // une forte pluie réduit la visibilité : ce n'est pas du brouillard
+    c = Creneau{};
+    c.code = 65;
+    c.pluie_cent_mm_h = 800;
+    c.visibilite_m = 150;
+    const Signe p = classer(c);
+    VERIFIER(p.brouillard == 0 && p.precip == Precip::Pluie && p.intensite == 3);
+    return 0;
+}
+
+constexpr int le_quart_d_heure_d_arome_pi_decide_du_genre() {
+    const auto quart = [](GenreAromePi g, int pluie_cent_mm_15min) {
+        ecran::visuel::PasAromePi q;
+        q.genre = g;
+        q.pluie_cent_mm = static_cast<std::int16_t>(pluie_cent_mm_15min);
+        return creneau_de_quart(q, INCONNU);
+    };
+    VERIFIER(classer(quart(GenreAromePi::Pluie, 11)) == signe(Precip::Pluie, 2));  // 0,11 mm en 15 min = 0,44 mm/h
+    VERIFIER(classer(quart(GenreAromePi::Pluie, 2)) == signe(Precip::Rien, 0));    // 0,08 mm/h : bruit
+    VERIFIER(classer(quart(GenreAromePi::Pluie, 100)) == signe(Precip::Pluie, 3)); // 4 mm/h
+    VERIFIER(classer(quart(GenreAromePi::Bruine, 12)) == signe(Precip::Bruine, 2));
+    VERIFIER(classer(quart(GenreAromePi::Neige, 100)) == signe(Precip::Neige, 3));
+    VERIFIER(classer(quart(GenreAromePi::NeigeFondue, 11)) == signe(Precip::Neige, 2));
+    VERIFIER(classer(quart(GenreAromePi::PluieNeige, 11)) == signe(Precip::PluieNeige, 2));
+    VERIFIER(classer(quart(GenreAromePi::Verglacante, 11)) == signe(Precip::Pluie, 2));
+    VERIFIER(classer(quart(GenreAromePi::GlaceGranules, 11)) == signe(Precip::Grele, 2));
+    VERIFIER(classer(quart(GenreAromePi::NeigeRoulee, 11)) == signe(Precip::Grele, 2));
+    VERIFIER(classer(quart(GenreAromePi::Grele, 11)) == signe(Precip::Grele, 2));
+    // « aucun » : rien ne tombe, même si le code de l'heure disait pluie (le quart d'heure est plus fin)
+    ecran::visuel::PasAromePi q;
+    q.genre = GenreAromePi::Aucun;
+    q.pluie_cent_mm = 0;
+    VERIFIER(classer(creneau_de_quart(q, 61)).vide());
+    // mais l'orage du code de l'heure reste
+    VERIFIER(classer(creneau_de_quart(q, 95)) == signe(Precip::Rien, 0, 0, true));
+    // genre inconnu : le code de l'heure parle
+    q.genre = GenreAromePi::Inconnu;
+    q.pluie_cent_mm = INCONNU_DIX;
+    VERIFIER(classer(creneau_de_quart(q, 63)) == signe(Precip::Pluie, 2));
+    // un genre de précipitation sans quantité : le genre seul dit qu'il tombe quelque chose (faible)
+    VERIFIER(classer(quart(GenreAromePi::Pluie, INCONNU_DIX)) == signe(Precip::Pluie, 1));
+    // le cumul de 15 minutes vaut 4 fois autant en mm/h ; l'inconnu reste inconnu
+    VERIFIER(creneau_de_quart(q, 3).pluie_cent_mm_h == INCONNU_DIX);
+    q.pluie_cent_mm = 7;
+    VERIFIER(creneau_de_quart(q, 3).pluie_cent_mm_h == 28);
+    // un code hors plage devient inconnu
+    VERIFIER(creneau_de_quart(q, 255).code == INCONNU);
+    return 0;
+}
+
+constexpr int la_grele_diagnostiquee_l_emporte() {
+    Creneau c;
+    c.grele_dix_kg_m2 = 80;
+    VERIFIER(classer(c) == signe(Precip::Grele, 2));
+    c.grele_dix_kg_m2 = 160;
+    VERIFIER(classer(c) == signe(Precip::Grele, 3));
+    c.grele_dix_kg_m2 = 79;
+    VERIFIER(classer(c).vide());
+    // sur de la pluie : la grêle l'emporte, au moins aussi forte que la pluie
+    c = avec_code(65, 800);
+    c.grele_dix_kg_m2 = 100;
+    VERIFIER(classer(c) == signe(Precip::Grele, 3));
+    c = avec_code(61);
+    c.genre = GenreAromePi::Pluie;
+    c.grele_dix_kg_m2 = 100;
+    VERIFIER(classer(c) == signe(Precip::Grele, 2));
+    return 0;
+}
+
+constexpr int les_heures_et_la_serie_donnent_leur_creneau() {
+    ecran::visuel::HeureFrise h;
+    VERIFIER(classer(creneau_de_heure(h)).vide()); // heure sans donnée : rien
+    h.code = 63;
+    h.pluie_cent_mm = 120;
+    VERIFIER(classer(creneau_de_heure(h)) == signe(Precip::Pluie, 2));
+    h.code = 300; // hors plage : inconnu, la pluie parle seule
+    VERIFIER(creneau_de_heure(h).code == INCONNU);
+    VERIFIER(classer(creneau_de_heure(h)) == signe(Precip::Pluie, 2));
+
+    ecran::visuel::Previsions *p = nullptr;
+    (void)p;
+    return 0;
+}
+
+// ---- le semis ----
+
+struct Compte {
+    int n = 0;
+    int gouttes = 0, points = 0, flocons = 0, grains = 0;
+    bool dedans = true;
+};
+
+constexpr Compte semer(Precip p, int intensite, int w, int h, int k_pm, std::uint32_t graine) {
+    Compte c;
+    const detail::Gabarit g = detail::gabarit(p);
+    const int dl = detail::echelle(g.demi_largeur, k_pm);
+    const int dh = detail::echelle(g.haut, k_pm);
+    const int db = detail::echelle(g.bas, k_pm);
+    pour_chaque_symbole(p, intensite, w, h, k_pm, graine, [&](Forme f, int x, int y) {
+        ++c.n;
+        c.gouttes += f == Forme::Goutte;
+        c.points += f == Forme::Point;
+        c.flocons += f == Forme::Flocon;
+        c.grains += f == Forme::Grain;
+        // entier dans la zone, à un demi-pixel d'arrondi près
+        if (x * 10 + 5 < dl || x * 10 - 5 > w * 10 - dl || y * 10 + 5 < dh || y * 10 - 5 > h * 10 - db)
+            c.dedans = false;
+    });
+    return c;
+}
+
+constexpr int les_symboles_restent_entiers_dans_la_zone() {
+    for (Precip p : {Precip::Pluie, Precip::Bruine, Precip::Neige, Precip::PluieNeige, Precip::Grele})
+        for (int i = 1; i <= 3; ++i)
+            for (int w : {9, 20, 47, 120})
+                for (int h : {10, 18, 30, 64})
+                    for (int k : {600, 1000, 1500}) {
+                        const Compte c = semer(p, i, w, h, k, 12345U + static_cast<std::uint32_t>(w * 7 + h));
+                        VERIFIER(c.dedans);
+                    }
+    return 0;
+}
+
+constexpr int une_zone_trop_petite_ne_dessine_rien() {
+    VERIFIER(semer(Precip::Pluie, 2, 3, 3, 1000, 1U).n == 0);
+    VERIFIER(semer(Precip::Neige, 3, 100, 4, 1000, 1U).n == 0);
+    VERIFIER(semer(Precip::Pluie, 2, 0, 50, 1000, 1U).n == 0);
+    VERIFIER(semer(Precip::Pluie, 2, 50, -1, 1000, 1U).n == 0);
+    VERIFIER(semer(Precip::Pluie, 2, 50, 50, 0, 1U).n == 0);
+    return 0;
+}
+
+constexpr int rien_ou_intensite_nulle_ne_dessine_rien() {
+    VERIFIER(semer(Precip::Rien, 3, 100, 40, 1000, 1U).n == 0);
+    VERIFIER(semer(Precip::Pluie, 0, 100, 40, 1000, 1U).n == 0);
+    VERIFIER(semer(Precip::Pluie, 4, 100, 40, 1000, 1U).n == 0);
+    return 0;
+}
+
+constexpr int une_zone_qui_tient_un_symbole_en_a_au_moins_un() {
+    for (std::uint32_t graine = 0; graine < 30; ++graine)
+        VERIFIER(semer(Precip::Pluie, 1, 8, 12, 1000, graine).n >= 1);
+    return 0;
+}
+
+constexpr int le_semis_est_stable_et_croit_avec_l_intensite() {
+    VERIFIER(compter_symboles(Precip::Pluie, 2, 80, 40, 1000, 9U) ==
+             compter_symboles(Precip::Pluie, 2, 80, 40, 1000, 9U));
+    int total[4] = {0, 0, 0, 0};
+    for (std::uint32_t graine = 0; graine < 20; ++graine)
+        for (int i = 1; i <= 3; ++i)
+            total[i] += compter_symboles(Precip::Pluie, i, 80, 40, 1000, graine);
+    VERIFIER(total[1] < total[2]);
+    VERIFIER(total[2] < total[3]);
+    VERIFIER(total[1] > 0);
+    // des graines différentes ne donnent pas toutes le même dessin
+    bool different = false;
+    for (std::uint32_t graine = 1; graine < 10; ++graine)
+        different = different || compter_symboles(Precip::Pluie, 2, 80, 40, 1000, graine) !=
+                                     compter_symboles(Precip::Pluie, 2, 80, 40, 1000, 0U);
+    VERIFIER(different);
+    return 0;
+}
+
+constexpr int chaque_genre_dessine_sa_forme() {
+    const Compte pluie = semer(Precip::Pluie, 3, 120, 50, 1000, 3U);
+    VERIFIER(pluie.n > 0 && pluie.gouttes == pluie.n);
+    const Compte bruine = semer(Precip::Bruine, 3, 120, 50, 1000, 3U);
+    VERIFIER(bruine.n > 0 && bruine.points == bruine.n);
+    const Compte neige = semer(Precip::Neige, 3, 120, 50, 1000, 3U);
+    VERIFIER(neige.n > 0 && neige.flocons == neige.n);
+    const Compte grele = semer(Precip::Grele, 3, 120, 50, 1000, 3U);
+    VERIFIER(grele.n > 0 && grele.grains == grele.n);
+    // la neige mêlée : des gouttes ET des flocons
+    const Compte melee = semer(Precip::PluieNeige, 3, 120, 50, 1000, 3U);
+    VERIFIER(melee.gouttes > 0 && melee.flocons > 0 && melee.gouttes + melee.flocons == melee.n);
+    return 0;
+}
+
+constexpr int les_tirets_du_brouillard_restent_dans_la_zone() {
+    for (int niveau : {1, 2})
+        for (int w : {12, 40, 120})
+            for (int h : {8, 20, 40}) {
+                int n = 0;
+                bool dedans = true;
+                int rangees_y[4] = {-1, -1, -1, -1};
+                int nb_y = 0;
+                pour_chaque_tiret(w, h, 1000, niveau, [&](int x1, int x2, int y) {
+                    ++n;
+                    if (x1 < 0 || x2 > w || x1 >= x2 || y < 0 || y > h)
+                        dedans = false;
+                    bool connu = false;
+                    for (int i = 0; i < nb_y; ++i)
+                        connu = connu || rangees_y[i] == y;
+                    if (!connu && nb_y < 4)
+                        rangees_y[nb_y++] = y;
+                });
+                VERIFIER(dedans);
+                VERIFIER(n > 0 || w < 12);
+                VERIFIER(nb_y == (niveau == 2 ? 3 : 2) || n == 0);
+            }
+    int n = 0;
+    pour_chaque_tiret(100, 30, 1000, 0, [&](int, int, int) { ++n; }); // pas de brouillard : pas de tiret
+    VERIFIER(n == 0);
+    pour_chaque_tiret(0, 30, 1000, 1, [&](int, int, int) { ++n; });
+    VERIFIER(n == 0);
+    return 0;
+}
+
+constexpr int les_couleurs_sont_celles_du_theme() {
+    for (const ecran::visuel::ThemePrincipal *t :
+         {&ecran::visuel::kThemeCiel, &ecran::visuel::kThemeTableauSombre, &ecran::visuel::kThemeHorloge}) {
+        const Couleurs c = couleurs(*t);
+        VERIFIER(c.goutte == t->role[static_cast<int>(ecran::visuel::Role::pluie)]);
+        VERIFIER(c.flocon == t->role[static_cast<int>(ecran::visuel::Role::neige)]);
+        VERIFIER(c.eclair == t->role[static_cast<int>(ecran::visuel::Role::eclair)]);
+        VERIFIER(c.brume == t->role[static_cast<int>(ecran::visuel::Role::brume)]);
+        VERIFIER(c.bruine != c.goutte && c.bruine != c.flocon); // entre les deux
+        VERIFIER(c.eclair_bord != c.eclair && c.brume_trait != c.brume);
+    }
+    return 0;
+}
+
+constexpr int l_eclair_tient_dans_sa_zone() {
+    // sa pointe (y = +8 unités) et son haut (y = -8) tiennent dans 16 unités ; la largeur dans ±4,2
+    int xmin = 1000, xmax = -1000, ymin = 1000, ymax = -1000;
+    for (int i = 0; i < 7; ++i) {
+        xmin = ECLAIR_X[i] < xmin ? ECLAIR_X[i] : xmin;
+        xmax = ECLAIR_X[i] > xmax ? ECLAIR_X[i] : xmax;
+        ymin = ECLAIR_Y[i] < ymin ? ECLAIR_Y[i] : ymin;
+        ymax = ECLAIR_Y[i] > ymax ? ECLAIR_Y[i] : ymax;
+    }
+    VERIFIER(ymin == -80 && ymax == 80);
+    VERIFIER(xmin >= -42 && xmax <= 42);
+    for (int t = 0; t < 5; ++t)
+        for (int k = 0; k < 3; ++k)
+            VERIFIER(ECLAIR_TRIANGLES[t][k] >= 0 && ECLAIR_TRIANGLES[t][k] < 7);
+    // sa taille : 1,15 fois les autres symboles, réduite pour tenir dans la hauteur donnée
+    VERIFIER(echelle_eclair_pm(100, 1000) == 1150);
+    VERIFIER(echelle_eclair_pm(18, 1000) == 1000);
+    VERIFIER(echelle_eclair_pm(9, 1000) == 500);
+    // à cette taille, 16 unités (+1 de marge) tiennent dans la hauteur donnée
+    for (int h = 9; h < 40; ++h)
+        VERIFIER(16 * echelle_eclair_pm(h, 1000) / 1000 + 1 <= h);
+    return 0;
+}
+
+} // namespace
+
+#define LISTE(X)                                                                                                       \
+    X(codes_de_la_table_wmo)                                                                                           \
+    X(le_ciel_clair_et_nuageux_ne_dessinent_rien)                                                                      \
+    X(sans_donnee_aucun_signe_n_est_invente)                                                                           \
+    X(la_quantite_de_pluie_donne_l_intensite)                                                                          \
+    X(un_orage_dessine_l_eclair_et_la_pluie_ensemble)                                                                  \
+    X(le_brouillard_peut_etre_seul)                                                                                    \
+    X(le_quart_d_heure_d_arome_pi_decide_du_genre)                                                                     \
+    X(la_grele_diagnostiquee_l_emporte)                                                                                \
+    X(les_heures_et_la_serie_donnent_leur_creneau)                                                                     \
+    X(les_symboles_restent_entiers_dans_la_zone)                                                                       \
+    X(une_zone_trop_petite_ne_dessine_rien)                                                                            \
+    X(rien_ou_intensite_nulle_ne_dessine_rien)                                                                         \
+    X(une_zone_qui_tient_un_symbole_en_a_au_moins_un)                                                                  \
+    X(le_semis_est_stable_et_croit_avec_l_intensite)                                                                   \
+    X(chaque_genre_dessine_sa_forme)                                                                                   \
+    X(les_tirets_du_brouillard_restent_dans_la_zone)                                                                   \
+    X(les_couleurs_sont_celles_du_theme)                                                                               \
+    X(l_eclair_tient_dans_sa_zone)
+
+TESTS_A_LA_COMPILATION(LISTE)
+
+int main() {
+    static const Cas cas[] = {LISTE(CAS)};
+    return lancer_tous(cas);
+}
