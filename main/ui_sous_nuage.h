@@ -1,7 +1,7 @@
 // Ce qu'on dessine SOUS LE NUAGE d'un créneau sur les frises sans icônes (ADR-0037) : gouttes, points de bruine, flocons, grains de
 // grêle, éclair, traits de brouillard. LVGL pur (aucun en-tête ESP-IDF), compilé tel quel par le banc de rendu du PC. Les règles
 // (quoi dessiner, où poser les symboles) sont dans le noyau pur ecran/visuel_sous_nuage.hpp, testé sur l'hôte ; ici, seulement les
-// formes et les couleurs du thème (aucune couleur en dur). Aucune frise ne l'appelle encore : le lot suivant (frises B) s'en sert.
+// formes et les couleurs du thème (aucune couleur en dur). Appelée par la fenêtre d'un jour (ui_jour.cpp, ADR-0038).
 #pragma once
 
 #include <cstdint>
