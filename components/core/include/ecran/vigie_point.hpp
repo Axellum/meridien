@@ -22,6 +22,15 @@
 //   - `sky_hourly` : rayonnement de l'heure qui commence à t, nuages à l'instant t : lu tel quel.
 //   - `temp_hourly` (vigie-api, 10/12/2026) : température à l'instant t, début de l'heure, comme `hourly` : lue telle quelle. Une
 //     Vigie plus ancienne ne la donne pas : la série reste inconnue (diagnostic ChampAbsent) et l'écran fait sans.
+//   - `code_hourly` (vigie-api, 10/12/2026) : le code WMO de chaque heure sur 14 jours, mêmes heures et mêmes sources que
+//     `temp_hourly` ; chaque pas est le code de l'heure qui commence à son instant (comme `weather_code` d'une heure de `hourly`). Au-delà
+//     de +72 h il a le grain des sources (visuel::grain_source_h : 3 h puis 6 h) : les pas voisins se répètent. Une Vigie plus ancienne
+//     ne la donne pas : le lecteur prend alors le code de chaque heure de `hourly` (72 h) puis, plus loin, le code du JOUR (`daily`) pour
+//     chaque heure de ce jour (`serie_code_source` le dit, `serie_code_horaire_nb` dit jusqu'où le code est celui de l'heure).
+//   - `short_term` (vigie-api, AROME-PI de Météo-France, France seulement : `null` ailleurs) : des pas de 15 min, `time_utc` est la FIN
+//     du pas (le début est lu une fois en moins) ; chaque pas donne la rafale, le diagnostic de grêle, la visibilité, le genre de
+//     précipitation (`precipitation`, texte : none, rain, drizzle, freezing, snow, wet_snow, rain_snow, ice_pellets, snow_pellets,
+//     hail, unknown) et le cumul des 15 min (`rain_mm`, peut être `null`). Un genre que cette liste ne connaît pas reste `Inconnu`.
 //   - `rain_nowcast.start_utc` est déjà le début du premier pas (radar PIAF : douze intensités de 5 min ; radar des Antilles : six ;
 //     sinon quatre cumuls de 15 min d'Open-Meteo dont le premier est déjà écoulé) : lu tel quel, rien n'est retiré.
 //   - `daily[i].date` est un jour du calendrier LOCAL du lieu ; `daily[0]` doit être le jour de la réception.
@@ -127,7 +136,10 @@ struct Lecture {
     Diagnostic diag_pluie_14j{};    // Previsions : série de pluie
     Diagnostic diag_ciel_14j{};     // Previsions : séries de nuages et de lumière
     Diagnostic diag_temp_14j{};     // Previsions : série des températures
-    Diagnostic diag_air{};          // Previsions : qualité de l'air
+    Diagnostic
+        diag_code_14j{}; // Previsions : série des codes (`code_hourly`) ; sinon le repli par `hourly` puis `daily` (source)
+    Diagnostic diag_aromepi{}; // Previsions : pas de 15 min d'AROME-PI (`short_term`)
+    Diagnostic diag_air{};     // Previsions : qualité de l'air
     constexpr bool ok() const noexcept { return diag.ok(); }
 };
 
@@ -763,6 +775,171 @@ constexpr int lire_temp_14j(const json::Valeur &racine, bool debut_pose, visuel:
     return fin;
 }
 
+// `code_hourly` -> serie_code, placée sur `p.serie_debut_s` (posé par la pluie, le ciel ou la température), sinon sur son propre début
+// (`p.serie_code_debut_s`). Ne touche ni `nb_serie` ni `serie_debut_s` : un code ne rend pas les autres séries plus longues. Rend le
+// nombre d'heures de la série qu'elle atteint (0 : section refusée, la série reste inconnue).
+constexpr int lire_code_14j(const json::Valeur &racine, bool debut_pose, visuel::Previsions &p,
+                            Diagnostic &diag) noexcept {
+    const json::Valeur b = racine.champ("code_hourly");
+    diag = bloc(b, json::Genre::Objet, "code_hourly");
+    if (!diag.ok())
+        return 0;
+    std::int64_t debut = 0;
+    std::int64_t intervalle = 0;
+    if (!entier_exige(b.champ("start_utc"), "code_hourly.start_utc", diag, debut) ||
+        !entier_exige(b.champ("interval_minutes"), "code_hourly.interval_minutes", diag, intervalle))
+        return 0;
+    if (!dans(debut, meteo::detail::INSTANT_MIN, meteo::detail::INSTANT_MAX)) {
+        diag = echec(Erreur::HorsPlage, "code_hourly.start_utc");
+        return 0;
+    }
+    if (intervalle != 60) {
+        diag = echec(Erreur::HorsPlage, "code_hourly.interval_minutes");
+        return 0;
+    }
+    if (debut_pose && (debut - p.serie_debut_s) % PAS_HEURE_S != 0) {
+        diag = echec(Erreur::TableauxIncoherents, "code_hourly.start_utc");
+        return 0;
+    }
+    const json::Valeur valeurs = b.champ("code");
+    diag = bloc(valeurs, json::Genre::Tableau, "code_hourly.code");
+    if (!diag.ok())
+        return 0;
+    const std::int64_t origine = debut_pose ? p.serie_debut_s : debut;
+    const std::int64_t decalage = (debut - origine) / PAS_HEURE_S; // rang de la série de la première valeur
+    json::Parcours pc(valeurs);
+    json::Valeur v;
+    int fin = 0;    // une après la dernière heure dont le code est connu (une fin de tableau nulle ne compte pas)
+    int posees = 0; // valeurs posées dans la série, nulles comprises
+    bool un_connu = false;
+    for (std::int64_t k = 0; pc.suivant(v); ++k) {
+        const std::int16_t c = entier_ou_inconnu(v, "code_hourly.code", diag);
+        if (diag.ok() && c != INCONNU_ENTIER && c > 99) // un code WMO va de 0 à 99
+            diag = echec(Erreur::HorsPlage, "code_hourly.code");
+        if (!diag.ok())
+            break;
+        const std::int64_t i = decalage + k;
+        if (i < 0)
+            continue;
+        if (i >= visuel::PREV_SERIE_MAX)
+            break;
+        p.serie_code[i] = c == INCONNU_ENTIER ? visuel::CODE_INCONNU : static_cast<std::uint8_t>(c);
+        un_connu = un_connu || c != INCONNU_ENTIER;
+        ++posees;
+        if (c != INCONNU_ENTIER)
+            fin = static_cast<int>(i) + 1;
+    }
+    if (diag.ok() && !un_connu)
+        diag = echec(posees == 0 ? Erreur::TableauxIncoherents : Erreur::ChampAbsent,
+                     posees == 0 ? "code_hourly.start_utc" : "code_hourly.code");
+    if (!diag.ok()) {
+        for (std::uint8_t &c : p.serie_code)
+            c = visuel::CODE_INCONNU;
+        return 0;
+    }
+    p.serie_code_debut_s = origine;
+    return fin;
+}
+
+// Le genre de précipitation d'AROME-PI, tel que Vigie l'écrit. Une valeur que la liste ne connaît pas : `Inconnu`, jamais devinée.
+constexpr visuel::GenreAromePi genre_aromepi(const json::Valeur &v) noexcept {
+    using G = visuel::GenreAromePi;
+    if (v.genre() != json::Genre::Chaine)
+        return G::Inconnu;
+    constexpr struct {
+        std::string_view nom;
+        G genre;
+    } TABLE[] = {{"none", G::Aucun},
+                 {"rain", G::Pluie},
+                 {"drizzle", G::Bruine},
+                 {"freezing", G::Verglacante},
+                 {"snow", G::Neige},
+                 {"wet_snow", G::NeigeFondue},
+                 {"rain_snow", G::PluieNeige},
+                 {"ice_pellets", G::GlaceGranules},
+                 {"snow_pellets", G::NeigeRoulee},
+                 {"hail", G::Grele}};
+    for (const auto &e : TABLE)
+        if (v.texte_egal(e.nom))
+            return e.genre;
+    return G::Inconnu;
+}
+
+// `short_term` -> les pas de 15 min d'AROME-PI. `null` (hors de France, ou Vigie sans passerelle) : ChampAbsent. Les pas se suivent de
+// 900 s sans trou, sinon la section est refusée (on ne décale pas un pas à la place d'un autre). Au plus PREV_AROMEPI_MAX pas.
+constexpr void lire_aromepi(const json::Valeur &racine, visuel::Previsions &p, Diagnostic &diag) noexcept {
+    const json::Valeur b = racine.champ("short_term");
+    diag = bloc(b, json::Genre::Objet, "short_term");
+    if (!diag.ok())
+        return;
+    std::int64_t intervalle = 0;
+    if (!entier_exige(b.champ("interval_minutes"), "short_term.interval_minutes", diag, intervalle))
+        return;
+    if (intervalle != 15) {
+        diag = echec(Erreur::HorsPlage, "short_term.interval_minutes");
+        return;
+    }
+    const json::Valeur pas = b.champ("steps");
+    diag = bloc(pas, json::Genre::Tableau, "short_term.steps");
+    if (!diag.ok())
+        return;
+    json::Parcours pc(pas);
+    json::Valeur e;
+    int n = 0;
+    std::int64_t premiere_fin = 0;
+    std::int64_t fin_precedente = 0;
+    while (n < visuel::PREV_AROMEPI_MAX && pc.suivant(e)) {
+        if (e.genre() != json::Genre::Objet) {
+            diag = echec(Erreur::MauvaisType, "short_term.steps");
+            break;
+        }
+        std::int64_t fin = 0;
+        if (!entier_exige(e.champ("time_utc"), "short_term.steps.time_utc", diag, fin))
+            break;
+        if (!dans(fin, meteo::detail::INSTANT_MIN, meteo::detail::INSTANT_MAX)) {
+            diag = echec(Erreur::HorsPlage, "short_term.steps.time_utc");
+            break;
+        }
+        if (n > 0 && fin != fin_precedente + 900) {
+            diag = echec(Erreur::TableauxIncoherents, "short_term.steps.time_utc");
+            break;
+        }
+        visuel::PasAromePi &q = p.aromepi[n];
+        const std::int16_t rafales =
+            entier_ou_inconnu(e.champ("wind_gust_kmh"), "short_term.steps.wind_gust_kmh", diag);
+        const std::int16_t grele = fixe_ou_inconnu(e.champ("hail_kg_m2"), 1, "short_term.steps.hail_kg_m2", diag);
+        const std::int16_t pluie = fixe_ou_inconnu(e.champ("rain_mm"), 2, "short_term.steps.rain_mm", diag);
+        std::int64_t visibilite = 0;
+        const meteo::natif::Lecture lue = meteo::natif::lire_fixe(e.champ("visibility_m"), 0, visibilite);
+        if (diag.ok() && lue == meteo::natif::Lecture::Invalide)
+            diag = echec(Erreur::MauvaisType, "short_term.steps.visibility_m");
+        if (diag.ok() && (rafales > 400 || !dix_ou_inconnu(grele, 0, 10000) || !dix_ou_inconnu(pluie, 0, 50000) ||
+                          (lue == meteo::natif::Lecture::Valeur && !dans(visibilite, 0, 100000))))
+            diag = echec(Erreur::HorsPlage, "short_term.steps");
+        if (!diag.ok())
+            break;
+        q.rafales_kmh = rafales;
+        q.grele_dix_kg_m2 = grele;
+        q.pluie_cent_mm = pluie;
+        q.visibilite_m = lue == meteo::natif::Lecture::Valeur ? static_cast<int>(visibilite) : visuel::INCONNU;
+        q.genre = genre_aromepi(e.champ("precipitation"));
+        if (n == 0)
+            premiere_fin = fin;
+        fin_precedente = fin;
+        ++n;
+    }
+    if (diag.ok() && n == 0)
+        diag = echec(Erreur::ChampAbsent, "short_term.steps");
+    if (!diag.ok()) {
+        for (visuel::PasAromePi &q : p.aromepi)
+            q = visuel::PasAromePi{};
+        return;
+    }
+    p.nb_aromepi = n;
+    p.aromepi_debut_s = premiere_fin - 900;
+    p.aromepi_pas_s = 900;
+}
+
 } // namespace detail
 
 // Analyse la réponse. `recu_a_s` : heure (UNIX) de réception, lue sur l'horloge réglée de l'appareil. `lieu` : la ville choisie.
@@ -993,6 +1170,15 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
         prev.nb_serie = visuel::PREV_SERIE_MAX;
     if (prev.nb_serie == 0)
         prev.serie_debut_s = 0;
+    const int nb_code =
+        detail::lire_code_14j(racine, nb_pluie > 0 || nb_ciel > 0 || nb_temp > 0, prev, a.diag_code_14j);
+    if (nb_code > 0) {
+        prev.serie_code_nb = nb_code;
+        prev.serie_code_source = visuel::SourceSerieCode::CodeHourly;
+        // le grain réel : vraiment horaire jusqu'à +72 h, ensuite par pas de 3 h puis de 6 h (visuel::grain_source_h)
+        prev.serie_code_horaire_nb = nb_code < visuel::GRAIN_1H_JUSQU_A_H ? nb_code : visuel::GRAIN_1H_JUSQU_A_H;
+    }
+    detail::lire_aromepi(racine, prev, a.diag_aromepi);
 
     // ---- 72 heures ----
     if (heures_lues) {
@@ -1051,6 +1237,51 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
             ++n;
         }
         prev.nb_jours = n;
+    }
+
+    // ---- type de temps de chaque heure, sans `code_hourly` : le code de chaque heure de `hourly`, puis le code du jour ----
+    if (nb_code == 0) {
+        const std::int64_t origine =
+            prev.nb_serie > 0 ? prev.serie_debut_s : (prev.nb_heures > 0 ? prev.heures[0].instant_s : 0);
+        int fin = 0;
+        int horaire = 0;
+        if ((prev.nb_serie > 0 || prev.nb_heures > 0)) {
+            for (int n = 0; n < prev.nb_heures; ++n) {
+                const std::int64_t t = prev.heures[n].instant_s;
+                if (t < origine || (t - origine) % PAS_HEURE_S != 0)
+                    continue;
+                const std::int64_t i = (t - origine) / PAS_HEURE_S;
+                if (i >= visuel::PREV_SERIE_MAX)
+                    break;
+                horaire = static_cast<int>(i) + 1; // jusqu'où `hourly` va, qu'une heure y ait un code ou non
+                if (prev.heures[n].code != visuel::INCONNU) {
+                    prev.serie_code[i] = static_cast<std::uint8_t>(prev.heures[n].code);
+                    fin = horaire;
+                }
+            }
+            for (int j = 0; j < prev.nb_jours && static_cast<std::size_t>(j) < w.nb_jours; ++j) {
+                if (w.jours[j].code == INCONNU_ENTIER)
+                    continue;
+                const std::int64_t d0 = natif::minuit_local(fuseau, w.jours[j].jours);
+                const std::int64_t d1 = natif::minuit_local(fuseau, w.jours[j].jours + 1);
+                for (int i = horaire; i < visuel::PREV_SERIE_MAX; ++i) { // les heures après `hourly` seulement
+                    const std::int64_t t = origine + static_cast<std::int64_t>(i) * PAS_HEURE_S;
+                    if (t >= d1)
+                        break;
+                    if (t >= d0) {
+                        prev.serie_code[i] = static_cast<std::uint8_t>(w.jours[j].code);
+                        if (i + 1 > fin)
+                            fin = i + 1;
+                    }
+                }
+            }
+        }
+        if (fin > 0) {
+            prev.serie_code_nb = fin;
+            prev.serie_code_debut_s = origine;
+            prev.serie_code_source = visuel::SourceSerieCode::HeuresPuisJour;
+            prev.serie_code_horaire_nb = horaire < fin ? horaire : fin;
+        }
     }
 
     // ---- pluie proche (et quarts d'heure de l'écran actuel) ----

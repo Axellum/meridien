@@ -54,6 +54,17 @@ constexpr void vider_previsions(visuel::Previsions &p) noexcept {
         p.serie_lumiere_wm2[i] = static_cast<std::int16_t>(visuel::INCONNU);
         p.serie_temp_dix[i] = static_cast<std::int16_t>(visuel::INCONNU_DIX);
     }
+    p.serie_code_nb = 0;
+    p.serie_code_debut_s = 0;
+    p.serie_code_source = visuel::SourceSerieCode::Aucune;
+    p.serie_code_horaire_nb = 0;
+    for (std::uint8_t &c : p.serie_code)
+        c = visuel::CODE_INCONNU;
+    p.nb_aromepi = 0;
+    p.aromepi_debut_s = 0;
+    p.aromepi_pas_s = 0;
+    for (visuel::PasAromePi &q : p.aromepi)
+        q = visuel::PasAromePi{};
     p.nb_proche = 0;
     p.proche_debut_s = 0;
     p.proche_pas_s = 0;

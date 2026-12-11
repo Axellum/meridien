@@ -108,11 +108,11 @@ constexpr Resultat R_FORT_DE_FRANCE = lire(J_FORT_DE_FRANCE.vue(), LIEUX[I_FORT_
 // ---- la météo lue en une liste de nombres, dans l'ordre de `lire()` de controle_python_vigie_point.py -------------------------
 
 struct Plat {
-    long long v[4096] = {};
+    long long v[8192] = {};
     std::size_t n = 0;
     bool trop = false;
     constexpr void ajouter(long long x) noexcept {
-        if (n < 4096)
+        if (n < 8192)
             v[n++] = x;
         else
             trop = true;
@@ -242,6 +242,23 @@ constexpr Plat aplatir(const Resultat &res) noexcept {
     p.ajouter(static_cast<int>(v.proche_source));
     for (int i = 0; i < v.nb_proche; ++i)
         p.ajouter(v.proche_cent_mm_h[i]);
+    p.ajouter(v.nb_aromepi);
+    p.ajouter(v.aromepi_debut_s);
+    p.ajouter(v.aromepi_pas_s);
+    for (int i = 0; i < v.nb_aromepi; ++i) {
+        const vis::PasAromePi &q = v.aromepi[i];
+        p.ajouter(q.visibilite_m);
+        p.ajouter(q.pluie_cent_mm);
+        p.ajouter(q.rafales_kmh);
+        p.ajouter(q.grele_dix_kg_m2);
+        p.ajouter(static_cast<int>(q.genre));
+    }
+    p.ajouter(v.serie_code_nb);
+    p.ajouter(v.serie_code_debut_s);
+    p.ajouter(static_cast<int>(v.serie_code_source));
+    p.ajouter(v.serie_code_horaire_nb);
+    for (int i = 0; i < v.serie_code_nb; ++i)
+        p.ajouter(v.serie_code[i]);
     return p;
 }
 
@@ -536,6 +553,8 @@ struct Morceaux {
     sv pluie = PLUIE;
     sv ciel = CIEL;
     sv temp = TEMP;
+    sv code{};  // `code_hourly` (vigie-api du 10/12/2026) : absent par défaut, comme chez une Vigie plus ancienne
+    sv court{}; // `short_term` (AROME-PI, France seulement) : absent par défaut
 };
 
 // Heure i, datée par son début comme chez Vigie (ADR 0080 de vigie_api) : température i,5 °C ; pluie de l'heure i + 1 mm ;
@@ -578,6 +597,14 @@ constexpr Doc fabriquer(const Morceaux &m) {
     d += m.ciel;
     d += R"(,"temp_hourly":)";
     d += m.temp;
+    if (!m.code.empty()) {
+        d += R"(,"code_hourly":)";
+        d += m.code;
+    }
+    if (!m.court.empty()) {
+        d += R"(,"short_term":)";
+        d += m.court;
+    }
     d += "}";
     return d;
 }
@@ -1288,7 +1315,380 @@ constexpr int le_rythme_respecte_l_instance_publique() {
 
 constexpr int la_memoire_de_travail_reste_petite() {
     VERIFIER(sizeof(vp::Travail) < 4 * 1024);
-    VERIFIER(sizeof(vp::Lecture) < 320); // 11 diagnostics de 24 octets sur le PC (12 sur l'appareil), en PSRAM
+    VERIFIER(sizeof(vis::Previsions) <
+             12 * 1024);                 // le contrat : les pas d'AROME-PI et les codes tiennent dans la même place
+    VERIFIER(sizeof(vp::Lecture) < 336); // 13 diagnostics de 24 octets sur le PC (14 sur l'appareil), en PSRAM
+    return 0;
+}
+
+// ---- AROME-PI : les pas de 15 minutes (`short_term`, France seulement ; ADR-0037) ------------------------------------------------
+
+constexpr int lorient_et_strasbourg_ont_les_pas_d_arome_pi() {
+    // Lorient (10/12/2026, 12:29 UTC) : 19 pas ; `time_utc` est la FIN du pas, le premier se termine à 12:30 : le début est une fois moins.
+    const vis::Previsions &p = R_LORIENT.prev;
+    VERIFIER(R_LORIENT.lecture.diag_aromepi.ok() && p.nb_aromepi == 19 && p.aromepi_pas_s == 900);
+    VERIFIER(p.aromepi_debut_s == 1796905800 - 900);
+    VERIFIER(p.aromepi[0].rafales_kmh == 49 && p.aromepi[0].visibilite_m == 20000 && p.aromepi[0].grele_dix_kg_m2 == 0);
+    // « none » et 0,0 mm sont des mesures : Aucun et 0, pas des inconnus
+    VERIFIER(p.aromepi[0].genre == vis::GenreAromePi::Aucun && p.aromepi[0].pluie_cent_mm == 0);
+    int rafale_max = 0;
+    int visibilite_min = 1 << 30;
+    for (int i = 0; i < p.nb_aromepi; ++i) {
+        VERIFIER(p.aromepi[i].genre == vis::GenreAromePi::Aucun); // rien ne tombe à Lorient ce jour-là
+        rafale_max = p.aromepi[i].rafales_kmh > rafale_max ? p.aromepi[i].rafales_kmh : rafale_max;
+        visibilite_min = p.aromepi[i].visibilite_m < visibilite_min ? p.aromepi[i].visibilite_m : visibilite_min;
+    }
+    VERIFIER(rafale_max == 57 && visibilite_min == 8257);
+    VERIFIER(p.aromepi[19].genre == vis::GenreAromePi::Inconnu && p.aromepi[19].visibilite_m == vis::INCONNU);
+    // Strasbourg : 22 pas, il pleut puis bruine puis pleut ; 0,1 kg/m² de grêle n'est pas de la grêle (le seuil est 8)
+    const vis::Previsions &s = R_STRASBOURG.prev;
+    VERIFIER(R_STRASBOURG.lecture.diag_aromepi.ok() && s.nb_aromepi == 22 && s.aromepi_debut_s == 1796834700 - 900);
+    VERIFIER(s.aromepi[0].genre == vis::GenreAromePi::Pluie && s.aromepi[0].pluie_cent_mm == 8);
+    VERIFIER(s.aromepi[0].grele_dix_kg_m2 == 1 && s.aromepi[0].rafales_kmh == 26);
+    VERIFIER(s.aromepi[1].genre == vis::GenreAromePi::Bruine && s.aromepi[1].pluie_cent_mm == 6);
+    VERIFIER(s.aromepi[3].genre == vis::GenreAromePi::Pluie && s.aromepi[3].pluie_cent_mm == 26);
+    VERIFIER(s.aromepi[21].genre == vis::GenreAromePi::Pluie && s.aromepi[21].pluie_cent_mm == 5);
+    // hors de France `short_term` est nul : aucun pas, et le reste de la lecture n'en souffre pas
+    for (const Resultat *r : {&R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE}) {
+        VERIFIER(r->lecture.diag_aromepi.erreur == Erreur::ChampAbsent && r->lecture.ok());
+        VERIFIER(r->prev.nb_aromepi == 0 && r->prev.aromepi_pas_s == 0 && r->prev.aromepi_debut_s == 0);
+        VERIFIER(r->prev.aromepi[0].genre == vis::GenreAromePi::Inconnu &&
+                 r->prev.aromepi[0].visibilite_m == vis::INCONNU);
+    }
+    return 0;
+}
+
+constexpr sv COURT_DEBUT =
+    R"({"source_model":"meteofrance-arome-pi","run_utc":1796803200,"interval_minutes":15,"horizon_minutes":60,"steps":[)";
+constexpr sv PAS0 =
+    R"({"time_utc":1796806500,"wind_gust_kmh":30,"hail_kg_m2":0.0,"visibility_m":20000,"precipitation":"none","rain_mm":0.0})";
+constexpr sv PAS1 =
+    R"({"time_utc":1796807400,"wind_gust_kmh":62,"hail_kg_m2":9.5,"visibility_m":800,"precipitation":"hail","rain_mm":null})";
+constexpr sv PAS2 =
+    R"({"time_utc":1796808300,"wind_gust_kmh":10,"hail_kg_m2":0.0,"visibility_m":150,"precipitation":"wet_snow","rain_mm":1.25})";
+// un genre que cette liste ne connaît pas, une rafale nulle (une mesure) : Inconnu, 0
+constexpr sv PAS3 =
+    R"({"time_utc":1796809200,"wind_gust_kmh":0,"hail_kg_m2":0.0,"visibility_m":1000,"precipitation":"something_new","rain_mm":0.0})";
+
+constexpr Resultat lire_court(sv court) {
+    Morceaux m;
+    m.court = court;
+    return lire_mini(m);
+}
+
+constexpr int les_pas_d_arome_pi_se_lisent_tels_que_vigie_les_donne() {
+    Texte<2048> t;
+    t += COURT_DEBUT;
+    t += PAS0;
+    t += ",";
+    t += PAS1;
+    t += ",";
+    t += PAS2;
+    t += ",";
+    t += PAS3;
+    t += "]}";
+    const Resultat r = lire_court(t.vue());
+    const vis::Previsions &p = r.prev;
+    VERIFIER(r.lecture.ok() && r.lecture.diag_aromepi.ok() && p.nb_aromepi == 4 && p.aromepi_pas_s == 900);
+    VERIFIER(p.aromepi_debut_s == 1796806500 - 900); // la FIN du premier pas moins 15 min
+    VERIFIER(p.aromepi[0].genre == vis::GenreAromePi::Aucun && p.aromepi[0].rafales_kmh == 30);
+    VERIFIER(p.aromepi[0].pluie_cent_mm == 0 && p.aromepi[0].visibilite_m == 20000);
+    VERIFIER(p.aromepi[1].genre == vis::GenreAromePi::Grele && p.aromepi[1].grele_dix_kg_m2 == 95);
+    VERIFIER(p.aromepi[1].visibilite_m == 800 && p.aromepi[1].rafales_kmh == 62);
+    VERIFIER(p.aromepi[1].pluie_cent_mm == vis::INCONNU_DIX); // `rain_mm` nul : inconnu, jamais 0
+    VERIFIER(p.aromepi[2].genre == vis::GenreAromePi::NeigeFondue && p.aromepi[2].pluie_cent_mm == 125);
+    VERIFIER(p.aromepi[2].visibilite_m == 150);
+    VERIFIER(p.aromepi[3].genre == vis::GenreAromePi::Inconnu && p.aromepi[3].rafales_kmh == 0);
+    VERIFIER(p.aromepi[3].visibilite_m == 1000);
+    VERIFIER(p.aromepi[4].genre == vis::GenreAromePi::Inconnu && p.aromepi[4].rafales_kmh == vis::INCONNU);
+    // tous les genres que Vigie écrit, chacun à son rang (vigie-api, app/models/shortterm.py : PrecipitationKind)
+    struct {
+        sv nom;
+        vis::GenreAromePi genre;
+    } const GENRES[] = {{"none", vis::GenreAromePi::Aucun},
+                        {"rain", vis::GenreAromePi::Pluie},
+                        {"drizzle", vis::GenreAromePi::Bruine},
+                        {"freezing", vis::GenreAromePi::Verglacante},
+                        {"snow", vis::GenreAromePi::Neige},
+                        {"wet_snow", vis::GenreAromePi::NeigeFondue},
+                        {"rain_snow", vis::GenreAromePi::PluieNeige},
+                        {"ice_pellets", vis::GenreAromePi::GlaceGranules},
+                        {"snow_pellets", vis::GenreAromePi::NeigeRoulee},
+                        {"hail", vis::GenreAromePi::Grele},
+                        {"unknown", vis::GenreAromePi::Inconnu}};
+    for (const auto &g : GENRES) {
+        Texte<2048> u;
+        u += COURT_DEBUT;
+        u += R"({"time_utc":1796806500,"wind_gust_kmh":1,"hail_kg_m2":0.0,"visibility_m":9000,"precipitation":")";
+        u += g.nom;
+        u += R"(","rain_mm":0.5}]})";
+        const Resultat s = lire_court(u.vue());
+        VERIFIER(s.lecture.diag_aromepi.ok() && s.prev.nb_aromepi == 1 && s.prev.aromepi[0].genre == g.genre);
+    }
+    // les champs nuls d'un pas restent inconnus, le pas reste lu
+    Texte<2048> n;
+    n += COURT_DEBUT;
+    n +=
+        R"({"time_utc":1796806500,"wind_gust_kmh":null,"hail_kg_m2":null,"visibility_m":null,"precipitation":null,"rain_mm":null}]})";
+    const Resultat rn = lire_court(n.vue());
+    VERIFIER(rn.lecture.diag_aromepi.ok() && rn.prev.nb_aromepi == 1);
+    const vis::PasAromePi &q = rn.prev.aromepi[0];
+    VERIFIER(q.rafales_kmh == vis::INCONNU && q.grele_dix_kg_m2 == vis::INCONNU_DIX && q.visibilite_m == vis::INCONNU);
+    VERIFIER(q.genre == vis::GenreAromePi::Inconnu && q.pluie_cent_mm == vis::INCONNU_DIX);
+    return 0;
+}
+
+constexpr int les_pas_d_arome_pi_faux_sont_refuses_sans_rien_garder() {
+    const auto refuse = [](sv court, Erreur attendue) {
+        const Resultat r = lire_court(court);
+        if (!r.lecture.ok() || r.lecture.diag_aromepi.erreur != attendue || r.prev.nb_aromepi != 0)
+            return false;
+        for (const vis::PasAromePi &q : r.prev.aromepi)
+            if (q.genre != vis::GenreAromePi::Inconnu || q.visibilite_m != vis::INCONNU ||
+                q.pluie_cent_mm != vis::INCONNU_DIX)
+                return false;
+        return r.lecture.diag_pluie_14j.ok(); // les autres sections ne souffrent pas de la section refusée
+    };
+    Texte<2048> trou; // un pas de 30 min manque : on ne décale pas un pas à la place d'un autre
+    trou += COURT_DEBUT;
+    trou += PAS0;
+    trou += ",";
+    trou += PAS2;
+    trou += "]}";
+    VERIFIER(refuse(trou.vue(), Erreur::TableauxIncoherents));
+    Texte<2048> rafale; // une rafale de 401 km/h
+    rafale += COURT_DEBUT;
+    rafale += PAS0;
+    rafale +=
+        R"(,{"time_utc":1796807400,"wind_gust_kmh":401,"hail_kg_m2":0.0,"visibility_m":9000,"precipitation":"none","rain_mm":0.0}]})";
+    VERIFIER(refuse(rafale.vue(), Erreur::HorsPlage));
+    Texte<2048> grele; // une grêle négative
+    grele += COURT_DEBUT;
+    grele +=
+        R"({"time_utc":1796806500,"wind_gust_kmh":1,"hail_kg_m2":-0.5,"visibility_m":9000,"precipitation":"none","rain_mm":0.0}]})";
+    VERIFIER(refuse(grele.vue(), Erreur::HorsPlage));
+    Texte<2048> vue; // une visibilité de 200 km
+    vue += COURT_DEBUT;
+    vue +=
+        R"({"time_utc":1796806500,"wind_gust_kmh":1,"hail_kg_m2":0.0,"visibility_m":200000,"precipitation":"none","rain_mm":0.0}]})";
+    VERIFIER(refuse(vue.vue(), Erreur::HorsPlage));
+    Texte<2048> mauvais; // un pas qui n'est pas un objet
+    mauvais += COURT_DEBUT;
+    mauvais += R"(12]})";
+    VERIFIER(refuse(mauvais.vue(), Erreur::MauvaisType));
+    VERIFIER(refuse(R"({"interval_minutes":30,"steps":[]})", Erreur::HorsPlage));
+    VERIFIER(refuse(R"({"interval_minutes":15,"steps":[]})", Erreur::ChampAbsent)); // le profil compact : aucun pas
+    VERIFIER(refuse(R"({"interval_minutes":15})", Erreur::ChampAbsent));
+    VERIFIER(refuse(R"({"steps":[]})", Erreur::ChampAbsent));
+    VERIFIER(refuse("null", Erreur::ChampAbsent)); // hors de France
+    VERIFIER(refuse("12", Erreur::MauvaisType));
+    // plus de pas qu'une demi-journée de quarts d'heure : les 24 premiers, jamais un débordement
+    Texte<8192> trop;
+    trop += COURT_DEBUT;
+    for (int i = 0; i < 26; ++i) {
+        if (i > 0)
+            trop += ",";
+        trop += R"({"time_utc":)";
+        entier(trop, 1796806500LL + 900LL * i);
+        trop += R"(,"wind_gust_kmh":)";
+        entier(trop, i);
+        trop += R"(,"hail_kg_m2":0.0,"visibility_m":9000,"precipitation":"rain","rain_mm":0.1})";
+    }
+    trop += "]}";
+    const Resultat r = lire_court(trop.vue());
+    VERIFIER(!trop.trop && r.lecture.diag_aromepi.ok() && r.prev.nb_aromepi == vis::PREV_AROMEPI_MAX);
+    VERIFIER(r.prev.aromepi[23].rafales_kmh == 23 && r.prev.aromepi[23].genre == vis::GenreAromePi::Pluie);
+    return 0;
+}
+
+// ---- le type de temps de chaque heure (`serie_code`, ADR-0037) ---------------------------------------------------------------
+
+// Le jour local (rang dans `jours`) de l'instant t : celui dont [date_s, date_s du suivant) le contient, -1 si aucun.
+constexpr int jour_de(const vis::Previsions &p, long long t) {
+    for (int j = 0; j < p.nb_jours; ++j) {
+        const long long fin = j + 1 < p.nb_jours ? p.jours[j + 1].date_s : p.jours[j].date_s + 25 * 3600;
+        if (t >= p.jours[j].date_s && t < fin)
+            return j;
+    }
+    return -1;
+}
+
+constexpr int sans_code_hourly_le_code_est_celui_de_chaque_heure_puis_celui_du_jour() {
+    // Les cinq captures sont d'une Vigie qui ne donne pas encore `code_hourly` : le repli de 72 heures de `hourly`, puis le code du jour.
+    for (const Resultat *r : {&R_LORIENT, &R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE}) {
+        const vis::Previsions &p = r->prev;
+        VERIFIER(r->lecture.diag_code_14j.erreur == Erreur::ChampAbsent && r->lecture.ok());
+        VERIFIER(p.serie_code_source == vis::SourceSerieCode::HeuresPuisJour);
+        VERIFIER(p.serie_code_debut_s == p.serie_debut_s && p.serie_code_debut_s == p.heures[0].instant_s);
+        VERIFIER(p.serie_code_horaire_nb ==
+                 p.nb_heures); // le code est celui de l'heure aussi loin que `hourly` va, pas plus
+        VERIFIER(p.serie_code_nb > p.serie_code_horaire_nb && p.serie_code_nb <= vis::PREV_SERIE_MAX);
+        for (int k = 0; k < p.nb_heures; ++k)
+            VERIFIER(p.serie_code[k] == (p.heures[k].code == vis::INCONNU ? vis::CODE_INCONNU : p.heures[k].code));
+        for (int i = p.nb_heures; i < p.serie_code_nb; ++i) {
+            const int j = jour_de(p, p.serie_code_debut_s + 3600LL * i);
+            VERIFIER(j >= 0 &&
+                     p.serie_code[i] == p.jours[j].code); // une heure plus loin : le code de son jour, rien d'autre
+        }
+        for (int i = p.serie_code_nb; i < vis::PREV_SERIE_MAX; ++i)
+            VERIFIER(p.serie_code[i] == vis::CODE_INCONNU); // et le reste est inconnu, jamais 0 (ciel clair)
+    }
+    // Lorient : 72 heures, puis les heures des 4e à 14e jours jusqu'à la fin du 14e jour local (23 h UTC le 23/12)
+    VERIFIER(R_LORIENT.prev.nb_heures == 72 && R_LORIENT.prev.serie_code_nb == 323);
+    VERIFIER(R_LORIENT.prev.serie_code[72] == 51 && R_LORIENT.prev.serie_code[71] == R_LORIENT.prev.heures[71].code);
+    // Fort-de-France : la dernière des 39 heures n'a pas de code (valeur de l'heure nulle) : INCONNU, et le code du jour ne la remplace
+    // pas (elle est dans les heures de `hourly`)
+    const vis::Previsions &f = R_FORT_DE_FRANCE.prev;
+    VERIFIER(f.nb_heures == 39 && f.heures[38].code == vis::INCONNU && f.serie_code[38] == vis::CODE_INCONNU);
+    VERIFIER(f.serie_code[37] != vis::CODE_INCONNU && f.serie_code_horaire_nb == 39);
+    return 0;
+}
+
+constexpr int la_serie_des_codes_se_place_sur_les_autres() {
+    // la réponse minimale : cinq heures, la valeur nulle reste inconnue, le 0 (ciel clair) est un code, après : inconnu
+    Morceaux d;
+    d.code = R"({"start_utc":1796803200,"interval_minutes":60,"code":[3,null,61,0,95]})";
+    const Resultat r = lire_mini(d);
+    const vis::Previsions &p = r.prev;
+    VERIFIER(r.lecture.diag_code_14j.ok() && p.serie_code_source == vis::SourceSerieCode::CodeHourly);
+    VERIFIER(p.nb_serie == 5 && p.serie_debut_s == T0 && p.serie_code_debut_s == T0 && p.serie_code_nb == 5);
+    VERIFIER(p.serie_code[0] == 3 && p.serie_code[1] == vis::CODE_INCONNU && p.serie_code[2] == 61);
+    VERIFIER(p.serie_code[3] == 0 && p.serie_code[4] == 95 && p.serie_code[5] == vis::CODE_INCONNU);
+    VERIFIER(p.serie_code_horaire_nb == 5); // moins de 72 heures : toutes sont horaires
+    // une heure plus tard : une case plus loin ; les autres séries ne s'allongent pas pour elle (nb_serie), le code a son propre nombre
+    d.code = R"({"start_utc":1796806800,"interval_minutes":60,"code":[10,11,12,13,14,15,16]})";
+    const Resultat s = lire_mini(d);
+    VERIFIER(s.lecture.diag_code_14j.ok() && s.prev.nb_serie == 5 && s.prev.serie_code_nb == 8);
+    VERIFIER(s.prev.serie_code[0] == vis::CODE_INCONNU && s.prev.serie_code[1] == 10 && s.prev.serie_code[7] == 16);
+    // une heure AVANT : la valeur d'avant la série est sautée
+    d.code = R"({"start_utc":1796799600,"interval_minutes":60,"code":[9,10,11]})";
+    const Resultat a = lire_mini(d);
+    VERIFIER(a.lecture.diag_code_14j.ok() && a.prev.serie_code[0] == 10 && a.prev.serie_code[1] == 11);
+    // seule : elle a son propre début, et ne pose ni `serie_debut_s` ni `nb_serie` (rien ne change pour les autres séries)
+    Morceaux seule;
+    seule.pluie = "null";
+    seule.ciel = "null";
+    seule.temp = "null";
+    seule.code = R"({"start_utc":1796806800,"interval_minutes":60,"code":[1,2]})";
+    const Resultat rs = lire_mini(seule);
+    VERIFIER(rs.lecture.diag_code_14j.ok() && rs.prev.nb_serie == 0 && rs.prev.serie_debut_s == 0);
+    VERIFIER(rs.prev.serie_code_debut_s == T0 + 3600 && rs.prev.serie_code_nb == 2 && rs.prev.serie_code[1] == 2);
+    // refusée (une demi-heure de décalage, un code qui n'existe pas, un pas qui n'est pas d'une heure, rien de connu, absente) :
+    // la section dit pourquoi, la série reste inconnue de bout en bout et le repli prend le relais
+    struct {
+        sv code;
+        Erreur erreur;
+    } const REFUS[] = {{R"({"start_utc":1796805000,"interval_minutes":60,"code":[1,2]})", Erreur::TableauxIncoherents},
+                       {R"({"start_utc":1796803200,"interval_minutes":60,"code":[1,100]})", Erreur::HorsPlage},
+                       {R"({"start_utc":1796803200,"interval_minutes":60,"code":[1,-1]})", Erreur::HorsPlage},
+                       {R"({"start_utc":1796803200,"interval_minutes":180,"code":[1,2]})", Erreur::HorsPlage},
+                       {R"({"start_utc":1796803200,"interval_minutes":60,"code":[null,null]})", Erreur::ChampAbsent},
+                       {R"({"start_utc":1796803200,"interval_minutes":60,"code":["a"]})", Erreur::MauvaisType},
+                       {R"({"start_utc":1796803200,"interval_minutes":60})", Erreur::ChampAbsent},
+                       {R"({"interval_minutes":60,"code":[1]})", Erreur::ChampAbsent},
+                       {"null", Erreur::ChampAbsent}};
+    for (const auto &z : REFUS) {
+        Morceaux m;
+        m.code = z.code;
+        const Resultat rz = lire_mini(m);
+        VERIFIER(rz.lecture.ok() && rz.lecture.diag_code_14j.erreur == z.erreur);
+        VERIFIER(rz.prev.serie_code_source == vis::SourceSerieCode::HeuresPuisJour); // le repli, pas la série refusée
+        VERIFIER(rz.prev.serie_code[0] == 3 && rz.prev.serie_code[5] == 3); // le code de `hourly`, pas [1, 100]
+        VERIFIER(rz.lecture.diag_pluie_14j.ok() && rz.prev.nb_serie == 5);
+    }
+    // sans `code_hourly` ni série : le repli par `hourly` (30 heures de code 3) puis le code du JOUR (le 10/12 : 61), jusqu'à la fin du
+    // 10/12 local (22 h UTC) ; le 11/12 n'a pas de code : ses heures restent inconnues
+    const Resultat z = lire_mini(Morceaux{});
+    const vis::Previsions &pz = z.prev;
+    VERIFIER(pz.serie_code_source == vis::SourceSerieCode::HeuresPuisJour && pz.serie_code_debut_s == T0);
+    VERIFIER(pz.serie_code_horaire_nb == 30 && pz.serie_code_nb == 39);
+    VERIFIER(pz.serie_code[29] == 3 && pz.serie_code[30] == 61 && pz.serie_code[38] == 61);
+    VERIFIER(pz.serie_code[39] == vis::CODE_INCONNU);
+    return 0;
+}
+
+// Une vraie réponse (Lorient, 10/12/2026) dans laquelle on glisse un `code_hourly` FABRIQUÉ : vigie-api ne le donne pas encore (sa PR est
+// en cours) et les captures n'en ont pas. Seul ce champ est inventé ; tout le reste est la réponse réelle, octet pour octet.
+constexpr int code_fabrique(int i) { return i < 72 ? (i % 5 == 0 ? 61 : 3) : (((i - 72) / 3) % 2 == 0 ? 51 : 3); }
+
+constexpr int code_hourly_est_lu_dans_une_vraie_reponse() {
+    Texte<70000> g;
+    g += R"({"code_hourly":{"start_utc":1796904000,"interval_minutes":60,"code":[)";
+    for (int i = 0; i < 336; ++i) {
+        if (i > 0)
+            g += ",";
+        if (i == 100 || i == 335)
+            g += "null";
+        else
+            entier(g, code_fabrique(i));
+    }
+    g += "]},";
+    g += J_LORIENT.vue().substr(1);
+    VERIFIER(!g.trop);
+    const Resultat r = lire(g.vue(), LIEUX[I_LORIENT]);
+    const vis::Previsions &p = r.prev;
+    VERIFIER(r.lecture.ok() && r.lecture.diag_code_14j.ok() && r.lecture.diag_temp_14j.ok());
+    VERIFIER(p.serie_code_source == vis::SourceSerieCode::CodeHourly);
+    VERIFIER(p.serie_debut_s == 1796904000 && p.serie_code_debut_s == p.serie_debut_s && p.nb_serie == 336);
+    VERIFIER(p.serie_code_nb == 335 &&
+             p.serie_code_horaire_nb == 72); // la 336e heure est nulle ; horaire jusqu'à +72 h
+    for (int i = 0; i < 335; ++i)
+        VERIFIER(p.serie_code[i] == (i == 100 ? vis::CODE_INCONNU : code_fabrique(i)));
+    VERIFIER(p.serie_code[335] == vis::CODE_INCONNU);
+    // il l'emporte sur le code de `hourly` (3 à l'heure 0) ; la réponse réelle est lue comme avant pour le reste
+    VERIFIER(p.heures[0].code == 3 && p.serie_code[0] == 61);
+    VERIFIER(p.serie_temp_dix[0] == 137 && p.nb_aromepi == 19);
+    // le grain : au-delà de +72 h, les pas voisins se répètent par 3 h, et `grain_source_h` le dit
+    VERIFIER(vis::grain_source_h(72) == 3 && p.serie_code[72] == p.serie_code[74] &&
+             p.serie_code[72] != p.serie_code[75]);
+    return 0;
+}
+
+// ---- le grain réel des sources, vu dans les captures (ADR-0037) -------------------------------------------------------------
+
+constexpr bool plateau(const vis::Previsions &p, int debut, int n) {
+    for (int i = 1; i < n; ++i)
+        if (p.serie_pluie_cent_mm[debut + i] != p.serie_pluie_cent_mm[debut])
+            return false;
+    return true;
+}
+// Un bloc de `pas` heures aligné sur des heures UTC multiples de `pas` (la pluie des modèles est répartie par blocs alignés sur 0, 3, 6, 12,
+// 18 h UTC).
+constexpr bool aligne(const vis::Previsions &p, int i, int pas) { return ((p.serie_debut_s / 3600 + i) % pas) == 0; }
+
+constexpr int le_grain_reel_se_voit_dans_les_captures() {
+    // la règle
+    VERIFIER(vis::grain_source_h(0) == 1 && vis::grain_source_h(71) == 1 && vis::grain_source_h(72) == 3);
+    VERIFIER(vis::grain_source_h(143) == 3 && vis::grain_source_h(144) == 6 && vis::grain_source_h(335) == 6);
+    VERIFIER(vis::grain_source_h(-3) == 1);
+    // Mesuré le 10/12/2026 sur la pluie (`rain_hourly`, centièmes de mm) de trois captures (Lorient et Strasbourg : Météo-France puis
+    // Open-Meteo ; Oslo : Open-Meteo) : Adélaïde (sec) et Fort-de-France (38 heures) ne permettent aucune conclusion.
+    for (const Resultat *r : {&R_LORIENT, &R_STRASBOURG, &R_OSLO}) {
+        const vis::Previsions &p = r->prev;
+        // 1) au-delà de +144 h : plateaux de 6 h alignés sur 0, 6, 12, 18 h UTC, chaque valeur répétée sur ses six heures
+        int plateaux_non_nuls = 0;
+        for (int i = vis::GRAIN_3H_JUSQU_A_H; i + 6 <= 330; ++i) {
+            if (!aligne(p, i, 6))
+                continue;
+            VERIFIER(plateau(p, i, 6));
+            plateaux_non_nuls += p.serie_pluie_cent_mm[i] > 0 ? 1 : 0;
+        }
+        VERIFIER(plateaux_non_nuls >= 8); // et ce n'est pas un résultat vide : il pleut dans la plupart
+        // 2) avant +72 h : une valeur change à l'intérieur d'un bloc de 3 h aligné (Strasbourg, Lorient ; Oslo est sec au début)
+        bool horaire_vu = false;
+        for (int i = 0; i + 3 <= vis::GRAIN_1H_JUSQU_A_H && !horaire_vu; ++i)
+            horaire_vu = aligne(p, i, 3) && !plateau(p, i, 3);
+        VERIFIER(horaire_vu || r == &R_OSLO);
+    }
+    // 3) entre +72 h et +132 h : par pas de 3 h seulement (Lorient et Strasbourg) : deux moitiés de 3 h d'un bloc de 6 h aligné diffèrent
+    for (const Resultat *r : {&R_LORIENT, &R_STRASBOURG}) {
+        const vis::Previsions &p = r->prev;
+        bool trois_heures_vu = false;
+        for (int i = vis::GRAIN_1H_JUSQU_A_H; i + 6 <= 132; ++i)
+            trois_heures_vu = trois_heures_vu || (aligne(p, i, 6) && plateau(p, i, 3) && plateau(p, i + 3, 3) &&
+                                                  p.serie_pluie_cent_mm[i] != p.serie_pluie_cent_mm[i + 3]);
+        VERIFIER(trois_heures_vu);
+    }
     return 0;
 }
 
@@ -1322,6 +1722,13 @@ constexpr int la_memoire_de_travail_reste_petite() {
     X(la_pluie_proche_est_toujours_une_intensite)                                                                      \
     X(les_series_se_tiennent_seules)                                                                                   \
     X(la_serie_des_temperatures_se_place_sur_les_autres)                                                               \
+    X(lorient_et_strasbourg_ont_les_pas_d_arome_pi)                                                                    \
+    X(les_pas_d_arome_pi_se_lisent_tels_que_vigie_les_donne)                                                           \
+    X(les_pas_d_arome_pi_faux_sont_refuses_sans_rien_garder)                                                           \
+    X(sans_code_hourly_le_code_est_celui_de_chaque_heure_puis_celui_du_jour)                                           \
+    X(la_serie_des_codes_se_place_sur_les_autres)                                                                      \
+    X(code_hourly_est_lu_dans_une_vraie_reponse)                                                                       \
+    X(le_grain_reel_se_voit_dans_les_captures)                                                                         \
     X(la_direction_dominante_est_celle_de_la_somme_des_vents)                                                          \
     X(le_repli_garde_la_couverture_totale_de_chaque_heure)                                                             \
     X(le_repli_garde_ce_que_la_meteo_contient)                                                                         \
