@@ -277,6 +277,48 @@ constexpr int les_heures_et_la_serie_donnent_leur_creneau() {
     return 0;
 }
 
+// La seule lecture du code de l'heure (la fenêtre d'un jour et les frises) : `hourly` d'abord, puis la série des codes, jamais le code
+// d'un jour.
+constexpr int le_code_de_l_heure_vient_de_hourly_puis_de_la_serie_jamais_d_un_jour() {
+    using ecran::visuel::SourceSerieCode;
+    constexpr std::int64_t T0 = 1796864400; // une heure UTC ronde (10/12/2026 00:00 UTC)
+    ecran::visuel::Previsions p{};
+    VERIFIER(code_heure(p, T0) == INCONNU); // rien de connu
+    p.nb_heures = 3;
+    for (int i = 0; i < 3; ++i) {
+        p.heures[i].instant_s = T0 + i * 3600;
+        p.heures[i].code = 3;
+    }
+    p.heures[1].code = 71;
+    p.heures[2].code = INCONNU;
+    VERIFIER(code_heure(p, T0 + 3600) == 71 && code_heure(p, T0 + 3600 + 1799) == 71); // l'heure UTC qui contient t
+    VERIFIER(code_heure(p, T0 + 2 * 3600) == INCONNU); // `hourly` ne la connaît pas, et pas de série
+    p.serie_code_source = SourceSerieCode::CodeHourly;
+    p.serie_code_debut_s = T0;
+    p.serie_code_nb = 200;
+    p.serie_code_horaire_nb = 200;
+    for (int i = 0; i < 200; ++i) {
+        p.serie_code[i] = 61;
+    }
+    p.serie_code[150] = ecran::visuel::CODE_INCONNU;
+    VERIFIER(code_heure(p, T0 + 3600) == 71);            // `hourly` d'abord
+    VERIFIER(code_heure(p, T0 + 2 * 3600) == 61);        // la série pour une heure que `hourly` ne connaît pas
+    VERIFIER(code_heure(p, T0 + 100 * 3600) == 61);      // au-delà des heures de `hourly`
+    VERIFIER(code_heure(p, T0 + 150 * 3600) == INCONNU); // une heure sans code
+    VERIFIER(code_heure(p, T0 + 200 * 3600) == INCONNU && code_heure(p, T0 - 3600) == INCONNU); // hors de la série
+    // Le repli de Vigie sans `code_hourly` : horaire sur ses `serie_code_horaire_nb` premières heures ; le code du jour, au-delà, n'est
+    // jamais lu.
+    p.serie_code_source = SourceSerieCode::HeuresPuisJour;
+    p.serie_code_horaire_nb = 72;
+    VERIFIER(code_heure(p, T0 + 71 * 3600) == 61 && code_heure(p, T0 + 72 * 3600) == INCONNU);
+    p.serie_code_source = SourceSerieCode::Aucune; // aucune série : `hourly` seul
+    VERIFIER(code_heure(p, T0 + 71 * 3600) == INCONNU && code_heure(p, T0 + 3600) == 71);
+    p.serie_code_source = SourceSerieCode::CodeHourly; // une série qui ne commence pas à une heure ronde n'est pas lue
+    p.serie_code_debut_s = T0 + 60;
+    VERIFIER(code_heure(p, T0 + 10 * 3600) == INCONNU);
+    return 0;
+}
+
 // ---- le semis ----
 
 struct Compte {
@@ -452,6 +494,7 @@ constexpr int l_eclair_tient_dans_sa_zone() {
     X(le_quart_d_heure_d_arome_pi_decide_du_genre)                                                                     \
     X(la_grele_diagnostiquee_l_emporte)                                                                                \
     X(les_heures_et_la_serie_donnent_leur_creneau)                                                                     \
+    X(le_code_de_l_heure_vient_de_hourly_puis_de_la_serie_jamais_d_un_jour)                                            \
     X(les_symboles_restent_entiers_dans_la_zone)                                                                       \
     X(une_zone_trop_petite_ne_dessine_rien)                                                                            \
     X(rien_ou_intensite_nulle_ne_dessine_rien)                                                                         \
