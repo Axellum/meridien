@@ -20,6 +20,8 @@
 - **Statut** : **proposée**, écrite le 10/12/2026 d'après le choix d'Axel du même jour : refaire les frises de l'accueil B sans icônes
   météo, accueil « B · cases plus larges », le temps raconté par un ciel dessiné comme la page « 72 heures » (esquisse
   `brouillons/meridien-refonte/ciel-frises/` du dépôt 00ProjetTab, hors de ce dépôt).
+- *Note du 11/12/2026* : le disque du soleil et la lumière dessinée à part en bas sont remplacés par la lumière prévue dans
+  l'arc du soleil ([ADR-0040](0040-la-lumiere-dans-l-arc-du-soleil.md)).
 - **Vu sur** : rendus du banc PC (`tools\rendre.ps1 -Scene vigie_point,ciel72`), le 10/12/2026, LVGL 9.5.0, 1024x600 et 1280x720, sur les
   vraies réponses de Vigie enregistrées dans `test/host/donnees/` (Lorient à 13 h 29, de jour ; Strasbourg et Oslo à 17 h 40, de nuit ;
   Adélaïde à 3 h 11, été austral ; Fort-de-France, 39 heures seulement) : l'accueil, la frise des heures glissée (en cours, au bout, de

@@ -17,6 +17,8 @@
 
 - **Statut** : **proposée**, écrite le 09/12/2026 à la demande d'Axel (« vas y code le ciel des 72 heures »), après qu'il a choisi l'esquisse
   « D1a · ciel continu » parmi trois (le « 14 jours » actuel est gardé tel quel).
+- *Note du 11/12/2026* : le disque du soleil et la lumière dessinée à part en bas sont remplacés par la lumière prévue dans
+  l'arc du soleil ([ADR-0040](0040-la-lumiere-dans-l-arc-du-soleil.md)).
 - **Vu sur** : rendus du banc PC (`tools\rendre.ps1`, scène `ciel72` : 9 variantes, 1280x720 et 1024x600, `fr en tr`), tests du noyau sur le
   PC ; **la compilation ESP-IDF, le temps du tracé du ciel et l'image sur une carte ne sont pas vérifiés** ; jamais flashée.
 
