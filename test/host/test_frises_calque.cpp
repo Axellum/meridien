@@ -166,13 +166,38 @@ constexpr int le_bord_fixe_et_le_verre_qui_glisse() {
     return 0;
 }
 
+// Les coins du ciel d'une frise (ADR-0039) : la frise des heures de la 7B, coins de 10 pixels (concentriques à ceux de la carte).
+constexpr int les_coins_du_ciel() {
+    constexpr Rect ciel = {459, 16, 549, 192};
+    VERIFIER(couverture(700, 100, ciel, 10, 10) == 255);
+    VERIFIER(couverture(459, 100, ciel, 10, 10) == 255 &&
+             couverture(1007, 207, ciel, 0, 0) == 255); // côtés et coins droits
+    VERIFIER(couverture(458, 100, ciel, 10, 10) == 0 && couverture(1008, 100, ciel, 10, 10) == 0); // dehors
+    VERIFIER(couverture(459, 16, ciel, 10, 10) == 0);   // le coin : à 13,4 pixels du centre de l'arc
+    VERIFIER(couverture(462, 19, ciel, 10, 10) == 255); // à 9,2 pixels : dedans
+    VERIFIER(couverture(461, 18, ciel, 10, 10) == 0);   // à 10,6 pixels : dehors
+    const int bord = couverture(461, 19, ciel, 10, 10); // à 9,92 pixels : le bord, en partie couvert
+    VERIFIER(bord > 100 && bord < 200);
+    // Le même bord des quatre côtés (symétrie), et seuls les coins demandés sont arrondis.
+    VERIFIER(couverture(1007 - 2, 19, ciel, 10, 10) == bord && couverture(461, 207 - 3, ciel, 10, 10) == bord);
+    VERIFIER(couverture(461, 19, ciel, 0, 10) == 255 && couverture(461, 204, ciel, 10, 0) == 255);
+    // Un rayon plus grand que la moitié du rectangle est borné ; un rectangle vide ne couvre rien.
+    VERIFIER(couverture(5, 5, Rect{0, 0, 10, 10}, 50, 50) == 255 && couverture(0, 0, Rect{0, 0, 10, 10}, 50, 50) == 0);
+    // Étroit et haut : le rayon est borné par la largeur (5), pas seulement par la hauteur (20) ; le bas du rectangle reste plein au
+    // milieu.
+    VERIFIER(couverture(5, 38, Rect{0, 0, 10, 40}, 50, 50) == 255);
+    VERIFIER(couverture(0, 0, Rect{}, 0, 0) == 0);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(les_tranches_couvrent_la_bande)                                                                                  \
     X(les_colonnes_d_une_tranche_et_leurs_voisines)                                                                    \
     X(trois_voisines_pour_la_courbe)                                                                                   \
     X(une_tranche_vide_ne_pose_rien)                                                                                   \
     X(deux_coins_de_la_carte_entrent_dans_la_frise_des_heures)                                                         \
-    X(le_bord_fixe_et_le_verre_qui_glisse)
+    X(le_bord_fixe_et_le_verre_qui_glisse)                                                                             \
+    X(les_coins_du_ciel)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

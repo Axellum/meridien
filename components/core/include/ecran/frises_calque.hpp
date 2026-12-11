@@ -12,6 +12,8 @@
 // C++17 standard, aucun include ESP-IDF ni LVGL, évaluable à la compilation (test/host/test_frises_calque.cpp).
 #pragma once
 
+#include <cstdint>
+
 #include "ecran/frises_glisse.hpp"
 
 namespace ecran::calque {
@@ -122,6 +124,56 @@ constexpr bool sur_le_bord(int x, int y, const Rect &carte, float rayon, float f
     const float dx = px - cx;
     const float dy = py - cy;
     return dx * dx + dy * dy > r * r;
+}
+
+// ---- les coins du ciel (ADR-0039) ---------------------------------------------------------------------------------------------------
+
+namespace detail {
+constexpr std::uint32_t racine(std::uint32_t v) noexcept {
+    std::uint32_t r = 0;
+    for (std::uint32_t bit = 1U << 30; bit != 0; bit >>= 2) {
+        if (v >= r + bit) {
+            v -= r + bit;
+            r = (r >> 1) + bit;
+        } else {
+            r >>= 1;
+        }
+    }
+    return r;
+}
+} // namespace detail
+
+// La part (0..255) du pixel (x, y) couverte par le rectangle `r` aux coins arrondis : `rayon_haut` pour ses deux coins du haut,
+// `rayon_bas` pour ceux du bas (pixels ; 0 : un coin droit). Le bord d'un coin est anticrénelé sur un pixel (la distance du centre du
+// pixel à l'arc, bornée à un demi-pixel de chaque côté) ; les côtés droits tombent entre deux pixels. Le même calcul fait le masque de
+// l'image du ciel d'une frise au repos et celui des coins fixes posés sur la bande du glissé : au glissé, rien ne saute.
+constexpr int couverture(int x, int y, const Rect &r, int rayon_haut, int rayon_bas) noexcept {
+    if (vide(r) || x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) {
+        return 0;
+    }
+    const bool haut = 2 * (y - r.y) < r.h;
+    int rayon = haut ? rayon_haut : rayon_bas;
+    rayon = rayon < 0 ? 0 : rayon;
+    rayon = 2 * rayon > r.w ? r.w / 2 : rayon;
+    rayon = 2 * rayon > r.h ? r.h / 2 : rayon;
+    if (rayon == 0) {
+        return 255;
+    }
+    const std::int64_t px = static_cast<std::int64_t>(x) * 256 + 128; // le centre du pixel, en 256es
+    const std::int64_t py = static_cast<std::int64_t>(y) * 256 + 128;
+    const std::int64_t x0 = static_cast<std::int64_t>(r.x + rayon) * 256;
+    const std::int64_t x1 = static_cast<std::int64_t>(r.x + r.w - rayon) * 256;
+    const std::int64_t cy =
+        haut ? static_cast<std::int64_t>(r.y + rayon) * 256 : static_cast<std::int64_t>(r.y + r.h - rayon) * 256;
+    if ((px >= x0 && px <= x1) || (haut ? py >= cy : py <= cy)) {
+        return 255; // hors des carrés des coins
+    }
+    const std::int64_t dx = px < x0 ? x0 - px : px - x1;
+    const std::int64_t dy = haut ? cy - py : py - cy;
+    const auto d = static_cast<std::int64_t>(detail::racine(static_cast<std::uint32_t>(dx * dx + dy * dy)));
+    std::int64_t v = static_cast<std::int64_t>(rayon) * 256 - d + 128; // 0..256 sur le pixel du bord
+    v = v < 0 ? 0 : (v > 256 ? 256 : v);
+    return static_cast<int>(v * 255 / 256);
 }
 
 } // namespace ecran::calque

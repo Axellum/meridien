@@ -275,6 +275,7 @@ from mutations_accueil_b import MUTATIONS_ACCUEIL_B  # noqa: E402  (accueil B : 
 from mutations_accueil_frises import MUTATIONS_ACCUEIL_FRISES  # noqa: E402  (accueil B : pluie, lueur, nuages, lumière, pluie de l'heure, colonnes)
 from mutations_frises_glisse import MUTATIONS_FRISES_GLISSE  # noqa: E402  (accueil B : glissé des frises, butées, alignement, geste, retour, ancre, échelle)
 from mutations_frises_calque import MUTATIONS_FRISES_CALQUE  # noqa: E402  (accueil B : calque du glissé, tranches de la bande, coins du verre)
+from mutations_ciel_frises import MUTATIONS_CIEL_FRISES  # noqa: E402  (accueil B : le ciel des frises, grain de la source, repli au jour, lumière, passé)
 from mutations_accueil_cartes import MUTATIONS_ACCUEIL_CARTES  # noqa: E402  (mode automatique : composition de l'écran, carte pluie, bandeau d'alerte agrandi)
 from mutations_accueil_epinglage import MUTATIONS_ACCUEIL_EPINGLAGE  # noqa: E402  (réglage « Profil » : Auto ou épinglé, de la page au pilote)
 from mutations_accueil_pilote import MUTATIONS_ACCUEIL_PILOTE  # noqa: E402  (mode automatique : mesures, gel sous le doigt, lieu, phrases de la pastille)
@@ -320,6 +321,7 @@ from mutations_credits import MUTATIONS_CREDITS  # noqa: E402  (page Sources : q
 from mutations_vigie_point import MUTATIONS_VIGIE_POINT  # noqa: E402  (météo de Vigie : lecture de /v1/point, heures lues à leur étiquette, requête, rythme)
 from mutations_visuel_sous_nuage import MUTATIONS_VISUEL_SOUS_NUAGE  # noqa: E402  (frises sans icônes : ce qu'on dessine sous le nuage, genre, intensité, semis)
 from mutations_courbe_jours import MUTATIONS_COURBE_JOURS  # noqa: E402  (courbe unique des jours : heures, trous, zigzag, échelle, colonnes, nuits, étiquettes)
+from mutations_visuel_jour import MUTATIONS_VISUEL_JOUR  # noqa: E402  (fenêtre d'un jour : colonne touchée, heures, grain, blocs de pluie, tuiles, échelles)
 from racine_idf import outil_croise  # noqa: E402  (compilateur croisé d'ESP-IDF, dossier propre à chaque PC)
 
 MUTATIONS += MUTATIONS_METEO_HEURE
@@ -359,6 +361,7 @@ MUTATIONS += MUTATIONS_CREDITS
 MUTATIONS += MUTATIONS_VIGIE_POINT
 MUTATIONS += MUTATIONS_VISUEL_SOUS_NUAGE
 MUTATIONS += MUTATIONS_COURBE_JOURS
+MUTATIONS += MUTATIONS_VISUEL_JOUR
 MUTATIONS += MUTATIONS_MER_API
 MUTATIONS += MUTATIONS_MER_LISTE
 MUTATIONS += MUTATIONS_MER_REGLAGE
@@ -370,6 +373,7 @@ MUTATIONS += MUTATIONS_ACCUEIL_B
 MUTATIONS += MUTATIONS_ACCUEIL_FRISES
 MUTATIONS += MUTATIONS_FRISES_GLISSE
 MUTATIONS += MUTATIONS_FRISES_CALQUE
+MUTATIONS += MUTATIONS_CIEL_FRISES
 MUTATIONS += MUTATIONS_ACCUEIL_EPINGLAGE
 MUTATIONS += MUTATIONS_NVS_SECURITE
 MUTATIONS += MUTATIONS_GRANDEURS

@@ -100,9 +100,11 @@ void ui_principal_sur_alertes(void (*rappel)());
 // « 72 heures » (`ui_ciel72_ouvrir`, ADR-0033) ; le banc le vérifie avec un vrai doigt (scene_toucher_heures.cpp). nullptr : rien.
 void ui_principal_sur_toucher_heures(void (*rappel)(const ecran::visuel::Previsions *previsions));
 
-// Appui court sur la frise des jours de l'accueil B : même contrat ; ecran_principal.cpp y branche la page « 14 jours »
-// (`ui_jours14_ouvrir`, ADR-0034). Un doigt qui a glissé n'ouvre rien. nullptr : rien.
-void ui_principal_sur_toucher_jours(void (*rappel)(const ecran::visuel::Previsions *previsions));
+// Appui court sur une colonne de la frise des jours de l'accueil B : `rappel(previsions, jour)`, `jour` étant l'indice dans
+// `previsions->jours` du jour touché (-1 : pas de prévisions riches, ou le doigt entre deux colonnes). ecran_principal.cpp y branche la
+// fenêtre d'un jour (`ui_jour_ouvrir`, ADR-0038), qui ouvre la page « 14 jours » (ADR-0034) quand elle n'a pas de jour. Un doigt qui a
+// glissé n'ouvre rien. nullptr : rien.
+void ui_principal_sur_toucher_jours(void (*rappel)(const ecran::visuel::Previsions *previsions, int jour));
 
 // Pour les essais : nombre d'objets LVGL de l'écran (racine comprise) et de polices créées, afin de mesurer ce que l'écran coûte
 // en mémoire interne (chaque objet est alloué en RAM interne).
@@ -137,6 +139,11 @@ void ui_principal_cuire_verre_differe();
 // Le glissé des frises de l'accueil B (ADR-0035) : de combien de pixels la frise des heures (`frise` 0) ou des jours (1) a glissé
 // depuis « maintenant » ; -1 hors de l'accueil B. Pour le banc de rendu et le journal. À appeler dans la tâche LVGL, verrou pris.
 int ui_principal_decalage_frise(int frise);
+// Le jour sous le point (x, y) de l'écran dans la frise des jours de l'accueil B, glissé compris (ADR-0039) : son rang dans les
+// colonnes des jours (0 : la première, aujourd'hui quand elle l'est ; 13 au plus), ou -1 hors de la frise, hors de ses colonnes ou hors
+// de l'accueil B. La géométrie est celle de la frise (glisse::colonne_sous) : un seul calcul pour le dessin et le toucher. À appeler
+// dans la tâche LVGL, verrou pris.
+int ui_principal_jour_sous(int x, int y);
 
 // Pour la mesure du glissé des frises sur la carte (commande série « frises », main/mesure_frises.cpp). À appeler dans la tâche
 // LVGL, verrou pris.

@@ -24,6 +24,7 @@
 #include <new>
 
 #include "ecran/accueil_frises.hpp"
+#include "ecran/ciel_frises.hpp"
 #include "ecran/frises_calque.hpp"
 #include "ecran/grandeurs.hpp"
 #include "src/core/lv_obj_event_private.h" // le résultat du test de couverture du calque (l'API publique ne sait que l'affaiblir)
@@ -36,6 +37,7 @@ namespace fu = frises_ui;
 namespace fr = frises;
 namespace gl = glisse;
 namespace cj = courbe_jours;
+namespace ca = calque;
 
 namespace {
 
@@ -63,9 +65,17 @@ struct BandeCalque {
     std::uint32_t refusee = 0;
 };
 
-// La hauteur des bâtonnets de la colonne « maintenant », en unités (ceux des heures : 16) : de la ligne de la lumière, qu'ils remplacent
-// dans cette colonne, à leur ligne de base (esquisse P2 du 10/12/2026).
-constexpr float ZONE_PLUIE_MAINTENANT = 36;
+// La hauteur des barres de la pluie par 5 min de la colonne « maintenant », posées sur l'horizon, en unités (celles des heures : 14 ;
+// esquisse ciel_frises.js, caseMaintenant).
+constexpr float ZONE_PLUIE_MAINTENANT = 22;
+
+// Le ciel dessiné des frises au repos (ADR-0039) : trois images RGB565A8 (PSRAM), peintes dans l'image du fond comme des formes
+// (Forme::IMAGE). Leur masque arrondit leurs coins (calque::couverture), au pixel des coins fixes du calque.
+enum ImageCiel { CIEL_MAINTENANT, CIEL_HEURES, CIEL_JOURS, CIEL_NOMBRE };
+struct CielRepos {
+    lv_draw_buf_t *image = nullptr;
+    std::uint32_t cle = 0; // ce qu'elle montre (0 : rien)
+};
 
 // Les formes par carte : chacune a son empreinte, une carte n'est repeinte que si les siennes changent. La frise des heures est à
 // part de sa carte (le verre, la colonne de la pluie de l'heure) : c'est elle seule qui glisse.
@@ -129,6 +139,17 @@ struct EtatB {
     cj::Serie serie_j;
     fu::TraceJours trace_j;
     fu::TraceJours trace_travail_j;
+    // Le ciel dessiné des frises (ADR-0039) : composé une fois pour les deux (du minuit d'aujourd'hui à la fin du dernier jour), les
+    // instants des colonnes de chaque bande (ses axes), le nom du jour des heures qui le commencent, le travail d'une colonne de la
+    // trame (ici, pas sur la pile de la tâche LVGL) et les trois images au repos.
+    ciel_frises::Frises frises;
+    std::uint32_t cle_frises = 0;
+    std::int64_t axe_h[fr::COLONNES_HEURES_MAX + 1] = {};
+    std::int64_t axe_j[fr::COLONNES_JOURS_MAX + 1] = {};
+    std::int64_t axe_m[2] = {}; // la colonne « maintenant » : maintenant (au pas de 5 min), une heure plus tard
+    char nom_jour_h[fr::COLONNES_HEURES_MAX][16] = {};
+    ciel72::Travail travail;
+    CielRepos ciel[CIEL_NOMBRE];
 };
 
 EtatB *s_etat = nullptr;
@@ -738,12 +759,13 @@ fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int d, bool bouge, int *n) {
         e.instant_h[i] = e.heures[i].instant_s;
         const ecran::heure::HeureLocale h = heure_du(e.heures[i].instant_s);
         e.nouveau_jour[i] = h.heure == 0 && i > 0;
+        // L'heure sous chaque colonne (« 0 h » à minuit : le nom du jour est en haut, à droite du pointillé, ADR-0039).
+        accueil::formater_heure_phrase(h, en_francais(), e.etiquette[i], sizeof e.etiquette[i]);
+        // « 11 h 00 » n'arrive pas (heures rondes) ; en anglais « 11:00 ».
+        e.nom_jour_h[i][0] = '\0';
         if (e.nouveau_jour[i]) {
-            visuel::jour_court(i18n::langue_courante(), h.jour_semaine, e.etiquette[i], sizeof e.etiquette[i]);
-            capitale(e.etiquette[i]);
-        } else {
-            accueil::formater_heure_phrase(h, en_francais(), e.etiquette[i], sizeof e.etiquette[i]);
-            // « 11 h 00 » n'arrive pas (heures rondes) ; en anglais « 11:00 ».
+            visuel::jour_court(i18n::langue_courante(), h.jour_semaine, e.nom_jour_h[i], sizeof e.nom_jour_h[i]);
+            capitale(e.nom_jour_h[i]);
         }
     }
     std::int64_t lever = 0, coucher = 0;
@@ -786,6 +808,292 @@ fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int d, bool bouge, int *n) {
         duree_min > 0 ? (lever + coucher) / 2 : (maintenant > 0 ? maintenant / 86400 * 86400 + 43200 : 43200);
     e.sommet_lumiere = lieu.connu ? fr::sommet_lumiere(midi, lieu.latitude_deg, lieu.longitude_deg)
                                   : fr::sommet_lumiere(midi, 45.0, 0.0);
+}
+
+// ---- le ciel dessiné des frises (ADR-0039) ----
+
+namespace cf = ciel_frises;
+namespace cl = ciel72;
+
+// Les axes des bandes (le début de chaque colonne, la fin de la dernière) et le ciel des deux frises, composé de nouveau seulement
+// quand ce qu'il lit change (les prévisions, le lieu, le fuseau, les colonnes). Jamais en ligne : la composition a sa propre trame.
+[[gnu::noinline]] void composer_ciel_frises(EtatB &e) {
+    for (int i = 0; i < e.nh; ++i) {
+        e.axe_h[i] = e.heures[i].instant_s;
+    }
+    e.axe_h[e.nh] = e.nh > 0 ? e.heures[e.nh - 1].instant_s + fr::HEURE_S : 0;
+    for (int i = 0; i < e.nj; ++i) {
+        e.axe_j[i] = e.jours[i].date_s;
+    }
+    e.axe_j[e.nj] = e.nj > 0 ? e.jours[e.nj - 1].date_s + 24 * fr::HEURE_S : 0;
+    const std::int64_t maintenant = g.e.maintenant_s;
+    e.axe_m[0] =
+        maintenant > 0 ? maintenant - maintenant % 300 : 0; // au pas de 5 min : l'image ne change pas à chaque minute
+    e.axe_m[1] = e.axe_m[0] + fr::HEURE_S;
+    const visuel::Previsions *p = g.e.previsions;
+    std::int64_t debut = e.nj > 0 ? e.axe_j[0] : (e.nh > 0 ? e.axe_h[0] : 0);
+    if (e.axe_m[0] > 0 && (debut == 0 || e.axe_m[0] < debut)) {
+        debut = e.axe_m[0];
+    }
+    const std::int64_t fin = std::max({e.axe_j[e.nj], e.axe_h[e.nh], e.axe_m[1]});
+    const auto e5 = [](double deg) { return static_cast<std::int32_t>(std::lround(deg * 100000.0)); };
+    const std::int32_t lat = g.e.position_connue ? e5(g.e.latitude_deg) : 0;
+    const std::int32_t lon = g.e.position_connue ? e5(g.e.longitude_deg) : 0;
+    Empreinte c;
+    c.u(static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(p)));
+    c.u(p != nullptr ? p->version : 0);
+    c.i(debut);
+    c.i(fin);
+    c.i(lat);
+    c.i(lon);
+    c.u(ecran::heure::cle_du_fuseau(fuseau()));
+    c.u(g.e.position_connue);
+    if (c.h == e.cle_frises) {
+        return;
+    }
+    e.cle_frises = c.h;
+    const ecran::heure::Fuseau fz = fuseau();
+    cf::Entrees en;
+    en.previsions = g.e.position_connue ? p : nullptr; // sans lieu, pas de soleil ni de ciel : rien d'inventé
+    en.fuseau = &fz;
+    en.latitude_e5 = lat;
+    en.longitude_e5 = lon;
+    en.debut_s = debut;
+    en.fin_s = fin;
+    cf::composer(en, e.frises);
+}
+
+// La couleur sous une frise : ce vers quoi le ciel se fond sous l'horizon. Le fond du thème (sous le verre de la carte des heures),
+// pas celui du ciel de l'écran : il change avec l'heure du jour après la préparation des formes (appliquer_ciel), et l'image du ciel
+// cuite avec l'ancien resterait jusqu'à la préparation suivante.
+std::uint32_t sol_sous(bool verre) {
+    visuel::Rgb c = visuel::depuis_hex(g.theme != nullptr ? g.theme->fond : cl::kPalette.fond_page);
+    if (verre) {
+        const fr::Teinte &v = palette().verre_frise;
+        c = visuel::melanger(c, visuel::depuis_hex(v.rgb), v.opa * 1000 / 255);
+    }
+    return visuel::en_hex(c) & 0xFFFFFFU;
+}
+
+cl::Palette palette_ciel(bool verre) {
+    cl::Palette pal = cl::kPalette;
+    pal.sol = sol_sous(verre);
+    pal.nappe_nuit = cf::kPalette.nappe_nuit;
+    return pal;
+}
+
+// Le rayon des coins du ciel : celui de la carte moins l'écart de la frise à son bord (les arcs sont concentriques) ; la frise des
+// jours, à fleur de son rectangle, prend celui des cartes.
+int rayon_ciel_heures() { return std::max(0, ub(10)); }
+int rayon_ciel_jours() { return std::max(0, ub(14)); }
+
+// Les rectangles des trois ciels, à l'écran.
+Rect rect_ciel(ImageCiel quoi) {
+    const accueil_b::Disposition &d = g.b;
+    if (quoi == CIEL_MAINTENANT) {
+        const Rect col = en_rect(d.colonne);
+        return {col.x, col.y, col.w - ub(accueil_b::ECART_MAINTENANT), col.h};
+    }
+    if (quoi == CIEL_HEURES) {
+        return en_rect(d.frise);
+    }
+    const Rect j = en_rect(d.jours);
+    const int haut = ub(fu::RANGS_CIEL_JOURS.ciel);
+    return {j.x, j.y + haut, j.w, std::max(0, j.h - haut)};
+}
+
+// L'axe d'un ciel : ses colonnes, leur largeur à l'écran (celle de la bande de la frise).
+cl::Axe axe_ciel(const EtatB &e, ImageCiel quoi) {
+    cl::Axe a;
+    if (quoi == CIEL_MAINTENANT) {
+        a.instants = e.axe_m;
+        a.n = e.axe_m[0] > 0 ? 1 : 0;
+        a.largeur = rect_ciel(quoi).w;
+        a.n_visibles = 1;
+        return a;
+    }
+    const gl::Bande b = bande(e, quoi == CIEL_JOURS ? gl::Frise::Jours : gl::Frise::Heures);
+    a.instants = quoi == CIEL_JOURS ? e.axe_j : e.axe_h;
+    a.n = b.n_total;
+    a.largeur = b.largeur;
+    a.n_visibles = b.n_visibles;
+    return a;
+}
+
+// La trame d'un ciel, `largeur` colonnes à partir de la colonne `colonne_0` de sa bande (esquisse ciel_frises.js : friseHeures B,
+// caseMaintenant, friseJours B).
+cl::Trame trame_ciel(ImageCiel quoi, const cl::Axe *axe, int colonne_0, int largeur) {
+    const int k = g.b.k_pm;
+    const Rect r = rect_ciel(quoi);
+    cl::Trame t;
+    t.largeur = largeur;
+    t.hauteur = r.h;
+    t.prolongement_haut_256 = cl::PROLONGEMENT_HAUT_256;
+    t.prolongement_bas_256 = cl::PROLONGEMENT_BAS_256;
+    t.echelle_pm = k;
+    t.axe = axe;
+    t.colonne_0 = colonne_0;
+    t.lueur_h10 = 16; // la lueur de l'aube : 1,6 heure de part et d'autre, 14 unités au moins, 45 % de haut
+    t.lueur_min = ub(14);
+    t.lueur_hauteur_pm = 450;
+    t.nappes_de_nuit = true; // blanches le jour, ardoise la nuit (esquisse ciel_frises.js)
+    if (quoi == CIEL_JOURS) {
+        const fu::RangsCielJours &rj = fu::RANGS_CIEL_JOURS;
+        t.hauteur_ciel = ub(rj.horizon - rj.ciel);
+        t.soleil = true;
+        t.h_soleil = ub(rj.soleil_h);
+        t.rayon_disque = std::max(2, ub(rj.disque));
+        t.epaisseur_courbe_16 =
+            std::max(16, static_cast<int>(std::lround(rj.trait_soleil * static_cast<float>(k) * 16.0F / 1000.0F)));
+        t.etoiles_par_heure = 1;
+        t.lissage_nappes = 3; // une heure fait 6 pixels : les nappes lissées sur trois heures (esquisse : « lisse: 3 »)
+        for (int n = 0; n < cl::NB_ETAGES; ++n) {
+            t.centre_nappe[n] = ub(rj.nappe_centre[n] - rj.ciel);
+            t.epaisseur_nappe[n] = ub(rj.nappe_ep[n]);
+        }
+    } else {
+        const fu::RangsCielHeures &rh = fu::RANGS_CIEL_HEURES;
+        t.hauteur_ciel = ub(rh.horizon);
+        t.soleil = false;
+        t.etoiles_par_heure = 4;
+        for (int n = 0; n < cl::NB_ETAGES; ++n) {
+            t.centre_nappe[n] = ub(rh.nappe_centre[n]);
+            t.epaisseur_nappe[n] = ub(rh.nappe_ep[n]);
+        }
+    }
+    return t;
+}
+
+// Ce que le ciel ajoute par-dessus la trame : le voile de la pluie, l'horizon, l'aire de la lumière ; dans les jours, le passé éteint.
+cf::Supplement supplement_ciel(const EtatB &e, ImageCiel quoi, const cl::Axe &axe) {
+    cf::Supplement s;
+    s.f = &e.frises;
+    s.echelle_pm = g.b.k_pm;
+    const std::int64_t duree = axe.n > 0 ? axe.instants[axe.n] - axe.instants[0] : 0;
+    const int px = axe.n > 0 ? axe.largeur * axe.n / std::max(1, axe.n_visibles) : 0;
+    s.secondes_par_px = px > 0 ? static_cast<int>(duree / px) : 0;
+    if (quoi == CIEL_JOURS) {
+        const fu::RangsCielJours &rj = fu::RANGS_CIEL_JOURS;
+        const Rect r = rect_ciel(quoi);
+        s.voile_haut = ub(rj.nappe_centre[2] - rj.ciel);
+        s.lumiere_base = r.h - ub(rj.lumiere_depuis_bas); // depuis le haut du ciel
+        s.lumiere_hauteur = ub(rj.lumiere_h);
+        s.lumiere_sommet = e.sommet_lumiere;
+        // Le passé d'aujourd'hui, éteint, et la lumière à partir de maintenant : au quart d'heure (l'image ne change pas à chaque minute).
+        const std::int64_t m = g.e.maintenant_s;
+        s.passe_avant_s = m > 0 ? m - m % 900 : 0;
+        s.lumiere_depuis_s = s.passe_avant_s;
+    } else {
+        const fu::RangsCielHeures &rh = fu::RANGS_CIEL_HEURES;
+        s.voile_haut = ub(rh.nappe_centre[2]);
+        s.lumiere_base = ub(rh.lumiere);
+        s.lumiere_hauteur = ub(rh.lumiere_h);
+        s.lumiere_sommet = e.sommet_lumiere;
+        s.potentiel = quoi != CIEL_MAINTENANT; // une seule heure : l'aire sans le pointillé du ciel clair
+    }
+    return s;
+}
+
+// La clé d'un ciel au repos posé à la colonne `colonne_0` de sa bande : tout ce que son image montre.
+std::uint32_t cle_ciel_repos(const EtatB &e, ImageCiel quoi, const cl::Axe &axe, int colonne_0) {
+    const Rect r = rect_ciel(quoi);
+    const cf::Supplement s = supplement_ciel(e, quoi, axe);
+    Empreinte c;
+    c.u(static_cast<std::uint32_t>(quoi) + 1U);
+    c.u(e.cle_frises);
+    c.i(r.x);
+    c.i(r.y);
+    c.i(r.w);
+    c.i(r.h);
+    c.i(g.b.k_pm);
+    c.i(colonne_0);
+    c.i(axe.n);
+    c.i(axe.largeur);
+    c.i(axe.n_visibles);
+    for (int i = 0; i <= axe.n; ++i) {
+        c.i(axe.instants[i]);
+    }
+    c.u(sol_sous(quoi != CIEL_JOURS));
+    c.i(s.passe_avant_s);
+    c.i(s.lumiere_sommet);
+    return c.h | 1U;
+}
+
+// Les lignes de l'image d'un ciel, colonnes [x0, x0 + largeur) d'un tampon RGB565 de `pas` pixels par ligne.
+void tramer_ciel(EtatB &e, ImageCiel quoi, const cl::Axe &axe, int colonne_0, int largeur, std::uint16_t *px, int pas) {
+    const cl::Trame t = trame_ciel(quoi, &axe, colonne_0, largeur);
+    const cf::Supplement s = supplement_ciel(e, quoi, axe);
+    cl::dessiner(e.frises.ciel, t, px, pas, palette_ciel(quoi != CIEL_JOURS), e.travail, s);
+}
+
+// Le masque d'un ciel au repos (RGB565A8 : le plan RGB565, puis le masque A8, la moitié du pas) : ses coins arrondis.
+void masquer_ciel(lv_draw_buf_t *im, const Rect &r, int rayon_haut, int rayon_bas) {
+    const std::uint32_t pas = im->header.stride;
+    auto *masque = static_cast<std::uint8_t *>(im->data) + static_cast<std::size_t>(pas) * im->header.h;
+    const ca::Rect rc = {r.x, r.y, r.w, r.h};
+    for (int y = 0; y < r.h; ++y) {
+        std::uint8_t *ligne = masque + static_cast<std::size_t>(y) * (pas / 2);
+        std::memset(ligne, 255, static_cast<std::size_t>(r.w));
+        if (y >= std::max(rayon_haut, 0) + 1 && y < r.h - std::max(rayon_bas, 0) - 1) {
+            continue; // hors des coins : plein
+        }
+        for (int x = 0; x < r.w; ++x) {
+            ligne[x] = static_cast<std::uint8_t>(ca::couverture(r.x + x, r.y + y, rc, rayon_haut, rayon_bas));
+        }
+    }
+}
+
+// L'image d'un ciel au repos, à la colonne `colonne_0` de sa bande : refaite seulement si ce qu'elle montre change. Rend sa clé (0 :
+// pas d'image, faute de ciel ou de mémoire ; la frise reste sur le verre). Jamais en ligne : la trame a sa propre trame de pile.
+[[gnu::noinline]] std::uint32_t ciel_au_repos(EtatB &e, ImageCiel quoi, int colonne_0) {
+    CielRepos &cr = e.ciel[quoi];
+    const Rect r = rect_ciel(quoi);
+    const cl::Axe axe = axe_ciel(e, quoi);
+    if (vide(r) || axe.n <= 0 || e.frises.ciel.nb <= 0) {
+        fu::poser_image(quoi, nullptr);
+        cr.cle = 0;
+        return 0;
+    }
+    const std::uint32_t cle = cle_ciel_repos(e, quoi, axe, colonne_0);
+    if (cle == cr.cle && cr.image != nullptr) {
+        return cle;
+    }
+    const auto w = static_cast<std::uint32_t>(r.w);
+    const auto h = static_cast<std::uint32_t>(r.h);
+    if (cr.image != nullptr && (cr.image->header.w != w || cr.image->header.h != h)) {
+        fu::poser_image(quoi, nullptr);
+        lv_draw_buf_destroy(cr.image);
+        cr.image = nullptr;
+    }
+    if (cr.image == nullptr) {
+        cr.image = lv_draw_buf_create(w, h, LV_COLOR_FORMAT_RGB565A8, LV_STRIDE_AUTO);
+        if (cr.image == nullptr) {
+            LV_LOG_WARN("ACCUEIL_B : pas de mémoire pour le ciel d'une frise (%d x %d)", r.w, r.h);
+            fu::poser_image(quoi, nullptr);
+            cr.cle = 0;
+            return 0;
+        }
+    }
+    tramer_ciel(e, quoi, axe, colonne_0, r.w, reinterpret_cast<std::uint16_t *>(cr.image->data),
+                static_cast<int>(cr.image->header.stride / 2));
+    if (quoi == CIEL_JOURS) {
+        masquer_ciel(cr.image, r, 0, rayon_ciel_jours());
+    } else {
+        masquer_ciel(cr.image, r, rayon_ciel_heures(), rayon_ciel_heures());
+    }
+    fu::poser_image(quoi, cr.image);
+    cr.cle = cle;
+    return cle;
+}
+
+// L'axe d'une frise pour ses briques (ui_frises.h).
+fu::AxeCiel axe_frise(const EtatB &e, gl::Frise f) {
+    fu::AxeCiel a;
+    const bool jours = f == gl::Frise::Jours;
+    a.instants = jours ? e.axe_j : e.axe_h;
+    a.n_total = jours ? e.nj : e.nh;
+    a.f = &e.frises;
+    return a;
 }
 
 // Le verre d'une carte : le fond et un filet de 1 unité dedans.
@@ -860,25 +1168,41 @@ void poser_maintenant(EtatB &e) {
     e.palier_maintenant = accueil::courbe_monotone(palier, 2);
 }
 
+// Le ciel au repos d'une frise, posé à son décalage `decalage` : son image parmi les formes (rien sans image).
+void poser_ciel(EtatB &e, fu::Formes &fs, ImageCiel quoi, int decalage) {
+    const std::uint32_t cle = ciel_au_repos(e, quoi, decalage);
+    if (cle != 0) {
+        const Rect r = rect_ciel(quoi);
+        fu::image(fs, quoi, static_cast<float>(r.x), static_cast<float>(r.y), static_cast<float>(r.w),
+                  static_cast<float>(r.h), cle);
+    }
+}
+
 void poser_heures(EtatB &e, fu::Formes &fs) {
     const accueil_b::Disposition &d = g.b;
     poser_maintenant(e); // avant le calque : la colonne suit la météo du moment même quand la frise est sous lui
     poser_geometrie(e, gl::Frise::Heures);
+    const fu::AxeCiel axe = axe_frise(e, gl::Frise::Heures);
     if (g.calque == gl::Frise::Heures) {
         int n = 0;
         const fu::Fenetre w = fenetre(e, gl::Frise::Heures, g.calque_repos[0], false, &n);
         e.geo_travail_h = fu::geometrie_heures({d.frise.x, d.frise.y, d.frise.w, d.frise.h}, e.heures + w.premiere, n,
                                                fu::RANGS_HEURES_ACCUEIL, d.k_pm, w);
-        fu::formes_heures(fs, e.geo_travail_h, e.heures + w.premiere, e.nouveau_jour + w.premiere,
-                          fu::RANGS_HEURES_ACCUEIL, d.k_pm, e.sommet_lumiere, theme_meteo(), palette());
+        poser_ciel(e, fs, CIEL_HEURES, g.calque_repos[0]);
+        fu::formes_ciel_heures(fs, e.geo_travail_h, w.premiere, axe, e.nouveau_jour + w.premiere, fu::RANGS_CIEL_HEURES,
+                               d.k_pm, theme_meteo());
         e.nb_glisse = 0;
         return;
     }
     const int k = e.premiere_h;
     fu::Formes vives{e.formes_glisse, 0, FORMES_GLISSE_MAX, false};
     const bool bouge = g.frise_en_mouvement == gl::Frise::Heures;
-    fu::formes_heures(bouge ? vives : fs, e.geo_h, e.heures + k, e.nouveau_jour + k, fu::RANGS_HEURES_ACCUEIL, d.k_pm,
-                      e.sommet_lumiere, theme_meteo(), palette());
+    if (!bouge) {
+        // Le ciel suit la frise au repos ; sous le doigt sans calque (pas de bande prête), la frise glisse sur le verre (ADR-0039).
+        poser_ciel(e, fs, CIEL_HEURES, g.decalage_frise[0]);
+    }
+    fu::formes_ciel_heures(bouge ? vives : fs, e.geo_h, k, axe, e.nouveau_jour + k, fu::RANGS_CIEL_HEURES, d.k_pm,
+                           theme_meteo());
     if (bouge) {
         e.nb_glisse = vives.n;
     }
@@ -888,22 +1212,27 @@ void poser_jours(EtatB &e, fu::Formes &fs) {
     const accueil_b::Disposition &d = g.b;
     const fu::RangsJours &rj = rangs_jours();
     poser_geometrie(e, gl::Frise::Jours);
+    const fu::AxeCiel axe = axe_frise(e, gl::Frise::Jours);
     // « Aujourd'hui » (son cadre, son nom) est la colonne 0 de la bande, pas la première posée.
     if (g.calque == gl::Frise::Jours) {
         int n = 0;
         const fu::Fenetre w = fenetre(e, gl::Frise::Jours, g.calque_repos[1], false, &n);
-        e.geo_travail_j = fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours + w.premiere, n, rj,
-                                              d.k_pm, w, &e.serie_j); // les nuits seulement : ce sont des formes
-        fu::formes_jours(fs, e.geo_travail_j, e.jours + w.premiere, e.aujourdhui && w.premiere == 0, rj, d.k_pm,
-                         e.sommet_lumiere, theme_meteo(), palette());
+        e.geo_travail_j =
+            fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours + w.premiere, n, rj, d.k_pm, w);
+        poser_ciel(e, fs, CIEL_JOURS, g.calque_repos[1]);
+        fu::formes_ciel_jours(fs, e.geo_travail_j, w.premiere, axe, e.aujourdhui && w.premiere == 0,
+                              fu::RANGS_CIEL_JOURS, d.k_pm, theme_meteo(), palette());
         e.nb_glisse = 0;
         return;
     }
     const int k = e.premiere_j;
     fu::Formes vives{e.formes_glisse, 0, FORMES_GLISSE_MAX, false};
     const bool bouge = g.frise_en_mouvement == gl::Frise::Jours;
-    fu::formes_jours(bouge ? vives : fs, e.geo_j, e.jours + k, e.aujourdhui && k == 0, rj, d.k_pm, e.sommet_lumiere,
-                     theme_meteo(), palette());
+    if (!bouge) {
+        poser_ciel(e, fs, CIEL_JOURS, g.decalage_frise[1]);
+    }
+    fu::formes_ciel_jours(bouge ? vives : fs, e.geo_j, k, axe, e.aujourdhui && k == 0, fu::RANGS_CIEL_JOURS, d.k_pm,
+                          theme_meteo(), palette());
     if (bouge) {
         e.nb_glisse = vives.n;
     }
@@ -935,27 +1264,19 @@ void preparer_formes(EtatB &e) {
     // Le soleil.
     debut[G_SOLEIL] = fs.n;
     carte_verre(fs, en_rect(d.soleil), 12, p.verre);
-    // La carte des heures : son verre, la colonne « maintenant » (lueur, fond et cadre de l'accent, nuages de l'heure, bâtonnets de
-    // la pluie par 5 min, plus hauts que ceux des heures : ils prennent la place de la ligne de la lumière), la frise.
+    // La carte des heures : son verre, la colonne « maintenant » (le ciel de l'heure, le cadre de l'accent, les barres de la pluie par
+    // 5 min posées sur l'horizon : esquisse ciel_frises.js, caseMaintenant), la frise.
     debut[G_HEURES] = fs.n;
     carte_verre(fs, en_rect(d.heures), 14, p.verre_frise);
     const Rect col = en_rect(d.colonne);
     if (!vide(col)) {
-        const fu::RangsHeures &r = fu::RANGS_HEURES_ACCUEIL;
-        const float x = static_cast<float>(col.x);
-        const float y = static_cast<float>(col.y);
-        const float w =
-            static_cast<float>(col.w) - accueil_b::ECART_MAINTENANT * kf; // le cadre ; l'écart reste à la courbe
-        const float h = static_cast<float>(col.h);
-        const fr::ColonneHeure &m = e.maintenant;
-        fu::lueur(fs, x, y, w, h, 10 * kf, visuel::lueur(t, m.jour, m.soleil_pm));
-        fu::rect(fs, x, y, w, h, 10 * kf, p.fond_maintenant.rgb, p.fond_maintenant.opa);
-        fu::cadre(fs, x, y, w, h, 10 * kf, std::max(1.0F, 2 * kf), p.accent, 255);
-        const float sw = w - 14 * kf;
-        fu::traits_nuages(fs, x + w / 2, sw, y + r.nua * kf, m.nuages_pct, r.nua_ep * kf, r.nua_pas * kf,
-                          p.trait_nuage);
-        fu::trait_couverture(fs, x + w / 2, sw, y + r.nua * kf, m.couverture_pct, r.nua_ep * kf, r.nua_pas * kf,
-                             p.trait_nuage);
+        const Rect rc = rect_ciel(CIEL_MAINTENANT); // le cadre ; l'écart, à droite, reste à la courbe
+        const float x = static_cast<float>(rc.x);
+        const float y = static_cast<float>(rc.y);
+        const float w = static_cast<float>(rc.w);
+        const float h = static_cast<float>(rc.h);
+        poser_ciel(e, fs, CIEL_MAINTENANT, 0);
+        fu::cadre(fs, x, y, w, h, static_cast<float>(rayon_ciel_heures()), std::max(1.0F, 2 * kf), p.accent, 255);
         const fr::PluieHeure &ph = e.pluie;
         if (ph.genre != fr::Genre::Inconnu && ph.n > 0) {
             int v[fr::PAS_PROCHE_MAX];
@@ -963,8 +1284,8 @@ void preparer_formes(EtatB &e) {
             for (int i = 0; i < nb; ++i) {
                 v[i] = ph.cent_mm_h[i];
             }
-            fu::batons(fs, x + 9 * kf, w - 18 * kf, y + r.pl_base * kf, ZONE_PLUIE_MAINTENANT * kf, v, nb, 2 * kf, k,
-                       t);
+            fu::batons(fs, x + 9 * kf, w - 18 * kf, y + fu::RANGS_CIEL_HEURES.horizon * kf, ZONE_PLUIE_MAINTENANT * kf,
+                       v, nb, 2 * kf, k, t, false);
         }
     }
     // La frise des heures, puis celle des jours : au repos dans l'image du fond, celle qui suit le doigt à part (dessinée en direct).
@@ -1011,6 +1332,7 @@ void preparer_b(std::uint32_t *neuf) {
     }
     if (ep != nullptr) {
         preparer_colonnes(*ep);
+        composer_ciel_frises(*ep);
         // Ce que montre la bande du calque a changé pendant qu'il est affiché (de nouvelles données, un autre ciel, thème, langue) : il
         // est caché, la frise reprend le chemin d'avant (redessinée sous le doigt, ou immobile à son décalage si elle est lâchée).
         const gl::Frise fc = g.calque;
@@ -1155,6 +1477,7 @@ void preparer_b(std::uint32_t *neuf) {
         if (ep != nullptr) {
             e.i(g.decalage_frise[0]); // la frise glissée se repeint (ADR-0035)
             e.u(g.frise_en_mouvement == gl::Frise::Heures);
+            e.u(ep->cle_frises);          // le lever et le coucher (ADR-0039)
             e.u(ep->maintenant.temp_dix); // l'échelle et le début de la courbe (la colonne « maintenant »)
             for (int i = 0; i < ep->nh; ++i) {
                 const fr::ColonneHeure &c = ep->heures[i];
@@ -1177,6 +1500,7 @@ void preparer_b(std::uint32_t *neuf) {
             e.u(ep->aujourdhui);
             e.i(g.decalage_frise[1]);
             e.u(g.frise_en_mouvement == gl::Frise::Jours);
+            e.u(ep->cle_frises);
             for (int i = 0; i < ep->nj; ++i) {
                 const fr::ColonneJour &c = ep->jours[i];
                 e.i(c.date_s);
@@ -2034,30 +2358,26 @@ void dessiner_pluie(const Ctx &c) {
     geo.courbe = s_colonne_en_palier ? e->palier_maintenant : e->courbe_maintenant;
     fr::ColonneHeure &m = e->maintenant_sans_icone;
     m = e->maintenant;
-    const int code = m.code;
-    m.code = visuel::INCONNU_DIX; // l'icône est dessinée plus bas
+    m.code = visuel::INCONNU_DIX; // plus d'icône : le ciel de l'heure la remplace (ADR-0039)
     const bool accent[1] = {true};
     char etiquette[1][16] = {};
     heure_phrase(etiquette[0], sizeof etiquette[0], g.e.maintenant_s);
     fu::PolicesFrise f = polices_frise();
     f.petit = &g.petit;
     fu::dessiner_heures(c.pc, geo, &m, accent, etiquette, r, g.b.k_pm, t, palette(), f);
-    const int cote = ub(r.ico_s);
-    const int cy = c.y + ub(r.ico);
-    if (code >= 0) {
-        const int cx = phrase ? c.x + ub(26) : c.x + w / 2;
-        icones::meteo(c.pc.couche, visuel::icone_pour_code(code, m.jour), cote, cx - cote / 2, cy - cote / 2, t);
-    }
     if (!phrase) {
         return;
     }
-    const int xt = c.x + ub(48);
-    const int wt = c.x + w - ub(4) - xt;
+    // La phrase de la pluie en haut à gauche, sur le ciel (esquisse ciel_frises.js, caseMaintenant).
+    const int xt = c.x + ub(10);
+    const int wt = c.x + w - ub(6) - xt;
+    const int halo = std::max(1, ub(1.4F));
     const Ajuste a1 = ajuster({&g.petit, &g.micro}, titre, wt);
-    texte_base(c.pc, *a1.police, a1.texte, xt, cy - ub(2), wt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte);
+    fu::texte_halo(c.pc, *a1.police, a1.texte, xt, c.y + ub(21), wt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte, halo);
     if (sous[0] != '\0') {
         const Ajuste a2 = ajuster({&g.micro}, sous, wt);
-        texte_base(c.pc, *a2.police, a2.texte, xt, cy + ub(15), wt + ub(4), LV_TEXT_ALIGN_LEFT, t.pluie_claire);
+        fu::texte_halo(c.pc, *a2.police, a2.texte, xt, c.y + ub(38), wt + ub(4), LV_TEXT_ALIGN_LEFT, palette().accent,
+                       halo);
     }
 }
 
@@ -2080,8 +2400,16 @@ void dessiner_heures_parties(const dz::Pinceau &pc, const EtatB &e, const fu::Ge
                              fu::Parties parties) {
     fu::PolicesFrise fh = polices_frise();
     fh.petit = &g.petit;
-    fu::dessiner_heures(pc, geo, e.heures + k, e.nouveau_jour + k, e.etiquette + k, fu::RANGS_HEURES_ACCUEIL, g.b.k_pm,
-                        theme_meteo(), palette(), fh, parties);
+    // La courbe et les températures : la brique des heures ; le reste (vent, heures, lever, coucher), celle du ciel (ADR-0039).
+    if (parties != fu::Parties::SansEchelle) {
+        fu::dessiner_heures(pc, geo, e.heures + k, e.nouveau_jour + k, e.etiquette + k, fu::RANGS_HEURES_ACCUEIL,
+                            g.b.k_pm, theme_meteo(), palette(), fh, fu::Parties::Echelle);
+    }
+    if (parties != fu::Parties::Echelle) {
+        fu::dessiner_ciel_heures(pc, geo, k, axe_frise(e, gl::Frise::Heures), e.heures + k, e.nouveau_jour + k,
+                                 e.etiquette + k, e.nom_jour_h + k, fu::RANGS_CIEL_HEURES, g.b.k_pm, en_francais(),
+                                 fuseau(), theme_meteo(), palette(), fh);
+    }
 }
 
 void dessiner_heures_b(const Ctx &c) {
@@ -2142,9 +2470,16 @@ void dessiner_jours_parties(const dz::Pinceau &pc, const EtatB &e, const fu::Geo
                                    std::min(gj.bord[gj.n], gj.b.x + gj.b.w), pas, g.voile[VOILE_COURBE_JOURS]);
         }
     }
-    // « Aujourd'hui » est la colonne 0 de la bande, pas la première posée.
-    fu::dessiner_jours(pc, gj, e.jours + k, e.aujourdhui && k == 0, e.nom_jour + k, rangs_jours(), g.b.k_pm,
-                       theme_meteo(), p, polices_frise(), parties);
+    // « Aujourd'hui » est la colonne 0 de la bande, pas la première posée. La courbe et les températures : la brique des jours ; le
+    // reste (en-tête, cumul, vent), celle du ciel (ADR-0039).
+    if (parties != fu::Parties::SansEchelle) {
+        fu::dessiner_jours(pc, gj, e.jours + k, e.aujourdhui && k == 0, e.nom_jour + k, rangs_jours(), g.b.k_pm,
+                           theme_meteo(), p, polices_frise(), fu::Parties::Echelle);
+    }
+    if (parties != fu::Parties::Echelle) {
+        fu::dessiner_ciel_jours(pc, gj, e.jours + k, e.aujourdhui && k == 0, e.nom_jour + k, fu::RANGS_CIEL_JOURS,
+                                g.b.k_pm, theme_meteo(), p, polices_frise());
+    }
 }
 
 void dessiner_jours_b(const Ctx &c) {
@@ -2206,8 +2541,6 @@ void dessiner_b(int zone, const Ctx &c) {
 
 namespace {
 
-namespace ca = calque;
-
 constexpr std::uint32_t PERIODE_TRANCHES_MS = 40; // une tranche de bande au plus par passage
 constexpr std::uint32_t DELAI_RENDU_MS = 40;      // le lâcher à l'écran, puis la frise immobile revient sous le calque
 
@@ -2257,6 +2590,14 @@ std::uint32_t cle_bande(const EtatB &e, gl::Frise f) {
     c.u(static_cast<std::uint32_t>(i18n::indice(i18n::langue_courante())));
     c.u(s_echelle_dans_bande ? 2U : 1U); // A et B ne dessinent pas la même bande
     c.i(e.sommet_lumiere);
+    c.u(e.cle_frises); // le ciel dessiné (ADR-0039)
+    if (f == gl::Frise::Jours) {
+        c.i(supplement_ciel(e, CIEL_JOURS, axe_ciel(e, CIEL_JOURS)).passe_avant_s);
+    } else {
+        for (int i = 0; i < e.nh; ++i) {
+            c.s(e.nom_jour_h[i]);
+        }
+    }
     if (f == gl::Frise::Jours) {
         c.u(e.aujourdhui);
         for (int i = 0; i < e.nj; ++i) {
@@ -2371,21 +2712,46 @@ void rendre_coins(BandeCalque &bc) {
     bc.n_coins = 0;
 }
 
-// Les coins du verre de la carte des heures qui entrent dans sa frise : le ciel et le verre de la carte (fond et filet), sans la
-// frise ; opaques sur le filet et au-delà, transparents dans le verre plein (la bande s'y voit). La frise des jours n'a pas de verre.
+// Les coins fixes posés sur la bande d'une frise : ceux de son ciel (ADR-0039 ; les heures : ses quatre coins arrondis, concentriques
+// à ceux de la carte ; les jours : les deux du bas), opaques là où le ciel au repos ne couvre pas tout le pixel (le fond, le verre et
+// le filet de la carte y restent), de la même couverture que son masque (calque::couverture) : au glissé, rien ne saute. Sans ciel,
+// les coins du verre de la carte des heures, opaques sur son filet et au-delà (ADR-0035).
 void preparer_coins(EtatB &e, gl::Frise f, BandeCalque &bc) {
     rendre_coins(bc);
-    if (f != gl::Frise::Heures) {
-        return;
+    const bool jours = f == gl::Frise::Jours;
+    const ImageCiel quoi = jours ? CIEL_JOURS : CIEL_HEURES;
+    const bool avec_ciel = e.frises.ciel.nb > 0 && axe_ciel(e, quoi).n > 0;
+    if (jours && !avec_ciel) {
+        return; // la frise des jours n'a pas de verre
     }
     const Rect carte = en_rect(g.b.heures);
+    const Rect ciel = rect_ciel(quoi);
+    const ca::Rect rc = en_ca(ciel);
+    const int rh = jours ? 0 : rayon_ciel_heures();
+    const int rb = jours ? rayon_ciel_jours() : rayon_ciel_heures();
     const float k = k_pixels();
     const float rayon = 14 * k; // celui de carte_verre
     const float filet = std::max(1.0F, k);
     ca::Rect r[4];
-    const int n = ca::coins(en_ca(rect_frise(f)), en_ca(carte), static_cast<int>(std::ceil(rayon)), r);
+    int n = 0;
+    if (avec_ciel) {
+        const int ch = rh + 1; // le carré d'un coin : son rayon et le pixel d'anticrénelage
+        const int cb = rb + 1;
+        if (rh > 0) {
+            r[n++] = {ciel.x, ciel.y, ch, ch};
+            r[n++] = {ciel.x + ciel.w - ch, ciel.y, ch, ch};
+        }
+        if (rb > 0) {
+            r[n++] = {ciel.x, ciel.y + ciel.h - cb, cb, cb};
+            r[n++] = {ciel.x + ciel.w - cb, ciel.y + ciel.h - cb, cb, cb};
+        }
+    } else {
+        n = ca::coins(en_ca(rect_frise(f)), en_ca(carte), static_cast<int>(std::ceil(rayon)), r);
+    }
     fu::Formes fs{e.formes_bande, 0, FORMES_GLISSE_MAX, false};
-    carte_verre(fs, carte, 14, palette().verre_frise);
+    if (!jours) {
+        carte_verre(fs, carte, 14, palette().verre_frise);
+    }
     for (int i = 0; i < n; ++i) {
         const auto w = static_cast<std::uint32_t>(r[i].w);
         const auto h = static_cast<std::uint32_t>(r[i].h);
@@ -2401,11 +2767,13 @@ void preparer_coins(EtatB &e, gl::Frise f, BandeCalque &bc) {
             continue;
         }
         remplir_fond_ailleurs(rgb, g.ciel_haut, g.ciel_bas, 0, r[i].w - 1, r[i].x, r[i].y, g.hauteur);
-        const lv_area_t zone = {r[i].x, r[i].y, r[i].x + r[i].w - 1, r[i].y + r[i].h - 1};
-        lv_layer_t couche;
-        ouvrir_couche(couche, rgb, r[i].x, r[i].y, zone);
-        fu::dessiner_formes({&couche, g.theme}, e.formes_bande, fs.n);
-        vider_couche(couche);
+        if (fs.n > 0) {
+            const lv_area_t zone = {r[i].x, r[i].y, r[i].x + r[i].w - 1, r[i].y + r[i].h - 1};
+            lv_layer_t couche;
+            ouvrir_couche(couche, rgb, r[i].x, r[i].y, zone);
+            fu::dessiner_formes({&couche, g.theme}, e.formes_bande, fs.n);
+            vider_couche(couche);
+        }
         // RGB565A8 (LVGL 9.5) : le plan RGB565 (pas : stride), puis le masque A8 (pas : stride / 2).
         const std::uint32_t pas = coin->header.stride;
         auto *masque = static_cast<std::uint8_t *>(coin->data) + static_cast<std::size_t>(pas) * h;
@@ -2414,8 +2782,12 @@ void preparer_coins(EtatB &e, gl::Frise f, BandeCalque &bc) {
                         static_cast<const std::uint8_t *>(rgb->data) + static_cast<std::size_t>(y) * rgb->header.stride,
                         static_cast<std::size_t>(w) * 2);
             for (int x = 0; x < r[i].w; ++x) {
+                const int sx = r[i].x + x;
+                const int sy = r[i].y + y;
+                const int a = avec_ciel ? 255 - ca::couverture(sx, sy, rc, rh, rb)
+                                        : (ca::sur_le_bord(sx, sy, en_ca(carte), rayon, filet) ? 255 : 0);
                 masque[static_cast<std::size_t>(y) * (pas / 2) + static_cast<std::size_t>(x)] =
-                    ca::sur_le_bord(r[i].x + x, r[i].y + y, en_ca(carte), rayon, filet) ? 255 : 0;
+                    static_cast<std::uint8_t>(a);
             }
         }
         lv_draw_buf_destroy(rgb);
@@ -2434,7 +2806,23 @@ void dessiner_tranche(EtatB &e, gl::Frise f, const BandeCalque &bc, const ca::Tr
     }
     const bool a = s_echelle_dans_bande;
     const Rect &r = bc.r;
-    remplir_fond_ailleurs(bc.image, g.ciel_haut, g.ciel_bas, t.debut, t.fin - 1, r.x, r.y, g.hauteur);
+    const bool jours = f == gl::Frise::Jours;
+    // Le ciel de la tranche (ADR-0039), tramé sur l'axe de la bande : au pixel du ciel au repos posé au même décalage. Au-dessus du
+    // ciel des jours, le fond de l'écran, sous leurs en-têtes ; sans ciel, le fond et le verre (ADR-0035).
+    const ImageCiel quoi = jours ? CIEL_JOURS : CIEL_HEURES;
+    const cl::Axe axe = axe_ciel(e, quoi);
+    const bool avec_ciel = e.frises.ciel.nb > 0 && axe.n > 0;
+    if (jours || !avec_ciel) {
+        remplir_fond_ailleurs(bc.image, g.ciel_haut, g.ciel_bas, t.debut, t.fin - 1, r.x, r.y, g.hauteur);
+    }
+    if (avec_ciel) {
+        const int pas_px = static_cast<int>(bc.image->header.stride / 2);
+        const int haut = jours ? ub(fu::RANGS_CIEL_JOURS.ciel) : 0;
+        tramer_ciel(e, quoi, axe, t.debut, t.fin - t.debut,
+                    reinterpret_cast<std::uint16_t *>(bc.image->data) + static_cast<std::size_t>(haut) * pas_px +
+                        t.debut,
+                    pas_px);
+    }
     const gl::Bande b = bande(e, f);
     const gl::Plage p = ca::colonnes(b, t.debut, t.fin, a ? 3 : 1);
     const int n = p.derniere - p.premiere + 1;
@@ -2451,26 +2839,28 @@ void dessiner_tranche(EtatB &e, gl::Frise f, const BandeCalque &bc, const ca::Tr
     const accueil_b::Disposition &d = g.b;
     const Rect fr = rect_frise(f);
     fu::Formes fs{e.formes_bande, 0, FORMES_GLISSE_MAX, false};
-    if (f == gl::Frise::Jours) {
+    if (jours) {
         e.geo_travail_j = fu::geometrie_jours({fr.x, fr.y, fr.w, fr.h}, e.jours + p.premiere, n, rangs_jours(), d.k_pm,
                                               w, &e.serie_j, &e.trace_travail_j);
         // Mode A : les étiquettes de la courbe unique restent dans la bande entière, pas dans la frise (la même d'une tranche à l'autre).
         e.geo_travail_j.etiquettes_x_min = r.x;
         e.geo_travail_j.etiquettes_x_max = r.x + r.w;
-        fu::formes_jours(fs, e.geo_travail_j, e.jours + p.premiere, e.aujourdhui && p.premiere == 0, rangs_jours(),
-                         d.k_pm, e.sommet_lumiere, theme_meteo(), palette());
+        fu::formes_ciel_jours(fs, e.geo_travail_j, p.premiere, axe_frise(e, gl::Frise::Jours),
+                              e.aujourdhui && p.premiere == 0, fu::RANGS_CIEL_JOURS, d.k_pm, theme_meteo(), palette());
     } else {
-        // Le verre de la carte des heures, plein : ses coins (arrondis, avec le filet) sont au-delà des deux bouts de la bande.
-        const Rect carte = en_rect(d.heures);
-        const float k = k_pixels();
-        const float marge = 14 * k + 2;
-        const fr::Teinte &v = palette().verre_frise;
-        fu::rect(fs, static_cast<float>(r.x) - marge, static_cast<float>(carte.y), static_cast<float>(r.w) + 2 * marge,
-                 static_cast<float>(carte.h), 14 * k, v.rgb, v.opa);
+        if (!avec_ciel) {
+            // Le verre de la carte des heures, plein : ses coins (arrondis, avec le filet) sont au-delà des deux bouts de la bande.
+            const Rect carte = en_rect(d.heures);
+            const float k = k_pixels();
+            const float marge = 14 * k + 2;
+            const fr::Teinte &v = palette().verre_frise;
+            fu::rect(fs, static_cast<float>(r.x) - marge, static_cast<float>(carte.y),
+                     static_cast<float>(r.w) + 2 * marge, static_cast<float>(carte.h), 14 * k, v.rgb, v.opa);
+        }
         e.geo_travail_h = fu::geometrie_heures({fr.x, fr.y, fr.w, fr.h}, e.heures + p.premiere, n,
                                                fu::RANGS_HEURES_ACCUEIL, d.k_pm, w);
-        fu::formes_heures(fs, e.geo_travail_h, e.heures + p.premiere, e.nouveau_jour + p.premiere,
-                          fu::RANGS_HEURES_ACCUEIL, d.k_pm, e.sommet_lumiere, theme_meteo(), palette());
+        fu::formes_ciel_heures(fs, e.geo_travail_h, p.premiere, axe_frise(e, gl::Frise::Heures),
+                               e.nouveau_jour + p.premiere, fu::RANGS_CIEL_HEURES, d.k_pm, theme_meteo());
     }
     if (fs.plein) {
         LV_LOG_WARN("ACCUEIL_B : plus de %d formes dans une tranche de bande, les dernières ne sont pas dessinées",
@@ -2732,6 +3122,16 @@ int ui_principal_decalage_frise(int frise) {
         return -1;
     }
     return g.decalage_frise[frise];
+}
+
+int ui_principal_jour_sous(int x, int y) {
+    using namespace principal;
+    const EtatB *e = s_etat;
+    const accueil_b::Rect &r = g.b.jours;
+    if (!g.est_accueil || e == nullptr || r.w <= 0 || y < r.y || y >= r.y + r.h) {
+        return -1;
+    }
+    return gl::colonne_sous(bande(*e, gl::Frise::Jours), g.decalage_frise[1], x - r.x);
 }
 
 // ---- mesure du glissé des frises (commande série « frises ») --------------------------------------------------------------------

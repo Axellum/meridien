@@ -130,8 +130,8 @@ struct Vue {
     void (*ouvrir_alertes)() = nullptr;
     void (*toucher_heures)(const visuel::Previsions *previsions) =
         nullptr; // appui court sur la frise des heures (accueil B)
-    void (*toucher_jours)(const visuel::Previsions *previsions) =
-        nullptr; // appui court sur la frise des jours (accueil B)
+    // appui court sur la frise des jours (accueil B) : `jour`, l'indice dans `previsions->jours` de la colonne touchée (-1 : aucune)
+    void (*toucher_jours)(const visuel::Previsions *previsions, int jour) = nullptr;
     bool appui_long_fait = false;
     lv_point_t appui_depart = {0, 0}; // où le doigt s'est posé : un doigt qui a glissé depuis n'ouvre pas la roue
     int seuil_glissement = 0;         // en pixels de l'écran réel (roue_commande.hpp : glissement)

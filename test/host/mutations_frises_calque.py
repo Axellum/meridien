@@ -41,4 +41,11 @@ MUTATIONS_FRISES_CALQUE = [
      "le pixel d'anticrénelage du filet glisse avec la frise"),
     (C, "return dx * dx + dy * dy > r * r;", "return dx * dx + dy * dy > (r + 3.0F) * (r + 3.0F);", T,
      "le_bord_fixe_et_le_verre_qui_glisse", "l'arc du bord fixe est trop petit : le filet du coin glisse avec la frise"),
+    # Les coins du ciel (ADR-0039).
+    (C, "const bool haut = 2 * (y - r.y) < r.h;", "const bool haut = true;", T, "les_coins_du_ciel",
+     "les coins du bas prennent le rayon de ceux du haut"),
+    (C, "std::int64_t v = static_cast<std::int64_t>(rayon) * 256 - d + 128;", "std::int64_t v = static_cast<std::int64_t>(rayon) * 256 - d;",
+     T, "les_coins_du_ciel", "le bord de l'arc est décalé d'un demi-pixel vers l'intérieur"),
+    (C, "rayon = 2 * rayon > r.w ? r.w / 2 : rayon;", "", T, "les_coins_du_ciel",
+     "un rayon plus large que le rectangle n'est plus borné"),
 ]

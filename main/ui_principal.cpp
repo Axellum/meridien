@@ -373,7 +373,7 @@ void ui_principal_sur_toucher_heures(void (*rappel)(const ecran::visuel::Previsi
     g.toucher_heures = rappel;
 }
 
-void ui_principal_sur_toucher_jours(void (*rappel)(const ecran::visuel::Previsions *previsions)) {
+void ui_principal_sur_toucher_jours(void (*rappel)(const ecran::visuel::Previsions *previsions, int jour)) {
     g.toucher_jours = rappel;
 }
 
