@@ -19,7 +19,7 @@
 // n'est pas l'écran affiché, ou si un toucher ne fait pas ce qui est attendu.
 //
 // Directives lues par tools/rendu/rendre.py (une scène = ce seul fichier ; voir docs/outils.md) :
-// rendu-sources: main/ui_jour.cpp main/ui_jour_ouvrir.cpp main/ui_jours14.cpp main/ui_jours14_ouvrir.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_sous_nuage.cpp
+// rendu-sources: main/ui_jour.cpp main/ui_jour_ouvrir.cpp main/ui_jours14.cpp main/ui_jours14_ouvrir.cpp main/ui_frises.cpp main/ui_sous_nuage.cpp main/ui_meteo_icones.cpp main/horloge.cpp
 // rendu-langues: fr en de nl es it tr
 // rendu-langues-defaut: fr
 // rendu-tailles: 1024x600 1280x720
