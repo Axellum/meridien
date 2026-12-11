@@ -20,6 +20,13 @@
 //     heure par heure), le nombre d'heures de pluie n'est dit que si le jour est connu heure par heure, et la fenêtre écrit le grain.
 //   - Les extrêmes du jour et leur heure ne viennent de la courbe que si elle couvre le jour entier ; sinon (aujourd'hui, ou une série qui
 //     s'arrête) ceux du jour de la source, sans heure. Même chose pour le vent le plus fort, ses rafales et son heure.
+//   - CE QUI TOMBE, SOUS LE NUAGE (gouttes, bruine, flocons, grêle, brouillard, éclair) : les règles de la brique commune
+//     (visuel_sous_nuage.hpp, ADR-0037), jamais d'autres. Un signe par pas de la source (le bloc de pluie : une heure au grain horaire, 3
+//     ou 6 heures au-delà), d'après le type de temps de l'heure (`serie_code`, sinon le code de `hourly`) et la pluie du pas. Là où
+//     AROME-PI donne ses quarts d'heure (France, les 5 à 6 prochaines heures), le quart d'heure remplace l'heure : un signe par quart.
+//     L'éclair est posé une fois par pas (le code de l'heure le dit ; AROME-PI ne dit pas l'orage). Le code d'un JOUR (le repli d'une
+//     Vigie sans `code_hourly`, au-delà de 72 h) ne place rien dans le temps : il ne dit que le genre (bruine, neige) d'une pluie mesurée,
+//     jamais un brouillard, un orage, une grêle ni une intensité.
 #pragma once
 
 #include <cstddef>
@@ -32,6 +39,7 @@
 #include "ecran/visuel_echelles.hpp"
 #include "ecran/visuel_frises.hpp"
 #include "ecran/visuel_previsions.hpp"
+#include "ecran/visuel_sous_nuage.hpp"
 
 namespace ecran::jour {
 
@@ -46,11 +54,7 @@ inline constexpr int HAUT_LUMIERE_MIN_WM2 = 320; // haut de l'échelle de la lum
 
 static_assert(HEURES_MAX <= ciel72::HEURES, "un jour tient dans le ciel de la page « 72 heures »");
 
-// Le pas réel de la source, en heures, de l'heure qui commence `heures_depuis_debut` heures après le début de la série. PROVISOIRE : le
-// lot « données » (ADR-0037) le donne dans visuel_previsions.hpp (`visuel::grain_source_h`) ; cette fonction le remplacera dès sa fusion.
-constexpr int grain_source_h(int heures_depuis_debut) noexcept {
-    return heures_depuis_debut < 72 ? 1 : (heures_depuis_debut < 144 ? 3 : 6);
-}
+// Le grain réel de la source (1, 3 ou 6 h) est celui du lot « données » : `visuel::grain_source_h` (visuel_previsions.hpp, ADR-0037).
 
 // Un pas de la source : la pluie d'un bloc d'heures du jour [debut, fin) au même pas (une heure au grain horaire ; 3 ou 6 heures, coupées
 // aux bords du jour, au-delà).
@@ -60,7 +64,23 @@ struct Bloc {
     std::int8_t grain = 1; // le pas de la source (1, 3 ou 6 h)
     std::int16_t pluie_cent =
         INCONNU_DIX; // intensité moyenne du pas, mm/h × 100 (le cumul d'une heure en centièmes de mm)
+    // Ce qui tombe sous le nuage pendant ce pas (le code de sa première heure et la pluie du pas). Son éclair est dessiné par bloc ; la
+    // pluie, la neige et le brouillard le sont par tranche (ci-dessous), parce qu'un quart d'heure d'AROME-PI peut remplacer l'heure.
+    sous_nuage::Signe signe;
 };
+
+// Une tranche du jour où l'on dessine ce qui tombe : un pas de la source (un bloc, ou la part d'un bloc que les quarts d'heure ne
+// couvrent pas) ou un quart d'heure d'AROME-PI. Jamais d'éclair (il est celui du bloc) ; jamais un signe vide (une tranche sans rien à
+// dessiner n'est pas rangée).
+struct Tranche {
+    std::int16_t debut_min = 0; // minutes depuis le début du jour
+    std::int16_t fin_min = 0;
+    sous_nuage::Signe signe;
+    bool quart = false; // un quart d'heure d'AROME-PI
+};
+
+// Les blocs, avant et après les quarts d'heure (un bloc coupé en deux au plus), et les quarts d'heure eux-mêmes.
+inline constexpr int TRANCHES_MAX = 2 * HEURES_MAX + visuel::PREV_AROMEPI_MAX;
 
 // Les tuiles du bas.
 enum class TextePluie : std::uint8_t {
@@ -109,6 +129,11 @@ struct Jour {
     int heure_grain = -1; // jour mêlé (grain_min < grain_max) : indice de la première heure au pas le plus grossier
     int nb_blocs = 0;
     Bloc blocs[HEURES_MAX] = {};
+    // Ce qui tombe sous le nuage, tranche par tranche, dans l'ordre du temps ; `nb_quarts` : les quarts d'heure d'AROME-PI du jour (avec
+    // ou sans signe), pour le dire.
+    int nb_tranches = 0;
+    Tranche tranches[TRANCHES_MAX] = {};
+    int nb_quarts = 0;
     // La température au minuit suivant : le point qui ferme la courbe à 24 h, si une source la donne.
     int temp_fin_dix = INCONNU_DIX;
     // L'échelle de la courbe : AMPLITUDE_MIN_DIX au moins, centrée sur les températures connues du jour.
@@ -218,8 +243,49 @@ constexpr visuel::HeureFrise heure_du_jour(const visuel::Previsions &p, std::int
             h.temp_dix = p.serie_temp_dix[k];
         }
     }
-    *grain = k >= 0 ? grain_source_h(k) : (a != nullptr ? 1 : 0);
+    *grain = k >= 0 ? visuel::grain_source_h(k) : (a != nullptr ? 1 : 0);
     return h;
+}
+
+// Le type de temps (code WMO 0..99, ou INCONNU) de l'heure qui commence à `t` : `serie_code` d'abord (14 jours), le code de `hourly`
+// sinon (une source sans série des codes : le repli d'Open-Meteo, MET Norway). `du_jour` : ce n'est que le code du JOUR (le repli
+// d'une Vigie sans `code_hourly`, au-delà des heures de `hourly`), qui ne dit pas ce qui tombe à cette heure-là.
+struct CodeHeure {
+    int code = INCONNU;
+    bool du_jour = false;
+};
+
+constexpr CodeHeure code_de_l_heure(const visuel::Previsions &p, std::int64_t t) noexcept {
+    CodeHeure c;
+    if (p.serie_code_nb > 0 && t >= p.serie_code_debut_s) {
+        const std::int64_t k = (t - p.serie_code_debut_s) / HEURE_S;
+        if (k < p.serie_code_nb && k < visuel::PREV_SERIE_MAX && p.serie_code[k] <= 99) { // CODE_INCONNU vaut 255
+            c.code = p.serie_code[k];
+            c.du_jour = p.serie_code_source == visuel::SourceSerieCode::HeuresPuisJour && k >= p.serie_code_horaire_nb;
+            return c;
+        }
+    }
+    const int hh = indice_heure(p, t);
+    c.code = hh >= 0 ? sous_nuage::code_ou_inconnu(p.heures[hh].code) : INCONNU;
+    return c;
+}
+
+// Ce qui tombe pendant un pas de la source : la brique commune (`sous_nuage::classer`) sur le code de sa première heure (les heures d'un
+// même pas portent le même code) et la pluie moyenne du pas. Le code d'un jour ne dit que le genre d'une pluie mesurée.
+constexpr sous_nuage::Signe signe_du_pas(const CodeHeure &c, int pluie_cent) noexcept {
+    sous_nuage::Creneau e;
+    e.pluie_cent_mm_h = pluie_cent;
+    if (!c.du_jour) {
+        e.code = c.code;
+        return sous_nuage::classer(e);
+    }
+    sous_nuage::Signe s = sous_nuage::classer(e); // la pluie seule : de la pluie, ou rien
+    const sous_nuage::Precip genre = sous_nuage::par_code(c.code).precip;
+    if (s.precip == sous_nuage::Precip::Pluie &&
+        (genre == sous_nuage::Precip::Bruine || genre == sous_nuage::Precip::Neige)) {
+        s.precip = genre;
+    }
+    return s;
 }
 
 constexpr bool heure_connue(const visuel::HeureFrise &h) noexcept {
@@ -257,6 +323,70 @@ constexpr void ranger_blocs(Jour &j) noexcept {
         b.grain = static_cast<std::int8_t>(g);
         b.pluie_cent = static_cast<std::int16_t>((somme + (fin - i) / 2) / (fin - i));
         i = fin;
+    }
+}
+
+// Range la tranche [debut_s, fin_s) du jour si elle a quelque chose à dessiner (sans éclair : il est celui du bloc).
+constexpr void poser_tranche(Jour &j, std::int64_t debut_s, std::int64_t fin_s, sous_nuage::Signe s,
+                             bool quart) noexcept {
+    s.orage = false;
+    if (fin_s <= debut_s || s.vide() || j.nb_tranches >= TRANCHES_MAX) {
+        return;
+    }
+    Tranche &t = j.tranches[j.nb_tranches++];
+    t.debut_min = static_cast<std::int16_t>((debut_s - j.debut_s) / 60);
+    t.fin_min = static_cast<std::int16_t>((fin_s - j.debut_s) / 60);
+    t.signe = s;
+    t.quart = quart;
+}
+
+// Le signe de chaque bloc, puis les tranches : les blocs avant les quarts d'heure d'AROME-PI, les quarts d'heure (bornés au jour), les
+// blocs après eux. Un bloc que les quarts d'heure couvrent en partie ne garde que la part qu'ils ne couvrent pas.
+constexpr void ranger_tranches(const visuel::Previsions &p, Jour &j) noexcept {
+    for (int k = 0; k < j.nb_blocs; ++k) {
+        Bloc &b = j.blocs[k];
+        b.signe =
+            signe_du_pas(code_de_l_heure(p, j.debut_s + static_cast<std::int64_t>(b.debut) * HEURE_S), b.pluie_cent);
+    }
+    j.nb_tranches = 0;
+    j.nb_quarts = 0;
+    const int nq = min_i(p.nb_aromepi, visuel::PREV_AROMEPI_MAX);
+    const int pas = p.aromepi_pas_s;
+    std::int64_t q_debut = j.fin_s; // aucun quart d'heure dans le jour : tout aux blocs
+    std::int64_t q_fin = j.fin_s;
+    if (nq > 0 && pas > 0) {
+        const std::int64_t premier = p.aromepi_debut_s > j.debut_s ? p.aromepi_debut_s : j.debut_s;
+        const std::int64_t apres = p.aromepi_debut_s + static_cast<std::int64_t>(nq) * pas;
+        const std::int64_t dernier = apres < j.fin_s ? apres : j.fin_s;
+        if (premier < dernier) {
+            q_debut = premier;
+            q_fin = dernier;
+        }
+    }
+    const auto debut_bloc = [&j](const Bloc &b) { return j.debut_s + static_cast<std::int64_t>(b.debut) * HEURE_S; };
+    const auto fin_bloc = [&j](const Bloc &b) { return j.debut_s + static_cast<std::int64_t>(b.fin) * HEURE_S; };
+    for (int k = 0; k < j.nb_blocs; ++k) {
+        const Bloc &b = j.blocs[k];
+        poser_tranche(j, debut_bloc(b), fin_bloc(b) < q_debut ? fin_bloc(b) : q_debut, b.signe, false);
+    }
+    if (q_debut < q_fin) {
+        for (int k = 0; k < nq; ++k) {
+            const std::int64_t debut = p.aromepi_debut_s + static_cast<std::int64_t>(k) * pas;
+            const std::int64_t fin = debut + pas;
+            if (fin <= j.debut_s || debut >= j.fin_s) {
+                continue;
+            }
+            ++j.nb_quarts;
+            // le code de l'heure (UTC, celle des séries) qui contient le quart d'heure : son brouillard reste celui de l'heure
+            const CodeHeure c = code_de_l_heure(p, debut - debut % HEURE_S);
+            const sous_nuage::Signe s =
+                sous_nuage::classer(sous_nuage::creneau_de_quart(p.aromepi[k], c.du_jour ? INCONNU : c.code));
+            poser_tranche(j, debut > j.debut_s ? debut : j.debut_s, fin < j.fin_s ? fin : j.fin_s, s, true);
+        }
+    }
+    for (int k = 0; k < j.nb_blocs; ++k) {
+        const Bloc &b = j.blocs[k];
+        poser_tranche(j, debut_bloc(b) > q_fin ? debut_bloc(b) : q_fin, fin_bloc(b), b.signe, false);
     }
 }
 
@@ -341,6 +471,8 @@ constexpr void composer(const Entrees &e, visuel::Previsions &travail, Jour &j) 
     j.indice = -1;
     j.nb = 0;
     j.nb_blocs = 0;
+    j.nb_tranches = 0;
+    j.nb_quarts = 0;
     j.ciel.nb = 0;
     j.ciel.nb_jours = 0;
     j.aujourdhui = false;
@@ -418,6 +550,7 @@ constexpr void composer(const Entrees &e, visuel::Previsions &travail, Jour &j) 
         j.temp_haut_dix = INCONNU_DIX;
     }
     detail::ranger_blocs(j);
+    detail::ranger_tranches(p, j);
     detail::composer_tuiles(d, j);
 }
 
