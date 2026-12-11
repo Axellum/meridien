@@ -6,8 +6,12 @@
 // Variantes (le jour est choisi par son indice dans la réponse ; la scène vérifie sa date avant de l'ouvrir) :
 //   - « lorient-aujourdhui » : jeudi 10 décembre, reçu à 12:29 UTC (13 h 29 à Lorient) : le passé du jour estompé, connu heure par heure ;
 //   - « lorient-samedi-12 » : samedi 12 décembre, la série au grain horaire jusqu'au bout (3 h de pluie, un front l'après-midi) ;
-//   - « lorient-vendredi-18 » : vendredi 18 décembre, la série par pas de 6 h (pluie en blocs de 6 h, « prévision par 6 h ») ;
+//   - « lorient-vendredi-18 » : vendredi 18 décembre, la série par pas de 6 h (pluie en blocs de 6 h, « prévision par 6 h ») ; le code du
+//     jour (53, bruine) met de la bruine sous chaque pas mouillé ;
+//   - « strasbourg-aujourdhui » : mercredi 9 décembre, reçu à 16:41 UTC : la pluie et la bruine d'AROME-PI au quart d'heure, de 17 h 30
+//     à 23 h (ADR-0037) ;
 //   - « strasbourg-samedi-12 » : le jour où la série passe de 1 h à 3 h (« heure par heure jusqu'à 17h, puis par 3 h ») ;
+//   - « strasbourg-samedi-19 » : par pas de 6 h, le code du jour 85 (averses de neige) : des flocons sous chaque pas mouillé ;
 //   - « fort-de-france-samedi-12 » : AROME Outre-mer, un jour sans aucune heure (« pas de détail heure par heure ») ;
 //   - « lorient-14j » : « Les 14 jours › » touché du doigt dans la fenêtre d'aujourd'hui : la page « 14 jours » (ADR-0034) s'ouvre ;
 //   - « lorient-fermee » : la croix touchée du doigt : l'écran d'avant revient (le fond du banc) et la fenêtre est supprimée.
@@ -15,7 +19,7 @@
 // n'est pas l'écran affiché, ou si un toucher ne fait pas ce qui est attendu.
 //
 // Directives lues par tools/rendu/rendre.py (une scène = ce seul fichier ; voir docs/outils.md) :
-// rendu-sources: main/ui_jour.cpp main/ui_jour_ouvrir.cpp main/ui_jours14.cpp main/ui_jours14_ouvrir.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp
+// rendu-sources: main/ui_jour.cpp main/ui_jour_ouvrir.cpp main/ui_jours14.cpp main/ui_jours14_ouvrir.cpp main/ui_frises.cpp main/ui_meteo_icones.cpp main/horloge.cpp main/ui_sous_nuage.cpp
 // rendu-langues: fr en de nl es it tr
 // rendu-langues-defaut: fr
 // rendu-tailles: 1024x600 1280x720
@@ -254,8 +258,13 @@ const Scene kScenes[] = {
      jour_de<LORIENT, 0, 10>},
     {"lorient-samedi-12", "Lorient : samedi 12 décembre, connu heure par heure", jour_de<LORIENT, 2, 12>},
     {"lorient-vendredi-18", "Lorient : vendredi 18 décembre, connu par pas de 6 h", jour_de<LORIENT, 8, 18>},
+    {"strasbourg-aujourdhui",
+     "Strasbourg, 09/12/2026 16:41 UTC : aujourd'hui, la pluie et la bruine d'AROME-PI au quart d'heure",
+     jour_de<STRASBOURG, 0, 9>},
     {"strasbourg-samedi-12", "Strasbourg : samedi 12 décembre, heure par heure puis par 3 h",
      jour_de<STRASBOURG, 3, 12>},
+    {"strasbourg-samedi-19", "Strasbourg : samedi 19 décembre, par 6 h, averses de neige (le code du jour)",
+     jour_de<STRASBOURG, 10, 19>},
     {"fort-de-france-samedi-12", "Fort-de-France : samedi 12 décembre, sans aucune heure",
      jour_de<FORT_DE_FRANCE, 3, 12>},
     {"lorient-14j", "Lorient : « Les 14 jours › » touché : la page « 14 jours »", quatorze},
