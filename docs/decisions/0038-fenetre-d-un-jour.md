@@ -7,8 +7,12 @@
 > 24 h on the sky of the "72 heures" page (same dithered sky code), with sunrise and sunset written, rain on the horizon in the
 > **source's own steps**, the temperature every 3 hours, sunshine as a golden area with the clear-sky potential dotted, wind every
 > 3 hours and four tiles (rain, wind, sun, min · max). Today's past is dimmed. **Grain honesty**: a day the source only knows in 3- or
-> 6-hour steps is never drawn as hourly, and the window says so. The composition of the day is in the pure core
-> (`ecran/visuel_jour.hpp`, tested on real Vigie answers). Status: **proposed**; seen on PC renders only, not on a board.
+> 6-hour steps is never drawn as hourly, and the window says so. What falls under the cloud (drops, drizzle, flakes, hail, fog dashes,
+> lightning) is drawn with the common brick of ADR-0037 (added on 11/12/2026): one sign per source step, from the weather code of the
+> hour and the rain of the step; AROME-PI's quarter hours replace the hour where they exist (France, the next 5 to 6 hours); the
+> lightning once per step; a **day's** code (Vigie without `code_hourly`, beyond 72 h) is never read. Same rules as the friezes of home
+> screen B (ADR-0039): a day has the same signs in its column and in its window. The composition of the day is in the pure core (`ecran/visuel_jour.hpp`, tested on real Vigie
+> answers). Status: **proposed**; seen on PC renders only, not on a board.
 
 - **Statut** : **proposée**, écrite le 10/12/2026 d'après l'esquisse F1 retenue par Axel le même jour (`brouillons/meridien-refonte/ciel-frises`,
   `fenetreJour(…, 'F1')`, dépôt 00ProjetTab, hors de ce dépôt).
@@ -20,6 +24,10 @@
   `toucher_heures` et `vigie_point` rendaient déjà sur `main` `354bad5` (fr, deux tailles) sont identiques au pixel, sauf
   `jours-ouverte`, qui montre désormais la fenêtre ; la page 14 jours atteinte par « Les 14 jours › » est celle d'avant. **Aucune carte** :
   le toucher sur la vraie 7B reste à essayer après un flash demandé par Axel.
+- **Vu sur** (ce qui tombe sous le nuage, 11/12/2026) : rendus du banc PC, scène `jour`, fr, 1024x600 et 1280x720 : Strasbourg aujourd'hui
+  (mercredi 9, pluie et bruine d'AROME-PI au quart d'heure de 17 h 30 à 23 h), Strasbourg samedi 19 et Lorient vendredi 18 (par 6 h,
+  la pluie de chaque pas, le code du jour non lu), Lorient samedi 12 (bruine des heures de 0 h, 1 h et 20 h) ; et, en rendu
+  local, une vraie réponse de Lorient avec `code_hourly` (point « Ce qui reste »). **Aucune carte.**
 
 ## Contexte
 
@@ -41,8 +49,8 @@ Deux difficultés propres aux jours lointains :
 1. **Le toucher** (`main/ui_principal_toucher.cpp`) : un appui court sur une colonne de la frise des jours appelle
    `ui_principal_sur_toucher_jours(rappel(previsions, jour))`, `jour` étant l'indice dans `Previsions::jours` du jour de la colonne (les jours
    déjà finis sautés, comme les colonnes de la frise : `jour::indice_de_colonne`). La colonne est trouvée sur la bande glissée de l'ADR-0035
-   (`glisse::bord`, décalage de la frise compris). **Provisoire** : la session « frises B » expose `ui_principal_jour_sous(x, y)`, le même
-   calcul à côté de la géométrie de la frise (qui passe à cinq jours visibles) ; la branche fusionnée la seconde branche l'appel. L'appui
+   (`glisse::bord`, décalage de la frise compris). Depuis la fusion des frises B (ADR-0039, le 10/12/2026), la colonne vient de
+   `ui_principal_jour_sous(x, y)`, à côté de la géométrie de la frise (cinq jours visibles, glissé compris). L'appui
    long (la roue) et le glissé ne changent pas ; un doigt qui a glissé n'ouvre rien. Sans prévisions riches, la page « 14 jours » s'ouvre
    à la place et dit « Météo indisponible ».
 2. **Un écran à part** (`main/ui_jour_ouvrir.cpp`, même forme que les colles des pages) : la carte de l'esquisse (28..996 x 20..580 sur
@@ -55,8 +63,9 @@ Deux difficultés propres aux jours lointains :
    sur les vraies réponses de Lorient, Strasbourg et Fort-de-France, mutations dans `test/host/mutations_visuel_jour.py`) :
    - le jour de son minuit local au suivant (23 ou 25 heures au changement d'heure) ; chaque heure prend `Previsions::heures` quand elle y
      est, puis les séries (pluie, nuages, lumière, température) par-dessus ; le point de minuit suivant ferme la courbe ;
-   - **le grain de chaque heure** : 1, 3 ou 6 heures selon son rang dans la série (règle provisoire `jour::grain_source_h`, remplacée par
-     celle du lot des données, `visuel::grain_source_h`, quand il sera fusionné), 0 pour une heure inconnue ;
+   - **le grain de chaque heure** : 1, 3 ou 6 heures selon son rang dans la série (`visuel::grain_source_h` du lot des données,
+     ADR-0037 ; la règle provisoire `jour::grain_source_h` de la première version est retirée depuis le 11/12/2026 : une seule source),
+     0 pour une heure inconnue ;
    - **la pluie par blocs** : une heure au grain horaire, sinon un bloc par pas de la source, aligné sur ses multiples UTC, coupé à une heure
      inconnue ; la valeur d'un bloc est la moyenne de ses heures ;
    - les tuiles : la pluie (le cumul du jour de Vigie, et « N h de pluie », « connue par N h », « pas de pluie », « moins de 0,5 mm » ou
@@ -82,6 +91,27 @@ Deux difficultés propres aux jours lointains :
    les faisait **déborder** de 1 056 o (ouverture) et 832 o (minuteur) : `j.ciel = Ciel{}` dans le noyau et `E.jour = Jour{}` dans la
    fenêtre posaient chacun un temporaire d'environ 2 Ko sur la pile ; ils sont remis à zéro champ par champ (testé :
    `sans_previsions_sans_fuseau_ou_hors_des_jours_rien_n_est_compose`).
+7. **Ce qui tombe sous le nuage** (ajouté le 11/12/2026, après la fusion du lot des données) : gouttes, bruine, flocons, grêle, brouillard
+   et éclair, **avec la brique commune** de l'ADR-0037 (`sous_nuage::classer` pour les règles, `sous_nuage_ui::dessiner` pour les formes
+   et les couleurs du thème), jamais d'autres règles. Le noyau (`jour::composer`) donne :
+   - **un signe par pas de la source** (`Bloc::signe`) : le type de temps de la première heure du pas (le code de `hourly`, puis
+     `serie_code` : `code_hourly`, ou le repli de Vigie dans ses 72 premières heures) et la pluie moyenne du pas. Au grain de 3 ou
+     6 heures, un seul signe pour le pas entier, jamais heure par heure. Le code de l'heure se lit par **`sous_nuage::code_heure`**
+     (`visuel_sous_nuage.hpp`, testée par `test_visuel_sous_nuage.cpp`) : la seule lecture, partagée avec les frises B (ADR-0039) ;
+   - **le code d'un jour n'est jamais lu** (`serie_code_source` = `HeuresPuisJour`, au-delà de `serie_code_horaire_nb` : une Vigie sans
+     `code_hourly`) : il ne dit pas ce qui tombe à une heure donnée (ADR-0037) ; la pluie du pas se dessine seule (des gouttes à son
+     intensité, rien sur un pas sec). Une première version en tirait le genre (de la neige sous chaque pas mouillé d'un jour « averses de
+     neige ») : retirée avant la fusion pour que la fenêtre et la frise des jours (ADR-0039) disent la même chose d'un même jour ;
+   - **les quarts d'heure d'AROME-PI** (France, les 5 à 6 prochaines heures, `sous_nuage::creneau_de_quart` avec le code de l'heure qui les
+     contient) remplacent l'heure là où ils existent : une tranche par quart d'heure (« aucun » veut dire rien, même si l'heure dit
+     pluie) ; un quart dont ni la pluie ni le genre ne sont connus garde le signe du pas (jamais un trou inventé dans une pluie connue) ;
+     la part d'un pas que les quarts ne couvrent pas garde le signe du pas (`Jour::tranches`, dans l'ordre du temps) ;
+   - **l'éclair une fois par pas** (le code de l'heure le dit ; AROME-PI ne dit pas l'orage) : jamais quatre par heure.
+
+   Le dessin suit l'esquisse F1 : la pluie, la neige et la grêle entre la nappe basse et les barres de pluie (`y_haut + 132` à
+   `y_hor - 26`, symboles à 1,25 fois la taille des esquisses), le brouillard posé sur l'horizon (26 de haut), l'éclair au milieu de la
+   zone des symboles. La graine du semis est l'instant de la tranche : une tranche se repeint à l'identique. Les barres de pluie ne
+   changent pas (la série, par pas de la source) : sous un quart d'heure « aucun », la barre de l'heure reste.
 
 ## Mesures (Waveshare 7B, compilation seulement)
 
@@ -100,6 +130,20 @@ inchangé). Nouveaux chemins : toucher vers la fenêtre 5 488 o (marge 2 192 o),
 4 512 o (marge 3 168 o), « Les 14 jours › » 3 840 o (marge 3 840 o). « Toucher vers la page 72 heures » passe de 5 456 à 5 520 o : la trame
 de `sur_toucher` passe de 48 à 112 o (le calcul du jour touché, mis en ligne par le compilateur). Ni la pile ni le temps d'ouverture n'ont été relevés sur la carte.
 
+**Ce qui tombe sous le nuage (point 7)** : *Vu sur* : PC de l'auteur, ESP-IDF 5.5.5, `BOARD=waveshare-7b`, le 11/12/2026 ; « avant » =
+`main` `9eb4b0f` (le lot des données fusionné), « après » = la branche `claude/fenetre-jour-donnees` (`2a9ebbf`), même dossier de
+compilation. Rien n'a été flashé.
+
+| | avant | après | écart |
+|---|---:|---:|---:|
+| `meridien.bin` | 2 934 672 o | 2 946 528 o | +11 856 o |
+| code en flash (`.text`) | 1 726 432 o | 1 738 080 o | +11 648 o |
+| constantes (`.rodata`) | 1 091 020 o | 1 091 236 o | +216 o |
+| RAM interne statique (`.bss` + `.data`) | 57 464 o | 57 464 o | 0 |
+
+Pile de la tâche LVGL : seuls les dessins de la fenêtre changent, de 4 512 à 4 528 o (marge 3 152 o) ; le pire chemin reste
+« minuteurs » (5 776 o, marge 1 904 o) ; le toucher vers la fenêtre (5 520 o) et son minuteur (5 360 o) ne changent pas.
+
 ## Alternatives écartées
 
 - **Un voile translucide sur l'accueil** (la carte posée sur la couche du haut) : c'est l'esquisse, mais le voile de la roue a été retiré
@@ -111,9 +155,12 @@ de `sur_toucher` passe de 48 à 112 o (le calcul du jour touché, mis en ligne p
 
 ## Ce qui reste, et ce qui la remettrait en cause
 
-- **Lot des données** (branche `claude/frises-donnees`, pas encore fusionnée à l'écriture) : le grain de la source
-  (`visuel::grain_source_h`), le code du temps heure par heure (`serie_code`) et les signes sous les nuages (`sous_nuage::classer`,
-  `sous_nuage_ui::dessiner`) seront branchés quand il sera fusionné.
-- La géométrie des colonnes de la frise B (cinq jours visibles) est celle de la session « frises B » : `ui_principal_jour_sous` remplacera
-  le calcul provisoire.
+- Le lot des données (ADR-0037) est branché depuis le 11/12/2026 (point 7) ; la colonne touchée vient des frises B (point 1).
+- `code_hourly` est servi par l'instance publique de Vigie depuis le 10/12/2026 au soir (vigie-api `7f75526`), mais
+  aucune capture de `test/host/donnees/` ne l'a (elles sont plus anciennes) : les tests du noyau le vérifient sur des prévisions
+  fabriquées (`le_code_d_un_jour_n_est_jamais_lu`), et une vraie réponse de Lorient qui le porte (reçue le
+  10/12/2026 à 18:14 UTC, 335 heures, aucune nulle) n'a été vue qu'en rendu local, non versé au dépôt : samedi 12 heure par heure
+  (bruine à 2 h, pluie à 3 h, bruine à 4 h et 8 h), lundi 14 par 3 h, mercredi 16 et samedi 19 par 6 h (bruine, bruine dense), chaque
+  pas avec son propre code. Une recapture des réponses de test le versera aux tests (elle change tous les attendus de Lorient).
+- Les barres de pluie restent celles de la série par pas de la source, même là où AROME-PI donne des quarts d'heure.
 - Le regard d'Axel sur la 7B, et un vrai doigt sur la vraie dalle.

@@ -2,8 +2,9 @@
 //
 // Comment c'est dessiné : le CIEL du jour (fond, étoiles, aube et crépuscule, courbe et disque du soleil, nappes de nuages) est le tampon
 // RGB565 de la page « 72 heures » (visuel_ciel72_trame.hpp), calculé une fois par réponse à partir du jour composé par le noyau
-// (visuel_jour.hpp) ; le passé d'aujourd'hui y est estompé. Tout le reste (en-tête, pluie, lever et coucher, températures, lumière, vent,
-// heures, tuiles) est dessiné par-dessus avec les primitives de ui_meteo_dessin.h et les briques des frises (ui_frises.h), dans le rappel
+// (visuel_jour.hpp) ; le passé d'aujourd'hui y est estompé. Tout le reste (en-tête, pluie, ce qui tombe sous le nuage, lever et coucher,
+// températures, lumière, vent, heures, tuiles) est dessiné par-dessus avec les primitives de ui_meteo_dessin.h, les briques des frises
+// (ui_frises.h) et celle du dessous du nuage (ui_sous_nuage.h, ADR-0037), dans le rappel
 // LV_EVENT_DRAW_MAIN d'UN seul objet. Les positions sont celles de l'esquisse F1 (1024 x 600) ; elles suivent la taille de l'écran (largeur
 // et hauteur), les formes rondes gardent leur forme (échelle du plus petit des deux).
 #include "ui_jour.h"
@@ -30,6 +31,7 @@
 #include "ui_frises.h"
 #include "ui_meteo_dessin.h"
 #include "ui_ressources.h"
+#include "ui_sous_nuage.h"
 
 namespace dz = ecran::dessin;
 namespace cl = ecran::ciel72;
@@ -83,6 +85,10 @@ constexpr float kHautSoleil = 130.0F; // hauteur de la parabole du soleil
 constexpr float kCentresNappes[3] = {24.0F, 58.0F, 102.0F};
 constexpr float kEpaisseursNappes[3] = {22.0F, 30.0F, 44.0F};
 constexpr float kBasNappes = 124.0F;   // sous la nappe basse : le haut du voile de la pluie
+constexpr float kHautSignes = 132.0F;  // ce qui tombe : de sous la nappe basse…
+constexpr float kBasSignes = 26.0F;    // … jusqu'à 26 au-dessus de l'horizon (les barres de pluie dessous) ;
+constexpr float kHautBrume = 26.0F;    // le brouillard, posé sur l'horizon
+constexpr float kTailleSignes = 1.25F; // la taille des gouttes et des flocons (l'esquisse : `k: 1.25`)
 constexpr float kHautPluie = 24.0F;    // une barre de pluie à 32 mm/h, posée sur l'horizon
 constexpr float kTempHaut = 40.0F;     // la courbe des températures, sous l'horizon : son haut…
 constexpr float kTempBas = 84.0F;      // … et son bas
@@ -427,6 +433,40 @@ void dessiner_pluie(const dz::Pinceau &pc, const Etat &E) {
     }
 }
 
+// Ce qui tombe sous le nuage (la brique commune, ADR-0037) : pluie, bruine, neige et grêle entre la nappe basse et les barres de pluie,
+// le brouillard posé sur l'horizon, tranche par tranche (un pas de la source, ou un quart d'heure d'AROME-PI) ; l'éclair une fois par pas.
+// La graine du semis est l'instant de la tranche : la même tranche se repeint à l'identique.
+void dessiner_sous_nuage(const dz::Pinceau &pc, const Etat &E) {
+    const jr::Jour &j = E.jour;
+    const int y_signes = E.y_haut + E.Y(kHautSignes);
+    const int y_brume = E.y_hor - E.Y(kHautBrume);
+    const int h_signes = E.y_hor - E.Y(kBasSignes) - y_signes;
+    const int k_pm = static_cast<int>(std::lround(kTailleSignes * E.u * 1000.0F));
+    for (int k = 0; k < j.nb_tranches; ++k) {
+        const jr::Tranche &tr = j.tranches[k];
+        const std::int64_t debut = j.debut_s + static_cast<std::int64_t>(tr.debut_min) * 60;
+        const int xa = abscisse(E, debut);
+        const int xb = abscisse(E, j.debut_s + static_cast<std::int64_t>(tr.fin_min) * 60);
+        const auto graine = static_cast<std::uint32_t>(debut / 60);
+        sous_nuage::Signe tombe = tr.signe;
+        tombe.brouillard = 0;
+        sous_nuage_ui::dessiner(pc, tombe, xa, y_signes, xb - xa, h_signes, k_pm, graine);
+        sous_nuage::Signe brume;
+        brume.brouillard = tr.signe.brouillard;
+        sous_nuage_ui::dessiner(pc, brume, xa, y_brume, xb - xa, E.y_hor - y_brume, k_pm, graine);
+    }
+    for (int k = 0; k < j.nb_blocs; ++k) {
+        const jr::Bloc &b = j.blocs[k];
+        if (!b.signe.orage) {
+            continue;
+        }
+        sous_nuage::Signe eclair;
+        eclair.orage = true;
+        const int xa = abscisse(E, debut_heure(E, b.debut));
+        sous_nuage_ui::dessiner(pc, eclair, xa, y_signes, abscisse(E, debut_heure(E, b.fin)) - xa, h_signes, k_pm, 0);
+    }
+}
+
 // Les étages de nuages nommés, l'horizon, le lever et le coucher du soleil.
 void dessiner_reperes(const dz::Pinceau &pc, const Etat &E) {
     const visuel::ThemePrincipal &th = *pc.theme;
@@ -760,6 +800,7 @@ void dessiner_fenetre(lv_event_t *evenement) {
              E->U(kRayonCiel), cl::kPalette.sol, kOpaciteSol);
     poser_ciel(pc, *E);
     dessiner_pluie(pc, *E);
+    dessiner_sous_nuage(pc, *E);
     dessiner_reperes(pc, *E);
     dessiner_grain(pc, *E);
     dessiner_temperatures(pc, *E);
