@@ -130,6 +130,20 @@ inchangé). Nouveaux chemins : toucher vers la fenêtre 5 488 o (marge 2 192 o),
 4 512 o (marge 3 168 o), « Les 14 jours › » 3 840 o (marge 3 840 o). « Toucher vers la page 72 heures » passe de 5 456 à 5 520 o : la trame
 de `sur_toucher` passe de 48 à 112 o (le calcul du jour touché, mis en ligne par le compilateur). Ni la pile ni le temps d'ouverture n'ont été relevés sur la carte.
 
+**Ce qui tombe sous le nuage (point 7)** : *Vu sur* : PC de l'auteur, ESP-IDF 5.5.5, `BOARD=waveshare-7b`, le 11/12/2026 ; « avant » =
+`main` `9eb4b0f` (le lot des données fusionné), « après » = la branche `claude/fenetre-jour-donnees` (`2a9ebbf`), même dossier de
+compilation. Rien n'a été flashé.
+
+| | avant | après | écart |
+|---|---:|---:|---:|
+| `meridien.bin` | 2 934 672 o | 2 946 528 o | +11 856 o |
+| code en flash (`.text`) | 1 726 432 o | 1 738 080 o | +11 648 o |
+| constantes (`.rodata`) | 1 091 020 o | 1 091 236 o | +216 o |
+| RAM interne statique (`.bss` + `.data`) | 57 464 o | 57 464 o | 0 |
+
+Pile de la tâche LVGL : seuls les dessins de la fenêtre changent, de 4 512 à 4 528 o (marge 3 152 o) ; le pire chemin reste
+« minuteurs » (5 776 o, marge 1 904 o) ; le toucher vers la fenêtre (5 520 o) et son minuteur (5 360 o) ne changent pas.
+
 ## Alternatives écartées
 
 - **Un voile translucide sur l'accueil** (la carte posée sur la couche du haut) : c'est l'esquisse, mais le voile de la roue a été retiré
