@@ -9,6 +9,7 @@ lumière, l'abscisse d'un jour de 25 heures.
 """
 
 T = "test_visuel_jour.cpp"
+S = "visuel_sous_nuage.hpp"
 J = "visuel_jour.hpp"
 
 MUTATIONS_VISUEL_JOUR = [
@@ -26,10 +27,7 @@ MUTATIONS_VISUEL_JOUR = [
      "j.aujourdhui = e.maintenant_s < j.fin_s;",
      T, "aujourd_hui_commence_a_minuit_et_son_passe_est_vide", "un jour à venir se dit « aujourd'hui »"),
     # --- le grain ---
-    (J, "return heures_depuis_debut < 72 ? 1 : (heures_depuis_debut < 144 ? 3 : 6);",
-     "return heures_depuis_debut < 73 ? 1 : (heures_depuis_debut < 144 ? 3 : 6);",
-     T, "le_grain_suit_l_ecart_au_debut_de_la_serie", "la 73e heure se dit connue heure par heure"),
-    (J, "*grain = k >= 0 ? grain_source_h(k) : (a != nullptr ? 1 : 0);", "*grain = k >= 0 ? 1 : (a != nullptr ? 1 : 0);",
+    (J, "*grain = k >= 0 ? visuel::grain_source_h(k) : (a != nullptr ? 1 : 0);", "*grain = k >= 0 ? 1 : (a != nullptr ? 1 : 0);",
      T, "vendredi_dix_huit_est_connu_par_six_heures", "un jour connu par 6 h est dessiné comme heure par heure"),
     (J, "j.grain[i] = static_cast<std::int8_t>(connue ? g : 0);", "j.grain[i] = static_cast<std::int8_t>(g);",
      T, "le_grain_suit_l_ecart_au_debut_de_la_serie", "une heure dont rien n'est connu se dit connue heure par heure"),
@@ -79,6 +77,47 @@ MUTATIONS_VISUEL_JOUR = [
      T, "sans_previsions_sans_fuseau_ou_hors_des_jours_rien_n_est_compose", "le ciel du jour d'avant reste quand le jour manque"),
     (J, "    j.ciel.nb_jours = 0;\n    j.aujourdhui = false;\n", "    j.ciel.nb_jours = 0;\n",
      T, "sans_previsions_sans_fuseau_ou_hors_des_jours_rien_n_est_compose", "« aujourd'hui » reste quand le jour manque"),
+    (J, "    j.nb_blocs = 0;\n    j.nb_tranches = 0;\n    j.nb_quarts = 0;\n", "    j.nb_blocs = 0;\n",
+     T, "sans_previsions_sans_fuseau_ou_hors_des_jours_rien_n_est_compose",
+     "les signes et les quarts d'heure du jour d'avant restent quand le jour manque"),
+    # --- ce qui tombe sous le nuage ---
+    (J, "    e.code = code;\n", "",
+     T, "un_signe_par_pas_d_apres_le_code_de_l_heure_et_sa_pluie", "le type de temps de l'heure est oublié : la pluie seule"),
+    (J, "b.signe = signe_du_pas(sous_nuage::code_heure(p, j.debut_s + static_cast<std::int64_t>(b.debut) * HEURE_S),",
+     "b.signe = signe_du_pas(INCONNU,",
+     T, "un_signe_par_pas_d_apres_le_code_de_l_heure_et_sa_pluie", "le pas ne lit plus le type de temps de son heure"),
+    (J, "const int code = sous_nuage::code_heure(p, debut);", "const int code = INCONNU;",
+     T, "les_quarts_d_heure_d_arome_pi_remplacent_l_heure", "le quart d'heure perd le brouillard de son heure"),
+    # la lecture partagée du code de l'heure (visuel_sous_nuage.hpp), vue depuis la fenêtre
+    (S, "(p.serie_code_source == visuel::SourceSerieCode::HeuresPuisJour && i >= p.serie_code_horaire_nb)", "false",
+     T, "le_code_d_un_jour_n_est_jamais_lu", "le code d'un jour se dessine comme horaire : un éclair sur chaque pas du jour"),
+    (S, "            return p.heures[k].code;", "            return INCONNU;",
+     T, "un_signe_par_pas_d_apres_le_code_de_l_heure_et_sa_pluie",
+     "une source sans série des codes (le repli) ne dit plus ce qui tombe"),
+    (S, "const std::int64_t h = t - ((t % 3600) + 3600) % 3600; // l'heure UTC qui contient t", "const std::int64_t h = t;",
+     T, "les_quarts_d_heure_d_arome_pi_remplacent_l_heure", "un quart d'heure ne trouve plus le code de son heure"),
+    (J, "if (q.pluie_cent_mm == visuel::INCONNU_DIX && q.genre == visuel::GenreAromePi::Inconnu) {", "if (false) {",
+     T, "les_quarts_d_heure_d_arome_pi_remplacent_l_heure",
+     "un quart d'heure sans réponse efface la pluie connue de l'heure (pas comme les frises B)"),
+    (J, "poser_tranche(j, a, z, signe_a(j, a), false);", "poser_tranche(j, a, z, sous_nuage::Signe{}, false);",
+     T, "les_quarts_d_heure_d_arome_pi_remplacent_l_heure", "un quart d'heure sans réponse fait un trou dans la pluie"),
+    (J, "    s.orage = false;\n", "",
+     T, "les_quarts_d_heure_d_arome_pi_remplacent_l_heure", "un éclair par quart d'heure (quatre par heure d'orage)"),
+    (J, "poser_tranche(j, debut_bloc(b), fin_bloc(b) < q_debut ? fin_bloc(b) : q_debut, b.signe, false);",
+     "poser_tranche(j, debut_bloc(b), fin_bloc(b), b.signe, false);",
+     T, "les_quarts_d_heure_d_arome_pi_remplacent_l_heure", "l'heure se dessine aussi sous ses quarts d'heure"),
+    (J, "poser_tranche(j, debut_bloc(b) > q_fin ? debut_bloc(b) : q_fin, fin_bloc(b), b.signe, false);",
+     "poser_tranche(j, debut_bloc(b), fin_bloc(b), b.signe, false);",
+     T, "strasbourg_aujourd_hui_au_quart_d_heure", "les heures que les quarts d'heure couvrent se dessinent deux fois"),
+    (J, "if (fin <= j.debut_s || debut >= j.fin_s) {", "if (false) {",
+     T, "les_quarts_d_heure_d_arome_pi_remplacent_l_heure", "les quarts d'heure de la veille comptent dans le jour"),
+    (J, "++j.nb_quarts;", ";",
+     T, "strasbourg_aujourd_hui_au_quart_d_heure", "la fenêtre ne sait pas qu'AROME-PI donne des quarts d'heure"),
+    (J, "t.quart = quart;", "t.quart = false;",
+     T, "les_quarts_d_heure_d_arome_pi_remplacent_l_heure", "un quart d'heure se dit un pas de la source"),
+    (J, "if (fin_s <= debut_s || s.vide() || j.nb_tranches >= TRANCHES_MAX) {",
+     "if (fin_s <= debut_s || j.nb_tranches >= TRANCHES_MAX) {",
+     T, "un_signe_par_pas_d_apres_le_code_de_l_heure_et_sa_pluie", "une tranche sans rien à dessiner est rangée"),
     # --- les échelles ---
     (J, "const int marge = amp < AMPLITUDE_MIN_DIX ? (AMPLITUDE_MIN_DIX - amp) / 2 : 0;", "const int marge = 0;",
      T, "samedi_douze_est_connu_heure_par_heure", "une journée plate n'est plus centrée dans l'échelle"),
