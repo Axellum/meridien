@@ -143,11 +143,11 @@ constexpr int la_lumiere_d_un_bloc_suit_le_ciel_clair() {
     b.composer_(8);
     const int part = (somme / 2) * 1000 / somme;
     for (int q = 0; q < 3; ++q) {
-        VERIFIER(b.f.lumiere_wm2[i0 + q] == clair[q] * part / 1000);
+        VERIFIER(b.f.ciel.h[i0 + q].lumiere_wm2 == clair[q] * part / 1000);
         VERIFIER(b.f.ciel.h[i0 + q].soleil_pm >= 490 && b.f.ciel.h[i0 + q].soleil_pm <= 510); // la moitié du ciel clair
     }
     // Avant 72 h, la lumière de l'heure.
-    VERIFIER(b.f.lumiere_wm2[12] == b.p.serie_lumiere_wm2[12]);
+    VERIFIER(b.f.ciel.h[12].lumiere_wm2 == b.p.serie_lumiere_wm2[12]);
     return 0;
 }
 
@@ -189,7 +189,7 @@ constexpr int les_previsions_riches_d_abord() {
     }
     b.composer_(2);
     const Ciel &c = b.f.ciel;
-    VERIFIER(c.h[11].nuage[ciel72::BAS] == 99 && c.h[11].temp_dix == 55 && b.f.lumiere_wm2[11] == 7);
+    VERIFIER(c.h[11].nuage[ciel72::BAS] == 99 && c.h[11].temp_dix == 55 && b.f.ciel.h[11].lumiere_wm2 == 7);
     VERIFIER(c.h[9].nuage[ciel72::BAS] == 30 && c.h[13].nuage[ciel72::BAS] == 30); // la série autour
     VERIFIER(b.f.nb_blocs == 3 && b.f.blocs[0].debut_s == MINUIT + 10 * 3600 && b.f.blocs[0].cent_mm_h == 300);
     return 0;
@@ -202,7 +202,7 @@ constexpr int une_valeur_inconnue_reste_inconnue() {
     b.p.serie_pluie_cent_mm[20] = static_cast<std::int16_t>(visuel::INCONNU_DIX);
     b.composer_(8);
     VERIFIER(b.f.ciel.h[20].nuage[ciel72::MOYEN] == -1);
-    VERIFIER(b.f.lumiere_wm2[20] == visuel::INCONNU);
+    VERIFIER(b.f.ciel.h[20].lumiere_wm2 == visuel::INCONNU);
     VERIFIER(!visuel::connu(b.f.ciel.h[20].pluie_cent));
     // Une heure des prévisions riches dont l'étage moyen est inconnu : inconnu aussi, pas un ciel clair.
     b.p.nb_heures = 1;
@@ -215,7 +215,7 @@ constexpr int une_valeur_inconnue_reste_inconnue() {
     // Au-delà de la série : rien de connu, rien d'inventé.
     b.composer_(10);
     VERIFIER(b.f.ciel.nb == 240);
-    VERIFIER(b.f.ciel.h[230].nuage[ciel72::BAS] == -1 && b.f.lumiere_wm2[230] == visuel::INCONNU);
+    VERIFIER(b.f.ciel.h[230].nuage[ciel72::BAS] == -1 && b.f.ciel.h[230].lumiere_wm2 == visuel::INCONNU);
     // Sans prévisions : un ciel vide.
     Entrees e = b.entrees(2);
     e.previsions = nullptr;
@@ -269,7 +269,6 @@ constexpr ciel72::Trame trame_frise(const ciel72::Axe *a, int colonne_0, int lar
     t.prolongement_haut_256 = ciel72::PROLONGEMENT_HAUT_256;
     t.prolongement_bas_256 = ciel72::PROLONGEMENT_BAS_256;
     t.h_soleil = 12;
-    t.rayon_disque = 3;
     t.centre_nappe[0] = 6;
     t.centre_nappe[1] = 13;
     t.centre_nappe[2] = 21;
@@ -349,37 +348,20 @@ constexpr int la_pluie_voile_le_ciel_sous_le_nuage() {
     return 0;
 }
 
-constexpr int la_lumiere_et_le_passe() {
+// Le passé du jour, éteint. La lumière n'est plus un ajout du `Supplement` : elle est dans la trame, sous la courbe du soleil
+// (ADR-0040, test_visuel_ciel72.cpp).
+constexpr int le_passe_est_eteint() {
     Banc b;
     b.composer_(2);
-    const AxeBanc ax; // de midi à 16 h : du soleil
+    const AxeBanc ax; // de midi à 16 h
     ciel72::Travail w;
-    Image nue, lum;
-    Supplement s;
-    s.f = &b.f;
-    s.horizon = false;
-    s.lumiere_base = 38;
-    s.lumiere_hauteur = 6;
-    s.lumiere_sommet = 300;
-    s.secondes_par_px = 108;
+    Image nue, eteint;
     ciel72::dessiner(b.f.ciel, trame_frise(&ax.a, 0, 133), nue.px, 133, ciel72::kPalette, w, ciel72::SansSupplement{});
-    ciel72::dessiner(b.f.ciel, trame_frise(&ax.a, 0, 133), lum.px, 133, ciel72::kPalette, w, s);
-    // Au-dessus de la base, dans l'aire : de l'or (plus de rouge) ; dans le ciel : rien de changé.
-    VERIFIER(canal_rouge(lum.px[37 * 133 + 20]) > canal_rouge(nue.px[37 * 133 + 20]));
-    VERIFIER(lum.px[10 * 133 + 20] == nue.px[10 * 133 + 20]);
-    // Pas de lumière avant `lumiere_depuis_s` (14 h) : à 12 h 36, rien ; à 15 h, de l'or.
-    Supplement depuis = s;
-    depuis.lumiere_depuis_s = MINUIT + 14 * 3600;
-    Image tard;
-    ciel72::dessiner(b.f.ciel, trame_frise(&ax.a, 0, 133), tard.px, 133, ciel72::kPalette, w, depuis);
-    VERIFIER(tard.px[37 * 133 + 20] == nue.px[37 * 133 + 20]);
-    VERIFIER(canal_rouge(tard.px[37 * 133 + 100]) > canal_rouge(nue.px[37 * 133 + 100]));
     // Le passé, éteint : avant 14 h, plus sombre ; après, comme avant.
     Supplement passe;
     passe.f = &b.f;
     passe.horizon = false;
     passe.passe_avant_s = MINUIT + 14 * 3600;
-    Image eteint;
     ciel72::dessiner(b.f.ciel, trame_frise(&ax.a, 0, 133), eteint.px, 133, ciel72::kPalette, w, passe);
     VERIFIER(canal_rouge(eteint.px[10 * 133 + 10]) < canal_rouge(nue.px[10 * 133 + 10]) ||
              canal_bleu(eteint.px[10 * 133 + 10]) < canal_bleu(nue.px[10 * 133 + 10]));
@@ -411,11 +393,13 @@ constexpr int hors_des_series_le_jour_de_la_source() {
     const int midi = 9 * 24 + 12;
     VERIFIER(c.h[midi].couche == 100 - (part + 5) / 10);
     VERIFIER(c.h[midi].nuage[ciel72::BAS] == -1);
-    VERIFIER(f.lumiere_wm2[midi] == f.clair_wm2[midi] * part / 1000 && f.lumiere_wm2[midi] > 0);
+    const int clair_midi =
+        visuel::ciel_clair_wm2(ecran::soleil::hauteur_deg(c.debut_s + midi * 3600 + 1800, 47.75, -3.37));
+    VERIFIER(c.h[midi].lumiere_wm2 == clair_midi * part / 1000 && c.h[midi].lumiere_wm2 > 0);
     VERIFIER(c.h[midi].pluie_cent == 20 && c.h[9 * 24].pluie_cent == 20);
     // Le jour 8, sans durée d'ensoleillement : des nuages inconnus, mais sa pluie.
     VERIFIER(c.h[SERIE + 2].couche == -1 && c.h[SERIE + 2].nuage[ciel72::MOYEN] == -1);
-    VERIFIER(f.lumiere_wm2[SERIE + 2] == visuel::INCONNU);
+    VERIFIER(f.ciel.h[SERIE + 2].lumiere_wm2 == visuel::INCONNU);
     VERIFIER(c.h[SERIE + 2].pluie_cent == 10);
     // Les blocs : la fin du jour 8 depuis la fin de la série, puis le jour 9 entier, chacun une fois.
     const int b8 = bloc_a(f, MINUIT + static_cast<std::int64_t>(SERIE + 3) * 3600);
@@ -798,7 +782,7 @@ constexpr int le_lissage_des_nappes() {
     X(l_axe_suit_les_bords_des_colonnes)                                                                               \
     X(une_fenetre_est_au_pixel_de_la_bande)                                                                            \
     X(la_pluie_voile_le_ciel_sous_le_nuage)                                                                            \
-    X(la_lumiere_et_le_passe)                                                                                          \
+    X(le_passe_est_eteint)                                                                                             \
     X(hors_des_series_le_jour_de_la_source)                                                                            \
     X(la_nuit_les_nappes_sont_ardoise)                                                                                 \
     X(le_lissage_des_nappes)                                                                                           \

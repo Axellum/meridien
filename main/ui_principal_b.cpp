@@ -104,7 +104,6 @@ struct EtatB {
     accueil::CourbeMonotone palier_maintenant;
     fu::GeoHeures geo_maintenant;
     fr::ColonneHeure maintenant_sans_icone;
-    int sommet_lumiere = fr::SOMMET_LUMIERE_MIN;
     fu::GeoHeures geo_h;
     fu::GeoJours geo_j;
     int premiere_h = 0, premiere_j = 0; // rang de la première colonne de geo_h et de geo_j (le glissé, ADR-0035)
@@ -808,12 +807,6 @@ fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int d, bool bouge, int *n) {
     fu::nommer_jours(e.jours, e.nj, e.aujourdhui, fuseau(), e.nom_jour);
     e.pluie = pluie_de_l_heure();
     e.maintenant = fr::colonne_maintenant(p, m, maintenant, lieu);
-    // Le sommet de la ligne de la lumière : le ciel clair du midi solaire au lieu (le milieu du lever et du coucher ; sans eux, midi
-    // UTC). Sans lieu : 45° N, 0° E, une échelle et pas une mesure.
-    const std::int64_t midi =
-        duree_min > 0 ? (lever + coucher) / 2 : (maintenant > 0 ? maintenant / 86400 * 86400 + 43200 : 43200);
-    e.sommet_lumiere = lieu.connu ? fr::sommet_lumiere(midi, lieu.latitude_deg, lieu.longitude_deg)
-                                  : fr::sommet_lumiere(midi, 45.0, 0.0);
 }
 
 // ---- le ciel dessiné des frises (ADR-0039) ----
@@ -948,7 +941,6 @@ cl::Trame trame_ciel(ImageCiel quoi, const cl::Axe *axe, int colonne_0, int larg
         t.hauteur_ciel = ub(rj.horizon - rj.ciel);
         t.soleil = true;
         t.h_soleil = ub(rj.soleil_h);
-        t.rayon_disque = std::max(2, ub(rj.disque));
         t.epaisseur_courbe_16 =
             std::max(16, static_cast<int>(std::lround(rj.trait_soleil * static_cast<float>(k) * 16.0F / 1000.0F)));
         t.etoiles_par_heure = 1;
@@ -960,7 +952,11 @@ cl::Trame trame_ciel(ImageCiel quoi, const cl::Axe *axe, int colonne_0, int larg
     } else {
         const fu::RangsCielHeures &rh = fu::RANGS_CIEL_HEURES;
         t.hauteur_ciel = ub(rh.horizon);
-        t.soleil = false;
+        // la courbe du soleil et la lumière dessous (ADR-0040) : une colonne par heure, la courbe est longue et basse
+        t.soleil = true;
+        t.h_soleil = ub(rh.soleil_h);
+        t.epaisseur_courbe_16 =
+            std::max(16, static_cast<int>(std::lround(rh.trait_soleil * static_cast<float>(k) * 16.0F / 1000.0F)));
         t.etoiles_par_heure = 4;
         for (int n = 0; n < cl::NB_ETAGES; ++n) {
             t.centre_nappe[n] = ub(rh.nappe_centre[n]);
@@ -970,32 +966,19 @@ cl::Trame trame_ciel(ImageCiel quoi, const cl::Axe *axe, int colonne_0, int larg
     return t;
 }
 
-// Ce que le ciel ajoute par-dessus la trame : le voile de la pluie, l'horizon, l'aire de la lumière ; dans les jours, le passé éteint.
-cf::Supplement supplement_ciel(const EtatB &e, ImageCiel quoi, const cl::Axe &axe) {
+// Ce que le ciel ajoute par-dessus la trame : le voile de la pluie, l'horizon ; dans les jours, le passé éteint. La lumière est dans la
+// trame, sous la courbe du soleil (ADR-0040).
+cf::Supplement supplement_ciel(const EtatB &e, ImageCiel quoi, const cl::Axe &) {
     cf::Supplement s;
     s.f = &e.frises;
-    s.echelle_pm = g.b.k_pm;
-    const std::int64_t duree = axe.n > 0 ? axe.instants[axe.n] - axe.instants[0] : 0;
-    const int px = axe.n > 0 ? axe.largeur * axe.n / std::max(1, axe.n_visibles) : 0;
-    s.secondes_par_px = px > 0 ? static_cast<int>(duree / px) : 0;
     if (quoi == CIEL_JOURS) {
         const fu::RangsCielJours &rj = fu::RANGS_CIEL_JOURS;
-        const Rect r = rect_ciel(quoi);
         s.voile_haut = ub(rj.nappe_centre[2] - rj.ciel);
-        s.lumiere_base = r.h - ub(rj.lumiere_depuis_bas); // depuis le haut du ciel
-        s.lumiere_hauteur = ub(rj.lumiere_h);
-        s.lumiere_sommet = e.sommet_lumiere;
-        // Le passé d'aujourd'hui, éteint, et la lumière à partir de maintenant : au quart d'heure (l'image ne change pas à chaque minute).
+        // Le passé d'aujourd'hui, éteint : au quart d'heure (l'image ne change pas à chaque minute).
         const std::int64_t m = g.e.maintenant_s;
         s.passe_avant_s = m > 0 ? m - m % 900 : 0;
-        s.lumiere_depuis_s = s.passe_avant_s;
     } else {
-        const fu::RangsCielHeures &rh = fu::RANGS_CIEL_HEURES;
-        s.voile_haut = ub(rh.nappe_centre[2]);
-        s.lumiere_base = ub(rh.lumiere);
-        s.lumiere_hauteur = ub(rh.lumiere_h);
-        s.lumiere_sommet = e.sommet_lumiere;
-        s.potentiel = quoi != CIEL_MAINTENANT; // une seule heure : l'aire sans le pointillé du ciel clair
+        s.voile_haut = ub(fu::RANGS_CIEL_HEURES.nappe_centre[2]);
     }
     return s;
 }
@@ -1021,7 +1004,6 @@ std::uint32_t cle_ciel_repos(const EtatB &e, ImageCiel quoi, const cl::Axe &axe,
     }
     c.u(sol_sous(quoi != CIEL_JOURS));
     c.i(s.passe_avant_s);
-    c.i(s.lumiere_sommet);
     return c.h | 1U;
 }
 
@@ -2598,8 +2580,7 @@ std::uint32_t cle_bande(const EtatB &e, gl::Frise f) {
     c.u(g.ciel_bas);
     c.u(static_cast<std::uint32_t>(i18n::indice(i18n::langue_courante())));
     c.u(s_echelle_dans_bande ? 2U : 1U); // A et B ne dessinent pas la même bande
-    c.i(e.sommet_lumiere);
-    c.u(e.cle_frises); // le ciel dessiné (ADR-0039)
+    c.u(e.cle_frises);                   // le ciel dessiné (ADR-0039)
     if (f == gl::Frise::Jours) {
         c.i(supplement_ciel(e, CIEL_JOURS, axe_ciel(e, CIEL_JOURS)).passe_avant_s);
     } else {

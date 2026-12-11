@@ -189,8 +189,10 @@ struct RangsHeures {
     float nua_ep = 3.6F, nua_pas = 5.4F;
 };
 // L'accueil B depuis le 10/12/2026 (ADR-0039, esquisse ciel_frises.js, friseHeures B) : le ciel en haut (horizon à 90), la courbe des
-// températures, la lumière, le vent et l'heure ; ni icône ni traits de nuages (ico, ico_s, nua inutilisés).
-inline constexpr RangsHeures RANGS_HEURES_ACCUEIL = {0, 0, 0, 112, 132, 18, 138, 16, 90, 14, 170, 187};
+// températures, le vent et l'heure ; ni icône ni traits de nuages (ico, ico_s, nua inutilisés), ni ligne de lumière (lum_y, lum_h
+// inutilisés) : la lumière est sous la courbe du soleil, dans le ciel (ADR-0040), et la courbe des températures descend à sa place
+// (bas à 150 au lieu de 132).
+inline constexpr RangsHeures RANGS_HEURES_ACCUEIL = {0, 0, 0, 112, 150, 18, 138, 16, 90, 14, 170, 187};
 
 // Les rangées de la frise des jours (l'esquisse : friseJours). Celles qui dépendent de la hauteur sont données depuis le BAS.
 struct RangsJours {
@@ -199,10 +201,11 @@ struct RangsJours {
     float t_s, bas_s;
 };
 // L'accueil B depuis le 10/12/2026 (ADR-0039, friseJours B) : l'en-tête des jours, le ciel de 46 à 162, la courbe des températures de 190
-// à 126 du bas, la lumière, le cumul et le vent. Seules t_haut et t_bas_depuis_bas servent (l'échelle, la courbe, le voile) ; le reste de
-// la frise suit CIEL_JOURS et ses propres positions (ui_frises.cpp, frise des jours au ciel dessiné).
-inline constexpr RangsJours RANGS_JOURS_PAYSAGE = {19, 19, 0, 0, 0, 190, 126, 72, 30, 206, 15, 42, 17, 20, 15};
-inline constexpr RangsJours RANGS_JOURS_PORTRAIT = {19, 19, 0, 0, 0, 188, 124, 72, 30, 204, 15, 42, 17, 20, 15};
+// à 104 du bas (126 avant l'ADR-0040 : elle a pris la place de la ligne de lumière, passée sous la courbe du soleil), le cumul et le
+// vent. Seules t_haut et t_bas_depuis_bas servent (l'échelle, la courbe, le voile) ; le reste de la frise suit CIEL_JOURS et ses propres
+// positions (ui_frises.cpp, frise des jours au ciel dessiné).
+inline constexpr RangsJours RANGS_JOURS_PAYSAGE = {19, 19, 0, 0, 0, 190, 104, 72, 30, 206, 15, 42, 17, 20, 15};
+inline constexpr RangsJours RANGS_JOURS_PORTRAIT = {19, 19, 0, 0, 0, 188, 102, 72, 30, 204, 15, 42, 17, 20, 15};
 // La page « 14 jours » (ADR-0034, esquisse D2) : quatorze colonnes pleine page, hautes de 538 unités ; les heures de soleil sous la
 // ligne de la lumière, le cumul et le vent en bas.
 inline constexpr RangsJours RANGS_JOURS_PAGE = {24, 15, 58, 42, 88, 160, 218, 166, 34, 68, 40, 40, 13, 19, 13};
@@ -338,8 +341,9 @@ struct RangsCielHeures {
     float barre = 14;    // la plus haute barre de pluie
     float nom_jour = 15; // le nom du jour, à droite du pointillé de minuit (ligne de base)
     float lever = 85;    // l'heure du lever et du coucher, à côté de leur point sur l'horizon
-    float lumiere = 154,
-          lumiere_h = 16; // l'aire de la lumière : son sommet est le ciel clair du midi du jour (sommet_lumiere)
+    // La courbe du soleil et la lumière dessous (ADR-0040) : longue et basse (une colonne par heure), son sommet passe derrière la
+    // nappe basse.
+    float soleil_h = 34, trait_soleil = 2.4F;
     float vent = 170, heure = 187;
     // Sous le nuage (ADR-0037) : ce qui tombe entre le bas de la nappe basse (67 au plus couvert) et le haut des barres de pluie, une
     // rangée de gouttes comme l'esquisse ; l'éclair plus haut (sur le bas du nuage, comme l'esquisse) ; le brouillard posé sur l'horizon.
@@ -355,9 +359,8 @@ struct RangsCielJours {
     float nappe_centre[3] = {60, 79, 104};
     float nappe_ep[3] = {14, 20, 28};
     float barre = 15;
-    float soleil_h = 46, disque = 6, trait_soleil = 2.6F; // la course du soleil, son disque à midi
-    float nom = 19, soleil_y = 36, soleil_base = 41;      // l'en-tête : le nom du jour, ses heures de soleil
-    float lumiere_depuis_bas = 72, lumiere_h = 30;        // son sommet : comme les heures
+    float soleil_h = 46, trait_soleil = 2.6F;        // la course du soleil et la lumière dessous (ADR-0040)
+    float nom = 19, soleil_y = 36, soleil_base = 41; // l'en-tête : le nom du jour, ses heures de soleil
     float cumul_depuis_bas = 42, vent_depuis_bas = 17;
     // Sous le nuage (ADR-0037, l'esquisse) : ce qui tombe et l'éclair sous la nappe basse (119 au plus couvert), au-dessus des barres ;
     // le brouillard posé sur l'horizon.

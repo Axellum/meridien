@@ -46,10 +46,10 @@ MUTATIONS_CIEL_FRISES = [
      "la_pluie_au_grain_de_sa_source", "un instant sec avant un bloc de pluie est pris dans ce bloc"),
     (C, "const int force = 33 + 69 * intensite_pm(f->blocs[b].cent_mm_h) / 1000;", "const int force = 33;", T,
      "la_pluie_voile_le_ciel_sous_le_nuage", "le voile de la pluie ne dépend plus de sa force"),
-    # La lumière et le passé.
-    (C, "if (lumiere_hauteur > 0 && t >= lumiere_depuis_s) {", "if (lumiere_hauteur > 0) {", T, "la_lumiere_et_le_passe",
-     "l'aire de la lumière est dessinée dans le passé du jour"),
-    (C, "if (passe_avant_s != 0 && t < passe_avant_s) {", "if (false) {", T, "la_lumiere_et_le_passe",
+    # La lumière arrive dans le ciel (la trame la dessine sous la courbe du soleil, ADR-0040) ; le passé.
+    (C, "        h.lumiere_wm2 = static_cast<std::int16_t>(lum);", "        h.lumiere_wm2 = static_cast<std::int16_t>(visuel::INCONNU);", T,
+     "la_lumiere_d_un_bloc_suit_le_ciel_clair", "la lumière des frises n'arrive plus dans le ciel : l'arc reste vide"),
+    (C, "if (passe_avant_s != 0 && t < passe_avant_s) {", "if (false) {", T, "le_passe_est_eteint",
      "le passé du jour n'est plus éteint"),
     # Ce qui tombe (ADR-0037) : le type de temps de l'heure, jamais celui du jour. La lecture du code de l'heure est partagée avec la
     # fenêtre d'un jour (sous_nuage::code_heure, testée aussi par test_visuel_sous_nuage) : ces deux-là la cassent vue des frises.

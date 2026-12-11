@@ -1,13 +1,13 @@
 // Noyau pur : le CIEL de la page « 72 heures » dessiné pixel par pixel dans un tampon RGB565 (ADR-0033). Le fond du ciel (jour ou nuit
-// selon la lumière), les étoiles voilées par les nuages, la lueur de l'aube et du crépuscule, la courbe du soleil et son disque de midi,
-// et les trois nappes de nuages (épaisseur = couverture ; une seule, celle du milieu, pour la couverture totale d'une source sans étages)
+// selon la lumière), les étoiles voilées par les nuages, la lueur de l'aube et du crépuscule, la courbe du soleil et, dessous, la lumière
+// prévue (une aire dorée qui la remplit au grand soleil, ADR-0040), et les trois nappes de nuages (épaisseur = couverture ; une seule, celle du milieu, pour la couverture totale d'une source sans étages)
 // dont les bords suivent la couverture heure après heure : tout ce que LVGL
 // dessinerait en plusieurs centaines de formes se calcule ici colonne par colonne, dans l'ordre où on les empile, puis la page pose le
 // résultat d'un seul coup (une image). Entiers seulement, aucune allocation, évaluable à la compilation (test_visuel_ciel72.cpp) ;
 // C++17 standard, aucun include ESP-IDF ni LVGL. L'écran dessine le reste (pluie, textes, courbes) par-dessus, avec LVGL.
 //
 // Le tampon est le ciel, du haut de la zone à l'horizon (`Trame::hauteur_ciel`), puis, s'il est plus haut, un PROLONGEMENT sous l'horizon :
-// la teinte jour ou nuit de chaque colonne continue derrière les rangées du bas (températures, lumière, pluie, vent), en s'estompant vers la
+// la teinte jour ou nuit de chaque colonne continue derrière les rangées du bas (températures, pluie, vent), en s'estompant vers la
 // couleur du sol (`prolongement_haut_256` à l'horizon, `prolongement_bas_256` au bas du tampon). Les rangées du ciel ne dépendent pas du
 // prolongement. Format RGB565 (5-6-5) avec un tramage ordonné 4 x 4 : sans lui, le dégradé du ciel de nuit (de 0x131D36 à 0x060A18) se
 // lirait en bandes. Les quantités du dessin de référence (rayons, épaisseurs) sont celles d'une zone de 212 pixels de haut ;
@@ -17,7 +17,7 @@
 // jour de minuit à minuit) posées sur une bande qui glisse (`Axe`, les bords de glisse::bord), dessinée par fenêtres ou par tranches
 // (`Trame::colonne_0`) au même pixel d'une fois à l'autre (le tramage suit la colonne de l'axe, pas celle du tampon). Le travail d'une
 // colonne vit dans `Travail` (3,8 Ko) : l'appelant le donne quand la pile est comptée (la tâche LVGL), sinon il est sur la pile. Un
-// `Supplement` peut peindre dans la colonne avant les nappes et après le prolongement (la pluie, la lumière, le passé : ciel_frises.hpp).
+// `Supplement` peut peindre dans la colonne avant les nappes et après le prolongement (la pluie, l'horizon, le passé : ciel_frises.hpp).
 #pragma once
 
 #include <cstdint>
@@ -53,9 +53,9 @@ struct Trame {
         0; // part de la teinte de la colonne à l'horizon (0 : le sol nu, 256 : la teinte entière)
     int prolongement_bas_256 = 0; // la même, au bas du tampon
     int echelle_pm = 1000;        // 1000 : zone de référence de 212 pixels de haut ; rayons et épaisseurs en dépendent
-    int h_soleil = 70;            // hauteur de la parabole du soleil à son sommet, pixels
-    int rayon_disque = 10;        // rayon du disque du soleil à midi, pixels
-    int epaisseur_courbe_16 = 54; // épaisseur de la courbe du soleil, seizièmes de pixel (3,4 px)
+    int h_soleil =
+        70; // hauteur de la parabole du soleil à son sommet, pixels (et celle de l'aire de la lumière au grand soleil)
+    int epaisseur_courbe_16 = 54;                  // épaisseur de la courbe du soleil, seizièmes de pixel (3,4 px)
     int centre_nappe[NB_ETAGES] = {38, 80, 124};   // ordonnée du centre de chaque nappe (haut, moyen, bas), pixels
     int epaisseur_nappe[NB_ETAGES] = {26, 38, 50}; // épaisseur d'une nappe à pleine couverture, pixels
     // Les frises (ADR-0039) ; les valeurs par défaut sont celles de la page « 72 heures ».
@@ -63,7 +63,7 @@ struct Trame {
     int colonne_0 = 0; // la colonne de l'axe posée dans la colonne 0 du tampon (une fenêtre, une tranche de la bande)
     int tramage_x = 0; // décalage du motif de tramage (colonne de l'axe + tramage_x, ligne + tramage_y)
     int tramage_y = 0;
-    bool soleil = true; // la courbe et le disque du soleil (la frise des heures n'en a pas)
+    bool soleil = true; // la courbe du soleil et la lumière prévue dessous
     int lissage_nappes =
         1; // nappes en moyenne glissante sur autant d'heures (impair ; la frise des jours : 3, esquisse « lisse »)
     bool nappes_de_nuit =
@@ -170,6 +170,24 @@ template <int NH, int NJ> constexpr Entre entre_heures(const CielDe<NH, NJ> &c, 
 }
 
 constexpr int interpoler(int a, int b, int f256) noexcept { return a + (b - a) * f256 / 256; }
+
+// La part de soleil à `t_s` pour l'aire de la lumière (0..1000 ‰), de l'une à l'autre entre les centres des heures ; -1 : inconnue. Seules
+// les heures dont la LUMIÈRE est connue comptent (ADR-0040) : la part que le composeur déduit des nuages quand elle manque colore la courbe
+// du soleil, elle ne devient jamais une aire. Une heure connue à côté d'une inconnue tient sa moitié de l'intervalle.
+template <int NH, int NJ> constexpr int part_lumiere_pm(const CielDe<NH, NJ> &c, std::int64_t t_s) noexcept {
+    const Entre e = entre_heures(c, t_s);
+    const bool a = c.h[e.i0].lumiere_wm2 >= 0;
+    const bool b = c.h[e.i1].lumiere_wm2 >= 0;
+    int v = -1;
+    if (a && b) {
+        v = interpoler(c.h[e.i0].soleil_pm, c.h[e.i1].soleil_pm, e.f);
+    } else if (a && e.f < 128) {
+        v = c.h[e.i0].soleil_pm;
+    } else if (b && e.f >= 128) {
+        v = c.h[e.i1].soleil_pm;
+    }
+    return v < 0 ? -1 : borner(v, 0, 1000);
+}
 
 // Part de crépuscule à `t_s` (0 : nuit, 1000 : plein jour) : la montée dure 1 h 24 autour du lever et du coucher.
 template <int NH, int NJ> constexpr int crepuscule_pm(const CielDe<NH, NJ> &c, std::int64_t t_s) noexcept {
@@ -480,13 +498,44 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
             }
         }
 
-        // 4. la courbe du soleil : plus haute à midi, grise sous les nuages, or au grand soleil
+        // 4. la lumière prévue, puis la courbe du soleil (plus haute à midi, grise sous les nuages, or au grand soleil). Choix d'Axel du
+        //    11/12/2026 (ADR-0040) : plus de disque de midi ni de ligne de lumière à part ; la lumière est une aire dorée SOUS la courbe, de
+        //    hauteur « part de soleil x hauteur de la courbe » (pleine au grand soleil, rien par temps couvert), bordée d'un trait d'or.
         if (p.soleil) {
             const std::int64_t dt = demi_colonne_s;
             const auto hauteur_q8 = [&](std::int64_t t) {
                 const int pm = hauteur_soleil_pm(c, t);
                 return (pm < 0 ? 0 : pm) * p.h_soleil * 256 / 1000; // pixels au-dessus de l'horizon, 256es de pixel
             };
+            // le haut de l'aire à l'instant `t`, en 256es de pixel ; l'horizon (H) sans lumière connue
+            const auto y_lumiere_q8 = [&](std::int64_t t) {
+                const int part = part_lumiere_pm(c, t);
+                return H * 256 - (part > 0 ? part : 0) * hauteur_q8(t) / 1000;
+            };
+            const int yl_q8 = y_lumiere_q8(t_s);
+            if (yl_q8 < H * 256) {
+                // l'aire : 74 % d'or au sommet de la courbe, 23 % sur l'horizon (le dégradé est celui de toute la hauteur de la courbe)
+                const int h_ech = p.h_soleil > 0 ? p.h_soleil : 1;
+                for (int y = yl_q8 / 256; y < H; ++y) {
+                    if (y < 0) {
+                        continue;
+                    }
+                    const int couvre = borne((y + 1) * 256 - yl_q8, 0, 256); // la part du pixel sous le haut de l'aire
+                    const int g = borne((y - (H - h_ech)) * 256 / h_ech, 0, 256);
+                    poser(cr, cv, cb, y, or_, (190 - 130 * g / 256) * couvre / 256);
+                }
+                // son trait, 1,8 pixel : sa coupe verticale mesure l'épaisseur x sqrt(1 + pente^2) ; `dt` est une demi-colonne
+                const int pente_q8 = borne(y_lumiere_q8(t_s - dt) - y_lumiere_q8(t_s + dt), -4000, 4000);
+                const int longueur_q8 =
+                    static_cast<int>(racine_entiere(static_cast<std::uint32_t>(65536 + pente_q8 * pente_q8)));
+                const int demi_q8 = 230 * esc / 1000 * longueur_q8 / 256;
+                for (int y = (yl_q8 - demi_q8) / 256 - 1; y <= (yl_q8 + demi_q8) / 256 + 1; ++y) {
+                    if (y < 0 || y >= H) {
+                        continue;
+                    }
+                    poser(cr, cv, cb, y, or_, borne(demi_q8 + 128 - absolu(y * 256 + 128 - yl_q8), 0, 256));
+                }
+            }
             if (hauteur_soleil_pm(c, t_s) > 0) {
                 const int yc_q8 = H * 256 - hauteur_q8(t_s);
                 // la courbe est une ligne épaisse : sa coupe VERTICALE mesure l'épaisseur x sqrt(1 + pente^2) ; `dt` est une demi-colonne
@@ -505,40 +554,9 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
             }
         }
 
-        // 5. le disque du soleil à midi solaire de chaque jour : pâle sous les nuages, or et lumineux au grand soleil
-        for (int j = 0; j < c.nb_jours && p.soleil; ++j) {
-            const soleil::LeverCoucher &s = c.jours[j].soleil;
-            if (s.situation != soleil::Situation::Normal || s.coucher_s <= s.lever_s) {
-                continue;
-            }
-            const std::int64_t midi = s.lever_s + (s.coucher_s - s.lever_s) / 2;
-            if (midi < c.debut_s || midi > c.debut_s + duree_s) {
-                continue;
-            }
-            const int cx_q8 = static_cast<int>(abscisse_q8(midi));
-            const int cy_q8 = (H - p.h_soleil) * 256;
-            const int r_q8 = p.rayon_disque * 256;
-            const int dx = cx_q8 - (xa * 256 + 128);
-            if (absolu(dx) > r_q8 * 19 / 10 + 256) {
-                continue;
-            }
-            const Entre em = entre_heures(c, midi);
-            const int sf = interpoler(c.h[em.i0].soleil_pm, c.h[em.i1].soleil_pm, em.f);
-            const Rvb couleur = entre(pale, or_, puissance_06(sf));
-            const int alpha_halo = 26 + 87 * borne(sf, 0, 1000) / 1000; // 0,1 + 0,34 x part de soleil, sur 256
-            for (int y = cy_q8 / 256 - p.rayon_disque * 2 - 2; y <= cy_q8 / 256 + p.rayon_disque * 2 + 2; ++y) {
-                if (y < 0 || y >= H) {
-                    continue;
-                }
-                const int d = hypot_q8(dx, cy_q8 - (y * 256 + 128));
-                poser(cr, cv, cb, y, or_, couverture_disque(d, r_q8 * 19 / 10) * alpha_halo / 256);
-                poser(cr, cv, cb, y, couleur, couverture_disque(d, r_q8));
-            }
-        }
-
         sup.avant_nappes(xa, t_s, cr, cv, cb, H, Htot);
 
-        // 6. les trois nappes de nuages, par-dessus le soleil : l'épaisseur est la couverture (haut, moyen, bas)
+        // 5. les trois nappes de nuages, par-dessus le soleil : l'épaisseur est la couverture (haut, moyen, bas)
         for (int k = 0; k < NB_ETAGES; ++k) {
             if (dem_max[k] <= 0) {
                 continue;
@@ -571,7 +589,7 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
             }
         }
 
-        // 6 bis. le prolongement sous l'horizon : la teinte de la colonne (le fond du ciel, sans les voiles) qui s'estompe vers le sol
+        // 5 bis. le prolongement sous l'horizon : la teinte de la colonne (le fond du ciel, sans les voiles) qui s'estompe vers le sol
         for (int y = H; y < Htot; ++y) {
             const int a_prolongement = p.prolongement_haut_256 + (p.prolongement_bas_256 - p.prolongement_haut_256) *
                                                                      (y - H) / (Htot - H > 1 ? Htot - H - 1 : 1);
@@ -583,7 +601,7 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
 
         sup.apres(xa, t_s, cr, cv, cb, H, Htot);
 
-        // 7. le tampon : RGB565 tramé
+        // 6. le tampon : RGB565 tramé
         for (int y = 0; y < Htot; ++y) {
             px[static_cast<std::size_t>(y) * static_cast<std::size_t>(stride) + static_cast<std::size_t>(x)] =
                 en_rgb565(cr[y], cv[y], cb[y], xa + p.tramage_x, y + p.tramage_y);

@@ -1,7 +1,8 @@
 // Noyau pur : la FENÊTRE D'UN JOUR (ADR-0038), ouverte par un toucher court sur une colonne de la frise des jours de l'accueil B. Ce
 // fichier COMPOSE le jour, de minuit à minuit : le ciel (le même que celui de la page « 72 heures », par le même composeur), la courbe des
-// températures, la lumière et ce qu'un ciel clair donnerait, la pluie au GRAIN RÉEL de la source, le vent, et les quatre tuiles (pluie,
-// vent, soleil, min · max). Le dessin est dans main/ui_jour.cpp (LVGL) ; le ciel tramé dans visuel_ciel72_trame.hpp. C++17 standard,
+// températures, la lumière (dans le ciel, sous la courbe du soleil : ADR-0040), la pluie au GRAIN RÉEL de la source, le vent, et les
+// quatre tuiles (pluie, vent, soleil, min · max). Le dessin est dans main/ui_jour.cpp (LVGL) ; le ciel tramé dans
+// visuel_ciel72_trame.hpp. C++17 standard,
 // aucun include ESP-IDF ni LVGL, aucune allocation, évaluable à la compilation (test/host/test_visuel_jour.cpp, sur les vraies réponses
 // de Vigie de test/host/donnees/).
 //
@@ -51,7 +52,6 @@ inline constexpr int HEURE_S = 3600;
 inline constexpr int HEURES_MAX = 25; // un jour de changement d'heure en a 23 ou 25
 inline constexpr int AMPLITUDE_MIN_DIX =
     50; // une journée presque plate reste presque plate : 5 °C au moins (l'esquisse)
-inline constexpr int HAUT_LUMIERE_MIN_WM2 = 320; // haut de l'échelle de la lumière, au moins (l'esquisse : `top: 320`)
 
 static_assert(HEURES_MAX <= ciel72::HEURES, "un jour tient dans le ciel de la page « 72 heures »");
 
@@ -124,7 +124,6 @@ struct Jour {
     // pluie, température, vent, lumière, heure locale), `ciel.jours[0].soleil` le lever et le coucher.
     ciel72::Ciel ciel;
     std::int8_t grain[HEURES_MAX] = {}; // le pas de la source de chaque heure (1, 3, 6) ; 0 : aucune série ne la donne
-    std::int16_t clair_wm2[HEURES_MAX] = {}; // la lumière d'un ciel clair au milieu de l'heure, W/m² (0 la nuit)
     int grain_min = 0; // le plus fin et le plus grossier des pas des heures connues ; 0 : aucune heure connue
     int grain_max = 0;
     int heure_grain = -1; // jour mêlé (grain_min < grain_max) : indice de la première heure au pas le plus grossier
@@ -140,8 +139,6 @@ struct Jour {
     // L'échelle de la courbe : AMPLITUDE_MIN_DIX au moins, centrée sur les températures connues du jour.
     int temp_bas_dix = INCONNU_DIX;
     int temp_haut_dix = INCONNU_DIX;
-    int haut_lumiere_wm2 = HAUT_LUMIERE_MIN_WM2; // le haut de l'échelle de la lumière
-    bool lumiere_connue = false;                 // au moins une heure a sa lumière
     Tuiles tuiles;
 };
 
@@ -494,10 +491,6 @@ constexpr void composer(const Entrees &e, visuel::Previsions &travail, Jour &j) 
     j.grain_min = 0;
     j.grain_max = 0;
     j.heure_grain = -1;
-    j.lumiere_connue = false;
-    const double lat = soleil::detail::degres_depuis_e5(e.latitude_e5);
-    const double lon = soleil::detail::degres_depuis_e5(e.longitude_e5);
-    j.haut_lumiere_wm2 = HAUT_LUMIERE_MIN_WM2;
     for (int i = 0; i < j.nb; ++i) {
         const std::int64_t t = j.debut_s + static_cast<std::int64_t>(i) * HEURE_S;
         int g = 0;
@@ -508,10 +501,6 @@ constexpr void composer(const Entrees &e, visuel::Previsions &travail, Jour &j) 
             j.grain_min = j.grain_min == 0 ? g : detail::min_i(j.grain_min, g);
             j.grain_max = detail::max_i(j.grain_max, g);
         }
-        j.lumiere_connue = j.lumiere_connue || travail.heures[i].lumiere_wm2 >= 0;
-        const int clair = visuel::ciel_clair_wm2(soleil::hauteur_deg(t + HEURE_S / 2, lat, lon));
-        j.clair_wm2[i] = static_cast<std::int16_t>(clair);
-        j.haut_lumiere_wm2 = detail::max_i(j.haut_lumiere_wm2, clair);
     }
     if (j.grain_min > 0 && j.grain_min < j.grain_max) {
         for (int i = 0; i < j.nb && j.heure_grain < 0; ++i) {

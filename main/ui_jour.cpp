@@ -1,9 +1,10 @@
 // La fenêtre d'un jour : voir ui_jour.h (ADR-0038). LVGL pur (rendu aussi sur le PC par tools/rendu/scenes/scene_jour.cpp).
 //
-// Comment c'est dessiné : le CIEL du jour (fond, étoiles, aube et crépuscule, courbe et disque du soleil, nappes de nuages) est le tampon
+// Comment c'est dessiné : le CIEL du jour (fond, étoiles, aube et crépuscule, courbe du soleil et lumière prévue dessous (ADR-0040),
+// nappes de nuages) est le tampon
 // RGB565 de la page « 72 heures » (visuel_ciel72_trame.hpp), calculé une fois par réponse à partir du jour composé par le noyau
 // (visuel_jour.hpp) ; le passé d'aujourd'hui y est estompé. Tout le reste (en-tête, pluie, ce qui tombe sous le nuage, lever et coucher,
-// températures, lumière, vent, heures, tuiles) est dessiné par-dessus avec les primitives de ui_meteo_dessin.h, les briques des frises
+// températures, vent, heures, tuiles) est dessiné par-dessus avec les primitives de ui_meteo_dessin.h, les briques des frises
 // (ui_frises.h) et celle du dessous du nuage (ui_sous_nuage.h, ADR-0037), dans le rappel
 // LV_EVENT_DRAW_MAIN d'UN seul objet. Les positions sont celles de l'esquisse F1 (1024 x 600) ; elles suivent la taille de l'écran (largeur
 // et hauteur), les formes rondes gardent leur forme (échelle du plus petit des deux).
@@ -57,7 +58,6 @@ constexpr const char *kParPas = "prévision par %d h (la source ne donne pas plu
 constexpr const char *kHeureParHeureJusqua = "prévision heure par heure jusqu'à %s, puis par %d h";
 constexpr const char *kParPasJusqua = "prévision par %d h jusqu'à %s, puis par %d h";
 constexpr const char *kSansDetail = "pas de détail heure par heure";
-constexpr const char *kHeuresDeSoleil = "%s h de soleil";
 constexpr const char *kDeSoleil = "de soleil";
 constexpr const char *kDeSoleilUv = "de soleil \xC2\xB7 UV %d";
 constexpr const char *kSec = "sec";
@@ -91,12 +91,10 @@ constexpr float kHautBrume = 26.0F;    // le brouillard, posé sur l'horizon
 constexpr float kTailleSignes = 1.25F; // la taille des gouttes et des flocons (l'esquisse : `k: 1.25`)
 constexpr float kHautPluie = 24.0F;    // une barre de pluie à 32 mm/h, posée sur l'horizon
 constexpr float kTempHaut = 40.0F;     // la courbe des températures, sous l'horizon : son haut…
-constexpr float kTempBas = 84.0F;      // … et son bas
-constexpr float kSoleilTexte = 104.0F; // « 1,4 h de soleil »
-constexpr float kLumiereBase = 140.0F; // la ligne de base de l'aire de la lumière
-constexpr float kLumiereHaut = 40.0F;  // sa hauteur, au haut de l'échelle
-constexpr float kVent = 166.0F;        // la rangée du vent
-constexpr float kHeures = 190.0F;      // l'axe des heures
+constexpr float kTempBas =
+    120.0F; // … et son bas (84 avant l'ADR-0040 : elle prend la place de la lumière, passée sous le soleil)
+constexpr float kVent = 166.0F;   // la rangée du vent
+constexpr float kHeures = 190.0F; // l'axe des heures
 constexpr float kTuileHaut = 506.0F, kTuileH = 58.0F, kTuileW = 224.0F, kTuilePas = 236.0F, kRayonTuile = 12.0F;
 constexpr int kOpaciteSol = 230;            // le sol sous le ciel (sur 255), comme la page « 72 heures »
 constexpr int kEstompePm = 450;             // le passé d'aujourd'hui, mêlé au sol pour 450 ‰
@@ -169,7 +167,6 @@ cl::Trame trame_de(const Etat &E) {
     t.prolongement_bas_256 = cl::PROLONGEMENT_BAS_256;
     t.echelle_pm = static_cast<int>(std::lround(E.u * 1000.0F));
     t.h_soleil = E.Y(kHautSoleil);
-    t.rayon_disque = std::max(2, E.U(10));
     t.epaisseur_courbe_16 = std::max(16, static_cast<int>(std::lround(3.4F * E.u * 16.0F)));
     for (int k = 0; k < cl::NB_ETAGES; ++k) {
         t.centre_nappe[k] = E.Y(kCentresNappes[k]);
@@ -555,74 +552,6 @@ void dessiner_temperatures(const dz::Pinceau &pc, const Etat &E) {
     }
 }
 
-// La lumière : l'aire dorée de ce qui arrive (moyenne de chaque heure, posée en son milieu) et, en pointillé pâle, ce qu'un ciel clair
-// donnerait ; les heures de soleil du jour au-dessus.
-void dessiner_lumiere(const dz::Pinceau &pc, const Etat &E) {
-    const jr::Jour &j = E.jour;
-    const visuel::ThemePrincipal &th = *pc.theme;
-    const int base = E.y_hor + E.Y(kLumiereBase);
-    const int haut = E.Y(kLumiereHaut);
-    const auto y_de = [&](int wm2) {
-        const int w = std::max(0, std::min(wm2, j.haut_lumiere_wm2));
-        return base - w * haut / std::max(1, j.haut_lumiere_wm2);
-    };
-    const auto x_milieu = [&](int i) { return abscisse(E, debut_heure(E, i) + 1800); };
-    // ce qu'un ciel clair donnerait : des points pâles le long de la ligne
-    const int r = std::max(1, E.U(1.1F));
-    const float pas_points = 6.0F * E.u;
-    for (int i = 0; i + 1 < j.nb; ++i) {
-        if (j.clair_wm2[i] <= 0 && j.clair_wm2[i + 1] <= 0) {
-            continue;
-        }
-        const float xa = static_cast<float>(x_milieu(i));
-        const float xb = static_cast<float>(x_milieu(i + 1));
-        const float ya = static_cast<float>(y_de(j.clair_wm2[i]));
-        const float yb = static_cast<float>(y_de(j.clair_wm2[i + 1]));
-        const int n = std::max(1, static_cast<int>(std::lround(std::hypot(xb - xa, yb - ya) / pas_points)));
-        for (int k = 0; k < n; ++k) {
-            const float s = static_cast<float>(k) / static_cast<float>(n);
-            dz::disque(pc, static_cast<int>(std::lround(xa + (xb - xa) * s)),
-                       static_cast<int>(std::lround(ya + (yb - ya) * s)), r, th.texte_3, 150);
-        }
-    }
-    // ce qui arrive : une aire dorée par bandes étroites (le dégradé est global : de l'or plein en haut à l'or pâle sur la base)
-    const fu::DegradeGlobal deg = {cl::kPalette.soleil_or, cl::kPalette.soleil_or, 217, 64, base - haut, base};
-    const int bande = std::max(2, E.U(3));
-    for (int i = 0; i + 1 < j.nb; ++i) {
-        const int wa = j.ciel.h[i].lumiere_wm2;
-        const int wb = j.ciel.h[i + 1].lumiere_wm2;
-        if (wa < 0 || wb < 0) {
-            continue;
-        }
-        const int xa = x_milieu(i);
-        const int xb = x_milieu(i + 1);
-        for (int x = xa; x < xb; x += bande) {
-            const int w = std::min(bande, xb - x);
-            const int y = y_de(wa + (wb - wa) * (x + w / 2 - xa) / std::max(1, xb - xa));
-            if (y >= base) {
-                continue;
-            }
-            std::uint32_t c0 = 0;
-            std::uint32_t c1 = 0;
-            std::uint8_t a0 = 0;
-            std::uint8_t a1 = 0;
-            deg.en(y, &c0, &a0);
-            deg.en(base, &c1, &a1);
-            dz::rect_degrade_v(pc, x, y, w, base - y, c0, a0, c1, a1);
-        }
-        dz::trait(pc, xa, y_de(wa), xb, y_de(wb), std::max(1, E.U(1.8F)), cl::kPalette.soleil_or);
-    }
-    // la base, et les heures de soleil du jour
-    dz::trait(pc, E.x0 + E.U(8), base, E.x1 - E.U(8), base, std::max(1, E.U(1.2F)), th.creux, 255, false);
-    if (j.tuiles.soleil_min >= 0) {
-        char nombre[12] = {};
-        heures_de(j.tuiles.soleil_min, nombre, sizeof nombre);
-        char texte[48];
-        std::snprintf(texte, sizeof texte, t(kHeuresDeSoleil), nombre);
-        txt(pc, E.p15, texte, E.x0 + E.X(10), E.y_hor + E.Y(kSoleilTexte), GAUCHE, cl::kPalette.soleil_or);
-    }
-}
-
 // Le vent toutes les trois heures (l'heure du milieu de chaque tranche : 1 h, 4 h… posée en son milieu), puis l'axe des heures.
 void dessiner_vent_et_heures(const dz::Pinceau &pc, const Etat &E) {
     const visuel::ThemePrincipal &th = *pc.theme;
@@ -804,7 +733,6 @@ void dessiner_fenetre(lv_event_t *evenement) {
     dessiner_reperes(pc, *E);
     dessiner_grain(pc, *E);
     dessiner_temperatures(pc, *E);
-    dessiner_lumiere(pc, *E);
     dessiner_vent_et_heures(pc, *E);
     dessiner_tuiles(pc, *E);
     if (E->perimee) {
