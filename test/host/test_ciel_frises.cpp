@@ -85,11 +85,15 @@ constexpr int le_ciel_va_de_minuit_a_minuit() {
     return 0;
 }
 
+// Le grain est celui de visuel::grain_source_h (une seule source, ADR-0037), compté depuis le début de la série.
 constexpr int le_grain_suit_la_source() {
-    VERIFIER(grain_h(0) == 1 && grain_h(71) == 1 && grain_h(72) == 3 && grain_h(143) == 3 && grain_h(144) == 6);
     Banc b;
     b.composer_(8);
-    VERIFIER(b.f.grain[0] == 1 && b.f.grain[71] == 1 && b.f.grain[72] == 3 && b.f.grain[150] == 6);
+    VERIFIER(b.f.grain[0] == 1 && b.f.grain[71] == 1 && b.f.grain[72] == 3 && b.f.grain[143] == 3);
+    VERIFIER(b.f.grain[144] == 6 && b.f.grain[150] == 6);
+    for (int i = 0; i < b.f.ciel.nb; ++i) {
+        VERIFIER(b.f.grain[i] == visuel::grain_source_h(i));
+    }
     return 0;
 }
 
@@ -429,6 +433,317 @@ constexpr int hors_des_series_le_jour_de_la_source() {
     return 0;
 }
 
+// ---- ce qui tombe sous le nuage (ADR-0037, branché le 11/12/2026) ------------------------------------------------------------------
+
+namespace sn = ecran::sous_nuage;
+using Genre = visuel::GenreAromePi;
+
+// La série des types de temps : `nb` heures de ciel couvert (code 3, rien ne tombe) à partir du minuit, d'une source donnée.
+constexpr void codes(visuel::Previsions &p, visuel::SourceSerieCode source, int nb, int horaire_nb) {
+    p.serie_code_source = source;
+    p.serie_code_debut_s = MINUIT;
+    p.serie_code_nb = nb;
+    p.serie_code_horaire_nb = horaire_nb;
+    for (int i = 0; i < visuel::PREV_SERIE_MAX; ++i) {
+        p.serie_code[i] = i < nb ? 3 : visuel::CODE_INCONNU;
+    }
+}
+
+// Le signe du bloc qui contient `t` (vide sans bloc).
+constexpr sn::Signe signe_a(const Frises &f, std::int64_t t) {
+    const int k = bloc_a(f, t);
+    return k >= 0 ? f.blocs[k].signe : sn::Signe{};
+}
+
+constexpr std::int64_t heure_s(int h) { return MINUIT + static_cast<std::int64_t>(h) * 3600; }
+
+constexpr int le_type_de_temps_dit_ce_qui_tombe() {
+    Banc b;
+    codes(b.p, visuel::SourceSerieCode::CodeHourly, SERIE, 72);
+    b.p.serie_code[10] = 71; // neige faible annoncée, sans quantité : un bloc de neige sans pluie
+    b.p.serie_code[20] = 45; // brouillard, sec
+    b.p.serie_code[30] = 95; // orage, 2 mm/h
+    b.p.serie_pluie_cent_mm[30] = 200;
+    b.p.serie_pluie_cent_mm[5] = 120;          // ciel couvert et 1,2 mm/h : de la pluie, par la quantité
+    b.p.serie_code[40] = visuel::CODE_INCONNU; // code inconnu, pas de pluie : rien
+    b.p.serie_code[50] = 3; // l'heure des prévisions riches dit la neige : elle passe devant la série
+    b.p.nb_heures = 1;
+    b.p.heures[0].instant_s = heure_s(50);
+    b.p.heures[0].code = 73;
+    b.p.heures[0].pluie_cent_mm = 0;
+    // Un bloc de 3 h au-delà de 72 h : la neige que le code annonce l'emporte sur la pluie que la quantité seule supposerait.
+    std::int64_t a0 = MINUIT + 100 * 3600;
+    a0 -= ((a0 / 3600) % 3) * 3600;
+    const int i0 = indice(a0);
+    b.p.serie_code[i0 + 1] = 71;
+    b.p.serie_code[i0 + 2] = 71;
+    for (int q = 0; q < 3; ++q) {
+        b.p.serie_pluie_cent_mm[i0 + q] = 30;
+    }
+    b.composer_(8);
+    const Frises &f = b.f;
+    const sn::Signe neige = signe_a(f, heure_s(10));
+    VERIFIER(neige.precip == sn::Precip::Neige && neige.intensite == 1 && !neige.orage);
+    VERIFIER(f.blocs[bloc_a(f, heure_s(10))].cent_mm_h == 0); // pas de barre, mais les flocons
+    const sn::Signe brume = signe_a(f, heure_s(20));
+    VERIFIER(brume.brouillard == 1 && brume.precip == sn::Precip::Rien);
+    const sn::Signe orage = signe_a(f, heure_s(30));
+    VERIFIER(orage.orage && orage.precip == sn::Precip::Pluie && orage.intensite == 2);
+    const sn::Signe pluie = signe_a(f, heure_s(5));
+    VERIFIER(pluie.precip == sn::Precip::Pluie && pluie.intensite == 2);
+    VERIFIER(bloc_a(f, heure_s(40)) == -1 && bloc_a(f, heure_s(41)) == -1);
+    const sn::Signe riche = signe_a(f, heure_s(50));
+    VERIFIER(riche.precip == sn::Precip::Neige && riche.intensite == 2);
+    const int k = bloc_a(f, a0);
+    VERIFIER(k >= 0 && f.blocs[k].debut_s == a0 && f.blocs[k].fin_s == a0 + 3 * 3600);
+    VERIFIER(f.blocs[k].signe.precip == sn::Precip::Neige && f.blocs[k].cent_mm_h == 30);
+    return 0;
+}
+
+// Un brouillard sec fait un bloc (ses traits), mais pas le voile bleu de la pluie sous le nuage.
+constexpr int un_brouillard_sec_ne_voile_pas() {
+    Banc b;
+    b.composer_(2);
+    const AxeBanc ax; // de midi à 16 h ; la colonne 1 est 13 h
+    ciel72::Travail w;
+    Image sec;
+    Supplement s;
+    s.f = &b.f;
+    s.voile_haut = 21;
+    ciel72::dessiner(b.f.ciel, trame_frise(&ax.a, 0, 133), sec.px, 133, ciel72::kPalette, w, s);
+    codes(b.p, visuel::SourceSerieCode::CodeHourly, SERIE, 72);
+    b.p.serie_code[13] = 45;
+    b.composer_(2);
+    VERIFIER(bloc_a(b.f, heure_s(13)) >= 0 && signe_a(b.f, heure_s(13)).brouillard == 1);
+    Image brume;
+    ciel72::dessiner(b.f.ciel, trame_frise(&ax.a, 0, 133), brume.px, 133, ciel72::kPalette, w, s);
+    for (int y = 0; y < 40; ++y) {
+        VERIFIER(brume.px[y * 133 + 50] == sec.px[y * 133 + 50]);
+    }
+    return 0;
+}
+
+// Le repli de Vigie sans `code_hourly` : au-delà de 72 h, le code est celui du JOUR ; il ne se dessine pas comme celui d'une heure (la
+// quantité seule dit alors qu'il pleut). Un bloc au grain du jour ne lit pas les codes non plus.
+constexpr int le_code_d_un_jour_n_est_pas_celui_d_une_heure() {
+    Banc b;
+    codes(b.p, visuel::SourceSerieCode::HeuresPuisJour, SERIE, 72);
+    for (int i = 72; i < SERIE; ++i) {
+        b.p.serie_code[i] = 71; // un jour de neige
+    }
+    b.p.serie_code[50] = 71; // une heure de neige, dans les 72 heures
+    b.composer_(8);
+    VERIFIER(b.f.nb_blocs == 1 && b.f.blocs[0].debut_s == heure_s(50));
+    VERIFIER(b.f.blocs[0].signe.precip == sn::Precip::Neige);
+    // Il pleut au-delà de 72 h : de la pluie, pas la neige du jour.
+    std::int64_t a0 = MINUIT + 100 * 3600;
+    a0 -= ((a0 / 3600) % 3) * 3600;
+    for (int q = 0; q < 3; ++q) {
+        b.p.serie_pluie_cent_mm[indice(a0) + q] = 50;
+    }
+    b.composer_(8);
+    VERIFIER(signe_a(b.f, a0).precip == sn::Precip::Pluie);
+    // Le même code servi heure par heure (`code_hourly`, au grain de sa source) : la neige.
+    b.p.serie_code_source = visuel::SourceSerieCode::CodeHourly;
+    b.composer_(8);
+    VERIFIER(signe_a(b.f, a0).precip == sn::Precip::Neige);
+    // Hors de la série des pluies, le jour de la source : sa pluie seule, même si un code horaire existe.
+    b.p.serie_code_nb = 240;
+    for (int i = SERIE; i < 240; ++i) {
+        b.p.serie_code[i] = 71;
+    }
+    b.p.nb_jours = 10;
+    for (int j = 0; j < 10; ++j) {
+        b.p.jours[j].date_s = MINUIT + static_cast<std::int64_t>(j) * 86400;
+    }
+    b.p.jours[8].pluie_dix_mm = 48;
+    b.composer_(10);
+    const int k = bloc_a(b.f, heure_s(SERIE + 2));
+    VERIFIER(k >= 0 && b.f.grain[SERIE + 2] == GRAIN_JOUR && b.f.blocs[k].signe.precip == sn::Precip::Pluie);
+    return 0;
+}
+
+// Les pas de 15 min d'AROME-PI (France) prennent la place de l'heure qu'ils couvrent : leur pluie, leur genre, leur visibilité, leur
+// grêle. Un quart dont ni la pluie ni le genre ne sont connus garde ce que dit l'heure ; avant et après eux, l'heure.
+constexpr int les_quarts_d_heure_d_arome_pi() {
+    Banc b;
+    for (int h = 13; h <= 15; ++h) {
+        b.p.serie_pluie_cent_mm[h] = 200;
+    }
+    b.p.nb_aromepi = 8;
+    b.p.aromepi_pas_s = PAS_QUART_S;
+    b.p.aromepi_debut_s = heure_s(13) + 1800; // de 13 h 30 à 15 h 30
+    const auto pas = [&b](int k, int pluie, Genre genre, int visibilite, int grele) {
+        visuel::PasAromePi &q = b.p.aromepi[k];
+        q.pluie_cent_mm = static_cast<std::int16_t>(pluie);
+        q.genre = genre;
+        q.visibilite_m = visibilite;
+        q.grele_dix_kg_m2 = static_cast<std::int16_t>(grele);
+    };
+    const int X = visuel::INCONNU_DIX;
+    pas(0, 50, Genre::Pluie, 20000, X);            // 13 h 30 : 2 mm/h
+    pas(1, 0, Genre::Aucun, 20000, X);             // 13 h 45 : rien, malgré la pluie de l'heure
+    pas(2, 25, Genre::Neige, 20000, X);            // 14 h 00 : neige, 1 mm/h
+    pas(3, X, Genre::Inconnu, visuel::INCONNU, X); // 14 h 15 : inconnu, l'heure
+    pas(4, 0, Genre::Aucun, 150, X);               // 14 h 30 : brouillard épais
+    pas(5, 10, Genre::Pluie, 20000, 170);          // 14 h 45 : grêle
+    pas(6, 0, Genre::Aucun, 20000, X);
+    pas(7, 0, Genre::Aucun, 20000, X);
+    b.composer_(2);
+    const Frises &f = b.f;
+    VERIFIER(f.quarts_debut_s == heure_s(13) + 1800 && f.quarts_fin_s == heure_s(15) + 1800);
+    struct Attendu {
+        std::int64_t debut, fin;
+        int cent;
+        sn::Precip precip;
+        int brouillard;
+    };
+    const Attendu attendu[] = {
+        {heure_s(13), heure_s(13) + 1800, 200, sn::Precip::Pluie, 0},        // l'heure, avant AROME-PI
+        {heure_s(13) + 1800, heure_s(13) + 2700, 200, sn::Precip::Pluie, 0}, // le quart : 50 × 4
+        {heure_s(14), heure_s(14) + 900, 100, sn::Precip::Neige, 0},
+        {heure_s(14) + 900, heure_s(14) + 1800, 200, sn::Precip::Pluie, 0}, // l'heure, à la place du quart inconnu
+        {heure_s(14) + 1800, heure_s(14) + 2700, 0, sn::Precip::Rien, 2},
+        {heure_s(14) + 2700, heure_s(15), 40, sn::Precip::Grele, 0},
+        {heure_s(15) + 1800, heure_s(16), 200, sn::Precip::Pluie, 0}, // l'heure, après AROME-PI
+    };
+    VERIFIER(f.nb_blocs == 7);
+    for (int k = 0; k < 7; ++k) {
+        const Bloc &bl = f.blocs[k];
+        VERIFIER(bl.debut_s == attendu[k].debut && bl.fin_s == attendu[k].fin && bl.cent_mm_h == attendu[k].cent);
+        VERIFIER(bl.signe.precip == attendu[k].precip && bl.signe.brouillard == attendu[k].brouillard);
+    }
+    VERIFIER(f.blocs[5].signe.intensite == 3); // 17 kg/m² : la grêle forte
+    // Un autre pas que 15 minutes n'est pas lu : l'heure partout.
+    b.p.aromepi_pas_s = 600;
+    b.composer_(2);
+    VERIFIER(b.f.quarts_fin_s == 0 && b.f.nb_blocs == 3 && b.f.blocs[0].fin_s == heure_s(14));
+    return 0;
+}
+
+// Les suites de pas voisins au même signe, colonne par colonne, pour chacune des trois parts.
+constexpr int les_suites_de_signes_par_colonne() {
+    Banc b; // un `Frises` posé à la main : cinq blocs, un trou de 2 700 à 3 600 s
+    Frises &f = b.f;
+    sn::Signe p1, p1o, p2o, p2, brume;
+    p1.precip = p1o.precip = p2o.precip = p2.precip = sn::Precip::Pluie;
+    p1.intensite = p1o.intensite = 1;
+    p2.intensite = p2o.intensite = 2;
+    p1o.orage = p2o.orage = true;
+    brume.brouillard = 1;
+    const sn::Signe s[5] = {p1, p1o, p2o, p2, brume};
+    const std::int64_t bornes[5][2] = {{0, 900}, {900, 1800}, {1800, 2700}, {3600, 4500}, {4500, 7200}};
+    f.nb_blocs = 5;
+    for (int k = 0; k < 5; ++k) {
+        f.blocs[k].debut_s = bornes[k][0];
+        f.blocs[k].fin_s = bornes[k][1];
+        f.blocs[k].signe = s[k];
+    }
+    struct Suite {
+        std::int64_t a = 0, b = 0;
+        sn::Signe s;
+    };
+    struct Liste {
+        Suite v[8];
+        int n = 0;
+    };
+    const auto lire = [&f](std::int64_t t0, std::int64_t t1, std::int64_t pas, std::int64_t depuis,
+                           sn::Signe (*part)(const sn::Signe &)) {
+        Liste l;
+        pour_chaque_suite(f, t0, t1, pas, depuis, part, [&l](std::int64_t a, std::int64_t b, const sn::Signe &x) {
+            l.v[l.n].a = a;
+            l.v[l.n].b = b;
+            l.v[l.n].s = x;
+            ++l.n;
+        });
+        return l;
+    };
+    // La frise des heures, au quart d'heure. La première heure : ce qui tombe en deux suites (faible, puis modérée), l'orage en une,
+    // pas de brouillard.
+    const Liste t = lire(0, 3600, 900, 0, ce_qui_tombe);
+    VERIFIER(t.n == 2 && t.v[0].a == 0 && t.v[0].b == 1800 && t.v[0].s.intensite == 1 && !t.v[0].s.orage);
+    VERIFIER(t.v[1].a == 1800 && t.v[1].b == 2700 && t.v[1].s.intensite == 2);
+    const Liste o = lire(0, 3600, 900, 0, l_orage);
+    VERIFIER(o.n == 1 && o.v[0].a == 900 && o.v[0].b == 2700 && o.v[0].s.orage && o.v[0].s.precip == sn::Precip::Rien);
+    VERIFIER(lire(0, 3600, 900, 0, le_brouillard).n == 0);
+    // La seconde heure : la pluie, puis le brouillard jusqu'au bout de la colonne.
+    const Liste t2 = lire(3600, 7200, 900, 0, ce_qui_tombe);
+    VERIFIER(t2.n == 1 && t2.v[0].a == 3600 && t2.v[0].b == 4500 && t2.v[0].s.intensite == 2);
+    const Liste br = lire(3600, 7200, 900, 0, le_brouillard);
+    VERIFIER(br.n == 1 && br.v[0].a == 4500 && br.v[0].b == 7200 && br.v[0].s.brouillard == 1);
+    // La frise des jours, à l'heure : chaque heure prend le plus marquant de ses quarts ; les deux heures de pluie modérée font une
+    // suite malgré le trou d'un quart d'heure.
+    const Liste j = lire(0, 7200, 3600, 0, ce_qui_tombe);
+    VERIFIER(j.n == 1 && j.v[0].a == 0 && j.v[0].b == 7200 && j.v[0].s.intensite == 2);
+    const Liste jo = lire(0, 7200, 3600, 0, l_orage);
+    VERIFIER(jo.n == 1 && jo.v[0].a == 0 && jo.v[0].b == 3600);
+    const Liste jb = lire(0, 7200, 3600, 0, le_brouillard);
+    VERIFIER(jb.n == 1 && jb.v[0].a == 3600 && jb.v[0].b == 7200);
+    // Rien avant `depuis` (le passé du jour) : la première suite commence avec lui.
+    const Liste d = lire(0, 3600, 900, 1200, ce_qui_tombe);
+    VERIFIER(d.n == 2 && d.v[0].a == 1200 && d.v[0].b == 1800 && d.v[1].a == 1800 && d.v[1].b == 2700);
+    VERIFIER(lire(0, 3600, 900, 3600, ce_qui_tombe).n == 0);
+    // Hors des blocs : rien.
+    VERIFIER(lire(7200, 9000, 900, 0, ce_qui_tombe).n == 0 && lire(-900, 0, 900, 0, ce_qui_tombe).n == 0);
+    return 0;
+}
+
+// Les rafales d'AROME-PI : la plus forte des quatre quarts d'une heure, seulement si les quatre sont connues.
+constexpr int les_rafales_au_quart_d_heure() {
+    visuel::Previsions p{};
+    p.nb_aromepi = 10;
+    p.aromepi_pas_s = PAS_QUART_S;
+    p.aromepi_debut_s = heure_s(13) + 1800;
+    const int r[10] = {40, 50, 60, 55, 45, 70, 30, 35, 20, -1};
+    for (int k = 0; k < 10; ++k) {
+        p.aromepi[k].rafales_kmh = static_cast<std::int16_t>(r[k]);
+    }
+    VERIFIER(rafales_quarts_dix_kmh(p, heure_s(14)) == 700);
+    VERIFIER(rafales_quarts_dix_kmh(p, heure_s(13)) == visuel::INCONNU_DIX); // à moitié avant AROME-PI
+    VERIFIER(rafales_quarts_dix_kmh(p, heure_s(15)) == visuel::INCONNU_DIX); // un quart sans rafale
+    p.aromepi[9].rafales_kmh = 25;
+    p.nb_aromepi = 9;
+    VERIFIER(rafales_quarts_dix_kmh(p, heure_s(15)) ==
+             visuel::INCONNU_DIX); // trois quarts seulement (le dixième n'est pas servi)
+    p.aromepi_pas_s = 600;
+    VERIFIER(rafales_quarts_dix_kmh(p, heure_s(14)) == visuel::INCONNU_DIX);
+    return 0;
+}
+
+// Le pire : quatorze jours de pluie heure par heure, 72 heures riches, 24 quarts d'heure décalés d'une demi-heure, quatorze jours de
+// la source. Tous les blocs tiennent : la dernière heure de la série est dans le dernier bloc.
+constexpr int les_blocs_tiennent_dans_la_place() {
+    Banc b;
+    visuel::Previsions &p = b.p;
+    p.nb_serie = visuel::PREV_SERIE_MAX;
+    for (int i = 0; i < visuel::PREV_SERIE_MAX; ++i) {
+        p.serie_pluie_cent_mm[i] = 100;
+    }
+    p.nb_heures = visuel::PREV_HEURES_MAX;
+    for (int i = 0; i < visuel::PREV_HEURES_MAX; ++i) {
+        p.heures[i].instant_s = heure_s(i);
+        p.heures[i].pluie_cent_mm = 100;
+    }
+    p.nb_aromepi = visuel::PREV_AROMEPI_MAX;
+    p.aromepi_pas_s = PAS_QUART_S;
+    p.aromepi_debut_s = heure_s(0) + 1800;
+    for (int k = 0; k < visuel::PREV_AROMEPI_MAX; ++k) {
+        p.aromepi[k].pluie_cent_mm = 25;
+        p.aromepi[k].genre = Genre::Pluie;
+    }
+    p.nb_jours = visuel::PREV_JOURS_MAX;
+    for (int j = 0; j < visuel::PREV_JOURS_MAX; ++j) {
+        p.jours[j].date_s = MINUIT + static_cast<std::int64_t>(j) * 86400;
+        p.jours[j].pluie_dix_mm = 50;
+    }
+    b.composer_(HEURES / 24);
+    VERIFIER(b.f.nb_blocs > 100 && b.f.nb_blocs < BLOCS_MAX);
+    const Bloc &dernier = b.f.blocs[b.f.nb_blocs - 1];
+    VERIFIER(dernier.debut_s <= heure_s(visuel::PREV_SERIE_MAX - 1) &&
+             dernier.fin_s > heure_s(visuel::PREV_SERIE_MAX - 1));
+    return 0;
+}
+
 // La nuit, les nappes des frises passent du blanc à l'ardoise (esquisse ciel_frises.js) ; la page « 72 heures » garde les siennes.
 constexpr int la_nuit_les_nappes_sont_ardoise() {
     Banc b;
@@ -486,7 +801,14 @@ constexpr int le_lissage_des_nappes() {
     X(la_lumiere_et_le_passe)                                                                                          \
     X(hors_des_series_le_jour_de_la_source)                                                                            \
     X(la_nuit_les_nappes_sont_ardoise)                                                                                 \
-    X(le_lissage_des_nappes)
+    X(le_lissage_des_nappes)                                                                                           \
+    X(le_type_de_temps_dit_ce_qui_tombe)                                                                               \
+    X(un_brouillard_sec_ne_voile_pas)                                                                                  \
+    X(le_code_d_un_jour_n_est_pas_celui_d_une_heure)                                                                   \
+    X(les_quarts_d_heure_d_arome_pi)                                                                                   \
+    X(les_suites_de_signes_par_colonne)                                                                                \
+    X(les_rafales_au_quart_d_heure)                                                                                    \
+    X(les_blocs_tiennent_dans_la_place)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

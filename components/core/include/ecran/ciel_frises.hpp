@@ -13,6 +13,11 @@
 //   - la pluie est un bloc du grain (son intensité moyenne), jamais une heure.
 // Une valeur inconnue reste inconnue (jamais 0), comme dans visuel_previsions.hpp.
 //
+// CE QUI TOMBE (ADR-0037, branché le 11/12/2026) : chaque bloc porte aussi le SIGNE à dessiner sous le nuage (gouttes, flocons,
+// brouillard, éclair : visuel_sous_nuage.hpp), classé avec le type de temps de ses heures et sa pluie. Là où AROME-PI donne des pas de
+// 15 minutes (France, environ 5 heures), les blocs sont ces quarts d'heure : leur pluie, leur genre, leur visibilité. Le type de temps
+// d'un jour (le repli `HeuresPuisJour` de Vigie) n'est jamais dessiné comme celui d'une heure.
+//
 // C++17 standard, aucun include ESP-IDF ni LVGL, aucune allocation, évaluable à la compilation (test/host/test_ciel_frises.cpp). Le
 // ciel composé (`Frises`, 15 Ko) vit dans la PSRAM de l'appelant ; `composer` n'a presque rien sur la pile.
 #pragma once
@@ -25,20 +30,20 @@
 #include "ecran/visuel_ciel72_trame.hpp"
 #include "ecran/visuel_frises.hpp"
 #include "ecran/visuel_previsions.hpp"
+#include "ecran/visuel_sous_nuage.hpp"
 
 namespace ecran::ciel_frises {
 
 inline constexpr int HEURES = visuel::PREV_SERIE_MAX + 48; // quatorze jours, plus la veille et le lendemain des bouts
 inline constexpr int JOURS = 18;
+// Au plus : 72 heures, 24 blocs de 3 h, 32 de 6 h, les 24 quarts d'heure d'AROME-PI et les bouts d'heure qui les bordent, quelques
+// jours au-delà de la série (test `les_blocs_tiennent_dans_la_place`).
 inline constexpr int BLOCS_MAX = 192;
+inline constexpr int PAS_QUART_S = 900; // le pas d'AROME-PI
 using Ciel = ciel72::CielDe<HEURES, JOURS>;
 
-// Le grain de la source, en heures, `h` heures après le début de la série (mesuré le 10/12/2026 : l'heure jusqu'à 72 h, puis 3 h jusqu'à
-// 144 h, puis 6 h).
-inline constexpr int GRAIN_1H_JUSQU_A_H = 72;
-inline constexpr int GRAIN_3H_JUSQU_A_H = 144;
-constexpr int grain_h(std::int64_t h) noexcept { return h < GRAIN_1H_JUSQU_A_H ? 1 : (h < GRAIN_3H_JUSQU_A_H ? 3 : 6); }
-// Au-delà des séries horaires (une source qui ne donne que 39 h, Fort-de-France le 09/12/2026) : le jour de la source, au grain du
+// Le grain de la source (1, 3 ou 6 heures) : `visuel::grain_source_h` (visuel_previsions.hpp, mesuré le 10/12/2026, ADR-0037), sans copie
+// ici. Au-delà des séries horaires (une source qui ne donne que 39 h, Fort-de-France le 09/12/2026) : le jour de la source, au grain du
 // jour (sa durée d'ensoleillement, son cumul de pluie). Jamais un ciel clair inventé.
 inline constexpr int GRAIN_JOUR = 24;
 
@@ -55,12 +60,16 @@ struct Palette {
 inline constexpr Palette kPalette = {
     0x4FA8FF, visuel::kThemeCiel.lueur_soleil, visuel::kThemeCiel.lueur_soleil, 0xFFB03A, 0xFFE3A0, 0x0D131D, 0x7E8CA6};
 
-// Une pluie au grain de sa source : [debut_s, fin_s), son intensité moyenne.
+// Le temps qu'il fait au grain de sa source : [debut_s, fin_s), son intensité de pluie moyenne et ce que l'on dessine sous le nuage. Un
+// bloc existe si sa pluie est visible (au moins 0,1 mm/h) OU si son signe n'est pas vide (un brouillard sec, une neige que le code
+// annonce sans quantité).
 struct Bloc {
     std::int64_t debut_s = 0;
     std::int64_t fin_s = 0;
-    int cent_mm_h = 0; // mm/h × 100
+    int cent_mm_h = 0;       // mm/h × 100 ; visuel::INCONNU_DIX si inconnue
+    sous_nuage::Signe signe; // 4 octets, dans le remplissage : sizeof(Bloc) reste 24
 };
+static_assert(sizeof(Bloc) == 24, "Bloc : 24 octets, le signe tient dans le remplissage");
 
 // Ce que les frises dessinent du temps qu'il fait, heure par heure de `ciel.debut_s` à `ciel.debut_s + 3600 × ciel.nb`.
 struct Frises {
@@ -70,7 +79,9 @@ struct Frises {
     std::uint8_t grain[HEURES] = {};       // le grain de la source à cette heure (1, 3, 6 ou GRAIN_JOUR)
     int nb_blocs = 0;
     Bloc blocs[BLOCS_MAX] = {};
-    std::int64_t quarts_fin_s = 0; // la source donne la pluie au quart d'heure jusqu'à cet instant (0 : nulle part)
+    // AROME-PI donne le temps au quart d'heure dans [quarts_debut_s, quarts_fin_s) ; vide (0, 0) hors de France.
+    std::int64_t quarts_debut_s = 0;
+    std::int64_t quarts_fin_s = 0;
 };
 
 struct Entrees {
@@ -129,7 +140,8 @@ constexpr int grain_a(const visuel::Previsions &p, std::int64_t t) noexcept {
     if (indice_heures(p, t) >= 0 || p.nb_serie <= 0 || t < p.serie_debut_s) {
         return 1;
     }
-    return grain_h((t - p.serie_debut_s) / 3600);
+    const std::int64_t h = (t - p.serie_debut_s) / 3600;
+    return visuel::grain_source_h(h < 100000 ? static_cast<int>(h) : 100000);
 }
 
 // Le début du bloc de grain `g` qui contient `t` : l'heure UTC multiple du grain, ou la première heure de ce grain.
@@ -177,6 +189,39 @@ constexpr int part_soleil_jour_pm(const visuel::Previsions &p, int j, std::int32
     return static_cast<int>(part > 1000 ? 1000 : part);
 }
 
+// Le poids d'un signe pour choisir le plus marquant des heures d'un bloc : l'orage, puis la précipitation la plus forte, puis celle dont
+// le genre vient du type de temps (une neige annoncée l'emporte sur la pluie que la seule quantité suppose), puis le brouillard le plus
+// épais.
+constexpr int poids(const sous_nuage::Signe &s, int code) noexcept {
+    const bool genre_du_code = code != visuel::INCONNU && sous_nuage::par_code(code).precip != sous_nuage::Precip::Rien;
+    return (s.orage ? 1000 : 0) + s.intensite * 100 + (genre_du_code ? 10 : 0) + s.brouillard;
+}
+
+// Le signe d'un bloc [debut, fin) de pluie moyenne `cent` : le plus marquant de ses heures (à égalité, la première), chacune classée
+// avec son type de temps et la pluie du bloc. Au-delà de 72 h, le type de temps de Vigie suit le grain de sa source et se répète d'une
+// heure à l'autre du même pas : le plus marquant ne dépend pas de l'alignement du bloc sur ce pas. `avec_code` faux (un bloc au grain du
+// jour) : la pluie seule.
+constexpr sous_nuage::Signe signe_bloc(const visuel::Previsions &p, std::int64_t debut, std::int64_t fin, int cent,
+                                       bool avec_code) noexcept {
+    sous_nuage::Creneau c;
+    c.pluie_cent_mm_h = cent;
+    sous_nuage::Signe s = sous_nuage::classer(c);
+    if (!avec_code) {
+        return s;
+    }
+    int meilleur = -1;
+    for (std::int64_t t = debut; t < fin; t += 3600) {
+        c.code = sous_nuage::code_heure(p, t); // la lecture partagée avec la fenêtre d'un jour (visuel_sous_nuage.hpp)
+        const sous_nuage::Signe h = sous_nuage::classer(c);
+        const int w = poids(h, c.code);
+        if (w > meilleur) {
+            s = h;
+            meilleur = w;
+        }
+    }
+    return s;
+}
+
 } // namespace detail
 
 // Compose les frises. Sans prévisions, sans fuseau ou sans durée : un ciel vide (`ciel.nb == 0`).
@@ -191,6 +236,7 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
     c.temp_min_dix = visuel::INCONNU_DIX;
     c.temp_max_dix = visuel::INCONNU_DIX;
     f.nb_blocs = 0;
+    f.quarts_debut_s = 0;
     f.quarts_fin_s = 0;
     if (e.previsions == nullptr || e.fuseau == nullptr || e.fin_s <= e.debut_s) {
         return;
@@ -349,7 +395,51 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
             ciel72::detail::minuit_suivant(c.jours[c.nb_jours - 1].debut_s, *e.fuseau), e.latitude_e5, e.longitude_e5);
     }
 
-    // Les blocs de pluie : une heure, ou un bloc du grain (une fois, à son début).
+    // Les quarts d'heure d'AROME-PI : [q0, q1), au pas de 15 minutes (un autre pas n'est pas lu).
+    const int nq = p.nb_aromepi < visuel::PREV_AROMEPI_MAX ? p.nb_aromepi : visuel::PREV_AROMEPI_MAX;
+    const std::int64_t q0 = nq > 0 && p.aromepi_pas_s == PAS_QUART_S ? p.aromepi_debut_s : 0;
+    const std::int64_t q1 = q0 != 0 ? q0 + static_cast<std::int64_t>(nq) * PAS_QUART_S : 0;
+    f.quarts_debut_s = q0;
+    f.quarts_fin_s = q1;
+    // Un bloc qui a quelque chose à dessiner : une pluie visible ou un signe.
+    const auto poser = [&f](std::int64_t a, std::int64_t b, int cent, const sous_nuage::Signe &s) {
+        if (b <= a || f.nb_blocs >= BLOCS_MAX || (!visuel::pluie_visible(cent) && s.vide())) {
+            return;
+        }
+        Bloc &bl = f.blocs[f.nb_blocs++];
+        bl.debut_s = a;
+        bl.fin_s = b;
+        bl.cent_mm_h = cent;
+        bl.signe = s;
+    };
+    // Un bloc, et à sa place les quarts d'heure d'AROME-PI qu'il contient. Un quart dont ni la pluie ni le genre ne sont connus garde
+    // ce que dit le bloc (jamais un trou inventé dans une pluie connue).
+    const auto poser_avec_quarts = [&](std::int64_t a, std::int64_t b, int cent, const sous_nuage::Signe &s) {
+        if (b <= q0 || a >= q1) {
+            poser(a, b, cent, s);
+            return;
+        }
+        poser(a, q0, cent, s);
+        for (int k = 0; k < nq; ++k) {
+            const std::int64_t qa = q0 + static_cast<std::int64_t>(k) * PAS_QUART_S;
+            const std::int64_t qb = qa + PAS_QUART_S;
+            if (qb <= a || qa >= b) {
+                continue;
+            }
+            const std::int64_t da = qa > a ? qa : a;
+            const std::int64_t db = qb < b ? qb : b;
+            const visuel::PasAromePi &q = p.aromepi[k];
+            if (q.pluie_cent_mm == visuel::INCONNU_DIX && q.genre == visuel::GenreAromePi::Inconnu) {
+                poser(da, db, cent, s);
+                continue;
+            }
+            const sous_nuage::Creneau cq = sous_nuage::creneau_de_quart(q, sous_nuage::code_heure(p, qa));
+            poser(da, db, cq.pluie_cent_mm_h, sous_nuage::classer(cq));
+        }
+        poser(q1, b, cent, s);
+    };
+
+    // Les blocs : une heure, ou un bloc du grain (une fois, à son début) ; les quarts d'heure à la place de ce qu'ils couvrent.
     for (int i = 0; i < c.nb && f.nb_blocs < BLOCS_MAX; ++i) {
         const std::int64_t t = c.debut_s + static_cast<std::int64_t>(i) * 3600;
         const int g = f.grain[i];
@@ -361,9 +451,6 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
             }
         } else if (g > 1 && g != GRAIN_JOUR && t != detail::debut_bloc(p, t, g) && i > 0) {
             continue; // déjà compté au début de son bloc
-        }
-        if (!visuel::pluie_visible(c.h[i].pluie_cent)) {
-            continue;
         }
         std::int64_t fin_bloc = t + 3600;
         if (jd >= 0) {
@@ -383,18 +470,16 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
                 break;
             }
         }
-        f.blocs[f.nb_blocs].debut_s = t;
-        f.blocs[f.nb_blocs].fin_s = fin_bloc;
-        f.blocs[f.nb_blocs].cent_mm_h = c.h[i].pluie_cent;
-        ++f.nb_blocs;
+        const int cent = c.h[i].pluie_cent;
+        poser_avec_quarts(t, fin_bloc, cent, detail::signe_bloc(p, t, fin_bloc, cent, jd < 0));
     }
 }
 
 // L'intensité d'une pluie pour le dessin, 0..1000 ‰ (échelle logarithmique de la barre, visuel_frises.hpp).
 constexpr int intensite_pm(int cent_mm_h) noexcept { return visuel::hauteur_pluie_px(cent_mm_h, 1000); }
 
-// Le bloc de pluie qui contient `t`, -1 sans pluie.
-constexpr int bloc_a(const Frises &f, std::int64_t t) noexcept {
+// Le premier bloc qui finit après `t` (`nb_blocs` s'il n'y en a pas).
+constexpr int premier_bloc_apres(const Frises &f, std::int64_t t) noexcept {
     int a = 0, b = f.nb_blocs; // les blocs sont rangés et ne se recouvrent pas
     while (a < b) {
         const int m = (a + b) / 2;
@@ -404,7 +489,107 @@ constexpr int bloc_a(const Frises &f, std::int64_t t) noexcept {
             b = m;
         }
     }
+    return a;
+}
+
+// Le bloc qui contient `t`, -1 sans lui.
+constexpr int bloc_a(const Frises &f, std::int64_t t) noexcept {
+    const int a = premier_bloc_apres(f, t);
     return a < f.nb_blocs && f.blocs[a].debut_s <= t ? a : -1;
+}
+
+// Ce qu'on dessine sous le nuage, en trois parts posées chacune à sa place (ui_frises.cpp) : ce qui tombe, l'éclair, le brouillard.
+constexpr sous_nuage::Signe ce_qui_tombe(const sous_nuage::Signe &s) noexcept {
+    sous_nuage::Signe r;
+    r.precip = s.precip;
+    r.intensite = s.intensite;
+    return r;
+}
+constexpr sous_nuage::Signe l_orage(const sous_nuage::Signe &s) noexcept {
+    sous_nuage::Signe r;
+    r.orage = s.orage;
+    return r;
+}
+constexpr sous_nuage::Signe le_brouillard(const sous_nuage::Signe &s) noexcept {
+    sous_nuage::Signe r;
+    r.brouillard = s.brouillard;
+    return r;
+}
+
+// Le plus marquant de ce que disent les blocs qui touchent [a, b) (la part `part` de leur signe ; à égalité, le premier) ; vide sans eux.
+template <class Part>
+constexpr sous_nuage::Signe signe_entre(const Frises &f, std::int64_t a, std::int64_t b, Part &&part) noexcept {
+    sous_nuage::Signe s;
+    int meilleur = 0;
+    for (int k = premier_bloc_apres(f, a); k < f.nb_blocs && f.blocs[k].debut_s < b; ++k) {
+        const sous_nuage::Signe x = part(f.blocs[k].signe);
+        const int w = detail::poids(x, visuel::INCONNU);
+        if (w > meilleur) {
+            s = x;
+            meilleur = w;
+        }
+    }
+    return s;
+}
+
+// Les suites de ce qu'il faut dessiner dans une colonne de frise [t0, t1), lue par pas de `pas_s` secondes depuis t0 (le quart d'heure
+// dans la frise des heures, l'heure dans celle des jours, où un quart d'heure n'a qu'un pixel et demi) : chaque pas prend le plus
+// marquant de ses blocs, les pas voisins au même signe font UNE suite, et `fn(debut_s, fin_s, part)` est appelée pour chaque suite non
+// vide. Rien avant `depuis_s` (le passé du jour). Une colonne ne dépend que d'elle : son dessin est le même dans la frise et dans les
+// tranches de sa bande (ADR-0035). Des pas voisins font une zone : une heure de neige dans la frise des jours est trop étroite pour un
+// flocon, six heures ne le sont pas ; un orage de quatre quarts d'heure de pluie différente n'a qu'un éclair.
+template <class Part, class F>
+constexpr void pour_chaque_suite(const Frises &f, std::int64_t t0, std::int64_t t1, std::int64_t pas_s,
+                                 std::int64_t depuis_s, Part &&part, F &&fn) noexcept {
+    if (pas_s <= 0) {
+        return;
+    }
+    bool ouverte = false;
+    std::int64_t debut = 0;
+    sous_nuage::Signe courant;
+    for (std::int64_t a = t0; a < t1; a += pas_s) {
+        const std::int64_t b = a + pas_s < t1 ? a + pas_s : t1;
+        if (b <= depuis_s) {
+            continue;
+        }
+        const std::int64_t a2 = a > depuis_s ? a : depuis_s;
+        const sous_nuage::Signe s = signe_entre(f, a2, b, part);
+        if (ouverte && s == courant) {
+            continue; // la suite continue
+        }
+        if (ouverte && !courant.vide()) {
+            fn(debut, a2, courant);
+        }
+        ouverte = true;
+        debut = a2;
+        courant = s;
+    }
+    if (ouverte && !courant.vide()) {
+        fn(debut, t1, courant);
+    }
+}
+
+// La plus forte rafale des quatre quarts d'heure d'AROME-PI de l'heure qui commence à `t`, km/h × 10 ; visuel::INCONNU_DIX si l'un
+// d'eux manque : une heure qu'AROME-PI ne couvre qu'en partie garde la rafale de l'heure (jamais deux sources mêlées dans une heure).
+constexpr int rafales_quarts_dix_kmh(const visuel::Previsions &p, std::int64_t t) noexcept {
+    const int nq = p.nb_aromepi < visuel::PREV_AROMEPI_MAX ? p.nb_aromepi : visuel::PREV_AROMEPI_MAX;
+    if (nq <= 0 || p.aromepi_pas_s != PAS_QUART_S || t < p.aromepi_debut_s ||
+        (t - p.aromepi_debut_s) % PAS_QUART_S != 0) {
+        return visuel::INCONNU_DIX;
+    }
+    const std::int64_t k0 = (t - p.aromepi_debut_s) / PAS_QUART_S;
+    if (k0 + 4 > nq) {
+        return visuel::INCONNU_DIX;
+    }
+    int plus_forte = -1;
+    for (int k = 0; k < 4; ++k) {
+        const int r = p.aromepi[k0 + k].rafales_kmh;
+        if (r < 0) {
+            return visuel::INCONNU_DIX;
+        }
+        plus_forte = r > plus_forte ? r : plus_forte;
+    }
+    return plus_forte * 10;
 }
 
 // La lumière et le ciel clair à l'instant `t` (W/m²), de droite en droite entre les milieux des heures ; -1 : inconnue.
@@ -472,8 +657,8 @@ struct Supplement {
             return;
         }
         const int b = bloc_a(*f, t);
-        if (b < 0) {
-            return;
+        if (b < 0 || !visuel::pluie_visible(f->blocs[b].cent_mm_h)) {
+            return; // pas de bloc, ou un bloc sans pluie visible (un brouillard sec)
         }
         // Le voile de la pluie, du nuage bas à l'horizon : 15 % en haut, plein au tiers, 55 % en bas ; 13 % à 40 % selon la force.
         const int force = 33 + 69 * intensite_pm(f->blocs[b].cent_mm_h) / 1000; // (0,13 + 0,27 k) sur 256
