@@ -887,6 +887,20 @@ endre.ps1` stops when `ninja` or `esphome` runs, so as not to put a second heavy
 
 **Seen on** PC render (LVGL 9.5.0, no board), branch `claude/mode-auto-profil-1bf706`, 08/11/2026. **Evidence**: variant `roue-profil-coin`, Turkish, 720×1280, in `docs/captures/ecran/`. **Status**: open, low priority.
 
+#### A rainy night is lighter than a dry one under the low cloud
+
+*Applies to: this project only (its code, tools or services).*
+
+**Symptom.** At night, the hours of rain show a light blue veil under the low cloud: in the window of one day and in the friezes of home screen B, a rainy night is lighter than the dry hours next to it. The author saw the same defect on 13/12/2026 on the Vigie card of Home Assistant, which took this sky from Meridien.
+
+**Cause.** The veil of the rain had its day colour at any hour: the blue `0x4FA8FF` of the friezes (`ciel_frises::Supplement`), the colour of the rain of the window of one day (`dessiner_pluie` in `main/ui_jour.cpp`).
+
+**Solution.** `ciel72::teinte_voile_pluie` (`visuel_ciel72_trame.hpp`): the day colour by day, the shade of the sky (`Palette::ombre`, `0x060A18`) at night, mixed through the dawn and the dusk (`crepuscule_pm`, 1 h 24 around the sunrise and the sunset) at the middle of the rain slot; the opacity does not change, nor do the rain bars. The same rule as the Vigie card of Home Assistant (vigie-api#274).
+
+- **Seen on**: PC render (LVGL 9.5.0, no board), 1024×600, branch `claude/voile-pluie-nuit` over `b551b7a`, 2026-12-13; real Vigie answers of `test/host/donnees/`.
+- **Evidence**: Strasbourg, Wednesday 9 December, rain after the sunset (16:33): at 20:30, 23 px above the horizon, the brightness (median of 16 px, 0–255) goes from 61.7 to 42.7, while the dry hour at 22:30 stays at 51.0; Lorient, Saturday 12 December: the rain of the afternoon is identical to the pixel, only the night hours change. Test `la_nuit_le_voile_de_la_pluie_est_sombre` (`test/host/test_ciel_frises.cpp`), which fails with the old veil.
+- **Status**: resolved on the PC render; not looked at on a board.
+
 #### GCC 14.2 stops with "internal compiler error: in gimple_add_tmp_var" on `g.second = roue::Anneau{};`
 
 *Applies to: any ESP32 / ESP-IDF project.*
@@ -1804,6 +1818,20 @@ endre.ps1` s'arrête quand `ninja` ou `esphome` tourne, pour ne pas mettre une s
 **Solution.** Aucune. Pistes non faites : un mot turc plus court pour la roue, ou laisser la roue poser son moyeu plus loin du doigt quand un mot ne tient pas. Le portrait n'est pas un usage des deux cartes aujourd'hui.
 
 **Vu sur** rendu PC (LVGL 9.5.0, aucune carte), branche `claude/mode-auto-profil-1bf706`, 08/11/2026. **Preuve** : variante `roue-profil-coin`, turc, 720×1280, dans `docs/captures/ecran/`. **Statut** : ouvert, priorité basse.
+
+#### Une nuit pluvieuse est plus claire qu'une nuit sèche sous le nuage bas
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** La nuit, les heures de pluie montrent un voile bleu clair sous le nuage bas : dans la fenêtre d'un jour et dans les frises de l'accueil B, une nuit pluvieuse est plus claire que les heures sèches d'à côté. L'auteur a vu le même défaut le 13/12/2026 sur la carte Vigie de Home Assistant, qui a repris ce ciel de Meridien.
+
+**Cause.** Le voile de la pluie gardait sa couleur de jour à toute heure : le bleu `0x4FA8FF` des frises (`ciel_frises::Supplement`), la couleur de la pluie dans la fenêtre d'un jour (`dessiner_pluie` dans `main/ui_jour.cpp`).
+
+**Solution.** `ciel72::teinte_voile_pluie` (`visuel_ciel72_trame.hpp`) : la couleur de jour le jour, l'ombre du ciel (`Palette::ombre`, `0x060A18`) la nuit, mêlées à l'aube et au crépuscule (`crepuscule_pm`, 1 h 24 autour du lever et du coucher) au milieu du créneau de pluie ; l'opacité ne change pas, les barres de pluie non plus. La même règle que la carte Vigie de Home Assistant (vigie-api#274).
+
+- **Vu sur** : rendu PC (LVGL 9.5.0, aucune carte), 1024×600, branche `claude/voile-pluie-nuit` sur `b551b7a`, 13/12/2026 ; vraies réponses de Vigie de `test/host/donnees/`.
+- **Preuve** : Strasbourg, mercredi 9 décembre, pluie après le coucher (16 h 33) : à 20 h 30, 23 px au-dessus de l'horizon, la luminosité (médiane de 16 px, 0–255) passe de 61,7 à 42,7, et l'heure sèche de 22 h 30 reste à 51,0 ; Lorient, samedi 12 décembre : la pluie de l'après-midi est identique au pixel, seules les heures de nuit changent. Test `la_nuit_le_voile_de_la_pluie_est_sombre` (`test/host/test_ciel_frises.cpp`), qui échoue avec l'ancien voile.
+- **Statut** : résolu sur le rendu PC ; pas regardé sur une carte.
 
 #### GCC 14.2 plante (« internal compiler error: in gimple_add_tmp_var ») sur `g.second = roue::Anneau{};`
 
