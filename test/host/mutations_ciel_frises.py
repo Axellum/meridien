@@ -93,7 +93,7 @@ MUTATIONS_CIEL_FRISES = [
     (C, "if (r < 0) {\n            return visuel::INCONNU_DIX;", "if (r < 0) {\n            continue;", T,
      "les_rafales_au_quart_d_heure", "une heure dont un quart n'a pas de rafale mêle AROME-PI et l'heure"),
     # Les suites dessinées colonne par colonne.
-    (C, "if (ouverte && s == courant) {", "if (ouverte && s.vide() == courant.vide()) {", T,
+    (C, "if (ouverte && sous_nuage::meme_dessin(s, courant)) {", "if (ouverte && s.vide() == courant.vide()) {", T,
      "les_suites_de_signes_par_colonne", "deux pas voisins de signes différents font une seule suite"),
     (C, "if (w > meilleur) {\n            s = x;", "if (w > 0 && meilleur == 0) {\n            s = x;", T,
      "les_suites_de_signes_par_colonne", "une heure de la frise des jours prend le premier de ses quarts au lieu du plus marquant"),

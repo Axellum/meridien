@@ -81,6 +81,9 @@ constexpr sv P_ADELAIDE[] = {
 constexpr sv P_FORT_DE_FRANCE[] = {
 #include "../../../test/host/donnees/vigie_point_fort_de_france.inc"
 };
+constexpr sv P_BIARRITZ[] = {
+#include "../../../test/host/donnees/vigie_point_biarritz.inc"
+};
 
 struct Lieu {
     const char *nom;
@@ -105,6 +108,7 @@ constexpr Capture CAPTURES[] = {
     {P_OSLO, sizeof P_OSLO / sizeof P_OSLO[0], "Oslo"},
     {P_ADELAIDE, sizeof P_ADELAIDE / sizeof P_ADELAIDE[0], "Adélaïde"},
     {P_FORT_DE_FRANCE, sizeof P_FORT_DE_FRANCE / sizeof P_FORT_DE_FRANCE[0], "Fort-de-France"},
+    {P_BIARRITZ, sizeof P_BIARRITZ / sizeof P_BIARRITZ[0], "Biarritz"},
 };
 static_assert(sizeof LIEUX / sizeof LIEUX[0] == sizeof CAPTURES / sizeof CAPTURES[0], "un lieu par capture");
 constexpr std::size_t LORIENT = 0;
