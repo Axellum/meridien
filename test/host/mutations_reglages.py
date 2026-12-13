@@ -247,4 +247,12 @@ MUTATIONS_REGLAGES = [
     (API, "const reglages::Alertes avant = hote_.alertes();\n        const reglages::ResultatAlertes v = reglages::valider_alertes(objet, avant);",
      "const reglages::Alertes avant{};\n        const reglages::ResultatAlertes v = reglages::valider_alertes(objet, avant);", T_API,
      "alertes_modifiees_champ_par_champ", "chaque enregistrement repart des valeurs par défaut : un champ envoyé efface les autres"),
+    # La pluie et le vent du ciel (ADR-0041).
+    (VAL, "n.pluie_ciel = *v;", "(void)v;", T_API, "la_pluie_et_le_vent_du_ciel_se_reglent_et_se_relisent",
+     "la pluie du ciel choisie sur la page web n'est pas gardée"),
+    (API, 'e.champ("vent_ciel", reglages::code(a.vent_ciel));', 'e.champ("vent_ciel", "bande");', T_API,
+     "la_pluie_et_le_vent_du_ciel_se_reglent_et_se_relisent", "la page web relit toujours la bande, quel que soit le vent choisi"),
+    (VAL, "return (i >= 0 && i < static_cast<int>(NOMBRE_PLUIES_CIEL)) ? static_cast<ciel_choix::Pluie>(i)",
+     "return (i >= 0) ? static_cast<ciel_choix::Pluie>(i)", "test_registre_reglages.cpp",
+     "la_pluie_et_le_vent_du_ciel_suivent_l_api", "une NVS abîmée donne une pluie du ciel qui n'existe pas"),
 ]

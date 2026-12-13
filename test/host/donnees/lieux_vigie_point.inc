@@ -5,3 +5,4 @@
 {"oslo", 1796834457LL, 5991390, 1075220, "Europe/Oslo", "Open-Meteo"},
 {"adelaide", 1796834465LL, -3492850, 13860070, "Australia/Adelaide", "Open-Meteo"},
 {"fort_de_france", 1796834473LL, 1461610, -6105880, "America/Martinique", "Météo-France (AROME Outre-mer)"},
+{"biarritz", 1797171355LL, 4348320, -155860, "Europe/Paris", "Météo-France (AROME, ARPEGE)"},

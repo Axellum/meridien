@@ -39,10 +39,11 @@ ENTETE = "// FICHIER GÉNÉRÉ par test/host/controle_python_vigie_point.py : ne
 DIX = lf.DIX_INCONNU  # -32768
 ENT = lf.ENT_INCONNU  # -1
 PCT = 255
-LIEUX = ["lorient", "strasbourg", "oslo", "adelaide", "fort_de_france"]
+LIEUX = ["lorient", "strasbourg", "oslo", "adelaide", "fort_de_france", "biarritz"]
 HEURES_ECRAN, JOURS_ECRAN, QUARTS_MAX = 24, 7, 9
 HEURES_FRISE, JOURS_FRISE, SERIE_MAX, PROCHE_MAX = 72, 14, 336, 12
 AROMEPI_MAX, CODE_INCONNU, GRAIN_1H_JUSQU_A_H = 24, 255, 72
+LUNE_MAX = 18
 # Genre de précipitation d'AROME-PI -> numéro de visuel::GenreAromePi (vigie_api, app/models/shortterm.py : PrecipitationKind ; 0 = inconnu)
 GENRES_AROMEPI = {"none": 1, "rain": 2, "drizzle": 3, "freezing": 4, "snow": 5, "wet_snow": 6, "rain_snow": 7,
                   "ice_pellets": 8, "snow_pellets": 9, "hail": 10}
@@ -287,9 +288,14 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
         p.ajouter(f"{nom}.proba", ent(j.get("rain_probability_pct")))
         p.ajouter(f"{nom}.ensoleillement", soleil_min(j))
         p.ajouter(f"{nom}.vent_max", ou(j.get("wind_max"), 1))
-        p.ajouter(f"{nom}.direction", dominante(heures, d0, d1), 1)
+        # la direction du jour que Vigie donne (vigie-api#277), sinon celle des heures connues du jour
+        if j.get("wind_deg") is not None:
+            p.ajouter(f"{nom}.direction", int(j["wind_deg"]) % 360)
+        else:
+            p.ajouter(f"{nom}.direction", dominante(heures, d0, d1), 1)
         p.ajouter(f"{nom}.uv", ou(j.get("uv_max"), 1))
         p.ajouter(f"{nom}.neige", ou(j.get("snowfall_cm"), 1))
+        p.ajouter(f"{nom}.rafales_max", ou(j.get("gust_max"), 1))
 
     nb_serie = max(nb_pluie, nb_ciel, nb_temp)
     p.ajouter("prev.nb_serie", nb_serie)
@@ -376,6 +382,29 @@ def lire(doc, recu, lat_e5, lon_e5, iana):
     p.ajouter("prev.serie_code_horaire_nb", horaire)
     for i in range(nb_code):
         p.ajouter(f"prev.serie_code[{i}]", code[i])
+
+    # La Lune (vigie-api#279) : les passages qui ont un lever, une culmination et un coucher, dans l'ordre ; le côté éclairé absent
+    # est celui d'une Lune croissante (à droite) ou décroissante vue de l'hémisphère du lieu.
+    passages = []
+    for q in ((doc.get("moon") or {}).get("passes") or [])[:LUNE_MAX]:
+        lever, culm, coucher = q.get("rise_utc"), q["transit_utc"], q.get("set_utc")
+        if lever is None or coucher is None or not lever < culm < coucher:
+            continue
+        croissante = bool(q.get("waxing"))
+        limbe = q.get("bright_limb_deg")
+        limbe = int(limbe) % 360 if limbe is not None else (90 if croissante == (lat_e5 >= 0) else 270)
+        passages.append((lever, culm, coucher, ou(q.get("altitude_deg"), 1), fixe(q["illuminated"], 3), limbe,
+                         int(croissante)))
+    p.ajouter("prev.nb_lune", len(passages))
+    for k, (lever, culm, coucher, hauteur, eclairee, limbe, croissante) in enumerate(passages):
+        nom = f"prev.lune[{k}]"
+        p.ajouter(f"{nom}.lever_s", lever)
+        p.ajouter(f"{nom}.culmination_s", culm)
+        p.ajouter(f"{nom}.coucher_s", coucher)
+        p.ajouter(f"{nom}.hauteur", hauteur)
+        p.ajouter(f"{nom}.eclairee", eclairee)
+        p.ajouter(f"{nom}.limbe", limbe)
+        p.ajouter(f"{nom}.croissante", croissante)
     return p
 
 

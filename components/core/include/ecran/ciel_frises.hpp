@@ -26,6 +26,7 @@
 
 #include <cstdint>
 
+#include "ecran/ciel_choix.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ecran/soleil.hpp"
 #include "ecran/visuel_ciel72.hpp"
@@ -56,7 +57,42 @@ struct Palette {
     std::uint32_t passe;            // le voile du passé du jour
     std::uint32_t nappe_nuit;       // les nappes de nuages la nuit : ardoise (le jour, celles de la page « 72 heures »)
     std::uint32_t voile_pluie_nuit; // le même voile la nuit : l'ombre du ciel (ciel72::teinte_voile_pluie)
+    // La pluie au pied du ciel (13/12/2026, la carte Vigie de Home Assistant, vigie-api#273, `SKY_RAIN`) : des bleus, orange
+    // seulement dès 16 mm/h et rouge dès 32, sur les paliers du radar (visuel::PALIERS_RADAR_CENT : 0,1 0,5 1 2 4 8 16 32 mm/h).
+    std::uint32_t pluie_ciel[visuel::NB_PALIERS_RADAR] = {0xCFE6FF, 0xA0CCFF, 0x70B0FF, 0x4A94FF,
+                                                          0x2F78F2, 0x3A5BDD, 0xFF8C42, 0xEF4452};
+    // Le vent en bande (13/12/2026, la carte, `WIND_FORCE`) : ni vert ni bleu (le bleu est à la pluie) ; ardoise jusqu'à 30 km/h, ocre,
+    // orange, rouge dès 60, cramoisi dès 80 (paliers `PALIERS_VENT_KMH`). Le texte posé dessus : `texte_vent`.
+    std::uint32_t vent_force[8] = {0x2E3A4E, 0x3A4861, 0x4D5A74, 0x7C6C3C, 0xA6732B, 0xBF612F, 0xC24A37, 0xA8305A};
+    std::uint32_t texte_vent = 0xFFFFFF;
+    std::uint32_t verre_vent = 0x22304A; // les pastilles de verre du vent (la carte : `SKY.glass`)
+    // Les gouttes graduées sous le nuage (13/12/2026, la carte : `DROP_RIM`, `DRIZZLE`) : leur liseré sombre, leur reflet, la bruine.
+    std::uint32_t goutte_bord = 0x0B1426;
+    std::uint32_t goutte_reflet = 0xFFFFFF;
+    std::uint32_t bruine = 0xBFE0FF;
 };
+
+inline constexpr int PALIERS_VENT_KMH[8] = {0, 10, 20, 30, 40, 50, 60, 80};
+
+// La teinte de la bande du vent : la force du vent, ou de 60 % de sa rafale quand elle est plus forte (la carte) ; rien de connu : le
+// premier palier.
+constexpr std::uint32_t teinte_vent(const Palette &pal, int vent_dix_kmh, int rafales_dix_kmh) noexcept {
+    int v = visuel::connu(vent_dix_kmh) && vent_dix_kmh > 0 ? vent_dix_kmh : 0;
+    if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {
+        v = rafales_dix_kmh * 6 / 10;
+    }
+    int k = 0;
+    for (int i = 0; i < 8; ++i) {
+        k = v >= PALIERS_VENT_KMH[i] * 10 ? i : k;
+    }
+    return pal.vent_force[k];
+}
+
+// La rafale se dit après la vitesse dès qu'elle la dépasse de 5 km/h (la carte).
+constexpr bool rafale_a_dire(int vent_dix_kmh, int rafales_dix_kmh) noexcept {
+    return visuel::connu(vent_dix_kmh) && visuel::connu(rafales_dix_kmh) && vent_dix_kmh >= 0 &&
+           rafales_dix_kmh >= vent_dix_kmh + 50;
+}
 inline constexpr Palette kPalette = {0x4FA8FF, visuel::kThemeCiel.lueur_soleil, 0x0D131D, 0x7E8CA6,
                                      ciel72::kPalette.ombre};
 
@@ -67,9 +103,9 @@ struct Bloc {
     std::int64_t debut_s = 0;
     std::int64_t fin_s = 0;
     int cent_mm_h = 0;       // mm/h × 100 ; visuel::INCONNU_DIX si inconnue
-    sous_nuage::Signe signe; // 4 octets, dans le remplissage : sizeof(Bloc) reste 24
+    sous_nuage::Signe signe; // 6 octets depuis les gouttes graduées (13/12/2026) : sizeof(Bloc) passe de 24 à 32
 };
-static_assert(sizeof(Bloc) == 24, "Bloc : 24 octets, le signe tient dans le remplissage");
+static_assert(sizeof(Bloc) == 32, "Bloc : 32 octets (192 blocs, 6 Ko en PSRAM)");
 
 // Ce que les frises dessinent du temps qu'il fait, heure par heure de `ciel.debut_s` à `ciel.debut_s + 3600 × ciel.nb`.
 struct Frises {
@@ -233,6 +269,7 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
     c.perimee = false;
     c.temp_min_dix = visuel::INCONNU_DIX;
     c.temp_max_dix = visuel::INCONNU_DIX;
+    c.nb_lune = 0;
     f.nb_blocs = 0;
     f.quarts_debut_s = 0;
     f.quarts_fin_s = 0;
@@ -470,6 +507,7 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
         const int cent = c.h[i].pluie_cent;
         poser_avec_quarts(t, fin_bloc, cent, detail::signe_bloc(p, t, fin_bloc, cent, jd < 0));
     }
+    ciel72::poser_lune(p, c); // la Lune (13/12/2026) : ses passages qui touchent les quatorze jours
 }
 
 // L'intensité d'une pluie pour le dessin, 0..1000 ‰ (échelle logarithmique de la barre, visuel_frises.hpp).
@@ -551,7 +589,7 @@ constexpr void pour_chaque_suite(const Frises &f, std::int64_t t0, std::int64_t 
         }
         const std::int64_t a2 = a > depuis_s ? a : depuis_s;
         const sous_nuage::Signe s = signe_entre(f, a2, b, part);
-        if (ouverte && s == courant) {
+        if (ouverte && sous_nuage::meme_dessin(s, courant)) {
             continue; // la suite continue
         }
         if (ouverte && !courant.vide()) {
@@ -589,6 +627,173 @@ constexpr int rafales_quarts_dix_kmh(const visuel::Previsions &p, std::int64_t t
     return plus_forte * 10;
 }
 
+// ---- la pluie au pied du ciel (13/12/2026 : la carte Vigie de Home Assistant, vigie-api#273, `rainCurtain`) --------------------
+// Un voile lissé par le milieu de chaque bloc de pluie, aussi haut qu'en étaient les barres (visuel::hauteur_pluie_px), à la couleur de
+// chaque bloc (`Palette::pluie_ciel`), plus opaque en haut, bordé d'un trait. Une suite de blocs mouillés qui se touchent monte du début
+// du premier et redescend à la fin du dernier. La courbe est celle de la carte (`smooth` : monotone, de Fritsch et Carlson), calculée sur
+// le TEMPS : une colonne de la frise est une droite du temps, c'est la même courbe au pixel près.
+
+namespace detail {
+
+constexpr std::uint64_t racine64(std::uint64_t v) noexcept {
+    std::uint64_t r = 0;
+    for (std::uint64_t bit = std::uint64_t{1} << 62; bit != 0; bit >>= 2) {
+        if (v >= r + bit) {
+            v -= r + bit;
+            r = (r >> 1) + bit;
+        } else {
+            r >>= 1;
+        }
+    }
+    return r;
+}
+
+constexpr bool mouille(const Frises &f, int b) noexcept {
+    return b >= 0 && b < f.nb_blocs && visuel::pluie_visible(f.blocs[b].cent_mm_h);
+}
+
+// Le bloc `b` commence-t-il où finit le précédent (la carte : à moins d'une seconde) ?
+constexpr bool touche_precedent(const Frises &f, int b) noexcept {
+    return b > 0 && f.blocs[b].debut_s - f.blocs[b - 1].fin_s < 1 && f.blocs[b - 1].fin_s - f.blocs[b].debut_s < 1;
+}
+
+// La hauteur du voile d'une pluie, 256es de pixel, dans `plein_px` pixels : l'échelle des barres, au moins 3 pixels.
+constexpr int hauteur_rideau_q8(int cent, int plein_px) noexcept {
+    if (!visuel::pluie_visible(cent) || plein_px <= 0) {
+        return 0;
+    }
+    const int h = visuel::hauteur_pluie_px(cent, plein_px * 256);
+    const int mini = (plein_px < 3 ? plein_px : 3) * 256;
+    return h < mini ? mini : h;
+}
+
+struct PointRideau {
+    std::int64_t t = 0;
+    int h_q8 = 0;
+    int cent = 0;
+};
+
+// Le point `q` de la suite de blocs mouillés [b0, b1] : 0, le début du premier ; 1 à n, le milieu de chacun ; n + 1, la fin du dernier.
+constexpr PointRideau point_rideau(const Frises &f, int b0, int b1, int q, int plein_px) noexcept {
+    if (q <= 0) {
+        return {f.blocs[b0].debut_s, 0, f.blocs[b0].cent_mm_h};
+    }
+    if (q > b1 - b0 + 1) {
+        return {f.blocs[b1].fin_s, 0, f.blocs[b1].cent_mm_h};
+    }
+    const Bloc &b = f.blocs[b0 + q - 1];
+    return {b.debut_s + (b.fin_s - b.debut_s) / 2, hauteur_rideau_q8(b.cent_mm_h, plein_px), b.cent_mm_h};
+}
+
+// La pente du segment [q, q + 1], en 256es de pixel par seconde, multipliée par 2^20.
+constexpr std::int64_t pente_rideau(const Frises &f, int b0, int b1, int q, int plein_px) noexcept {
+    const PointRideau a = point_rideau(f, b0, b1, q, plein_px);
+    const PointRideau b = point_rideau(f, b0, b1, q + 1, plein_px);
+    return b.t > a.t ? static_cast<std::int64_t>(b.h_q8 - a.h_q8) * (std::int64_t{1} << 20) / (b.t - a.t) : 0;
+}
+
+// La tangente de départ au point `q` (`smooth`) : les bouts prennent la pente de leur segment ; un point entre deux pentes de signes
+// contraires (ou une nulle) est plat ; les autres, la moyenne des deux.
+constexpr std::int64_t tangente_rideau(const Frises &f, int b0, int b1, int q, int plein_px) noexcept {
+    const int n = b1 - b0 + 1;
+    if (q <= 0) {
+        return pente_rideau(f, b0, b1, 0, plein_px);
+    }
+    if (q > n) {
+        return pente_rideau(f, b0, b1, n, plein_px);
+    }
+    const std::int64_t m0 = pente_rideau(f, b0, b1, q - 1, plein_px);
+    const std::int64_t m1 = pente_rideau(f, b0, b1, q, plein_px);
+    return (m0 > 0 && m1 > 0) || (m0 < 0 && m1 < 0) ? (m0 + m1) / 2 : 0;
+}
+
+// La retenue de Fritsch et Carlson sur un segment de pente `m` : ses deux tangentes, plates si le segment l'est, sinon ramenées dans
+// le cercle de rayon 3 (en multiples de la pente). La courbe ne dépasse jamais ses points.
+constexpr void retenir_rideau(std::int64_t m, std::int64_t &ta, std::int64_t &tb) noexcept {
+    if (m == 0) {
+        ta = 0;
+        tb = 0;
+        return;
+    }
+    const std::int64_t m_abs = m < 0 ? -m : m;
+    const std::uint64_t s2 = static_cast<std::uint64_t>(ta * ta + tb * tb);
+    if (s2 > static_cast<std::uint64_t>(9 * m * m)) {
+        const std::int64_t r = static_cast<std::int64_t>(racine64(s2));
+        ta = r > 0 ? ta * 3 * m_abs / r : 0;
+        tb = r > 0 ? tb * 3 * m_abs / r : 0;
+    }
+}
+
+} // namespace detail
+
+// La pluie au pied du ciel à l'instant `t` : sa hauteur, la plus haute de sa suite (le haut de son dégradé), sa couleur.
+struct Rideau {
+    bool dedans = false;
+    int h_q8 = 0;
+    int haut_q8 = 0;
+    std::uint32_t couleur = 0;
+};
+
+constexpr Rideau rideau_a(const Frises &f, const Palette &pal, std::int64_t t, int plein_px) noexcept {
+    Rideau r;
+    const int b = bloc_a(f, t);
+    if (!detail::mouille(f, b) || plein_px <= 0) {
+        return r;
+    }
+    int b0 = b;
+    int b1 = b;
+    while (detail::mouille(f, b0 - 1) && detail::touche_precedent(f, b0)) {
+        --b0;
+    }
+    while (detail::mouille(f, b1 + 1) && detail::touche_precedent(f, b1 + 1)) {
+        ++b1;
+    }
+    const int n = b1 - b0 + 1;
+    const Bloc &bl = f.blocs[b];
+    const int k = b - b0 + 1; // le point du milieu de `b`
+    const int q = t < bl.debut_s + (bl.fin_s - bl.debut_s) / 2 ? k - 1 : k;
+    // les tangentes du segment [q, q + 1], retenues par ses voisins dans l'ordre de la carte
+    std::int64_t t_avant = q >= 1 ? detail::tangente_rideau(f, b0, b1, q - 1, plein_px) : 0;
+    std::int64_t ta = detail::tangente_rideau(f, b0, b1, q, plein_px);
+    std::int64_t tb = detail::tangente_rideau(f, b0, b1, q + 1, plein_px);
+    std::int64_t t_apres = q + 2 <= n + 1 ? detail::tangente_rideau(f, b0, b1, q + 2, plein_px) : 0;
+    if (q >= 1) {
+        detail::retenir_rideau(detail::pente_rideau(f, b0, b1, q - 1, plein_px), t_avant, ta);
+    }
+    detail::retenir_rideau(detail::pente_rideau(f, b0, b1, q, plein_px), ta, tb);
+    if (q + 1 <= n) {
+        detail::retenir_rideau(detail::pente_rideau(f, b0, b1, q + 1, plein_px), tb, t_apres);
+    }
+    // la courbe d'Hermite entre les deux points
+    const detail::PointRideau a = detail::point_rideau(f, b0, b1, q, plein_px);
+    const detail::PointRideau c = detail::point_rideau(f, b0, b1, q + 1, plein_px);
+    const std::int64_t d = c.t > a.t ? c.t - a.t : 1;
+    std::int64_t s = (t - a.t) * 65536 / d;
+    s = s < 0 ? 0 : (s > 65536 ? 65536 : s);
+    const std::int64_t s2 = s * s >> 16;
+    const std::int64_t s3 = s2 * s >> 16;
+    const std::int64_t h00 = 2 * s3 - 3 * s2 + 65536;
+    const std::int64_t h10 = s3 - 2 * s2 + s;
+    const std::int64_t h01 = -2 * s3 + 3 * s2;
+    const std::int64_t h11 = s3 - s2;
+    const std::int64_t dm0 = ta * d >> 20;
+    const std::int64_t dm1 = tb * d >> 20;
+    const std::int64_t h = (h00 * a.h_q8 + h10 * dm0 + h01 * c.h_q8 + h11 * dm1) >> 16;
+    r.h_q8 = static_cast<int>(h < 0 ? 0 : h);
+    for (int i = b0; i <= b1; ++i) {
+        const int hi = detail::hauteur_rideau_q8(f.blocs[i].cent_mm_h, plein_px);
+        r.haut_q8 = hi > r.haut_q8 ? hi : r.haut_q8;
+    }
+    // la couleur : de celle d'un point à celle du suivant
+    const ciel72::detail::Rvb m = ciel72::detail::entre(
+        ciel72::detail::rvb(pal.pluie_ciel[visuel::indice_radar(a.cent)]),
+        ciel72::detail::rvb(pal.pluie_ciel[visuel::indice_radar(c.cent)]), static_cast<int>(s * 256 / 65536));
+    r.couleur = (static_cast<std::uint32_t>(m.r) << 16) | (static_cast<std::uint32_t>(m.v) << 8) |
+                static_cast<std::uint32_t>(m.b);
+    r.dedans = true;
+    return r;
+}
+
 // Ce que la trame du ciel ajoute dans chaque colonne d'une frise. Les lignes sont celles du tampon (0 : le haut du ciel).
 struct Supplement {
     const Frises *f = nullptr;
@@ -596,6 +801,44 @@ struct Supplement {
     int voile_haut = -1; // la ligne où commence le voile de la pluie (le milieu de la nappe basse) ; < 0 : pas de voile
     bool horizon = true; // le trait de l'horizon (sur la première ligne sous le ciel)
     std::int64_t passe_avant_s = 0; // le passé, éteint, avant cet instant (0 : rien)
+    int rideau_plein =
+        0; // la pluie au pied du ciel en voile (`rideau_a`), haute d'autant de pixels au plus ; 0 : pas de voile
+
+    // La pluie au pied du ciel, sous la courbe du soleil : 90 % de sa couleur en haut de sa suite, 35 % sur l'horizon, un trait de
+    // 1,6 pixel sur son bord.
+    constexpr void sous_courbe(int, std::int64_t t, std::int64_t dt, std::uint8_t *cr, std::uint8_t *cv,
+                               std::uint8_t *cb, int h_ciel, int) const noexcept {
+        using namespace ciel72::detail;
+        if (f == nullptr || rideau_plein <= 0) {
+            return;
+        }
+        const Rideau r = rideau_a(*f, pal, t, rideau_plein);
+        if (!r.dedans || r.h_q8 <= 0 || r.haut_q8 <= 0) {
+            return;
+        }
+        const Rvb c = rvb(r.couleur);
+        const int y_q8 = h_ciel * 256 - r.h_q8;
+        const int haut_q8 = h_ciel * 256 - r.haut_q8;
+        for (int y = y_q8 / 256; y < h_ciel; ++y) {
+            if (y < 0) {
+                continue;
+            }
+            const int couvre = borne((y + 1) * 256 - y_q8, 0, 256);
+            const int fr = borne((y * 256 + 128 - haut_q8) * 1000 / r.haut_q8, 0, 1000);
+            poser(cr, cv, cb, y, c, (900 - 550 * fr / 1000) * 256 / 1000 * couvre / 256);
+        }
+        const int pente_q8 = borne(
+            rideau_a(*f, pal, t + dt, rideau_plein).h_q8 - rideau_a(*f, pal, t - dt, rideau_plein).h_q8, -4000, 4000);
+        const int longueur_q8 =
+            static_cast<int>(racine_entiere(static_cast<std::uint32_t>(65536 + pente_q8 * pente_q8)));
+        const int demi_q8 = 205 * longueur_q8 / 256;
+        for (int y = (y_q8 - demi_q8) / 256 - 1; y <= (y_q8 + demi_q8) / 256 + 1; ++y) {
+            if (y < 0 || y >= h_ciel) {
+                continue;
+            }
+            poser(cr, cv, cb, y, c, borne(demi_q8 + 128 - absolu(y * 256 + 128 - y_q8), 0, 256));
+        }
+    }
 
     constexpr void avant_nappes(int, std::int64_t t, std::uint8_t *cr, std::uint8_t *cv, std::uint8_t *cb, int h_ciel,
                                 int) const noexcept {

@@ -81,8 +81,10 @@ MUTATIONS_COURBE_JOURS = [
      "sans lieu, des nuits sont posées pour 0° N, 0° E"),
     (C, "soleil::lever_coucher_e5(s.debut[j], latitude_e5", "soleil::lever_coucher_e5(s.debut[0], latitude_e5",
      T, "les_nuits_de_chaque_colonne_sont_celles_du_lieu", "chaque jour prend le lever et le coucher du premier"),
-    (C, "if (h.instant_s < s.debut[j] || h.instant_s >= s.debut[j + 1]) {",
-     "if (h.instant_s < s.debut[j] || h.instant_s > s.debut[j + 1]) {",
+    (C, "bool vu = false;\n    for (int i = 0; i < s.n_heures; ++i) {\n        const Heure &h = s.heures[i];\n"
+        "        if (h.instant_s < s.debut[j] || h.instant_s >= s.debut[j + 1]) {",
+     "bool vu = false;\n    for (int i = 0; i < s.n_heures; ++i) {\n        const Heure &h = s.heures[i];\n"
+        "        if (h.instant_s < s.debut[j] || h.instant_s > s.debut[j + 1]) {",
      T, "les_extremes_d_une_colonne_sont_ceux_de_ses_heures", "le minuit suivant compte dans les extrêmes de la colonne"),
     (C, "e.lo_dix = !vu || h.temp_dix < e.lo_dix ? h.temp_dix : e.lo_dix;",
      "e.lo_dix = !vu || h.temp_dix > e.lo_dix ? h.temp_dix : e.lo_dix;",
@@ -91,4 +93,12 @@ MUTATIONS_COURBE_JOURS = [
     (A, "int j = n - 2;", "int j = n - 3;",
      "test_accueil.cpp", "la_courbe_entiere_suit_la_reference_en_flottants_a_un_pixel_pres",
      "la recherche de l'intervalle ne voit plus le dernier : la courbe s'envole à la fin"),
+    # --- le plus haut et le plus bas de chaque jour (ADR-0041) ---
+    (C, "haut = haut < 0 || h.temp_dix > s.heures[haut].temp_dix ? i : haut;",
+     "haut = haut < 0 || h.temp_dix >= s.heures[haut].temp_dix ? i : haut;", T, "le_plus_haut_et_le_plus_bas_de_chaque_jour",
+     "le plus haut d'un jour est posé à la dernière heure qui l'atteint, pas à la première"),
+    (C, "if (bas != haut && k < n_max) {", "if (k < n_max) {", T, "le_plus_haut_et_le_plus_bas_de_chaque_jour",
+     "un jour plat a deux étiquettes au même point"),
+    (C, "s.n_par_jour = extremes_par_jour(s, s.par_jour, 2 * frises::COLONNES_JOURS_MAX);", "", T,
+     "le_plus_haut_et_le_plus_bas_de_chaque_jour", "la série d'une frise n'a pas d'étiquettes par jour"),
 ]

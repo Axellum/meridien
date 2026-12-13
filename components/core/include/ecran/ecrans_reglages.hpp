@@ -84,6 +84,8 @@ inline constexpr Rangee RANGEES_AFFICHAGE[] = {
     {Genre::Reglage, "affichage.theme", Editeur::Pastilles, true},
     {Genre::Reglage, "affichage.luminosite", Editeur::Curseur, true},
     {Genre::Reglage, "affichage.profil", Editeur::Pastilles, true},
+    {Genre::Reglage, "affichage.pluie_ciel", Editeur::Pastilles, true},
+    {Genre::Reglage, "affichage.vent_ciel", Editeur::Pastilles, true},
 };
 inline constexpr Rangee RANGEES_STT[] = {
     {Genre::Reglage, "stt.preset", Editeur::Pastilles, true},

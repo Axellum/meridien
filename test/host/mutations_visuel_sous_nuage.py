@@ -105,4 +105,15 @@ MUTATIONS_VISUEL_SOUS_NUAGE = [
     # --- les couleurs ---
     (H, "c.goutte = pluie;", "c.goutte = neige;",
      T, "les_couleurs_sont_celles_du_theme", "la goutte a la couleur de la neige"),
+    # --- les gouttes graduées (ADR-0041, la carte Vigie de Home Assistant) ---
+    (H, "const int k_code = code_connu && c.precip == Precip::Pluie ? (c.intensite < 3 ? c.intensite : 3) : 1;",
+     "const int k_code = 1;", T, "la_goutte_grossit_avec_la_pluie", "le code d'une forte pluie ne grossit plus la goutte"),
+    (H, "s.palier = static_cast<std::uint8_t>(visuel::indice_radar(plus_grand(r, GOUTTE_DES_CENT[k])));",
+     "s.palier = static_cast<std::uint8_t>(visuel::indice_radar(r));", T, "la_goutte_grossit_avec_la_pluie",
+     "une goutte grossie par son code garde la couleur de la petite pluie mesurée"),
+    (H, "return a == b && a.goutte == b.goutte && a.palier == b.palier;", "return a == b;", T,
+     "la_goutte_grossit_avec_la_pluie", "deux pluies de tailles différentes sont dessinées comme une seule suite"),
+    (H, "const int sx = detail::echelle(bruine ? 60 : GOUTTE_PAS_10[niveau], k_pm);",
+     "const int sx = detail::echelle(bruine ? 60 : GOUTTE_PAS_10[1], k_pm);", T, "les_gouttes_se_serrent_avec_la_pluie",
+     "les gouttes d'une forte pluie ne se serrent plus"),
 ]

@@ -93,6 +93,12 @@ inline constexpr Option OPTIONS_THEMES[3] = {
 // Le profil de l'accueil (ADR-0023) : seulement ce que l'appareil sait dessiner. Même ordre que reglages::ProfilAccueil (un test le compare).
 inline constexpr Option OPTIONS_PROFILS[2] = {{"auto", "Auto", true}, {"meteo", "Météo", true}};
 
+// La pluie et le vent du ciel dessiné des frises de l'accueil (13/12/2026, la carte Vigie de Home Assistant). Même ordre que
+// reglages::PLUIES_CIEL et reglages::VENTS_CIEL (un test le compare).
+inline constexpr Option OPTIONS_PLUIES_CIEL[3] = {
+    {"voile", "Voile", true}, {"ruban", "Ruban", true}, {"colonnes", "Colonnes", true}};
+inline constexpr Option OPTIONS_VENTS_CIEL[2] = {{"bande", "Bande", true}, {"pastilles", "Pastilles", true}};
+
 // Préréglages par service (docs/api-reglages.md §7 : un préréglage n'existe que pour les services que son fournisseur
 // documente). Le catalogue complet (adresse, aide, clé requise) est dans ecran/presets_services.hpp.
 inline constexpr Option OPTIONS_PRESETS_STT[3] = {
@@ -266,6 +272,14 @@ inline constexpr Reglage REGISTRE[] = {
      "Auto : l’écran choisit seul, selon la pluie et les alertes. Météo : l’écran reste sur la météo (une alerte "
      "officielle s’affiche quand même).",
      0, 1, 0, "", OPTIONS_PROFILS, 2, "", Longueur::Caracteres, false, "/api/display", "profil"},
+    // La pluie et le vent du ciel des frises (13/12/2026) : hors installation guidée, le voile et la bande conviennent.
+    {"affichage.pluie_ciel", Type::Choix, Section::Affichage, Etape::Aucune, "Pluie du ciel",
+     "Comment les frises de l’accueil dessinent la pluie : un voile bleu au pied du ciel, un ruban sous le ciel ou des "
+     "colonnes.",
+     0, 2, 0, "", OPTIONS_PLUIES_CIEL, 3, "", Longueur::Caracteres, false, "/api/display", "pluie_ciel"},
+    {"affichage.vent_ciel", Type::Choix, Section::Affichage, Etape::Aucune, "Vent du ciel",
+     "Comment les frises de l’accueil dessinent le vent : une bande teintée par sa force ou des pastilles.", 0, 1, 0,
+     "", OPTIONS_VENTS_CIEL, 2, "", Longueur::Caracteres, false, "/api/display", "vent_ciel"},
     // --- Assistant vocal : trois services indépendants (ADR-0002) ---
     detail::service_preset("stt.preset", OPTIONS_PRESETS_STT, 3),
     detail::service_texte("stt.url", "Adresse du service", URL_MAX, "url"),

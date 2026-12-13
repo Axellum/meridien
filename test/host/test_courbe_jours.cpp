@@ -495,6 +495,61 @@ constexpr int les_extremes_d_une_colonne_sont_ceux_de_ses_heures() {
     return 0;
 }
 
+// Le plus haut et le plus bas de chaque jour (ADR-0041 ; la carte Vigie de Home Assistant, vigie-api#285) : deux étiquettes par
+// colonne, à la première heure qui atteint l'extrême, le plus haut d'abord, chacune avec sa colonne.
+constexpr int le_plus_haut_et_le_plus_bas_de_chaque_jour() {
+    Previsions p;
+    previsions_de_paris(p);
+    ecran::frises::ColonneJour c[3];
+    for (int j = 0; j < 3; ++j)
+        c[j].date_s = H(24 * j);
+    Serie s;
+    preparer(s, &p, c, 3, H(10, 49), false, 0, 0);
+    VERIFIER(s.n_par_jour == 6);
+    const int haut[3] = {120, 101, 70};
+    const int bas[3] = {104, 58, 9};
+    for (int j = 0; j < 3; ++j) {
+        const Tournant &a = s.par_jour[2 * j];
+        const Tournant &b = s.par_jour[2 * j + 1];
+        VERIFIER(a.sommet && !b.sommet && a.colonne == j && b.colonne == j);
+        VERIFIER(s.heures[a.indice].temp_dix == haut[j] && s.heures[b.indice].temp_dix == bas[j]);
+        for (const Tournant *t : {&a, &b}) {
+            VERIFIER(s.heures[t->indice].instant_s >= s.debut[j] && s.heures[t->indice].instant_s < s.debut[j + 1]);
+            for (int i = 0; i < t->indice; ++i) // la première heure qui l'atteint
+                VERIFIER(s.heures[i].instant_s < s.debut[j] || s.heures[i].temp_dix != s.heures[t->indice].temp_dix);
+        }
+    }
+    VERIFIER(s.par_jour[0].indice == 7 && s.par_jour[5].indice == 46); // 12 °C à 17 h, 0,9 °C à 56 h
+    // les points tournants gardent leur rôle (la page « 14 jours ») : sans colonne
+    VERIFIER(s.n_tournants == 2 && s.tournant[0].colonne == -1);
+    // Une colonne plate : une seule étiquette ; une colonne sans heure : aucune ; à égalité, la première heure ; `n_max` borne.
+    Serie m;
+    m.n_colonnes = 3;
+    m.n_courbe = 3;
+    m.debut[0] = 0;
+    m.debut[1] = 86400;
+    m.debut[2] = 172800;
+    m.debut[3] = 259200;
+    m.n_heures = 5;
+    m.heures[0] = Heure{0, 50};
+    m.heures[1] = Heure{3600, 50};
+    m.heures[2] = Heure{172800, 30};
+    m.heures[3] = Heure{176400, 80};
+    m.heures[4] = Heure{180000, 80};
+    Tournant t[8] = {};
+    VERIFIER(extremes_par_jour(m, t, 8) == 3);
+    VERIFIER(t[0].indice == 0 && t[0].sommet && t[0].colonne == 0);
+    VERIFIER(t[1].indice == 3 && t[1].sommet && t[1].colonne == 2);
+    VERIFIER(t[2].indice == 2 && !t[2].sommet && t[2].colonne == 2);
+    VERIFIER(extremes_par_jour(m, t, 2) == 2 && extremes_par_jour(m, nullptr, 8) == 0);
+    m.n_courbe = 1; // seulement les colonnes que la courbe traverse
+    VERIFIER(extremes_par_jour(m, t, 8) == 1);
+    // sans courbe unique : aucune
+    preparer(s, &p, c, 3, 0, false, 0, 0);
+    VERIFIER(s.n_par_jour == 0);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(les_heures_viennent_de_la_serie)                                                                                 \
     X(la_courbe_unique_tolere_trois_heures_inconnues)                                                                  \
@@ -509,7 +564,8 @@ constexpr int les_extremes_d_une_colonne_sont_ceux_de_ses_heures() {
     X(la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant)                                                \
     X(une_serie_trouee_s_arrete_au_dernier_jour_entier)                                                                \
     X(les_nuits_de_chaque_colonne_sont_celles_du_lieu)                                                                 \
-    X(les_extremes_d_une_colonne_sont_ceux_de_ses_heures)
+    X(les_extremes_d_une_colonne_sont_ceux_de_ses_heures)                                                              \
+    X(le_plus_haut_et_le_plus_bas_de_chaque_jour)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

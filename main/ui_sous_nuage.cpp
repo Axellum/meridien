@@ -5,6 +5,8 @@
 
 #include <algorithm>
 
+#include "ecran/ciel_frises.hpp"
+
 namespace ecran::sous_nuage_ui {
 
 namespace dz = ecran::dessin;
@@ -73,6 +75,49 @@ void eclair(const dz::Pinceau &pc, int cx, int cy, int k_pm) {
         dz::triangle(pc, x[t[0]], y[t[0]], x[t[1]], y[t[1]], x[t[2]], y[t[2]], c.eclair);
 }
 
+namespace {
+
+// Les gouttes graduées de la pluie et la bruine en points fins (13/12/2026, la carte Vigie de Home Assistant, vigie-api#276) : une
+// goutte, sa pointe en haut (1,75 rayon au-dessus du point posé) et son ventre rond (centré 0,55 rayon dessous), à la couleur de la
+// pluie (éclaircie de 12 % sous 16 mm/h), un liseré sombre à 45 % et un reflet blanc à 60 % ; la bruine, des points pâles à 85 %.
+void gouttes_graduees(const dz::Pinceau &pc, const sn::Signe &signe, int x, int y, int w, int h, int k_pm,
+                      std::uint32_t graine) {
+    const ciel_frises::Palette &pal = ciel_frises::kPalette;
+    const bool bruine = signe.precip == sn::Precip::Bruine;
+    const int niveau = bruine ? 0 : signe.goutte;
+    std::uint32_t teinte = pal.bruine;
+    if (!bruine) {
+        const std::uint32_t pluie = pal.pluie_ciel[signe.palier < visuel::NB_PALIERS_RADAR ? signe.palier : 0];
+        teinte = niveau < 4 ? visuel::en_hex(visuel::melanger(visuel::depuis_hex(pluie),
+                                                              visuel::depuis_hex(pal.goutte_reflet), 120))
+                            : pluie;
+    }
+    sn::pour_chaque_goutte(niveau, w, h, k_pm, graine, [&](int gx, int gy, int r10) {
+        const int cx = x + (gx + 5) / 10;
+        if (bruine) {
+            dz::disque(pc, cx, y + (gy + 5) / 10, std::max(1, (r10 + 5) / 10), teinte, 217);
+            return;
+        }
+        const int r = std::max(1, (r10 + 5) / 10);
+        const int yc = y + (gy + r10 * 55 / 100 + 5) / 10;    // le ventre
+        const int haut = y + (gy - r10 * 175 / 100 + 5) / 10; // la pointe
+        const int rb = std::max(1, (r10 + 7 + 5) / 10);       // le liseré : 0,7 pixel de plus
+        dz::triangle(pc, cx, haut - 1, cx - rb, yc, cx + rb, yc, pal.goutte_bord, 115);
+        dz::disque(pc, cx, yc, rb, pal.goutte_bord, 115);
+        dz::triangle(pc, cx, haut, cx - r, yc, cx + r, yc, teinte);
+        dz::disque(pc, cx, yc, r, teinte);
+        if (r10 >= 20) { // le reflet : une petite ellipse claire à gauche du ventre
+            const int rx = std::max(1, (r10 * 24 / 100 + 5) / 10);
+            const int ry = std::max(1, (r10 * 42 / 100 + 5) / 10);
+            const int ex = cx - (r10 * 38 / 100 + 5) / 10;
+            const int ey = yc - (r10 * 15 / 100 + 5) / 10;
+            dz::rect(pc, ex - rx, ey - ry, 2 * rx, 2 * ry, LV_RADIUS_CIRCLE, pal.goutte_reflet, 153);
+        }
+    });
+}
+
+} // namespace
+
 void dessiner(const dz::Pinceau &pc, const sn::Signe &signe, int x, int y, int w, int h, int k_pm,
               std::uint32_t graine) {
     if (signe.vide() || w <= 0 || h <= 0 || dz::hors_zone(pc, x, y, x + w - 1, y + h - 1, 0))
@@ -86,7 +131,9 @@ void dessiner(const dz::Pinceau &pc, const sn::Signe &signe, int x, int y, int w
             dz::trait(pc, x + x1, y + ty, x + x2, y + ty, e, c.brume_trait, signe.brouillard >= 2 ? 235 : 190);
         });
     }
-    if (signe.precip != sn::Precip::Rien) {
+    if ((signe.precip == sn::Precip::Pluie && signe.goutte > 0) || signe.precip == sn::Precip::Bruine) {
+        gouttes_graduees(pc, signe, x, y, w, h, k_pm, graine);
+    } else if (signe.precip != sn::Precip::Rien) {
         sn::pour_chaque_symbole(signe.precip, signe.intensite, w, h, k_pm, graine, [&](sn::Forme f, int sx, int sy) {
             switch (f) {
             case sn::Forme::Goutte:

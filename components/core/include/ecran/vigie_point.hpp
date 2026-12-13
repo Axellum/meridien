@@ -33,14 +33,19 @@
 //     hail, unknown) et le cumul des 15 min (`rain_mm`, peut être `null`). Un genre que cette liste ne connaît pas reste `Inconnu`.
 //   - `rain_nowcast.start_utc` est déjà le début du premier pas (radar PIAF : douze intensités de 5 min ; radar des Antilles : six ;
 //     sinon quatre cumuls de 15 min d'Open-Meteo dont le premier est déjà écoulé) : lu tel quel, rien n'est retiré.
-//   - `daily[i].date` est un jour du calendrier LOCAL du lieu ; `daily[0]` doit être le jour de la réception.
+//   - `daily[i].date` est un jour du calendrier LOCAL du lieu ; `daily[0]` doit être le jour de la réception. Depuis vigie-api#277
+//     (13/12/2026), chaque jour donne aussi `wind_deg` (d'où vient le vent, moyenne de ses heures pondérée par la vitesse) et
+//     `gust_max` (la plus forte rafale de ses heures), `null` quand moins de 18 heures du jour sont connues.
+//   - `moon.passes` (vigie-api#279, 13/12/2026, réponse complète seulement) : les passages de la Lune de la veille à J+15, lever,
+//     culmination et coucher en secondes UNIX, part éclairée, côté éclairé vu du lieu (`bright_limb_deg`). Lu dans `Previsions::lune`.
 //   - `current` n'a ni instant (c'est `server_utc`), ni nuages, ni `is_day` : les nuages du moment sont ceux de l'heure en cours de
 //     `hourly`, le jour ou la nuit vient du calcul du soleil de l'appareil (comme pour MET Norway).
 //
 // CE QUE VIGIE NE DONNE PAS (inconnu, jamais deviné) : l'humidité heure par heure, la ressentie min et max d'un jour, les rafales
-// maximales et le nombre d'heures de pluie d'un jour. Le lever et le coucher du soleil sont calculés ici (soleil.hpp). La direction
-// dominante du vent d'un jour est DÉDUITE des heures de `hourly` (moyenne des vecteurs vent, pondérée par la vitesse) quand au
-// moins DIRECTION_HEURES_MIN heures de ce jour la donnent ; sinon inconnue.
+// maximales d'un jour avant vigie-api#277 et le nombre d'heures de pluie d'un jour. Le lever et le coucher du soleil sont calculés ici
+// (soleil.hpp). Sans `daily[].wind_deg` (une Vigie plus ancienne), la direction dominante du vent d'un jour est DÉDUITE des heures de
+// `hourly` (moyenne des vecteurs vent, pondérée par la vitesse) quand au moins DIRECTION_HEURES_MIN heures de ce jour la donnent ;
+// sinon inconnue.
 //
 // MÉMOIRE : rien de gros sur la pile (la tâche réseau de l'appareil n'a que 12 Ko). Le texte, `Travail`, la `Meteo` et les
 // `Previsions` sont fournis par l'appelant (en PSRAM sur l'appareil) et remplis sur place.
@@ -113,6 +118,8 @@ struct JourLu {
     std::int16_t uv_dix = meteo::INCONNU_DIX;
     std::int16_t soleil_min = meteo::INCONNU_ENTIER;
     std::int16_t neige_dix = meteo::INCONNU_DIX;
+    std::int16_t vent_deg = meteo::INCONNU_ENTIER;     // `wind_deg` (vigie-api#277) : d'où vient le vent du jour
+    std::int16_t rafales_max_dix = meteo::INCONNU_DIX; // `gust_max` (vigie-api#277) : la plus forte rafale du jour
 };
 
 // Mémoire de travail de l'analyse (≈ 3,7 Ko) : fournie par l'appelant, jamais sur la pile de l'appareil.
@@ -139,6 +146,7 @@ struct Lecture {
     Diagnostic
         diag_code_14j{}; // Previsions : série des codes (`code_hourly`) ; sinon le repli par `hourly` puis `daily` (source)
     Diagnostic diag_aromepi{}; // Previsions : pas de 15 min d'AROME-PI (`short_term`)
+    Diagnostic diag_lune{};    // Previsions : passages de la Lune (`moon.passes`)
     Diagnostic diag_air{};     // Previsions : qualité de l'air
     constexpr bool ok() const noexcept { return diag.ok(); }
 };
@@ -378,6 +386,10 @@ constexpr Diagnostic verifier_jour(const JourLu &j) noexcept {
         return echec(Erreur::HorsPlage, "daily.sunshine_h");
     if (!dix_ou_inconnu(j.neige_dix, 0, 10000))
         return echec(Erreur::HorsPlage, "daily.snowfall_cm");
+    if (!entier_connu_ou_non(j.vent_deg, 0, 360))
+        return echec(Erreur::HorsPlage, "daily.wind_deg");
+    if (!dix_ou_inconnu(j.rafales_max_dix, 0, 5000))
+        return echec(Erreur::HorsPlage, "daily.gust_max");
     return Diagnostic{};
 }
 
@@ -421,6 +433,8 @@ constexpr bool lire_jours(const json::Valeur &racine, std::int64_t aujourd_hui, 
         j.vent_max_dix = fixe_ou_inconnu(e.champ("wind_max"), 1, "daily.wind_max", diag);
         j.uv_dix = fixe_ou_inconnu(e.champ("uv_max"), 1, "daily.uv_max", diag);
         j.neige_dix = fixe_ou_inconnu(e.champ("snowfall_cm"), 1, "daily.snowfall_cm", diag);
+        j.vent_deg = entier_ou_inconnu(e.champ("wind_deg"), "daily.wind_deg", diag);
+        j.rafales_max_dix = fixe_ou_inconnu(e.champ("gust_max"), 1, "daily.gust_max", diag);
         // Heures d'ensoleillement -> minutes : lues en dix-millièmes d'heure, puis arrondies à la minute la plus proche.
         std::int64_t e4 = 0;
         switch (meteo::natif::lire_fixe(e.champ("sunshine_h"), 4, e4)) {
@@ -940,6 +954,89 @@ constexpr void lire_aromepi(const json::Valeur &racine, visuel::Previsions &p, D
     p.aromepi_pas_s = 900;
 }
 
+// Un instant d'un passage de la Lune : un entier de la plage des instants, ou nul (une Lune qui ne se lève ou ne se couche pas dans
+// les 0,7 jour qui entourent sa culmination, au-delà des cercles polaires) : 0. Autre chose : refusé.
+constexpr std::int64_t instant_ou_nul(const json::Valeur &v, std::string_view nom, Diagnostic &diag) noexcept {
+    if (!v.existe() || v.est_nul())
+        return 0;
+    std::int64_t t = 0;
+    if (v.genre() != json::Genre::Nombre || !v.en_entier(t)) {
+        signaler(diag, Erreur::MauvaisType, nom);
+        return 0;
+    }
+    if (!dans(t, meteo::detail::INSTANT_MIN, meteo::detail::INSTANT_MAX)) {
+        signaler(diag, Erreur::HorsPlage, nom);
+        return 0;
+    }
+    return t;
+}
+
+// `moon.passes` -> p.lune (vigie-api#279, dans la réponse complète seulement : `compact=false`, celle que lit l'écran). Un passage sans
+// lever ou sans coucher est sauté (rien à dessiner, comme la carte de Home Assistant) ; une valeur mal formée vide la section (les
+// autres restent lues). Le côté éclairé absent (une Vigie qui ne le donnerait pas) : celui d'une Lune croissante ou décroissante vue de
+// l'hémisphère du lieu (à droite pour une croissante au nord, à gauche au sud).
+constexpr void lire_lune(const json::Valeur &racine, const Lieu &lieu, visuel::Previsions &p,
+                         Diagnostic &diag) noexcept {
+    p.nb_lune = 0;
+    const json::Valeur b = racine.champ("moon");
+    diag = bloc(b, json::Genre::Objet, "moon");
+    if (!diag.ok())
+        return;
+    const json::Valeur passages = b.champ("passes");
+    diag = bloc(passages, json::Genre::Tableau, "moon.passes");
+    if (!diag.ok())
+        return;
+    json::Parcours pc(passages);
+    json::Valeur e;
+    int n = 0;
+    while (n < visuel::PREV_LUNE_MAX && pc.suivant(e)) {
+        if (e.genre() != json::Genre::Objet) {
+            diag = echec(Erreur::MauvaisType, "moon.passes");
+            break;
+        }
+        visuel::PassageLune l{};
+        std::int64_t culmination = 0;
+        if (!entier_exige(e.champ("transit_utc"), "moon.passes.transit_utc", diag, culmination))
+            break;
+        if (!dans(culmination, meteo::detail::INSTANT_MIN, meteo::detail::INSTANT_MAX)) {
+            diag = echec(Erreur::HorsPlage, "moon.passes.transit_utc");
+            break;
+        }
+        l.culmination_s = culmination;
+        l.lever_s = instant_ou_nul(e.champ("rise_utc"), "moon.passes.rise_utc", diag);
+        l.coucher_s = instant_ou_nul(e.champ("set_utc"), "moon.passes.set_utc", diag);
+        l.hauteur_dix_deg = fixe_ou_inconnu(e.champ("altitude_deg"), 1, "moon.passes.altitude_deg", diag);
+        const std::int16_t eclairee = fixe_ou_inconnu(e.champ("illuminated"), 3, "moon.passes.illuminated", diag);
+        const std::int16_t limbe = entier_ou_inconnu(e.champ("bright_limb_deg"), "moon.passes.bright_limb_deg", diag);
+        const std::int8_t croissante = booleen_ou_inconnu(e.champ("waxing"), "moon.passes.waxing", diag);
+        if (diag.ok() && (eclairee == INCONNU_DIX || !dans(eclairee, 0, 1000) ||
+                          !dix_ou_inconnu(l.hauteur_dix_deg, -900, 900) || !entier_connu_ou_non(limbe, 0, 360)))
+            diag = echec(Erreur::HorsPlage, "moon.passes");
+        if (!diag.ok())
+            break;
+        if (l.lever_s == 0 || l.coucher_s == 0 || l.lever_s >= culmination || culmination >= l.coucher_s)
+            continue; // une Lune qui ne se lève ou ne se couche pas : rien à dessiner
+        l.eclairee_pm = eclairee;
+        l.croissante = croissante == 1;
+        if (limbe != INCONNU_ENTIER)
+            l.limbe_deg = static_cast<std::int16_t>(limbe % 360);
+        else
+            l.limbe_deg = static_cast<std::int16_t>((l.croissante == (lieu.latitude_e5 >= 0)) ? 90 : 270);
+        if (n > 0 && culmination <= p.lune[n - 1].culmination_s) {
+            diag = echec(Erreur::TableauxIncoherents, "moon.passes.transit_utc");
+            break;
+        }
+        p.lune[n++] = l;
+    }
+    if (!diag.ok()) {
+        p.nb_lune = 0;
+        for (visuel::PassageLune &l : p.lune)
+            l = visuel::PassageLune{};
+        return;
+    }
+    p.nb_lune = n;
+}
+
 } // namespace detail
 
 // Analyse la réponse. `recu_a_s` : heure (UNIX) de réception, lue sur l'horloge réglée de l'appareil. `lieu` : la ville choisie.
@@ -1179,6 +1276,7 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
         prev.serie_code_horaire_nb = nb_code < visuel::GRAIN_1H_JUSQU_A_H ? nb_code : visuel::GRAIN_1H_JUSQU_A_H;
     }
     detail::lire_aromepi(racine, prev, a.diag_aromepi);
+    detail::lire_lune(racine, lieu, prev, a.diag_lune);
 
     // ---- 72 heures ----
     if (heures_lues) {
@@ -1231,7 +1329,10 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
             f.proba_pct = l.proba_pct;
             f.ensoleillement_min = l.soleil_min;
             f.vent_max_dix_kmh = l.vent_max_dix;
-            f.direction_deg = detail::direction_dominante(w, d0, d1);
+            // la direction du jour donnée par Vigie (vigie-api#277), sinon celle des heures connues de ce jour
+            f.direction_deg = l.vent_deg != INCONNU_ENTIER ? (l.vent_deg == 360 ? 0 : l.vent_deg)
+                                                           : detail::direction_dominante(w, d0, d1);
+            f.rafales_max_dix_kmh = l.rafales_max_dix;
             f.uv_dix = l.uv_dix;
             f.neige_dix_cm = l.neige_dix;
             ++n;

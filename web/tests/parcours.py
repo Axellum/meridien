@@ -697,7 +697,7 @@ def main():
 
             def t_ecran():
                 if REEL:
-                    depart_affichage.update({k: v for k, v in api(page, "GET", "/api/display")[1].items() if k in ("langue_ecran", "langue_assistant", "theme", "luminosite", "profil")})
+                    depart_affichage.update({k: v for k, v in api(page, "GET", "/api/display")[1].items() if k in ("langue_ecran", "langue_assistant", "theme", "luminosite", "profil", "pluie_ciel", "vent_ciel")})
                 else:
                     ouvrir(page, "Réfléchir")  # referme
                 page.get_by_role("radio", name="Sombre").click()
@@ -721,11 +721,30 @@ def main():
                 expect(page.locator("#toast")).to_contain_text("Enregistré")
                 _, d = api(page, "GET", "/api/display")
                 verifier("profil de l'accueil : Auto rendu (plus rien d'épinglé) sur l'appareil", d["profil"] == "auto", d["profil"])
+                # La pluie et le vent du ciel des frises (ADR-0041) : les listes de l'appareil, un choix gardé, puis le voile et la bande.
+                verifier("pluie et vent du ciel : les dessins que l'appareil offre", d.get("pluies_ciel") == ["voile", "ruban", "colonnes"] and d.get("vents_ciel") == ["bande", "pastilles"], str(d))
+                pluie = page.locator("#pluie-ciel")
+                vent = page.locator("#vent-ciel")
+                verifier("pluie et vent du ciel : la page montre trois pluies et deux vents", pluie.get_by_role("radio").count() == 3 and vent.get_by_role("radio").count() == 2)
+                pluie.get_by_role("radio", name="Colonnes", exact=True).click()
+                expect(page.locator("#toast")).to_contain_text("Enregistré")
+                vent.get_by_role("radio", name="Pastilles", exact=True).click()
+                expect(page.locator("#toast")).to_contain_text("Enregistré")
+                _, d = api(page, "GET", "/api/display")
+                verifier("pluie et vent du ciel : Colonnes et Pastilles enregistrés sur l'appareil", d["pluie_ciel"] == "colonnes" and d["vent_ciel"] == "pastilles", str(d))
+                expect(pluie.get_by_role("radio", name="Colonnes", exact=True)).to_have_attribute("aria-checked", "true")
+                expect(pluie.get_by_role("radio", name="Voile", exact=True)).to_have_attribute("aria-checked", "false")
+                pluie.get_by_role("radio", name="Voile", exact=True).click()
+                expect(page.locator("#toast")).to_contain_text("Enregistré")
+                vent.get_by_role("radio", name="Bande", exact=True).click()
+                expect(page.locator("#toast")).to_contain_text("Enregistré")
+                _, d = api(page, "GET", "/api/display")
+                verifier("pluie et vent du ciel : Voile et Bande rendus", d["pluie_ciel"] == "voile" and d["vent_ciel"] == "bande", str(d))
                 page.locator("#ecran").scroll_into_view_if_needed()
                 page.screenshot(path=str(CAPTURES / "10-ecran.png"))
                 if REEL:  # remettre l'écran de l'appareil comme avant le parcours
-                    api(page, "PUT", "/api/display", {k: depart_affichage[k] for k in ("theme", "luminosite", "profil") if k in depart_affichage})
-            etape("Écran : thème, luminosité et profil de l'accueil", t_ecran, page)
+                    api(page, "PUT", "/api/display", {k: depart_affichage[k] for k in ("theme", "luminosite", "profil", "pluie_ciel", "vent_ciel") if k in depart_affichage})
+            etape("Écran : thème, luminosité, profil de l'accueil, pluie et vent du ciel", t_ecran, page)
 
             def t_alertes():
                 carte = page.locator("#alertes")

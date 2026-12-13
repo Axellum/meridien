@@ -8,8 +8,9 @@
 // La page s'ouvre par un vrai appui court sur la frise des heures (ui_principal_sur_toucher_heures → ui_ciel72_ouvrir, branchement de
 // main/ecran_principal.cpp) : la scène vérifie que la page reçoit bien les prévisions que l'accueil affiche.
 //
-// Les cinq lieux des tests du noyau : Lorient et Strasbourg (Météo-France), Oslo et Adélaïde (Open-Meteo), Fort-de-France (AROME
-// Outre-mer : 39 heures, la dernière sans pluie, sans rafales et sans code). L'INSTANT de chaque variante est celui de la capture
+// Les six lieux des tests du noyau : Lorient et Strasbourg (Météo-France), Oslo et Adélaïde (Open-Meteo), Fort-de-France (AROME
+// Outre-mer : 39 heures, la dernière sans pluie, sans rafales et sans code), Biarritz (Météo-France, capturée le 13/12/2026 avec les
+// passages de la Lune et le vent des jours). L'INSTANT de chaque variante est celui de la capture
 // (`server_utc`), fixé ici : `-Instant` n'y change rien. La ville et son fuseau sont posés par banc::definir_zone.
 // La scène sort en ECHEC (code non nul, le rendu s'arrête) si la réponse ne se lit pas, si une section attendue est vide, si la première
 // heure des prévisions n'est pas l'heure en cours, ou si le toucher n'ouvre pas la page avec ces prévisions.
@@ -95,6 +96,9 @@ constexpr sv P_ADELAIDE[] = {
 constexpr sv P_FORT_DE_FRANCE[] = {
 #include "../../../test/host/donnees/vigie_point_fort_de_france.inc"
 };
+constexpr sv P_BIARRITZ[] = {
+#include "../../../test/host/donnees/vigie_point_biarritz.inc"
+};
 
 struct Lieu {
     const char *nom;
@@ -119,10 +123,15 @@ constexpr Capture CAPTURES[] = {
     {P_OSLO, sizeof P_OSLO / sizeof P_OSLO[0], "Oslo"},
     {P_ADELAIDE, sizeof P_ADELAIDE / sizeof P_ADELAIDE[0], "Adélaïde"},
     {P_FORT_DE_FRANCE, sizeof P_FORT_DE_FRANCE / sizeof P_FORT_DE_FRANCE[0], "Fort-de-France"},
+    {P_BIARRITZ, sizeof P_BIARRITZ / sizeof P_BIARRITZ[0], "Biarritz"},
 };
 static_assert(sizeof LIEUX / sizeof LIEUX[0] == sizeof CAPTURES / sizeof CAPTURES[0], "un lieu par capture");
 
 const char *g_variante = "";
+// La pluie et le vent du ciel des frises (13/12/2026) : le voile et la bande par défaut ; les variantes « -ruban », « -colonnes » et
+// « -pastilles » montrent les autres choix.
+ecran::ciel_choix::Pluie g_pluie = ecran::ciel_choix::Pluie::Voile;
+ecran::ciel_choix::Vent g_vent = ecran::ciel_choix::Vent::Bande;
 lv_obj_t *g_accueil = nullptr;
 
 // Ce que l'appareil garde en PSRAM (statique ici : pas sur la pile du banc).
@@ -246,6 +255,8 @@ void construire_accueil(const banc::Contexte &c, std::size_t i) {
     ecran::EntreesPrincipal &e = s_entrees;
     e = donnees::entrees(c, recu - c.instant_utc_s, vis::vue_depuis_detail(s_detail, CAPTURES[i].ville));
     e.previsions = &s_previsions;
+    e.pluie_ciel = g_pluie;
+    e.vent_ciel = g_vent;
     ecran::ui_principal_mettre_a_jour(e);
     lv_screen_load(g_accueil);
     ecran::ui_principal_sur_toucher_heures(noter_puis_ouvrir);
@@ -480,6 +491,8 @@ void heure_suivante(const banc::Contexte &c, std::size_t i) {
     banc::definir_instant(plus_tard);
     s_entrees = donnees::entrees(c, plus_tard - c.instant_utc_s, vis::vue_depuis_detail(s_detail, CAPTURES[i].ville));
     s_entrees.previsions = &s_previsions;
+    s_entrees.pluie_ciel = g_pluie;
+    s_entrees.vent_ciel = g_vent;
     ecran::ui_principal_mettre_a_jour(s_entrees);
     exiger(colonne_au_repos(d, 0) == 2, "une heure plus tard, la frise ne montre plus les mêmes heures");
     lv_refr_now(nullptr);
@@ -519,25 +532,41 @@ void gestes(const banc::Contexte &c, std::size_t i) {
 }
 
 // Une fonction par variante (la table du banc ne passe que le contexte).
+void choix_par_defaut() {
+    g_pluie = ecran::ciel_choix::Pluie::Voile;
+    g_vent = ecran::ciel_choix::Vent::Bande;
+}
 template <std::size_t I> void accueil_de(const banc::Contexte &c) {
     g_variante = "accueil";
+    choix_par_defaut();
+    accueil(c, I);
+}
+template <std::size_t I, ecran::ciel_choix::Pluie P, ecran::ciel_choix::Vent V>
+void accueil_choix(const banc::Contexte &c) {
+    g_variante = "accueil (choix du ciel)";
+    g_pluie = P;
+    g_vent = V;
     accueil(c, I);
 }
 template <std::size_t I> void page_de(const banc::Contexte &c) {
     g_variante = "72h";
+    choix_par_defaut();
     page(c, I);
 }
 template <std::size_t I> void jour_de(const banc::Contexte &c) {
     g_variante = "jour";
+    choix_par_defaut();
     page_jours(c, I, false);
 }
 template <std::size_t I> void jours_de(const banc::Contexte &c) {
     g_variante = "14j";
+    choix_par_defaut();
     page_jours(c, I, true);
 }
 // Le glissé : une variante par geste.
 template <void (*F)(const banc::Contexte &, std::size_t), std::size_t I> void glisse_de(const banc::Contexte &c) {
     g_variante = "glissé";
+    choix_par_defaut();
     F(c, I);
 }
 
@@ -589,6 +618,17 @@ const Scene kScenes[] = {
     {"fort-de-france-heures-bout", "Fort-de-France : la frise des heures à sa butée (39 heures)",
      glisse_de<heures_bout, 4>},
     {"fort-de-france-jours-bout", "Fort-de-France : la frise des jours à sa butée", glisse_de<jours_bout, 4>},
+    // La Lune, le voile de pluie, le vent en bande et les gouttes graduées (13/12/2026, la carte Vigie de Home Assistant).
+    {"biarritz-accueil", "Biarritz, Météo-France, 13/12/2026 : l'accueil B (la Lune, la pluie et le vent du ciel)",
+     accueil_de<5>},
+    {"biarritz-72h", "Biarritz : la page « 72 heures »", page_de<5>},
+    {"biarritz-jour", "Biarritz : la fenêtre du jour touché", jour_de<5>},
+    {"strasbourg-accueil-ruban", "Strasbourg : l'accueil B, la pluie du ciel en ruban",
+     accueil_choix<1, ecran::ciel_choix::Pluie::Ruban, ecran::ciel_choix::Vent::Bande>},
+    {"strasbourg-accueil-colonnes", "Strasbourg : l'accueil B, la pluie du ciel en colonnes",
+     accueil_choix<1, ecran::ciel_choix::Pluie::Colonnes, ecran::ciel_choix::Vent::Bande>},
+    {"strasbourg-accueil-pastilles", "Strasbourg : l'accueil B, le vent en pastilles (le dessin d'avant)",
+     accueil_choix<1, ecran::ciel_choix::Pluie::Voile, ecran::ciel_choix::Vent::Pastilles>},
     {"fort-de-france-retour", "Fort-de-France : les deux frises revenues seules après 30 s (= fort-de-france-accueil)",
      glisse_de<retour, 4>},
 };

@@ -874,6 +874,40 @@ constexpr int affichage_lu_avec_les_listes_de_l_appareil() {
     // Le profil de l'accueil (ADR-0023) : « auto » par défaut, et seulement les profils que l'appareil dessine.
     VERIFIER(texte_est(r, "profil", "auto") && taille_de(r, "profils") == 2 && texte_est(r, "profils[0]", "auto") &&
              texte_est(r, "profils[1]", "meteo"));
+    // La pluie et le vent du ciel des frises (13/12/2026) : le voile et la bande par défaut, les listes de l'appareil.
+    VERIFIER(texte_est(r, "pluie_ciel", "voile") && taille_de(r, "pluies_ciel") == 3 &&
+             texte_est(r, "pluies_ciel[0]", "voile") && texte_est(r, "pluies_ciel[1]", "ruban") &&
+             texte_est(r, "pluies_ciel[2]", "colonnes"));
+    VERIFIER(texte_est(r, "vent_ciel", "bande") && taille_de(r, "vents_ciel") == 2 &&
+             texte_est(r, "vents_ciel[0]", "bande") && texte_est(r, "vents_ciel[1]", "pastilles"));
+    return 0;
+}
+
+constexpr int la_pluie_et_le_vent_du_ciel_se_reglent_et_se_relisent() {
+    Banc b;
+    VERIFIER(b.connecter());
+    auto put = [&](sv corps) { return b.avec_jeton(Methode::Put, "/api/display", {}, corps); };
+    api::Reponse r = put(R"({"pluie_ciel":"colonnes","vent_ciel":"pastilles"})");
+    VERIFIER(r.statut == 200 && texte_est(r, "pluie_ciel", "colonnes") && texte_est(r, "vent_ciel", "pastilles"));
+    VERIFIER(b.hote.aff.pluie_ciel == ecran::ciel_choix::Pluie::Colonnes &&
+             b.hote.aff.vent_ciel == ecran::ciel_choix::Vent::Pastilles && b.hote.enreg_affichage == 1);
+    VERIFIER(b.hote.aff.profil == rg::ProfilAccueil::Auto &&
+             b.hote.aff.theme == rg::Theme::Auto); // le reste ne bouge pas
+    r = b.avec_jeton(Methode::Get, "/api/display");
+    VERIFIER(texte_est(r, "pluie_ciel", "colonnes") && texte_est(r, "vent_ciel", "pastilles"));
+    // Même valeur : rien n'est écrit ; une seule des deux : l'autre garde la sienne.
+    VERIFIER(put(R"({"pluie_ciel":"colonnes"})").statut == 200 && b.hote.enreg_affichage == 1);
+    r = put(R"({"pluie_ciel":"ruban"})");
+    VERIFIER(r.statut == 200 && texte_est(r, "pluie_ciel", "ruban") && texte_est(r, "vent_ciel", "pastilles"));
+    // Refusés, sans rien changer : un code inconnu, une majuscule, un nombre, un texte vide.
+    VERIFIER(est_erreur(put(R"({"pluie_ciel":"courbe"})"), 422, "pluie_ciel_inconnue", "pluie_ciel"));
+    VERIFIER(est_erreur(put(R"({"pluie_ciel":"Voile"})"), 422, "pluie_ciel_inconnue", "pluie_ciel"));
+    VERIFIER(est_erreur(put(R"({"pluie_ciel":0})"), 422, "pluie_ciel_inconnue", "pluie_ciel"));
+    VERIFIER(est_erreur(put(R"({"vent_ciel":"courbe"})"), 422, "vent_ciel_inconnu", "vent_ciel"));
+    VERIFIER(est_erreur(put(R"({"vent_ciel":""})"), 422, "vent_ciel_inconnu", "vent_ciel"));
+    VERIFIER(est_erreur(put(R"({"pluie_ciel":"voile","vent_ciel":"ligne"})"), 422, "vent_ciel_inconnu", "vent_ciel"));
+    VERIFIER(b.hote.aff.pluie_ciel == ecran::ciel_choix::Pluie::Ruban &&
+             b.hote.aff.vent_ciel == ecran::ciel_choix::Vent::Pastilles && b.hote.enreg_affichage == 2);
     return 0;
 }
 
@@ -1527,6 +1561,8 @@ constexpr sv PHRASES[] = {
     "Cette langue n’est pas disponible pour l’assistant.",
     "Ce thème n’existe pas.",
     "Ce profil n’existe pas.",
+    "Cette façon de dessiner la pluie n’existe pas.",
+    "Cette façon de dessiner le vent n’existe pas.",
     "La luminosité doit être entre 5 et 100 %.",
     "Cette recherche est trop longue.",
     "Tapez au moins 3 lettres.",
@@ -1719,6 +1755,7 @@ constexpr int chaque_message_de_l_api_est_traduit_dans_chaque_langue() {
     X(source_non_enregistree_donne_500)                                                                                \
     X(affichage_lu_avec_les_listes_de_l_appareil)                                                                      \
     X(le_profil_de_l_accueil_se_regle_et_se_relit)                                                                     \
+    X(la_pluie_et_le_vent_du_ciel_se_reglent_et_se_relisent)                                                           \
     X(un_profil_inconnu_est_refuse_sans_rien_changer)                                                                  \
     X(affichage_modifie_champ_par_champ)                                                                               \
     X(affichage_inchange_n_ecrit_rien)                                                                                 \

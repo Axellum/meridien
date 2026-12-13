@@ -400,6 +400,72 @@ void petit_soleil(const dz::Pinceau &pc, int cx, int cy, int r, std::uint32_t rg
     }
 }
 
+void vent_en_bande(const dz::Pinceau &pc, int x, int w, int base, const VentCase &v, int k_pm,
+                   const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f) {
+    const ciel_frises::Palette &pal = ciel_frises::kPalette;
+    const int marge = u(v.pastille ? 4 : 3, k_pm);
+    const int x0 = x + marge;
+    const int wb = w - 2 * marge;
+    if (wb <= 0) {
+        return;
+    }
+    const int hb = u(19, k_pm);
+    if (v.pastille) {
+        dz::rect(pc, x0, base - u(14, k_pm), wb, hb, hb / 2, pal.verre_vent);
+    } else {
+        dz::rect(pc, x0, base - u(14, k_pm), wb, hb, u(6, k_pm),
+                 ciel_frises::teinte_vent(pal, v.vent_dix_kmh, v.rafales_dix_kmh));
+    }
+    if (!visuel::connu(v.vent_dix_kmh) || v.vent_dix_kmh < 0) {
+        return; // la bande seule : la case garde sa place
+    }
+    char val[12];
+    char raf[24] = {};
+    std::snprintf(val, sizeof val, "%d", visuel::arrondi_dix(v.vent_dix_kmh));
+    if (ciel_frises::rafale_a_dire(v.vent_dix_kmh, v.rafales_dix_kmh)) {
+        if (v.maintenant) {
+            std::snprintf(raf, sizeof raf, visuel::texte_c("raf. %d"), visuel::arrondi_dix(v.rafales_dix_kmh));
+        } else {
+            std::snprintf(raf, sizeof raf, "\xE2\x80\x93%d", visuel::arrondi_dix(v.rafales_dix_kmh)); // « –21 »
+        }
+    }
+    const char *kmh = "km/h";
+    const bool fleche = v.direction_deg >= 0 && v.direction_deg <= 360;
+    const int wf = fleche ? u(12, k_pm) : 0;
+    const int esp = u(3, k_pm);
+    const int w_val = dz::largeur_texte(*f.petit, val);
+    const int w_raf = raf[0] != '\0' ? dz::largeur_texte(*f.unite, raf) : 0;
+    const int esp_raf = v.maintenant ? esp : u(1, k_pm);
+    int w_kmh = v.unite ? dz::largeur_texte(*f.unite, kmh) : 0;
+    const auto total = [&] {
+        return (wf > 0 ? wf + esp : 0) + w_val + (w_kmh > 0 ? esp + w_kmh : 0) + (w_raf > 0 ? esp_raf + w_raf : 0);
+    };
+    if (total() > wb - u(8, k_pm)) {
+        w_kmh = 0; // l'unité s'efface d'abord
+    }
+    // Les teintes : blanc sur la bande ; sur la pastille, gris, la rafale forte à sa couleur.
+    const bool forte = visuel::connu(v.rafales_dix_kmh) && v.rafales_dix_kmh >= frises::SEUIL_RAFALES_FORTES_DIX;
+    const std::uint32_t c_fleche = v.pastille ? t.texte_3 : pal.texte_vent;
+    const std::uint32_t c_val = v.pastille ? t.texte_2 : pal.texte_vent;
+    const std::uint32_t c_raf = v.pastille ? (forte ? p.rafales : t.texte_3) : pal.texte_vent;
+    int xx = x0 + (wb - total()) / 2;
+    if (fleche) {
+        fleche_vent(pc, xx + wf / 2, base - u(5, k_pm), wf, visuel::angle_fleche_vent(v.direction_deg), c_fleche);
+        xx += wf + esp;
+    }
+    texte_base(pc, *f.petit, val, xx, base, w_val + u(4, k_pm), LV_TEXT_ALIGN_LEFT, c_val);
+    xx += w_val;
+    if (w_kmh > 0) {
+        xx += esp;
+        texte_base(pc, *f.unite, kmh, xx, base, w_kmh + u(4, k_pm), LV_TEXT_ALIGN_LEFT, c_fleche);
+        xx += w_kmh;
+    }
+    if (w_raf > 0) {
+        xx += esp_raf;
+        texte_base(pc, *f.unite, raf, xx, base, w_raf + u(4, k_pm), LV_TEXT_ALIGN_LEFT, c_raf);
+    }
+}
+
 namespace {
 
 // Les traits d'une courbe, posés de son premier point ; seuls ceux qui touchent [x_debut, x_fin] sont dessinés (les mêmes traits
@@ -499,7 +565,7 @@ GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const R
 
 void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
                      const char (*etiquette)[16], const RangsHeures &r, int k_pm, const visuel::ThemePrincipal &t,
-                     const PaletteFrises &p, const PolicesFrise &f, Parties parties) {
+                     const PaletteFrises &p, const PolicesFrise &f, Parties parties, VentMaintenant vent_maintenant) {
     const int y = g.b.y;
     const bool echelle = parties != Parties::SansEchelle; // la courbe et les températures
     const bool reste = parties != Parties::Echelle;       // icônes, vent, heures
@@ -523,7 +589,16 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
         if (!reste) {
             continue;
         }
-        if (visuel::connu(c[i].vent_dix_kmh) && c[i].vent_dix_kmh >= 0) {
+        if (vent_maintenant != VentMaintenant::Texte) {
+            VentCase v;
+            v.vent_dix_kmh = c[i].vent_dix_kmh;
+            v.rafales_dix_kmh = c[i].rafales_dix_kmh;
+            v.direction_deg = c[i].direction_deg;
+            v.unite = true;
+            v.maintenant = true;
+            v.pastille = vent_maintenant == VentMaintenant::Pastille;
+            vent_en_bande(pc, g.bord[i], cw, y + u(r.vent, k_pm), v, k_pm, t, p, f);
+        } else if (visuel::connu(c[i].vent_dix_kmh) && c[i].vent_dix_kmh >= 0) {
             const bool fort =
                 visuel::connu(c[i].rafales_dix_kmh) && c[i].rafales_dix_kmh >= frises::SEUIL_RAFALES_FORTES_DIX;
             const std::uint32_t teinte = fort ? p.rafales : p.vent;
@@ -711,17 +786,19 @@ namespace {
 
 // Les sommets et les creux de la courbe unique (la planche) : un point cerclé à l'heure même, la température au-dessus d'un sommet
 // (police des maximales, base 12 unités plus haut), au-dessous d'un creux (police des minimales, base 25 unités plus bas), dans sa
-// couleur. Seuls les sommets et les creux dont le point est dans la frise (entre `etiquettes_x_min` et `etiquettes_x_max`) ont une
-// étiquette : en glissant, une étiquette part avec son point. Elles sont rangées dans l'ordre des heures
-// (courbe_jours::ranger_etiquettes) : ramenées dans la frise, une étiquette qui en chevaucherait une autre n'est pas posée, ni son point.
+// couleur. `g.par_jour` (le ciel de l'accueil B, ADR-0041) : le plus haut et le plus bas de chaque jour à la place, chaque étiquette
+// ramenée dans la colonne de son jour. Seuls les points dans la frise (entre `etiquettes_x_min` et `etiquettes_x_max`) ont une
+// étiquette : en glissant, une étiquette part avec son point. Elles sont rangées dans l'ordre (courbe_jours::ranger_etiquettes) :
+// ramenées dans la frise, une étiquette qui en chevaucherait une autre n'est pas posée, ni son point.
 void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const visuel::ThemePrincipal &t,
                        const PaletteFrises &p, const PolicesFrise &f) {
     const courbe_jours::Serie &s = *g.serie;
     TraceJours &tr = *g.trace;
-    const int n = std::min(s.n_tournants, courbe_jours::TOURNANTS_MAX);
+    const courbe_jours::Tournant *liste = g.par_jour ? s.par_jour : s.tournant;
+    const int n = std::min(g.par_jour ? s.n_par_jour : s.n_tournants, courbe_jours::TOURNANTS_MAX);
     int m = 0;
     for (int k = 0; k < n; ++k) {
-        const courbe_jours::Tournant &to = s.tournant[k];
+        const courbe_jours::Tournant &to = liste[k];
         const accueil::Pt &pt = tr.points[to.indice];
         if (pt.x < g.etiquettes_x_min || pt.x > g.etiquettes_x_max) {
             continue; // son point est hors de la frise
@@ -731,7 +808,12 @@ void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const
         const int l = dz::largeur_texte(pol, tr.texte[m]);
         const int hl = dz::hauteur_ligne(pol);
         const int base = to.sommet ? pt.y - u(12, k_pm) : pt.y + u(25, k_pm);
-        tr.etiquette[m] = courbe_jours::Boite{pt.x - l / 2, base - hl, l, hl};
+        int x = pt.x - l / 2;
+        const int jc = to.colonne - g.premiere; // la colonne de son jour, dans cette géométrie
+        if (g.par_jour && jc >= 0 && jc < g.n) {
+            x = std::max(g.bord[jc] + u(2, k_pm), std::min(x, g.bord[jc + 1] - u(2, k_pm) - l));
+        }
+        tr.etiquette[m] = courbe_jours::Boite{x, base - hl, l, hl};
         tr.rang[m] = k;
         ++m;
     }
@@ -742,7 +824,7 @@ void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const
         if (!tr.gardee[i]) {
             continue;
         }
-        const courbe_jours::Tournant &to = s.tournant[tr.rang[i]];
+        const courbe_jours::Tournant &to = liste[tr.rang[i]];
         const accueil::Pt &pt = tr.points[to.indice];
         const courbe_jours::Boite &e = tr.etiquette[i];
         point_cercle(pc, pt.x, pt.y, rp, ep, p.fond_point, t.texte);
@@ -1134,9 +1216,10 @@ bool sur_l_axe(const AxeCiel &a, int premiere, int n) {
 }
 
 // Les barres de pluie, une par bloc de la source (l'heure ; au-delà de 72 h, 3 h puis 6 h : jamais plus fin que la source), posées sur
-// l'horizon `y_hor`, hautes de 2,5 unités à `barre` (l'intensité, sur l'échelle logarithmique du radar).
+// l'horizon `y_hor`, hautes de 2,5 unités à `barre` (l'intensité, sur l'échelle logarithmique du radar). Les colonnes du ciel
+// (ciel_choix::Pluie::Colonnes, 13/12/2026) : aux bleus du ciel (ciel_frises::Palette::pluie_ciel), à 85 %.
 void barres_pluie(Formes &fs, const int *bord, const std::int64_t *inst, int n, const ciel_frises::Frises &f,
-                  float y_hor, float barre, int k_pm, const visuel::ThemePrincipal &t) {
+                  float y_hor, float barre, int k_pm, const std::uint32_t *teintes, std::uint8_t opa) {
     for (int b = 0; b < f.nb_blocs; ++b) {
         const ciel_frises::Bloc &bl = f.blocs[b];
         if (bl.fin_s <= inst[0] || bl.debut_s >= inst[n] || bl.cent_mm_h < 10) {
@@ -1151,7 +1234,55 @@ void barres_pluie(Formes &fs, const int *bord, const std::int64_t *inst, int n, 
         const float hb = std::max(uf(2.5F, k_pm), k * barre);
         const float ecart = std::min(uf(1.6F, k_pm), (xb - xa) * 0.2F);
         rect(fs, xa + ecart / 2, y_hor - hb, xb - xa - ecart, hb, uf(xb - xa > uf(6, k_pm) ? 1.6F : 0.6F, k_pm),
-             visuel::couleur_pluie(t, bl.cent_mm_h), 255);
+             teintes[visuel::indice_radar(bl.cent_mm_h)], opa);
+    }
+}
+
+// Le ruban de pluie sous le ciel (ciel_choix::Pluie::Ruban, 13/12/2026, la carte : `rainRibbon`) : chaque bloc de pluie à son bleu,
+// une bande de 7 unités posée sous l'horizon.
+void ruban_pluie(Formes &fs, const int *bord, const std::int64_t *inst, int n, const ciel_frises::Frises &f, float y,
+                 int k_pm) {
+    for (int b = 0; b < f.nb_blocs; ++b) {
+        const ciel_frises::Bloc &bl = f.blocs[b];
+        if (bl.fin_s <= inst[0] || bl.debut_s >= inst[n] || !visuel::pluie_visible(bl.cent_mm_h)) {
+            continue;
+        }
+        const float xa = abscisse(bord, inst, n, bl.debut_s);
+        const float xb = abscisse(bord, inst, n, bl.fin_s);
+        if (xb - xa > 0.2F) {
+            rect(fs, xa, y, xb - xa + 0.4F, uf(7, k_pm), 0,
+                 ciel_frises::kPalette.pluie_ciel[visuel::indice_radar(bl.cent_mm_h)], 255);
+        }
+    }
+}
+
+// La pluie d'une frise posée en formes, selon le choix : rien pour le voile (il est dans l'image du ciel), le ruban ou les colonnes.
+void pluie_en_formes(Formes &fs, const int *bord, const std::int64_t *inst, int n, const AxeCiel &a, float y_hor,
+                     float barre, int k_pm) {
+    switch (a.pluie) {
+    case ciel_choix::Pluie::Voile:
+        break;
+    case ciel_choix::Pluie::Ruban:
+        ruban_pluie(fs, bord, inst, n, *a.f, y_hor + uf(2, k_pm), k_pm);
+        break;
+    case ciel_choix::Pluie::Colonnes:
+        barres_pluie(fs, bord, inst, n, *a.f, y_hor, barre * 0.6F, k_pm, ciel_frises::kPalette.pluie_ciel, 217);
+        break;
+    }
+}
+
+// Le lever et le coucher de la Lune (13/12/2026, la carte) : un point clair cerné de l'ombre du ciel, posé sur l'horizon.
+void points_lune(Formes &fs, const int *bord, const std::int64_t *inst, int n, const ciel_frises::Frises &f,
+                 float y_hor, int k_pm) {
+    for (int j = 0; j < f.ciel.nb_lune; ++j) {
+        const visuel::PassageLune &l = f.ciel.lune[j];
+        for (const std::int64_t te : {l.lever_s, l.coucher_s}) {
+            if (te >= inst[0] && te < inst[n]) {
+                const float x = abscisse(bord, inst, n, te);
+                disque(fs, x, y_hor, uf(2.9F, k_pm), ciel72::kPalette.halo, 255);
+                disque(fs, x, y_hor, uf(1.9F, k_pm), ciel72::kPalette.lune_claire, 255);
+            }
+        }
     }
 }
 
@@ -1239,7 +1370,7 @@ void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeC
     const float h = static_cast<float>(g.b.h);
     const float y_hor = y + uf(r.horizon, k_pm);
     const ciel_frises::Frises &f = *a.f;
-    barres_pluie(fs, g.bord, inst, g.n, f, y_hor, uf(r.barre, k_pm), k_pm, t);
+    pluie_en_formes(fs, g.bord, inst, g.n, a, y_hor, uf(r.barre, k_pm), k_pm);
     // Les repères des quarts d'heure, sous l'horizon : seulement là où la source donne le quart d'heure (AROME-PI), pas dans toutes les
     // heures comme l'esquisse : un repère dirait une précision que l'heure n'a pas.
     for (int i = 0; i < g.n; ++i) {
@@ -1273,15 +1404,15 @@ void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeC
             }
         }
     }
+    points_lune(fs, g.bord, inst, g.n, f, y_hor, k_pm);
+    (void)t;
 }
 
 void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
                           const ColonneHeure *c, const bool *nouveau_jour, const char (*etiquette)[16],
-                          const char (*nom_jour)[16], const RangsCielHeures &r, int k_pm, bool francais,
-                          const heure::Fuseau &fuseau, const visuel::ThemePrincipal &t, const PaletteFrises &p,
-                          const PolicesFrise &f) {
+                          const char (*nom_jour)[16], const RangsCielHeures &r, int k_pm,
+                          const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f) {
     const int y = g.b.y;
-    char s[32];
     // Ce qui tombe sous le nuage, d'abord : le texte passe par-dessus.
     if (sur_l_axe(a, premiere, g.n)) {
         signes_sous_nuage(pc, g.bord, a.instants + premiere, g.n, *a.f, a.signes_depuis_s, zones_signes(r, y, k_pm),
@@ -1290,24 +1421,13 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
         const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
-        // Le vent : la flèche, la vitesse, puis les rafales au bout de la colonne.
-        if (visuel::connu(c[i].vent_dix_kmh) && c[i].vent_dix_kmh >= 0) {
-            const bool fort =
-                visuel::connu(c[i].rafales_dix_kmh) && c[i].rafales_dix_kmh >= frises::SEUIL_RAFALES_FORTES_DIX;
-            const int base = y + u(r.vent, k_pm);
-            if (c[i].direction_deg >= 0 && c[i].direction_deg <= 360) {
-                fleche_vent(pc, cx - u(34, k_pm), base - u(5, k_pm), u(13, k_pm),
-                            visuel::angle_fleche_vent(c[i].direction_deg), fort ? p.rafales : p.vent);
-            }
-            std::snprintf(s, sizeof s, "%d", visuel::arrondi_dix(c[i].vent_dix_kmh));
-            texte_base(pc, *f.petit, s, cx - u(24, k_pm), base, u(40, k_pm), LV_TEXT_ALIGN_LEFT,
-                       fort ? p.rafales : t.texte_2);
-            if (visuel::connu(c[i].rafales_dix_kmh) && c[i].rafales_dix_kmh >= 0) {
-                std::snprintf(s, sizeof s, visuel::texte_c("raf. %d"), visuel::arrondi_dix(c[i].rafales_dix_kmh));
-                const int w = u(60, k_pm);
-                texte_base(pc, *f.unite, s, cx + u(42, k_pm) - w, base, w, LV_TEXT_ALIGN_RIGHT, t.texte_3);
-            }
-        }
+        // Le vent : en bande teintée par sa force ou en pastille de verre (13/12/2026, la carte Vigie de Home Assistant).
+        VentCase v;
+        v.vent_dix_kmh = c[i].vent_dix_kmh;
+        v.rafales_dix_kmh = c[i].rafales_dix_kmh;
+        v.direction_deg = c[i].direction_deg;
+        v.pastille = a.vent == ciel_choix::Vent::Pastilles;
+        vent_en_bande(pc, g.bord[i], cw, y + u(r.vent, k_pm), v, k_pm, t, p, f);
         texte_centre(pc, *f.petit, etiquette[i], cx, y + u(r.heure, k_pm), cw + u(8, k_pm), t.texte_2);
         // Après minuit, le nom du jour à droite du pointillé.
         if (i > 0 && nouveau_jour[i] && nom_jour[i][0] != '\0') {
@@ -1315,38 +1435,8 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
                        LV_TEXT_ALIGN_LEFT, p.accent, std::max(1, u(1.4F, k_pm)));
         }
     }
-    // L'heure du lever (à gauche de son point) et du coucher (à droite).
-    if (!sur_l_axe(a, premiere, g.n)) {
-        return;
-    }
-    const std::int64_t *inst = a.instants + premiere;
-    const ciel_frises::Frises &fc = *a.f;
-    for (int j = 0; j < fc.ciel.nb_jours; ++j) {
-        const soleil::LeverCoucher &sc = fc.ciel.jours[j].soleil;
-        if (sc.situation != soleil::Situation::Normal) {
-            continue;
-        }
-        for (int ev = 0; ev < 2; ++ev) {
-            const std::int64_t te = ev == 0 ? sc.lever_s : sc.coucher_s;
-            if (te < inst[0] || te >= inst[g.n]) {
-                continue;
-            }
-            if (accueil::formater_heure_phrase(heure::en_heure_locale(te, fuseau), francais, s, sizeof s) == 0) {
-                continue;
-            }
-            const int x = arrondi(abscisse(g.bord, inst, g.n, te));
-            const int w = dz::largeur_texte(*f.unite, s) + u(4, k_pm);
-            const int base = y + u(r.lever, k_pm);
-            const int ep = std::max(1, u(1.4F, k_pm));
-            if (ev == 0) {
-                texte_halo(pc, *f.unite, s, x - u(6, k_pm) - w, base, w, LV_TEXT_ALIGN_RIGHT,
-                           ciel72::kPalette.soleil_or, ep);
-            } else {
-                texte_halo(pc, *f.unite, s, x + u(6, k_pm), base, w, LV_TEXT_ALIGN_LEFT, ciel72::kPalette.soleil_or,
-                           ep);
-            }
-        }
-    }
+    // Le lever et le coucher du soleil et de la Lune : leur point seul, sans leur heure, pour une frise moins chargée (Axel, le
+    // 13/12/2026, sur la carte Vigie de Home Assistant, vigie-api#285 ; ADR-0041). Les points sont dans `formes_ciel_heures`.
 }
 
 void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, bool premier_aujourdhui,
@@ -1367,7 +1457,8 @@ void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCie
                     std::max(1.0F, uf(1.2F, k_pm)), uf(3, k_pm), uf(4, k_pm), ciel72::kPalette.blanc, 77);
     }
     if (sur_l_axe(a, premiere, g.n)) {
-        barres_pluie(fs, g.bord, a.instants + premiere, g.n, *a.f, y + uf(r.horizon, k_pm), uf(r.barre, k_pm), k_pm, t);
+        pluie_en_formes(fs, g.bord, a.instants + premiere, g.n, a, y + uf(r.horizon, k_pm), uf(r.barre, k_pm), k_pm);
+        points_lune(fs, g.bord, a.instants + premiere, g.n, *a.f, y + uf(r.horizon, k_pm), k_pm);
     }
     if (premier_aujourdhui && g.n > 0) {
         const float x = static_cast<float>(g.bord[0]);
@@ -1375,6 +1466,7 @@ void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCie
         cadre(fs, x + uf(1, k_pm), y + uf(1, k_pm), cw - uf(2, k_pm), h - uf(2, k_pm), uf(13, k_pm),
               std::max(1.0F, uf(2, k_pm)), p.accent, 255);
     }
+    (void)t;
 }
 
 void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const ColonneJour *c,
@@ -1408,7 +1500,13 @@ void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere,
                        LV_TEXT_ALIGN_LEFT, teinte);
         }
         cumul_jour(pc, c[i], cx, y + h - u(r.cumul_depuis_bas, k_pm), cw, t, f);
-        vent_jour(pc, c[i], cx, y + h - u(r.vent_depuis_bas, k_pm), k_pm, t, p, f);
+        VentCase v;
+        v.vent_dix_kmh = c[i].vent_dix_kmh;
+        v.rafales_dix_kmh = c[i].rafales_dix_kmh;
+        v.direction_deg = c[i].direction_deg;
+        v.unite = true;
+        v.pastille = a.vent == ciel_choix::Vent::Pastilles;
+        vent_en_bande(pc, g.bord[i], cw, y + h - u(r.vent_depuis_bas, k_pm), v, k_pm, t, p, f);
     }
 }
 

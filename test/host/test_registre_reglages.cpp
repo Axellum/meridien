@@ -15,6 +15,7 @@
 #include "ecran/presets_services.hpp"
 #include "ecran/registre_reglages.hpp"
 #include "ecran/reglages_alertes.hpp"
+#include "ecran/reglages_valeurs.hpp"
 #include "mini.hpp"
 
 using namespace ecran::registre;
@@ -53,6 +54,8 @@ constexpr ChampApi CONTRAT_API[] = {
     {"/api/display", "theme", Couverture::Direct},
     {"/api/display", "luminosite", Couverture::Direct},
     {"/api/display", "profil", Couverture::Direct},
+    {"/api/display", "pluie_ciel", Couverture::Direct},
+    {"/api/display", "vent_ciel", Couverture::Direct},
     {"/api/alerts", "actives", Couverture::Direct},
     {"/api/alerts", "adresse", Couverture::Direct},
     {"/api/alerts", "periode_min", Couverture::Direct},
@@ -114,7 +117,7 @@ constexpr int identifiants_uniques_et_bien_formes() {
         for (std::size_t j = i + 1; j < NOMBRE_REGLAGES; ++j)
             VERIFIER(REGISTRE[i].id != REGISTRE[j].id);
     }
-    VERIFIER(NOMBRE_REGLAGES == 26);
+    VERIFIER(NOMBRE_REGLAGES == 28); // 26, puis la pluie et le vent du ciel (13/12/2026)
     return 0;
 }
 
@@ -298,19 +301,50 @@ constexpr int les_libelles_et_les_aides_sont_des_cles_de_traduction() {
 }
 
 constexpr int les_sections_et_les_etapes_sont_coherentes() {
-    // Réseau 2, Lieu et météo 6 (la ville, sa source météo et les 4 alertes), Langue 2, Affichage 3 (thème, luminosité, profil de
-    // l'accueil), Assistant 13, Appareil 0 : l'appareil n'a que des actions et des informations
+    // Réseau 2, Lieu et météo 6 (la ville, sa source météo et les 4 alertes), Langue 2, Affichage 5 (thème, luminosité, profil de
+    // l'accueil, pluie et vent du ciel), Assistant 13, Appareil 0 : l'appareil n'a que des actions et des informations
     VERIFIER(compter_section(Section::Reseau) == 2 && compter_section(Section::LieuMeteo) == 6);
-    VERIFIER(compter_section(Section::Langue) == 2 && compter_section(Section::Affichage) == 3);
+    VERIFIER(compter_section(Section::Langue) == 2 && compter_section(Section::Affichage) == 5);
     VERIFIER(compter_section(Section::AssistantVocal) == 13 && compter_section(Section::Appareil) == 0);
     // L'installation : langue, Wi-Fi, lieu, affichage, assistant ont des réglages ; téléphone et récapitulatif n'en ont pas.
     VERIFIER(compter_etape(Etape::Langue) == 1 && compter_etape(Etape::Wifi) == 2 && compter_etape(Etape::Lieu) == 1);
     VERIFIER(compter_etape(Etape::Affichage) == 2 && compter_etape(Etape::Assistant) == 14);
     // Ni la source météo (« Automatique » convient à tout le monde, on la change plus tard), ni les quatre alertes (leurs défauts
-    // conviennent), ni le profil de l'accueil (« Auto » convient) ne sont demandés à l'installation.
+    // conviennent), ni le profil de l'accueil (« Auto » convient), ni la pluie et le vent du ciel (le voile et la bande) ne sont
+    // demandés à l'installation.
     VERIFIER(compter_etape(Etape::Telephone) == 0 && compter_etape(Etape::Recapitulatif) == 0 &&
-             compter_etape(Etape::Aucune) == 6);
+             compter_etape(Etape::Aucune) == 8);
     VERIFIER(chercher("affichage.profil")->etape == Etape::Aucune);
+    VERIFIER(chercher("affichage.pluie_ciel")->etape == Etape::Aucune &&
+             chercher("affichage.vent_ciel")->etape == Etape::Aucune);
+    return 0;
+}
+
+// La pluie et le vent du ciel des frises (13/12/2026) : les options du registre sont les codes de l'API, dans l'ordre des indices
+// enregistrés en NVS, et le défaut est le voile et la bande.
+constexpr int la_pluie_et_le_vent_du_ciel_suivent_l_api() {
+    const Reglage *p = chercher("affichage.pluie_ciel");
+    const Reglage *v = chercher("affichage.vent_ciel");
+    VERIFIER(p != nullptr && v != nullptr);
+    VERIFIER(p->type == Type::Choix && p->nb_options == ecran::reglages::NOMBRE_PLUIES_CIEL && p->defaut == 0 &&
+             p->min == 0 && p->max == 2 && p->route == "/api/display" && p->champ == "pluie_ciel");
+    VERIFIER(v->type == Type::Choix && v->nb_options == ecran::reglages::NOMBRE_VENTS_CIEL && v->defaut == 0 &&
+             v->min == 0 && v->max == 1 && v->route == "/api/display" && v->champ == "vent_ciel");
+    for (std::size_t i = 0; i < ecran::reglages::NOMBRE_PLUIES_CIEL; ++i) {
+        VERIFIER(p->options[i].code == ecran::reglages::PLUIES_CIEL[i] && p->options[i].traduire);
+        VERIFIER(ecran::reglages::code(ecran::reglages::pluie_ciel_depuis_indice(static_cast<int>(i))) ==
+                 p->options[i].code);
+    }
+    for (std::size_t i = 0; i < ecran::reglages::NOMBRE_VENTS_CIEL; ++i) {
+        VERIFIER(v->options[i].code == ecran::reglages::VENTS_CIEL[i] && v->options[i].traduire);
+        VERIFIER(ecran::reglages::code(ecran::reglages::vent_ciel_depuis_indice(static_cast<int>(i))) ==
+                 v->options[i].code);
+    }
+    // Une NVS abîmée revient au défaut.
+    VERIFIER(ecran::reglages::pluie_ciel_depuis_indice(3) == ecran::ciel_choix::Pluie::Voile &&
+             ecran::reglages::pluie_ciel_depuis_indice(-1) == ecran::ciel_choix::Pluie::Voile);
+    VERIFIER(ecran::reglages::vent_ciel_depuis_indice(2) == ecran::ciel_choix::Vent::Bande &&
+             ecran::reglages::vent_ciel_depuis_indice(255) == ecran::ciel_choix::Vent::Bande);
     VERIFIER(chercher("meteo.source")->etape == Etape::Aucune);
     VERIFIER(NOMBRE_ETAPES == 7);
     return 0;
@@ -667,6 +701,7 @@ constexpr int les_reglages_d_alertes_suivent_le_noyau_des_alertes() {
     X(tous_les_secrets_sont_des_secrets)                                                                               \
     X(les_libelles_et_les_aides_sont_des_cles_de_traduction)                                                           \
     X(les_sections_et_les_etapes_sont_coherentes)                                                                      \
+    X(la_pluie_et_le_vent_du_ciel_suivent_l_api)                                                                       \
     X(chaque_reglage_a_un_chemin_dans_l_api)                                                                           \
     X(chaque_champ_reglable_de_l_api_a_un_reglage)                                                                     \
     X(deux_reglages_ne_partagent_pas_le_meme_champ_de_la_meme_route_sauf_les_services)                                 \

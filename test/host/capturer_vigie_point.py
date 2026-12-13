@@ -45,6 +45,8 @@ LIEUX = [
      "fuseau à la demi-heure (UTC+10:30 en décembre) : heures de la source à la demi-heure UTC ; été austral"),
     ("fort_de_france", 1461610, -6105880, "America/Martinique",
      "Antilles : radar de Météo-France prolongé par Vigie (demi-heure, six pas de 5 min) si l'instance a sa passerelle"),
+    ("biarritz", 4348320, -155860, "Europe/Paris",
+     "France, 13/12/2026 : `moon.passes` (le trajet de la lune) et le vent de chaque jour (`daily[].wind_deg`, `gust_max`)"),
 ]
 
 
