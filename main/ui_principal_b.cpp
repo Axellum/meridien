@@ -2539,11 +2539,13 @@ void dessiner_pluie(const Ctx &c) {
 
 // La légende de la pluie au-dessus des jours (ADR-0042, la carte : `rainScale`) : un carré par palier du radar, aux bleus du ciel
 // (ciel_frises::Palette::pluie_ciel), et ses seuils sous un palier sur deux et le dernier : « 0,1 · 1 · 4 · 16 · 32+ mm/h », à droite.
-void dessiner_legende(const Ctx &c) {
+// Jamais en ligne : ses textes (128 o) ne grossissent pas la trame de dessiner_b, qui dessine toutes les zones.
+[[gnu::noinline]] void dessiner_legende(const Ctx &c) {
     const ThemePrincipal &t = theme_meteo();
     constexpr int N = visuel::NB_PALIERS_RADAR;
     const bool point = i18n::langue_courante() == i18n::Langue::En;
-    char seuil[N][8] = {};
+    // 16 octets : GCC en compte jusqu'à 13 pour « 0,%d » d'un entier quelconque (-Werror=format-truncation).
+    char seuil[N][16] = {};
     for (int i = 0; i < N; ++i) {
         if (i % 2 != 0 && i != N - 1) {
             continue;
