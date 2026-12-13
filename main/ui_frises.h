@@ -407,6 +407,8 @@ struct AxeCiel {
     // Aucun signe sous le nuage avant cet instant (0 : partout) : le passé du jour est éteint dans l'image du ciel, et un signe posé
     // par-dessus y serait en pleine couleur.
     std::int64_t signes_depuis_s = 0;
+    // Maintenant (0 : inconnu) : la barre des tranches de la pluie part d'ici, et la case qui le contient ne dit pas sa quantité.
+    std::int64_t maintenant_s = 0;
     // La pluie et le vent du ciel (13/12/2026) : le voile est dans l'image du ciel (ciel_frises::Supplement), les barres n'y sont
     // alors pas posées.
     ciel_choix::Pluie pluie = ciel_choix::Pluie::Voile;

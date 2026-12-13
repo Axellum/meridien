@@ -1089,6 +1089,7 @@ fu::AxeCiel axe_frise(const EtatB &e, gl::Frise f) {
     // Les jours : pas de signe sous le nuage dans le passé d'aujourd'hui, éteint au quart d'heure comme son ciel (supplement_ciel).
     const std::int64_t m = g.e.maintenant_s;
     a.signes_depuis_s = jours && m > 0 ? m - m % 900 : 0;
+    a.maintenant_s = m;
     a.pluie = g.e.pluie_ciel;
     a.vent = g.e.vent_ciel;
     return a;
