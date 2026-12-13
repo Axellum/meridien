@@ -91,4 +91,12 @@ MUTATIONS_COURBE_JOURS = [
     (A, "int j = n - 2;", "int j = n - 3;",
      "test_accueil.cpp", "la_courbe_entiere_suit_la_reference_en_flottants_a_un_pixel_pres",
      "la recherche de l'intervalle ne voit plus le dernier : la courbe s'envole à la fin"),
+    # --- le plus haut et le plus bas de chaque jour (ADR-0041) ---
+    (C, "haut = haut < 0 || h.temp_dix > s.heures[haut].temp_dix ? i : haut;",
+     "haut = haut < 0 || h.temp_dix >= s.heures[haut].temp_dix ? i : haut;", T, "le_plus_haut_et_le_plus_bas_de_chaque_jour",
+     "le plus haut d'un jour est posé à la dernière heure qui l'atteint, pas à la première"),
+    (C, "if (bas != haut && k < n_max) {", "if (k < n_max) {", T, "le_plus_haut_et_le_plus_bas_de_chaque_jour",
+     "un jour plat a deux étiquettes au même point"),
+    (C, "s.n_par_jour = extremes_par_jour(s, s.par_jour, 2 * frises::COLONNES_JOURS_MAX);", "", T,
+     "le_plus_haut_et_le_plus_bas_de_chaque_jour", "la série d'une frise n'a pas d'étiquettes par jour"),
 ]

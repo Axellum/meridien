@@ -1055,6 +1055,76 @@ constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
 
 } // namespace
 
+// ---- la Lune (13/12/2026, la carte Vigie de Home Assistant : `moon.passes`) ----
+
+// Le trajet d'un passage : rien hors du ciel, 1000 ‰ à la culmination, deux demi-paraboles (1 − k²) de part et d'autre.
+constexpr int le_trajet_de_la_lune_est_deux_demi_paraboles() {
+    visuel::PassageLune l;
+    l.lever_s = 1000;
+    l.culmination_s = 1000 + 6 * 3600;
+    l.coucher_s = 1000 + 14 * 3600; // la descente plus longue que la montée
+    VERIFIER(detail::forme_lune_pm(l, 999) == 0 && detail::forme_lune_pm(l, l.lever_s) == 0);
+    VERIFIER(detail::forme_lune_pm(l, l.coucher_s) == 0 && detail::forme_lune_pm(l, l.coucher_s + 60) == 0);
+    VERIFIER(detail::forme_lune_pm(l, l.culmination_s) == 1000);
+    VERIFIER(detail::forme_lune_pm(l, l.lever_s + 3 * 3600) == 750);       // à mi-montée : 1 − 0,5²
+    VERIFIER(detail::forme_lune_pm(l, l.culmination_s + 4 * 3600) == 750); // à mi-descente
+    VERIFIER(detail::forme_lune_pm(l, l.culmination_s + 2 * 3600) >
+             detail::forme_lune_pm(l, l.culmination_s + 6 * 3600));
+    return 0;
+}
+
+// La phase du disque : la part éclairée du côté du limbe (90° : à droite, 270° : à gauche), et sa part qui suit l'éclairement.
+constexpr int la_phase_de_la_lune_suit_son_limbe() {
+    constexpr int R = 10 * 256;
+    const int c90 = visuel::detail::cos_tour_milliemes(0);
+    const int s90 = visuel::detail::cos_tour_milliemes(-250);
+    VERIFIER(c90 >= 997 && s90 >= -3 && s90 <= 3);
+    // Un premier quartier (500 ‰), limbe à 90° : la droite éclairée, la gauche sombre.
+    VERIFIER(detail::part_eclairee_lune(8 * 256, 0, R, 500, c90, s90) == 256);
+    VERIFIER(detail::part_eclairee_lune(-8 * 256, 0, R, 500, c90, s90) == 0);
+    // Limbe à 270° : le demi-tour, la gauche éclairée.
+    const int c270 = visuel::detail::cos_tour_milliemes(500);
+    const int s270 = visuel::detail::cos_tour_milliemes(500 - 250);
+    VERIFIER(detail::part_eclairee_lune(-8 * 256, 0, R, 500, c270, s270) == 256);
+    VERIFIER(detail::part_eclairee_lune(8 * 256, 0, R, 500, c270, s270) == 0);
+    // Pleine lune : tout est éclairé ; nouvelle lune : rien.
+    VERIFIER(detail::part_eclairee_lune(-9 * 256, 0, R, 1000, c90, s90) == 256);
+    VERIFIER(detail::part_eclairee_lune(9 * 256, 0, R, 0, c90, s90) == 0);
+    // Un croissant (180 ‰) : le centre reste sombre.
+    VERIFIER(detail::part_eclairee_lune(0, 0, R, 180, c90, s90) == 0);
+    return 0;
+}
+
+// Les passages gardés dans le ciel : ceux qui le croisent et dont les trois instants se suivent ; au plus PREV_LUNE_MAX.
+constexpr int le_ciel_garde_les_passages_qui_le_croisent() {
+    visuel::Previsions p{};
+    Ciel c{};
+    c.nb = 24;
+    c.debut_s = 100000;
+    const std::int64_t fin = c.debut_s + 24 * 3600;
+    const auto passage = [](std::int64_t lever, std::int64_t culm, std::int64_t coucher) {
+        visuel::PassageLune l;
+        l.lever_s = lever;
+        l.culmination_s = culm;
+        l.coucher_s = coucher;
+        l.eclairee_pm = 400;
+        return l;
+    };
+    p.lune[0] = passage(c.debut_s - 50000, c.debut_s - 30000, c.debut_s - 10); // fini avant le ciel
+    p.lune[1] = passage(c.debut_s - 3600, c.debut_s + 3600, c.debut_s + 9000); // à cheval sur le début
+    p.lune[2] = passage(fin - 3600, fin + 3600, fin + 9000);                   // à cheval sur la fin
+    p.lune[3] = passage(fin, fin + 3600, fin + 9000);                          // après le ciel
+    p.lune[4] = passage(c.debut_s + 100, c.debut_s + 50, c.debut_s + 9000);    // instants dans le désordre
+    p.nb_lune = 5;
+    poser_lune(p, c);
+    VERIFIER(c.nb_lune == 2 && c.lune[0].culmination_s == c.debut_s + 3600 && c.lune[1].culmination_s == fin + 3600);
+    VERIFIER(c.lune[0].eclairee_pm == 400);
+    Ciel vide{};
+    poser_lune(p, vide); // un ciel sans heures n'a pas de Lune
+    VERIFIER(vide.nb_lune == 0);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(les_mm_par_heure_s_ecrivent_avec_la_virgule_de_la_langue)                                                        \
     X(un_libelle_au_bord_de_la_carte_est_decale_vers_l_interieur_jamais_rogne)                                         \
@@ -1099,7 +1169,10 @@ constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
     X(les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere)                                                       \
     X(le_prolongement_continue_la_teinte_sans_toucher_au_ciel)                                                         \
     X(les_textes_sous_l_horizon_se_lisent_sur_la_teinte_prolongee)                                                     \
-    X(la_palette_est_ordonnee)
+    X(la_palette_est_ordonnee)                                                                                         \
+    X(le_trajet_de_la_lune_est_deux_demi_paraboles)                                                                    \
+    X(la_phase_de_la_lune_suit_son_limbe)                                                                              \
+    X(le_ciel_garde_les_passages_qui_le_croisent)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

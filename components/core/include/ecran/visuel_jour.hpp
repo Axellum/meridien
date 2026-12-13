@@ -507,6 +507,11 @@ constexpr void composer(const Entrees &e, visuel::Previsions &travail, Jour &j) 
             j.heure_grain = j.grain[i] == j.grain_max ? i : -1;
         }
     }
+    // la Lune du jour (13/12/2026) : ses passages, que le composeur du ciel garde s'ils touchent le jour
+    travail.nb_lune = p.nb_lune < visuel::PREV_LUNE_MAX ? p.nb_lune : visuel::PREV_LUNE_MAX;
+    for (int i = 0; i < travail.nb_lune; ++i) {
+        travail.lune[i] = p.lune[i];
+    }
     ciel72::composer({&travail, e.fuseau, e.latitude_e5, e.longitude_e5}, j.ciel);
     if (j.ciel.nb != j.nb) {
         j.nb = 0; // ne devrait pas arriver : les heures du jour se suivent toutes

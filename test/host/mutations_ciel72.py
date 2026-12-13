@@ -225,4 +225,17 @@ MUTATIONS_CIEL72 = [
      'const int t = 0;\n    const int mb', 'test_visuel_ciel72.cpp',
      'la_couche_unique_voile_les_etoiles_et_pale_la_lueur_comme_un_etage_moyen',
      "la couche unique ne voile plus les étoiles ni ne pâlit la lueur"),
+    # La Lune (ADR-0041, la carte Vigie de Home Assistant).
+    ('visuel_ciel72_trame.hpp', 'return static_cast<int>(1000 - k * k / 1000);', 'return static_cast<int>(1000 - k);',
+     'test_visuel_ciel72.cpp', 'le_trajet_de_la_lune_est_deux_demi_paraboles',
+     "le trajet de la Lune devient deux droites au lieu de deux demi-paraboles"),
+    ('visuel_ciel72_trame.hpp', 'const bool avant = t < l.culmination_s;', 'const bool avant = true;',
+     'test_visuel_ciel72.cpp', 'le_trajet_de_la_lune_est_deux_demi_paraboles',
+     "la descente de la Lune prend la durée de sa montée"),
+    ('visuel_ciel72_trame.hpp', 'return borne(u - (1000 - 2 * eclairee_pm) * w / 1000 + 128, 0, 256);',
+     'return borne(u + 128, 0, 256);', 'test_visuel_ciel72.cpp', 'la_phase_de_la_lune_suit_son_limbe',
+     "le disque de la Lune est toujours à moitié éclairé, quelle que soit sa phase"),
+    ('visuel_ciel72.hpp', 'l.coucher_s > c.debut_s && l.lever_s < fin && ', '',
+     'test_visuel_ciel72.cpp', 'le_ciel_garde_les_passages_qui_le_croisent',
+     "le ciel garde des passages de la Lune qui ne le croisent pas"),
 ]

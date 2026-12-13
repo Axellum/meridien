@@ -816,6 +816,73 @@ constexpr int le_lissage_des_nappes() {
     return 0;
 }
 
+// ---- la pluie et le vent du ciel (13/12/2026, la carte Vigie de Home Assistant : `rainCurtain`, `windBand`) ----
+
+// Le voile de la pluie : rien hors des suites de blocs mouillés, la hauteur de chaque bloc à son milieu, zéro aux bouts d'une suite,
+// jamais au-dessus du plus haut de la suite (la courbe ne dépasse pas ses points), et la couleur du palier de sa pluie.
+constexpr int le_voile_de_la_pluie_suit_ses_blocs() {
+    Banc b;
+    b.p.serie_pluie_cent_mm[5] = 120; // une suite de deux heures : 1,2 puis 0,4 mm/h
+    b.p.serie_pluie_cent_mm[6] = 40;
+    b.p.serie_pluie_cent_mm[20] = 600; // une averse seule
+    b.composer_(8);
+    const Frises &f = b.f;
+    constexpr int PLEIN = 15;
+    const std::int64_t h5 = MINUIT + 5 * 3600;
+    VERIFIER(!rideau_a(f, kPalette, h5 - 1, PLEIN).dedans);
+    VERIFIER(!rideau_a(f, kPalette, MINUIT + 7 * 3600 + 10, PLEIN).dedans);
+    VERIFIER(!rideau_a(f, kPalette, MINUIT + 12 * 3600, PLEIN).dedans);
+    VERIFIER(!rideau_a(f, kPalette, h5 + 1800, 0).dedans); // sans place, rien
+    const Rideau m0 = rideau_a(f, kPalette, h5 + 1800, PLEIN);
+    VERIFIER(m0.dedans && m0.h_q8 == detail::hauteur_rideau_q8(120, PLEIN));
+    VERIFIER(m0.couleur == kPalette.pluie_ciel[visuel::indice_radar(120)]);
+    VERIFIER(m0.haut_q8 == detail::hauteur_rideau_q8(120, PLEIN)); // le plus haut de la suite
+    const Rideau m1 = rideau_a(f, kPalette, h5 + 3600 + 1800, PLEIN);
+    VERIFIER(m1.h_q8 == detail::hauteur_rideau_q8(40, PLEIN) && m1.h_q8 < m0.h_q8 && m1.haut_q8 == m0.haut_q8);
+    VERIFIER(rideau_a(f, kPalette, h5, PLEIN).h_q8 == 0); // le pied de la suite
+    // La montée ne redescend pas, la courbe reste entre 0 et le plus haut, minute par minute.
+    int avant = -1;
+    for (std::int64_t t = h5; t < h5 + 7200; t += 60) {
+        const Rideau r = rideau_a(f, kPalette, t, PLEIN);
+        VERIFIER(r.dedans && r.h_q8 >= 0 && r.h_q8 <= r.haut_q8);
+        if (t <= h5 + 1800) {
+            VERIFIER(r.h_q8 >= avant);
+        }
+        avant = r.h_q8;
+    }
+    // L'averse seule : une bosse symétrique, sa couleur, plus haute que la petite pluie.
+    const std::int64_t h20 = MINUIT + 20 * 3600;
+    const Rideau a = rideau_a(f, kPalette, h20 + 1800, PLEIN);
+    VERIFIER(a.dedans && a.h_q8 == a.haut_q8 && a.h_q8 > m0.h_q8);
+    VERIFIER(a.couleur == kPalette.pluie_ciel[visuel::indice_radar(600)]);
+    const int g = rideau_a(f, kPalette, h20 + 900, PLEIN).h_q8;
+    const int d = rideau_a(f, kPalette, h20 + 2700, PLEIN).h_q8;
+    VERIFIER(g > 0 && g < a.h_q8 && (g - d <= 2 && d - g <= 2));
+    // Une pluie sous le bruit ne fait pas de voile, une pluie visible au moins 3 pixels.
+    VERIFIER(detail::hauteur_rideau_q8(0, PLEIN) == 0 && detail::hauteur_rideau_q8(5, PLEIN) == 0);
+    VERIFIER(detail::hauteur_rideau_q8(10, PLEIN) >= 3 * 256 && detail::hauteur_rideau_q8(3200, PLEIN) <= PLEIN * 256);
+    return 0;
+}
+
+// La bande du vent prend la teinte de sa force, ou de 60 % de sa rafale quand elle est plus forte ; la rafale se dit 5 km/h au-dessus.
+constexpr int le_vent_prend_la_teinte_de_sa_force() {
+    constexpr int INC = visuel::INCONNU_DIX;
+    VERIFIER(teinte_vent(kPalette, INC, INC) == kPalette.vent_force[0]);
+    VERIFIER(teinte_vent(kPalette, 90, INC) == kPalette.vent_force[0]);
+    VERIFIER(teinte_vent(kPalette, 100, INC) == kPalette.vent_force[1]);
+    VERIFIER(teinte_vent(kPalette, 290, 300) == kPalette.vent_force[2]);
+    VERIFIER(teinte_vent(kPalette, 120, 500) == kPalette.vent_force[3]); // 60 % de 50 km/h : 30
+    VERIFIER(teinte_vent(kPalette, 610, INC) == kPalette.vent_force[6]);
+    VERIFIER(teinte_vent(kPalette, 900, 1200) == kPalette.vent_force[7]);
+    VERIFIER(teinte_vent(kPalette, INC, 1000) == kPalette.vent_force[6]); // vent inconnu : sa rafale seule
+    VERIFIER(rafale_a_dire(100, 150) && !rafale_a_dire(100, 149) && !rafale_a_dire(INC, 300) &&
+             !rafale_a_dire(100, INC));
+    for (int i = 1; i < 8; ++i) {
+        VERIFIER(PALIERS_VENT_KMH[i] > PALIERS_VENT_KMH[i - 1]);
+    }
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(le_ciel_va_de_minuit_a_minuit)                                                                                   \
     X(le_grain_suit_la_source)                                                                                         \
@@ -838,7 +905,9 @@ constexpr int le_lissage_des_nappes() {
     X(les_quarts_d_heure_d_arome_pi)                                                                                   \
     X(les_suites_de_signes_par_colonne)                                                                                \
     X(les_rafales_au_quart_d_heure)                                                                                    \
-    X(les_blocs_tiennent_dans_la_place)
+    X(les_blocs_tiennent_dans_la_place)                                                                                \
+    X(le_voile_de_la_pluie_suit_ses_blocs)                                                                             \
+    X(le_vent_prend_la_teinte_de_sa_force)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

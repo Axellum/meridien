@@ -57,6 +57,12 @@ struct Palette {
     std::uint32_t blanc;               // traits des minuits, pointes de pluie éclaircies
     std::uint8_t opa_nappe[NB_ETAGES]; // opacité de chaque nappe (haut, moyen, bas), 0..255
     std::uint32_t nappe_nuit = 0;      // les nappes la nuit, quand la trame le demande (les frises, ADR-0039)
+    // La Lune (13/12/2026 : son trajet, comme la carte Vigie de Home Assistant, `MOON` de vigie-card.js) : la part éclairée du
+    // disque et les points du clair de lune, la part sombre, l'arc de son lever à son coucher, le halo du disque.
+    std::uint32_t lune_claire = 0xEFE9CF;
+    std::uint32_t lune_sombre = 0x202A44;
+    std::uint32_t lune_trait = 0xA3B6FF;
+    std::uint32_t lune_halo = 0xDCE6FF;
 };
 
 inline constexpr Palette kPalette = {
@@ -125,6 +131,9 @@ template <int NH, int NJ> struct CielDe {
     bool nuages_connus = false; // au moins une heure a au moins un étage de nuages connu
     bool couche_connue =
         false; // aucun étage dans la fenêtre, mais au moins une heure a une couverture totale (`HeureCiel::couche`)
+    // Les passages de la Lune qui touchent la fenêtre (`visuel::Previsions::lune`, 13/12/2026), dans l'ordre du temps ; 0 : pas de Lune.
+    int nb_lune = 0;
+    visuel::PassageLune lune[visuel::PREV_LUNE_MAX] = {};
 };
 using Ciel = CielDe<HEURES, JOURS>; // la page « 72 heures »
 static_assert(sizeof(HeureCiel) == 20, "HeureCiel : 20 octets, la couche unique tient dans le remplissage");
@@ -163,6 +172,23 @@ constexpr std::int64_t minuit_suivant(std::int64_t instant_s, const heure::Fusea
 constexpr int parabole_pm(double x) noexcept { return static_cast<int>(4.0 * x * (1.0 - x) * 1000.0); }
 
 } // namespace detail
+
+// Les passages de la Lune des prévisions qui touchent la fenêtre du ciel `c` (ses `nb` heures), copiés dans le ciel : le dessin
+// n'a plus besoin des prévisions. Les deux composeurs (la page « 72 heures » et les frises, ciel_frises.hpp) l'appellent en dernier.
+template <int NH, int NJ> constexpr void poser_lune(const visuel::Previsions &p, CielDe<NH, NJ> &c) noexcept {
+    c.nb_lune = 0;
+    if (c.nb <= 0) {
+        return;
+    }
+    const std::int64_t fin = c.debut_s + static_cast<std::int64_t>(c.nb) * 3600;
+    for (int i = 0; i < p.nb_lune && i < visuel::PREV_LUNE_MAX; ++i) {
+        const visuel::PassageLune &l = p.lune[i];
+        if (l.coucher_s > c.debut_s && l.lever_s < fin && l.lever_s < l.culmination_s &&
+            l.culmination_s < l.coucher_s) {
+            c.lune[c.nb_lune++] = l;
+        }
+    }
+}
 
 // Compose le ciel de la page. Rend un ciel vide (`nb == 0`) si les prévisions ou le fuseau manquent, ou si la première heure n'a pas
 // d'instant. `heures[0]` ouvre la fenêtre ; une heure dont l'instant ne suit pas de 3600 s la précédente n'est pas gardée avec les
@@ -282,6 +308,7 @@ constexpr void composer(const Entrees &e, Ciel &c) noexcept {
             sommet = -1;
         }
     }
+    poser_lune(p, c);
 }
 
 // Hauteur du soleil, de 0 à 1000 ‰ (0 : sur l'horizon, 1000 : à son sommet), ou -1 s'il est couché. PARABOLE 4 x (1 - x) entre le lever et le

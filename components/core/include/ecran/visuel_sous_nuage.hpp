@@ -30,6 +30,7 @@
 #include <cstdint>
 
 #include "ecran/visuel_echelles.hpp"
+#include "ecran/visuel_frises.hpp"
 #include "ecran/visuel_previsions.hpp"
 #include "ecran/visuel_themes.hpp"
 
@@ -48,12 +49,22 @@ struct Signe {
     std::uint8_t brouillard =
         0; // 0 : pas de brouillard ; 1 : visibilité réduite (code 45 ou 48, ou moins de 1 000 m) ; 2 : très réduite (moins de 200 m)
     bool orage = false; // code 95 à 99 : l'éclair
+    // Les gouttes graduées de la pluie (13/12/2026, la carte Vigie de Home Assistant, vigie-api#276) : leur niveau, 1 sous 1 mm/h, 2 sous
+    // 4, 3 sous 16, 4 au-delà (au moins celui du code, 3 au plus) ; 0 hors de la pluie. Leur couleur : le palier du radar
+    // (visuel::indice_radar) de la pluie, ou du bas de leur niveau s'il est plus haut.
+    std::uint8_t goutte = 0;
+    std::uint8_t palier = 0;
     constexpr bool vide() const noexcept { return precip == Precip::Rien && brouillard == 0 && !orage; }
 };
+// L'égalité dit la NATURE du signe : ce qui tombe, sa force, le brouillard, l'orage. `meme_dessin` y ajoute le niveau et la teinte des
+// gouttes graduées : deux pas voisins ne font une suite (ciel_frises::pour_chaque_suite) que s'ils se dessinent pareil.
 constexpr bool operator==(const Signe &a, const Signe &b) noexcept {
     return a.precip == b.precip && a.intensite == b.intensite && a.brouillard == b.brouillard && a.orage == b.orage;
 }
 constexpr bool operator!=(const Signe &a, const Signe &b) noexcept { return !(a == b); }
+constexpr bool meme_dessin(const Signe &a, const Signe &b) noexcept {
+    return a == b && a.goutte == b.goutte && a.palier == b.palier;
+}
 
 // Ce que l'on sait d'un créneau. Chaque champ non donné reste à son inconnu.
 struct Creneau {
@@ -190,6 +201,9 @@ constexpr Precip depuis_genre(visuel::GenreAromePi g) noexcept {
 
 constexpr int plus_grand(int a, int b) noexcept { return a > b ? a : b; }
 
+// Le bas de chaque niveau de goutte (mm/h × 100 ; la carte : `DROP_FROM`) : 0,1 1 4 16 mm/h.
+inline constexpr int GOUTTE_DES_CENT[5] = {0, 10, 100, 400, 1600};
+
 // Ce qu'on dessine sous le nuage d'un créneau.
 constexpr Signe classer(const Creneau &e) noexcept {
     const bool code_connu = e.code >= 0 && e.code <= 99;
@@ -223,6 +237,16 @@ constexpr Signe classer(const Creneau &e) noexcept {
         p = Precip::Rien;
     s.precip = p;
     s.intensite = static_cast<std::uint8_t>(niveau);
+    if (p == Precip::Pluie) {
+        const int r = e.pluie_cent_mm_h != INCONNU_DIX && e.pluie_cent_mm_h > 0 ? e.pluie_cent_mm_h : 0;
+        int k = 1;
+        for (int i = 1; i <= 4; ++i)
+            k = r >= GOUTTE_DES_CENT[i] ? i : k;
+        const int k_code = code_connu && c.precip == Precip::Pluie ? (c.intensite < 3 ? c.intensite : 3) : 1;
+        k = plus_grand(k, k_code);
+        s.goutte = static_cast<std::uint8_t>(k);
+        s.palier = static_cast<std::uint8_t>(visuel::indice_radar(plus_grand(r, GOUTTE_DES_CENT[k])));
+    }
 
     // 2) le brouillard : le code, ou la visibilité quand rien ne tombe (la visibilité baisse aussi sous une forte précipitation)
     int brume = c.brouillard;
@@ -462,6 +486,62 @@ constexpr int compter_symboles(Precip p, int intensite, int w, int h, int k_pm, 
     int n = 0;
     detail::parcourir(p, intensite, w, h, k_pm, graine, true, [&n](Forme, int, int) { ++n; });
     return n;
+}
+
+// ---- les gouttes graduées (13/12/2026, la carte : `skyDrops`, `dropPlaces`) -------------------------------------------------------
+// Des gouttes qui grossissent, se serrent et foncent avec la pluie ; la bruine en points fins. Par niveau (`Signe::goutte`) : le rayon
+// d'une goutte et le pas entre deux (dixièmes d'unité), la part des places tirées (‰). Rangées décalées d'une demi-case une sur deux,
+// au pas vertical de 6,5 unités (la bruine : 6 x 5 unités, 55 %, des points de 1,05 unité), une graine stable ; au moins une.
+inline constexpr int GOUTTE_RAYON_10[5] = {0, 20, 25, 30, 35};
+inline constexpr int GOUTTE_PAS_10[5] = {0, 110, 90, 80, 70};
+inline constexpr int GOUTTE_PART_PM[5] = {0, 550, 750, 950, 1000};
+inline constexpr int BRUINE_RAYON_10 = 11; // 1,05 unité
+
+// Appelle `f(x, y, rayon)` (dixièmes de pixel depuis le coin haut gauche de la zone de w x h pixels ; le rayon du ventre d'une goutte,
+// ou d'un point de bruine) pour chaque goutte de la pluie de niveau `niveau` (1 à 4 ; 0 : la bruine). `k_pm` : la taille, en millièmes
+// des unités de la 7B.
+template <class F>
+constexpr void pour_chaque_goutte(int niveau, int w, int h, int k_pm, std::uint32_t graine, F &&f) noexcept {
+    if (niveau < 0 || niveau > 4 || w <= 0 || h <= 0 || k_pm <= 0)
+        return;
+    const bool bruine = niveau == 0;
+    const int r = detail::echelle(bruine ? BRUINE_RAYON_10 : GOUTTE_RAYON_10[niveau], k_pm);
+    const int sx = detail::echelle(bruine ? 60 : GOUTTE_PAS_10[niveau], k_pm);
+    const int sy = detail::echelle(bruine ? 50 : 65, k_pm);
+    const int part = bruine ? 550 : GOUTTE_PART_PM[niveau];
+    const int mx = bruine ? 20 : r + 10; // dixièmes de pixel
+    const int my = bruine ? 20 : r * 11 / 10;
+    const int W = w * 10;
+    const int H = h * 10 + (bruine ? 0 : 20); // la carte : la zone des gouttes a deux pixels de plus
+    if (sx <= 0 || sy <= 0)
+        return;
+    const int libre = W - 2 * mx;
+    if (libre < 0)
+        return;
+    const int rangs = (H - 2 * my) / sy + 1 > 1 ? (H - 2 * my) / sy + 1 : 1;
+    const int n = libre / sx + 1;
+    const int x0 = mx + (libre - (n - 1) * sx) / 2;
+    const int y0 = my + (H - 2 * my - (rangs - 1) * sy) / 2;
+    int posees = 0;
+    for (int rg = 0; rg < rangs; ++rg) {
+        for (int j = 0; j < n; ++j) {
+            const int x = x0 + j * sx + (rg % 2 != 0 ? sx / 2 : 0);
+            if (x > W - mx)
+                continue;
+            if (static_cast<int>(detail::hacher(graine, static_cast<std::uint32_t>(rg), static_cast<std::uint32_t>(j)) %
+                                 1000U) >= part)
+                continue;
+            const int decale = (static_cast<int>(detail::hacher(graine + 3U, static_cast<std::uint32_t>(j),
+                                                                static_cast<std::uint32_t>(rg)) %
+                                                 100U) -
+                                50) *
+                               sx / 400;
+            f(x + decale, y0 + rg * sy, r);
+            ++posees;
+        }
+    }
+    if (posees == 0)
+        f(W / 2, H / 2, r);
 }
 
 // Le brouillard : des traits de tirets gris, posés au bas de la zone. `f(x1, x2, y)` pour chaque tiret. Niveau 1 : deux traits, niveau

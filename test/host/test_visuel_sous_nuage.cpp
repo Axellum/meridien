@@ -484,6 +484,73 @@ constexpr int l_eclair_tient_dans_sa_zone() {
 
 } // namespace
 
+// ---- les gouttes graduées (13/12/2026, la carte Vigie de Home Assistant : `signOf`, `dropPlaces`) ----
+
+// Le niveau de la goutte : 1 sous 1 mm/h, 2 sous 4, 3 sous 16, 4 au-delà ; au moins celui du code (3 au plus) ; sa couleur, le palier du
+// radar de la pluie (ou du bas de son niveau). La bruine et la neige n'ont pas de goutte. L'égalité dit la nature ; `meme_dessin`, aussi
+// le niveau et la couleur.
+constexpr int la_goutte_grossit_avec_la_pluie() {
+    VERIFIER(classer(avec_code(INCONNU, 50)).goutte == 1);
+    VERIFIER(classer(avec_code(INCONNU, 200)).goutte == 2);
+    VERIFIER(classer(avec_code(INCONNU, 500)).goutte == 3);
+    VERIFIER(classer(avec_code(INCONNU, 2000)).goutte == 4);
+    VERIFIER(classer(avec_code(INCONNU, 100)).goutte == 2 && classer(avec_code(INCONNU, 99)).goutte == 1);
+    VERIFIER(classer(avec_code(INCONNU, 50)).palier == ecran::visuel::indice_radar(50));
+    // Le code d'une forte pluie, peu de pluie mesurée : au moins le niveau 3, à la couleur du bas de ce niveau (4 mm/h).
+    const Signe fort = classer(avec_code(65, 20));
+    VERIFIER(fort.precip == Precip::Pluie && fort.goutte == 3 && fort.palier == ecran::visuel::indice_radar(400));
+    VERIFIER(classer(avec_code(65, 2000)).goutte == 4); // le code ne plafonne pas la pluie mesurée
+    VERIFIER(classer(avec_code(61, 0)).goutte == 1);    // le code d'une pluie faible sans pluie connue : la plus petite
+    VERIFIER(classer(avec_code(51, 300)).goutte == 0 && classer(avec_code(71, 300)).goutte == 0);
+    VERIFIER(classer(avec_code(INCONNU, 0)).goutte == 0);
+    // Même nature, dessin différent : une suite se coupe.
+    const Signe a = classer(avec_code(INCONNU, 150));
+    const Signe b = classer(avec_code(INCONNU, 250));
+    VERIFIER(a == b && a.palier != b.palier && !meme_dessin(a, b) && meme_dessin(a, a));
+    return 0;
+}
+
+// Le semis des gouttes : au moins une, plus serrées quand la pluie est forte, la même graine donne le même semis, rien hors des bornes
+// raisonnables de la zone ; la bruine en points.
+constexpr int les_gouttes_se_serrent_avec_la_pluie() {
+    constexpr int W = 60;
+    constexpr int H = 30;
+    int n[5] = {};
+    for (int k = 0; k <= 4; ++k) {
+        bool dedans = true;
+        int rayon = 0;
+        pour_chaque_goutte(k, W, H, 1000, 7U, [&](int x, int y, int r) {
+            ++n[k];
+            rayon = r;
+            dedans = dedans && x >= 0 && x <= W * 10 + r && y >= 0 && y <= H * 10 + 20;
+        });
+        VERIFIER(n[k] >= 1 && dedans);
+        VERIFIER(rayon == (k == 0 ? BRUINE_RAYON_10 : GOUTTE_RAYON_10[k]));
+    }
+    VERIFIER(n[4] > n[1] && n[3] > n[1]);
+    int a = 0;
+    int b = 0;
+    pour_chaque_goutte(2, W, H, 1000, 11U, [&](int x, int y, int) { a += x * 7 + y; });
+    pour_chaque_goutte(2, W, H, 1000, 11U, [&](int x, int y, int) { b += x * 7 + y; });
+    VERIFIER(a == b);
+    // Une zone qui n'a place que pour une goutte en garde au moins une (au milieu si le semis n'en pose pas) ; une zone plus étroite
+    // que les marges d'une goutte n'en a aucune (la carte : `dropPlaces`) ; rien hors des niveaux.
+    for (std::uint32_t g = 0; g < 8; ++g) {
+        int petit = 0;
+        pour_chaque_goutte(1, 6, 3, 1000, g, [&](int, int, int) { ++petit; });
+        VERIFIER(petit == 1);
+    }
+    int etroit = 0;
+    pour_chaque_goutte(4, 4, 3, 1000, 1U, [&](int, int, int) { ++etroit; });
+    VERIFIER(etroit == 0);
+    int aucun = 0;
+    pour_chaque_goutte(5, W, H, 1000, 1U, [&](int, int, int) { ++aucun; });
+    pour_chaque_goutte(-1, W, H, 1000, 1U, [&](int, int, int) { ++aucun; });
+    pour_chaque_goutte(2, 0, H, 1000, 1U, [&](int, int, int) { ++aucun; });
+    VERIFIER(aucun == 0);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(codes_de_la_table_wmo)                                                                                           \
     X(le_ciel_clair_et_nuageux_ne_dessinent_rien)                                                                      \
@@ -503,7 +570,9 @@ constexpr int l_eclair_tient_dans_sa_zone() {
     X(chaque_genre_dessine_sa_forme)                                                                                   \
     X(les_tirets_du_brouillard_restent_dans_la_zone)                                                                   \
     X(les_couleurs_sont_celles_du_theme)                                                                               \
-    X(l_eclair_tient_dans_sa_zone)
+    X(l_eclair_tient_dans_sa_zone)                                                                                     \
+    X(la_goutte_grossit_avec_la_pluie)                                                                                 \
+    X(les_gouttes_se_serrent_avec_la_pluie)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

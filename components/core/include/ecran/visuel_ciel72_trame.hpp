@@ -23,6 +23,7 @@
 #include <cstdint>
 
 #include "ecran/frises_glisse.hpp"
+#include "ecran/visuel_astres.hpp"
 #include "ecran/visuel_ciel72.hpp"
 
 namespace ecran::ciel72 {
@@ -72,6 +73,11 @@ struct Trame {
     int lueur_h10 = 34;         // demi-largeur de la lueur de l'aube et du crépuscule, en dixièmes d'heure de l'axe
     int lueur_min = 0;          // sa demi-largeur minimale, pixels
     int lueur_hauteur_pm = 500; // sa demi-hauteur, en millièmes de sa demi-largeur
+    // La Lune (13/12/2026, comme la carte Vigie de Home Assistant) : son trajet, le clair de lune dessous, son disque au sommet.
+    bool lune = true;
+    int rayon_lune_10 =
+        70; // rayon du disque, dixièmes de pixel de la zone de référence (la carte : 7 dans les heures, 5,5 dans les jours)
+    int epaisseur_lune_16 = 22; // épaisseur de l'arc, seizièmes de pixel (la carte : 1,6 x 0,85)
 };
 
 // Le travail d'une colonne : 5 x TRAME_H_MAX octets.
@@ -84,8 +90,12 @@ struct Travail {
 };
 
 // Ce qu'un dessin ajoute dans une colonne (`Supplement`) : rien. `x` : la colonne de l'axe ; `t_s` : l'instant de son centre ;
-// `h_ciel` : les lignes du ciel ; `h_tout` : le tampon entier ; les canaux 0..255 de chaque ligne.
+// `h_ciel` : les lignes du ciel ; `h_tout` : le tampon entier ; les canaux 0..255 de chaque ligne. `sous_courbe` peint entre la
+// lumière du soleil et sa courbe (la pluie au pied du ciel : la courbe reste lisible par-dessus) ; `demi_colonne_s`, une demi-colonne
+// en secondes.
 struct SansSupplement {
+    constexpr void sous_courbe(int, std::int64_t, std::int64_t, std::uint8_t *, std::uint8_t *, std::uint8_t *, int,
+                               int) const noexcept {}
     constexpr void avant_nappes(int, std::int64_t, std::uint8_t *, std::uint8_t *, std::uint8_t *, int,
                                 int) const noexcept {}
     constexpr void apres(int, std::int64_t, std::uint8_t *, std::uint8_t *, std::uint8_t *, int, int) const noexcept {}
@@ -272,6 +282,46 @@ constexpr int couverture_disque(int distance_q8, int rayon_q8) noexcept {
     return borne(rayon_q8 + 128 - distance_q8, 0, 256);
 }
 
+// ---- la Lune (13/12/2026 : vigie-card.js, `moonShape`, `moonPaint`, `moonFace`) ----
+
+// La forme de son trajet à `t`, 0..1000 ‰ : 0 au lever et au coucher, 1000 à la culmination ; deux demi-paraboles, car la culmination
+// n'est pas toujours au milieu du passage. 0 hors du passage.
+constexpr int forme_lune_pm(const visuel::PassageLune &l, std::int64_t t) noexcept {
+    if (t <= l.lever_s || t >= l.coucher_s) {
+        return 0;
+    }
+    const bool avant = t < l.culmination_s;
+    const std::int64_t num = avant ? l.culmination_s - t : t - l.culmination_s;
+    const std::int64_t den = avant ? l.culmination_s - l.lever_s : l.coucher_s - l.culmination_s;
+    if (den <= 0) {
+        return 0;
+    }
+    const std::int64_t k = num * 1000 / den; // 0..1000
+    return static_cast<int>(1000 - k * k / 1000);
+}
+
+// La part de la Lune que l'on voit à `t`, 0..1000 ‰ : sa part éclairée, moins 95 % des nuages moyens et bas, et rien en plein jour
+// (la carte : lit × (1 − 0,95 × cover) × (1 − dawn)).
+template <int NH, int NJ>
+constexpr int lune_vue_pm(const CielDe<NH, NJ> &c, const visuel::PassageLune &l, std::int64_t t) noexcept {
+    const Entre e = entre_heures(c, t);
+    const int couv = interpoler(couverture_basse_pm(c.h[e.i0]), couverture_basse_pm(c.h[e.i1]), e.f);
+    const int nuit = 1000 - crepuscule_pm(c, t);
+    return l.eclairee_pm * (1000 - 950 * couv / 1000) / 1000 * nuit / 1000;
+}
+
+// Le disque de la Lune dans sa phase, au pixel (dx, dy) de son centre (256es de pixel), rayon `r_q8` : la part éclairée tournée vers
+// `limbe_deg` (degrés dans le sens des aiguilles depuis le haut, vu du lieu), le reste sombre ; `cos_a`, `sin_a` (millièmes) : le
+// cosinus et le sinus de limbe − 90°. Rend la couverture de la part éclairée, 0..256, dans le repère non tourné (u, v) où la part
+// éclairée est à droite : u > (1 − 2 × éclairée) × racine(r² − v²) (le terminateur est une demi-ellipse).
+constexpr int part_eclairee_lune(int dx, int dy, int r_q8, int eclairee_pm, int cos_a, int sin_a) noexcept {
+    const int u = (dx * cos_a + dy * sin_a) / 1000;
+    const int v = (-dx * sin_a + dy * cos_a) / 1000;
+    const int r2 = r_q8 * r_q8 - v * v;
+    const int w = r2 > 0 ? static_cast<int>(racine_entiere(static_cast<std::uint32_t>(r2))) : 0;
+    return borne(u - (1000 - 2 * eclairee_pm) * w / 1000 + 128, 0, 256);
+}
+
 // ---- l'axe d'une frise ----
 constexpr int bord_axe(const Axe &a, int i) noexcept {
     return glisse::bord(glisse::Bande{a.largeur, a.n_visibles, a.n}, i);
@@ -391,6 +441,13 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
               voile = rvb(pal.voile);
     const Rvb etoile = rvb(pal.etoile), lueur = rvb(pal.lueur), pale = rvb(pal.soleil_pale), or_ = rvb(pal.soleil_or);
     const Rvb nappe_h = rvb(pal.nappe_haut), nappe_b = rvb(pal.nappe_bas), nappe_nuit = rvb(pal.nappe_nuit);
+    const Rvb lune_claire = rvb(pal.lune_claire), lune_sombre = rvb(pal.lune_sombre), lune_trait = rvb(pal.lune_trait),
+              lune_halo = rvb(pal.lune_halo);
+    // La Lune : la hauteur de son arc (0,8 fois celle du soleil, comme la carte), le rayon du disque et de son halo, l'épaisseur de l'arc.
+    const int hm_q8 = p.h_soleil * 256 * 8 / 10;
+    const int r_lune_q8 = p.rayon_lune_10 * 256 / 10 * esc / 1000;
+    const int halo_lune_q8 = r_lune_q8 * 28 / 10;
+    const int ep_lune_q8 = p.epaisseur_lune_16 * 16 * esc / 1000;
     const int px_par_heure_q8 =
         static_cast<int>(static_cast<std::int64_t>(W) * 256 / c.nb); // largeur d'une heure, 256es de pixel (sans axe)
     // L'abscisse d'un instant, en 256es de pixel de l'axe ; la largeur d'une heure autour de lui.
@@ -512,15 +569,56 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
             }
         }
 
+        // 3 bis. la Lune (13/12/2026, comme la carte Vigie de Home Assistant, esquisse B « clair de lune ») : de son lever à son coucher,
+        //    un arc un peu plus bas que celui du soleil, son sommet à la culmination, plus clair là où elle se voit ; dessous, en points
+        //    d'argent, le clair de lune à attendre (sa part éclairée, moins les nuages moyens et bas, la nuit seulement). Sous la lumière
+        //    du soleil et sous les nappes ; son disque est posé après les nappes (5 ter).
+        const std::int64_t dt = demi_colonne_s;
+        for (int j = 0; p.lune && j < c.nb_lune; ++j) {
+            const visuel::PassageLune &l = c.lune[j];
+            if (t_s <= l.lever_s || t_s >= l.coucher_s) {
+                continue;
+            }
+            const int vue = lune_vue_pm(c, l, t_s);
+            // le clair de lune : un motif de 4 x 4 pixels, un point plein et un à 70 %, à 90 %, accroché à l'axe (il ne glisse pas)
+            const int yl_q8 = H * 256 - forme_lune_pm(l, t_s) * hm_q8 / 1000 * vue / 1000;
+            const int mx = (xa + p.tramage_x) & 3;
+            if (yl_q8 < H * 256 && (mx == 1 || mx == 3)) {
+                for (int y = yl_q8 / 256; y < H; ++y) {
+                    if (y < 0 || ((y + p.tramage_y) & 3) != mx) {
+                        continue;
+                    }
+                    const int couvre = borne((y + 1) * 256 - yl_q8, 0, 256);
+                    poser(cr, cv, cb, y, lune_claire, (mx == 1 ? 230 : 161) * couvre / 256);
+                }
+            }
+            // l'arc : 40 % de sa teinte là où rien ne se voit, plein là où la Lune se voit toute
+            const auto haut_q8 = [&](std::int64_t t) { return forme_lune_pm(l, t) * hm_q8 / 1000; };
+            const int yc_q8 = H * 256 - haut_q8(t_s);
+            const int pente_q8 = borne(haut_q8(t_s - dt) - haut_q8(t_s + dt), -4000, 4000);
+            const int longueur_q8 =
+                static_cast<int>(racine_entiere(static_cast<std::uint32_t>(65536 + pente_q8 * pente_q8)));
+            const int demi_q8 = ep_lune_q8 * longueur_q8 / 256 / 2;
+            const int vu = l.eclairee_pm > 10 ? borne(vue * 1000 / l.eclairee_pm, 0, 1000) : 0;
+            const int op = 102 + 154 * vu / 1000;
+            for (int y = (yc_q8 - demi_q8) / 256 - 1; y <= (yc_q8 + demi_q8) / 256 + 1; ++y) {
+                if (y < 0 || y >= H) {
+                    continue;
+                }
+                poser(cr, cv, cb, y, lune_trait,
+                      borne(demi_q8 + 128 - absolu(y * 256 + 128 - yc_q8), 0, 256) * op / 256);
+            }
+        }
+
         // 4. la lumière prévue, puis la courbe du soleil (plus haute à midi, grise sous les nuages, or au grand soleil). Choix d'Axel du
         //    11/12/2026 (ADR-0040) : plus de disque de midi ni de ligne de lumière à part ; la lumière est une aire dorée SOUS la courbe, de
         //    hauteur « part de soleil x hauteur de la courbe » (pleine au grand soleil, rien par temps couvert), bordée d'un trait d'or.
+        //    Entre les deux, ce que le supplément pose sous la courbe (la pluie au pied du ciel, 13/12/2026).
+        const auto hauteur_q8 = [&](std::int64_t t) {
+            const int pm = hauteur_soleil_pm(c, t);
+            return (pm < 0 ? 0 : pm) * p.h_soleil * 256 / 1000; // pixels au-dessus de l'horizon, 256es de pixel
+        };
         if (p.soleil) {
-            const std::int64_t dt = demi_colonne_s;
-            const auto hauteur_q8 = [&](std::int64_t t) {
-                const int pm = hauteur_soleil_pm(c, t);
-                return (pm < 0 ? 0 : pm) * p.h_soleil * 256 / 1000; // pixels au-dessus de l'horizon, 256es de pixel
-            };
             // le haut de l'aire à l'instant `t`, en 256es de pixel ; l'horizon (H) sans lumière connue
             const auto y_lumiere_q8 = [&](std::int64_t t) {
                 const int part = part_lumiere_pm(c, t);
@@ -550,7 +648,10 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
                     poser(cr, cv, cb, y, or_, borne(demi_q8 + 128 - absolu(y * 256 + 128 - yl_q8), 0, 256));
                 }
             }
-            if (hauteur_soleil_pm(c, t_s) > 0) {
+        }
+        sup.sous_courbe(xa, t_s, dt, cr, cv, cb, H, Htot);
+        if (p.soleil && hauteur_soleil_pm(c, t_s) > 0) {
+            {
                 const int yc_q8 = H * 256 - hauteur_q8(t_s);
                 // la courbe est une ligne épaisse : sa coupe VERTICALE mesure l'épaisseur x sqrt(1 + pente^2) ; `dt` est une demi-colonne
                 const int pente_q8 = hauteur_q8(t_s - dt) - hauteur_q8(t_s + dt); // pixels par colonne, 256es
@@ -600,6 +701,40 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
                 const Rvb teinte = entre(nappe_h, nappe_b, g);
                 poser(cr, cv, cb, y, p.nappes_de_nuit ? entre(nappe_nuit, teinte, jour256) : teinte,
                       recouvre * 16 * pal.opa_nappe[k] / 255);
+            }
+        }
+
+        // 5 ter. le disque de la Lune au sommet de son arc, par-dessus les nappes (comme la carte) : sombre à 90 %, sa part éclairée
+        //    tournée vers son limbe, un liseré clair ; autour, un halo aussi fort qu'elle se voit à la culmination.
+        for (int j = 0; p.lune && j < c.nb_lune; ++j) {
+            const visuel::PassageLune &l = c.lune[j];
+            const int dx = xa * 256 + 128 - static_cast<int>(abscisse_q8(l.culmination_s));
+            if (absolu(dx) > halo_lune_q8 + 256) {
+                continue;
+            }
+            const int cy_q8 = H * 256 - hm_q8;
+            const int vue = lune_vue_pm(c, l, l.culmination_s);
+            const int m = (static_cast<int>(l.limbe_deg) - 90) * 1000 / 360; // limbe − 90°, en millièmes de tour
+            const int cos_a = visuel::detail::cos_tour_milliemes(m);
+            const int sin_a = visuel::detail::cos_tour_milliemes(m - 250);
+            for (int y = (cy_q8 - halo_lune_q8) / 256 - 1; y <= (cy_q8 + halo_lune_q8) / 256 + 1; ++y) {
+                if (y < 0 || y >= H) {
+                    continue;
+                }
+                const int dy = y * 256 + 128 - cy_q8;
+                const int d = hypot_q8(dx, dy);
+                if (vue > 20 && d < halo_lune_q8) { // le halo : 75 % au centre, 22 % aux 45 centièmes, rien au bord
+                    const int s = d * 1000 / halo_lune_q8;
+                    const int a = s < 450 ? 750 - 530 * s / 450 : 220 * (1000 - s) / 550;
+                    poser(cr, cv, cb, y, lune_halo, a * vue / 1000 * 256 / 1000);
+                }
+                const int cov = couverture_disque(d, r_lune_q8);
+                if (cov > 0) {
+                    poser(cr, cv, cb, y, lune_sombre, cov * 230 / 256);
+                    poser(cr, cv, cb, y, lune_claire,
+                          cov * part_eclairee_lune(dx, dy, r_lune_q8, l.eclairee_pm, cos_a, sin_a) / 256);
+                }
+                poser(cr, cv, cb, y, lune_claire, borne(102 + 128 - absolu(d - r_lune_q8), 0, 256) / 2); // le liseré
             }
         }
 

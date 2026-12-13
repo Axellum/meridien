@@ -944,6 +944,8 @@ cl::Trame trame_ciel(ImageCiel quoi, const cl::Axe *axe, int colonne_0, int larg
         t.epaisseur_courbe_16 =
             std::max(16, static_cast<int>(std::lround(rj.trait_soleil * static_cast<float>(k) * 16.0F / 1000.0F)));
         t.etoiles_par_heure = 1;
+        t.rayon_lune_10 = 55; // la Lune : son disque plus petit dans les jours (la carte : 5,5 ; 7 dans les heures)
+        t.epaisseur_lune_16 = 23;
         t.lissage_nappes = 3; // une heure fait 6 pixels : les nappes lissées sur trois heures (esquisse : « lisse: 3 »)
         for (int n = 0; n < cl::NB_ETAGES; ++n) {
             t.centre_nappe[n] = ub(rj.nappe_centre[n] - rj.ciel);
@@ -977,8 +979,10 @@ cf::Supplement supplement_ciel(const EtatB &e, ImageCiel quoi, const cl::Axe &) 
         // Le passé d'aujourd'hui, éteint : au quart d'heure (l'image ne change pas à chaque minute).
         const std::int64_t m = g.e.maintenant_s;
         s.passe_avant_s = m > 0 ? m - m % 900 : 0;
+        s.rideau_plein = g.e.pluie_ciel == ciel_choix::Pluie::Voile ? ub(rj.barre) : 0;
     } else {
         s.voile_haut = ub(fu::RANGS_CIEL_HEURES.nappe_centre[2]);
+        s.rideau_plein = g.e.pluie_ciel == ciel_choix::Pluie::Voile ? ub(fu::RANGS_CIEL_HEURES.barre) : 0;
     }
     return s;
 }
@@ -1004,6 +1008,7 @@ std::uint32_t cle_ciel_repos(const EtatB &e, ImageCiel quoi, const cl::Axe &axe,
     }
     c.u(sol_sous(quoi != CIEL_JOURS));
     c.i(s.passe_avant_s);
+    c.i(s.rideau_plein);
     return c.h | 1U;
 }
 
@@ -1084,6 +1089,8 @@ fu::AxeCiel axe_frise(const EtatB &e, gl::Frise f) {
     // Les jours : pas de signe sous le nuage dans le passé d'aujourd'hui, éteint au quart d'heure comme son ciel (supplement_ciel).
     const std::int64_t m = g.e.maintenant_s;
     a.signes_depuis_s = jours && m > 0 ? m - m % 900 : 0;
+    a.pluie = g.e.pluie_ciel;
+    a.vent = g.e.vent_ciel;
     return a;
 }
 
@@ -1124,6 +1131,7 @@ void poser_geometrie(EtatB &e, gl::Frise f) {
         e.premiere_j = w.premiere;
         e.geo_j = fu::geometrie_jours({d.jours.x, d.jours.y, d.jours.w, d.jours.h}, e.jours + w.premiere, n,
                                       rangs_jours(), d.k_pm, w, &e.serie_j, &e.trace_j);
+        e.geo_j.par_jour = true; // le plus haut et le plus bas de chaque jour (ADR-0041)
     } else {
         e.premiere_h = w.premiere;
         e.geo_h = fu::geometrie_heures({d.frise.x, d.frise.y, d.frise.w, d.frise.h}, e.heures + w.premiere, n,
@@ -1349,6 +1357,8 @@ void preparer_b(std::uint32_t *neuf) {
         e.u(m.connue);
         e.u(m.perimee);
         e.u(g.cle_disposition);
+        e.u(static_cast<std::uint32_t>(g.e.pluie_ciel)); // la pluie et le vent du ciel (13/12/2026)
+        e.u(static_cast<std::uint32_t>(g.e.vent_ciel));
     };
     const auto rangee = [&](Empreinte &e) {
         e.u(static_cast<std::uint32_t>(g.mode.raison));
@@ -1502,6 +1512,7 @@ void preparer_b(std::uint32_t *neuf) {
                 e.u(c.ensoleillement_min);
                 e.u(c.vent_dix_kmh);
                 e.u(c.direction_deg);
+                e.u(c.rafales_dix_kmh);
             }
         }
         neuf[Z_SEMAINE] = e.h;
@@ -2289,9 +2300,25 @@ void dessiner_soleil(const Ctx &c) {
         // La part éclairée, dessinée ligne par ligne (la police n'a pas la lune, les images de lune sont trop grandes ici).
         const bool croissante = pl.indice >= 1 && pl.indice <= 3;
         const bool sud = g.e.position_connue && g.e.latitude_deg < 0;
-        fu::lune_directe(c.pc, lx, ly, r, pl.eclairement_pct * 10, croissante != sud, p.lune, t.creux);
+        int eclairee_pm = pl.eclairement_pct * 10;
+        bool a_droite = croissante != sud;
+        // Les passages de la Lune de Vigie (13/12/2026), quand ils sont là : celui dont la culmination est la plus proche dit sa part
+        // éclairée et son côté vu du lieu (le limbe : à droite de 0 à 180°), plus justes que la phase moyenne.
+        const visuel::Previsions *pv = g.e.previsions;
+        int proche = -1;
+        for (int i = 0; pv != nullptr && i < pv->nb_lune && i < visuel::PREV_LUNE_MAX; ++i) {
+            if (proche < 0 || std::llabs(pv->lune[i].culmination_s - g.e.maintenant_s) <
+                                  std::llabs(pv->lune[proche].culmination_s - g.e.maintenant_s)) {
+                proche = i;
+            }
+        }
+        if (proche >= 0 && std::llabs(pv->lune[proche].culmination_s - g.e.maintenant_s) < 86400) {
+            eclairee_pm = pv->lune[proche].eclairee_pm;
+            a_droite = pv->lune[proche].limbe_deg > 0 && pv->lune[proche].limbe_deg < 180;
+        }
+        fu::lune_directe(c.pc, lx, ly, r, eclairee_pm, a_droite, p.lune, t.creux);
         dz::anneau(c.pc, lx, ly, r, std::max(1, ub(1.2F)), t.texte_4); // le bord : la nouvelle lune reste visible
-        std::snprintf(s, sizeof s, "%d %%", pl.eclairement_pct);
+        std::snprintf(s, sizeof s, "%d %%", (eclairee_pm + 5) / 10);
         texte_centre(c.pc, g.petit, s, lx, ly + ub(36), lw, t.texte_2);
     }
 }
@@ -2355,7 +2382,9 @@ void dessiner_pluie(const Ctx &c) {
     heure_phrase(etiquette[0], sizeof etiquette[0], g.e.maintenant_s);
     fu::PolicesFrise f = polices_frise();
     f.petit = &g.petit;
-    fu::dessiner_heures(c.pc, geo, &m, accent, etiquette, r, g.b.k_pm, t, palette(), f);
+    fu::dessiner_heures(c.pc, geo, &m, accent, etiquette, r, g.b.k_pm, t, palette(), f, fu::Parties::Tout,
+                        g.e.vent_ciel == ciel_choix::Vent::Pastilles ? fu::VentMaintenant::Pastille
+                                                                     : fu::VentMaintenant::Bande);
     if (!phrase) {
         return;
     }
@@ -2398,8 +2427,8 @@ void dessiner_heures_parties(const dz::Pinceau &pc, const EtatB &e, const fu::Ge
     }
     if (parties != fu::Parties::Echelle) {
         fu::dessiner_ciel_heures(pc, geo, k, axe_frise(e, gl::Frise::Heures), e.heures + k, e.nouveau_jour + k,
-                                 e.etiquette + k, e.nom_jour_h + k, fu::RANGS_CIEL_HEURES, g.b.k_pm, en_francais(),
-                                 fuseau(), theme_meteo(), palette(), fh);
+                                 e.etiquette + k, e.nom_jour_h + k, fu::RANGS_CIEL_HEURES, g.b.k_pm, theme_meteo(),
+                                 palette(), fh);
     }
 }
 
@@ -2601,6 +2630,7 @@ std::uint32_t cle_bande(const EtatB &e, gl::Frise f) {
             c.i(j.soleil_pm);
             c.i(j.vent_dix_kmh);
             c.i(j.direction_deg);
+            c.i(j.rafales_dix_kmh);
             c.u(j.nuages_connus);
             for (const auto &segment : j.nuages_pct) {
                 for (const int v : segment) {
@@ -2835,6 +2865,7 @@ void dessiner_tranche(EtatB &e, gl::Frise f, const BandeCalque &bc, const ca::Tr
         // Mode A : les étiquettes de la courbe unique restent dans la bande entière, pas dans la frise (la même d'une tranche à l'autre).
         e.geo_travail_j.etiquettes_x_min = r.x;
         e.geo_travail_j.etiquettes_x_max = r.x + r.w;
+        e.geo_travail_j.par_jour = true;
         fu::formes_ciel_jours(fs, e.geo_travail_j, p.premiere, axe_frise(e, gl::Frise::Jours),
                               e.aujourdhui && p.premiere == 0, fu::RANGS_CIEL_JOURS, d.k_pm, theme_meteo(), palette());
     } else {

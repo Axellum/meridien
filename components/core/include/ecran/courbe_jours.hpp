@@ -102,6 +102,8 @@ constexpr int colonnes_traversees(const Heure *h, int n, const std::int64_t *deb
 struct Tournant {
     int indice = 0;      // rang dans les heures
     bool sommet = false; // un sommet (étiquette au-dessus de la courbe) ou un creux (au-dessous)
+    int colonne =
+        -1; // le plus haut ou le plus bas d'un jour (`extremes_par_jour`) : sa colonne ; -1 pour un point tournant
 };
 
 // Les points tournants de la courbe (zigzag) : un extrême n'est gardé que quand la courbe s'en éloigne ensuite d'au moins
@@ -283,6 +285,9 @@ struct Serie {
     int n_nuits[frises::COLONNES_JOURS_MAX] = {};
     Tournant tournant[TOURNANTS_MAX];
     int n_tournants = 0;
+    Tournant
+        par_jour[2 * frises::COLONNES_JOURS_MAX]; // le plus haut et le plus bas de chaque colonne (`extremes_par_jour`)
+    int n_par_jour = 0;
 };
 
 // Le plus bas et le plus haut de la courbe dans la colonne `j` (°C × 10) ; INCONNU_DIX aux deux sans aucune heure (`preparer` les
@@ -305,6 +310,40 @@ constexpr Echelle extremes_de_colonne(const Serie &s, int j) noexcept {
     return e;
 }
 
+// Le plus haut et le plus bas de chaque colonne que la courbe traverse, à leur heure (la première qui l'atteint), dans l'ordre des
+// colonnes, le plus haut d'abord : les mêmes deux étiquettes chaque jour, au lieu des sommets et des creux (trois un jour, aucune
+// le lendemain). Choix d'Axel du 13/12/2026 sur la carte Vigie de Home Assistant (vigie-api#285, son ciel dessiné), repris sur
+// le ciel des frises de l'accueil B (ADR-0041). Une colonne d'une seule heure n'a qu'une étiquette ; une colonne sans heure, aucune.
+// Rend leur nombre (au plus `n_max`).
+constexpr int extremes_par_jour(const Serie &s, Tournant *sortie, int n_max) noexcept {
+    if (sortie == nullptr || n_max <= 0) {
+        return 0;
+    }
+    int k = 0;
+    for (int j = 0; j < s.n_courbe && j < s.n_colonnes; ++j) {
+        int haut = -1;
+        int bas = -1;
+        for (int i = 0; i < s.n_heures; ++i) {
+            const Heure &h = s.heures[i];
+            if (h.instant_s < s.debut[j] || h.instant_s >= s.debut[j + 1]) {
+                continue;
+            }
+            haut = haut < 0 || h.temp_dix > s.heures[haut].temp_dix ? i : haut;
+            bas = bas < 0 || h.temp_dix < s.heures[bas].temp_dix ? i : bas;
+        }
+        if (haut < 0) {
+            continue;
+        }
+        if (k < n_max) {
+            sortie[k++] = Tournant{haut, true, j};
+        }
+        if (bas != haut && k < n_max) {
+            sortie[k++] = Tournant{bas, false, j};
+        }
+    }
+    return k;
+}
+
 // Prépare `s` pour les `n` colonnes `c` (frises::colonnes_jours, rangées par jour). La dernière finit au minuit du jour suivant de
 // `p` ; sans lui, 24 heures après son début. La courbe part de l'heure en cours (`maintenant_s` ; 0, sans heure sûre : du début de
 // la première colonne) et s'arrête à la fin de la dernière colonne qu'elle traverse entière. Les nuits au lieu (degrés × 100 000),
@@ -314,6 +353,7 @@ constexpr void preparer(Serie &s, const visuel::Previsions *p, const frises::Col
                         std::int32_t longitude_e5) noexcept {
     s.n_heures = 0;
     s.n_tournants = 0;
+    s.n_par_jour = 0;
     s.n_colonnes = 0;
     s.n_courbe = 0;
     for (int &k : s.n_nuits) {
@@ -353,6 +393,7 @@ constexpr void preparer(Serie &s, const visuel::Previsions *p, const frises::Col
     s.n_heures = k;
     s.n_courbe = traversees;
     s.n_tournants = tournants(s.heures, s.n_heures, SEUIL_TOURNANT_DIX, s.tournant, TOURNANTS_MAX);
+    s.n_par_jour = extremes_par_jour(s, s.par_jour, 2 * frises::COLONNES_JOURS_MAX);
     for (int j = 0; j < s.n_courbe; ++j) {
         s.extremes[j] = extremes_de_colonne(s, j);
     }

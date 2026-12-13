@@ -106,4 +106,15 @@ MUTATIONS_CIEL_FRISES = [
      "la nuit, les nappes des frises restent blanches"),
     (TR, "for (int j = i - lissage / 2; j <= i + lissage / 2; ++j) {", "for (int j = i; j <= i; ++j) {", T,
      "le_lissage_des_nappes", "les nappes de la frise des jours ne sont plus lissées"),
+    # La pluie en voile et le vent en bande (ADR-0041, la carte Vigie de Home Assistant).
+    (C, "if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {", "if (false) {", T,
+     "le_vent_prend_la_teinte_de_sa_force", "la teinte de la bande du vent oublie sa rafale"),
+    (C, "rafales_dix_kmh >= vent_dix_kmh + 50;", "rafales_dix_kmh > vent_dix_kmh;", T, "le_vent_prend_la_teinte_de_sa_force",
+     "la rafale se dit dès qu'elle dépasse la vitesse, même d'un dixième de km/h"),
+    (C, "return h < mini ? mini : h;", "return h;", T, "le_voile_de_la_pluie_suit_ses_blocs",
+     "une petite pluie visible fait un voile de moins de 3 pixels"),
+    (C, "while (detail::mouille(f, b0 - 1) && detail::touche_precedent(f, b0)) {", "while (false) {", T,
+     "le_voile_de_la_pluie_suit_ses_blocs", "le voile ne remonte plus au début de sa suite : il retombe à zéro entre deux heures de pluie"),
+    (C, "ciel72::detail::rvb(pal.pluie_ciel[visuel::indice_radar(a.cent)]),", "ciel72::detail::rvb(pal.pluie_ciel[0]),", T,
+     "le_voile_de_la_pluie_suit_ses_blocs", "le voile prend la couleur de la plus faible pluie, quelle que soit la sienne"),
 ]

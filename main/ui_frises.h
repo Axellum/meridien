@@ -17,6 +17,7 @@
 
 #include "ecran/accueil.hpp"
 #include "ecran/accueil_frises.hpp"
+#include "ecran/ciel_choix.hpp"
 #include "ecran/ciel_frises.hpp"
 #include "ecran/courbe_jours.hpp"
 #include "ecran/frises_glisse.hpp"
@@ -258,10 +259,30 @@ GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const R
 // pixel parce que ce qui dépend de l'échelle ne croise rien d'autre que les formes du fond.
 enum class Parties : std::uint8_t { Tout, SansEchelle, Echelle };
 
+// Le vent de la case de maintenant (l'accueil B, 13/12/2026) : le texte d'avant, ou la bande ou la pastille des frises du ciel.
+enum class VentMaintenant : std::uint8_t { Texte, Bande, Pastille };
+
 // `etiquette[i]` : « 11h » ou le nom du jour.
 void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
                      const char (*etiquette)[16], const RangsHeures &r, int k_pm, const visuel::ThemePrincipal &t,
-                     const PaletteFrises &p, const PolicesFrise &f, Parties parties = Parties::Tout);
+                     const PaletteFrises &p, const PolicesFrise &f, Parties parties = Parties::Tout,
+                     VentMaintenant vent_maintenant = VentMaintenant::Texte);
+
+// Le vent d'une case sous le ciel (13/12/2026, la carte Vigie de Home Assistant : `windBand`, `windPills`). En bande
+// (`pastille` faux) : un rectangle arrondi teinté par la force du vent (ciel_frises::teinte_vent), et dessus, en blanc, d'où il vient,
+// sa vitesse sur la ligne de base `base` et, 5 km/h au moins au-dessus d'elle, sa rafale (« –21 » ; « raf. 21 » dans la case de
+// maintenant). En pastille : une pastille de verre, les mêmes textes en gris, la rafale à sa couleur quand elle est forte. `unite` :
+// « km/h » après la vitesse (la case de maintenant, les jours), effacé s'il ne tient pas. Rien sans vitesse connue.
+struct VentCase {
+    int vent_dix_kmh = visuel::INCONNU_DIX;
+    int rafales_dix_kmh = visuel::INCONNU_DIX;
+    int direction_deg = -1;
+    bool unite = false;
+    bool maintenant = false;
+    bool pastille = false;
+};
+void vent_en_bande(const dz::Pinceau &pc, int x, int w, int base, const VentCase &v, int k_pm,
+                   const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f);
 
 // La courbe unique des jours posée pour une géométrie (ADR-0036) : ses points à l'écran (un par heure de la série), la courbe, la
 // place et le texte de ses étiquettes. À l'appelant, en PSRAM (≈ 10 Ko) : une par géométrie qui dessine la courbe (la frise, une
@@ -291,6 +312,9 @@ struct GeoJours {
     TraceJours *trace = nullptr;
     int premiere = 0;
     int etiquettes_x_min = 0, etiquettes_x_max = 0;
+    // Les étiquettes de la courbe unique : le plus haut et le plus bas de chaque jour, chacun dans sa colonne (le ciel de l'accueil B,
+    // ADR-0041), au lieu des sommets et des creux (la page « 14 jours »).
+    bool par_jour = false;
 };
 
 // La première colonne est aujourd'hui : le jour local (au fuseau) qui contient `maintenant_s`. Faux sans heure sûre (0).
@@ -340,7 +364,6 @@ struct RangsCielHeures {
     float nappe_ep[3] = {11, 15, 21};
     float barre = 14;    // la plus haute barre de pluie
     float nom_jour = 15; // le nom du jour, à droite du pointillé de minuit (ligne de base)
-    float lever = 85;    // l'heure du lever et du coucher, à côté de leur point sur l'horizon
     // La courbe du soleil et la lumière dessous (ADR-0040) : longue et basse (une colonne par heure), son sommet passe derrière la
     // nappe basse.
     float soleil_h = 34, trait_soleil = 2.4F;
@@ -384,6 +407,10 @@ struct AxeCiel {
     // Aucun signe sous le nuage avant cet instant (0 : partout) : le passé du jour est éteint dans l'image du ciel, et un signe posé
     // par-dessus y serait en pleine couleur.
     std::int64_t signes_depuis_s = 0;
+    // La pluie et le vent du ciel (13/12/2026) : le voile est dans l'image du ciel (ciel_frises::Supplement), les barres n'y sont
+    // alors pas posées.
+    ciel_choix::Pluie pluie = ciel_choix::Pluie::Voile;
+    ciel_choix::Vent vent = ciel_choix::Vent::Bande;
 };
 
 // Les formes posées sur le ciel de la frise des heures, pour les colonnes [premiere, premiere + g.n) de la bande (aux bords de `g`) : les
@@ -392,13 +419,12 @@ struct AxeCiel {
 void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeCiel &a, const bool *nouveau_jour,
                         const RangsCielHeures &r, int k_pm, const visuel::ThemePrincipal &t);
 // Le dessin de la frise des heures sur son ciel, sans l'échelle des températures : ce qui tombe sous le nuage (ADR-0037, brique
-// ui_sous_nuage), le vent et ses rafales, l'heure, le nom du jour après minuit (`nom_jour`), l'heure du lever et du coucher. `c`,
+// ui_sous_nuage), le vent et ses rafales, l'heure, le nom du jour après minuit (`nom_jour`) ; le lever et le coucher n'ont que leur point. `c`,
 // `nouveau_jour`, `etiquette`, `nom_jour` : indexés comme les colonnes de `g`.
 void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
                           const ColonneHeure *c, const bool *nouveau_jour, const char (*etiquette)[16],
-                          const char (*nom_jour)[16], const RangsCielHeures &r, int k_pm, bool francais,
-                          const heure::Fuseau &fuseau, const visuel::ThemePrincipal &t, const PaletteFrises &p,
-                          const PolicesFrise &f);
+                          const char (*nom_jour)[16], const RangsCielHeures &r, int k_pm,
+                          const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f);
 // Les formes de la frise des jours : l'en-tête de chaque jour (une case, aujourd'hui à l'accent), le pointillé entre les jours, les
 // barres de pluie sur l'horizon, le cadre d'aujourd'hui. `premier_aujourdhui` : la colonne 0 de `g` est aujourd'hui.
 void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, bool premier_aujourdhui,

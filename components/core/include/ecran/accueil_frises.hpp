@@ -350,6 +350,7 @@ struct ColonneJour {
     int soleil_pm = INCONNU;
     int vent_dix_kmh = INCONNU_DIX;
     int direction_deg = INCONNU;
+    int rafales_dix_kmh = INCONNU_DIX; // la plus forte rafale du jour (`daily[].gust_max`, 13/12/2026)
     bool nuages_connus = false;
     int nuages_pct[SEGMENTS_NUAGES_JOUR][3] = {};
     bool lumiere_connue = false;
@@ -506,6 +507,7 @@ constexpr int colonnes_jours(const visuel::Previsions *p, const visuel::VueMeteo
             c.soleil_pm = soleil_du_jour(j.ensoleillement_min, duree_jour_min, j.code);
             c.vent_dix_kmh = j.vent_max_dix_kmh;
             c.direction_deg = j.direction_deg;
+            c.rafales_dix_kmh = j.rafales_max_dix_kmh;
             // Les séries d'une heure : nuages par tranches de 3 h (moyenne des heures connues), lumière de 5 h à 21 h, pluie.
             for (int s = 0; s < SEGMENTS_NUAGES_JOUR; ++s) {
                 for (int e = 0; e < 3; ++e) {

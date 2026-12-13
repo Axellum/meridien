@@ -16,6 +16,7 @@
 #include <cstdint>
 
 #include "ecran/accueil_pilote.hpp"
+#include "ecran/ciel_choix.hpp"
 #include "ecran/climat_normales.hpp"
 #include "ecran/heure_fr.hpp"
 #include "ecran/vigie_bandeau.hpp"
@@ -61,6 +62,10 @@ struct EntreesPrincipal {
     // rempli dans la tâche LVGL juste avant cet appel ; il reste valable et inchangé jusqu'à l'appel suivant, l'écran peut donc
     // garder le pointeur pour ses dessins. Ajouté en fin de structure.
     const visuel::Previsions *previsions;
+    // Le ciel dessiné de l'accueil B (13/12/2026) : comment il montre la pluie et le vent. Valeurs par défaut : le voile bleu, la bande
+    // teintée. Ajouté en fin de structure.
+    ciel_choix::Pluie pluie_ciel;
+    ciel_choix::Vent vent_ciel;
 };
 
 // Données du jeu d'icônes et de la police : octets embarqués, qui doivent vivre aussi longtemps que l'écran.
