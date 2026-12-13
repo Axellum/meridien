@@ -44,14 +44,17 @@ inline constexpr int REF_COURT = 600;
 inline constexpr int RANGEE_PASTILLES = 34; // unités ajoutées à la carte du moment en paysage
 inline constexpr int PAS_RANGEE = 32;       // une rangée de plus : 26 unités de pastille et 6 d'écart
 inline constexpr int MAX_RANGEES = 2;
-// Largeur visée d'une colonne d'heure, en unités : six heures à la 7B (choix d'Axel du 10/12/2026, frises sans icône, ADR-0039 ; elle
-// en montrait dix de 52 unités).
-inline constexpr int COLONNE_HEURE = 91;
-// La colonne « maintenant » (la première heure, de maintenant à + 1 h, avec la pluie par 5 min) : 128 unités de cadre, puis un écart de
-// 3 unités jusqu'à la frise, DANS la zone de la colonne pour que la courbe des températures y passe sans trou (choix d'Axel du
-// 10/12/2026, esquisse P2 ; elle faisait 156 unités et se tenait à part, 6 unités avant la frise).
-inline constexpr int COLONNE_MAINTENANT = 128;
-inline constexpr int ECART_MAINTENANT = 3;
+// Les frises en cases (choix d'Axel du 13/12/2026, « A · 6 h, 5 jours » : les cases de la carte Vigie de Home Assistant, ADR-0042).
+// Largeur visée d'une colonne d'heure, en unités : à la 7B, huit colonnes de 86 unités, dont deux pour la case « maintenant » et six
+// heures (91 unités et une colonne « maintenant » de 128 avant).
+inline constexpr int COLONNE_HEURE = 84;
+// La case « maintenant » (de maintenant à + 1 h, avec la pluie par 5 min) : deux colonnes, comme la carte.
+inline constexpr int COLONNES_MAINTENANT = 2;
+// Les hauteurs : 276 unités d'heures ; un écart de 8, la légende de la pluie sur 18, puis les jours jusqu'en bas (274 unités à la 7B :
+// les deux frises à peu près aussi hautes ; 200 et 368 avant).
+inline constexpr int HAUTEUR_HEURES = 276;
+inline constexpr int ECART_LEGENDE = 8;
+inline constexpr int HAUTEUR_LEGENDE = 18;
 inline constexpr int NB_JOURS = 5; // cinq jours visibles, plus larges ; les autres (14 au plus) au glissé (ADR-0039)
 
 enum Tuile : int { T_VENT, T_PRESSION, T_HUMIDITE, T_NUAGES, T_NOMBRE };
@@ -69,11 +72,12 @@ struct Disposition {
     Rect tuiles[T_NOMBRE];
     Rect bloc_tuiles; // les quatre tuiles ensemble : la grande carte d'une alerte orange ou rouge s'y pose
     Rect soleil;
-    Rect heures; // la carte de la frise des heures
+    Rect heures; // les heures : la case « maintenant » et la frise
     Rect
-        colonne; // la colonne « maintenant » (la première heure et sa pluie) et l'écart qui la sépare de la frise, qu'elle touche
-    Rect frise; // les colonnes d'heures, à droite de la colonne « maintenant »
+        colonne; // les COLONNES_MAINTENANT colonnes de la case « maintenant » (la première heure et sa pluie), qui touchent la frise
+    Rect frise; // les colonnes d'heures, à droite de la case « maintenant »
     int n_heures = 0;
+    Rect legende; // la légende de la pluie, au-dessus des jours
     Rect jours;
     int n_jours = NB_JOURS;
 };
@@ -107,6 +111,24 @@ constexpr Rect reunion(const Rect &a, const Rect &b) noexcept {
 constexpr int colonnes(std::int64_t largeur_milli) noexcept {
     const std::int64_t n = (largeur_milli + u(COLONNE_HEURE) / 2) / u(COLONNE_HEURE);
     return n < 1 ? 1 : static_cast<int>(n);
+}
+
+// Les heures, la légende de la pluie et les jours, de `x0` à `x1` (millièmes d'unité), à partir de `haut` (unités) jusqu'à `bas`
+// (millièmes) : les heures sur HAUTEUR_HEURES unités, en colonnes d'environ COLONNE_HEURE unités, dont COLONNES_MAINTENANT pour la
+// case « maintenant » et une heure au moins pour la frise ; la légende sous un écart ; les jours jusqu'en bas.
+constexpr void heures_et_jours(Disposition &d, std::int64_t x0, std::int64_t x1, int haut, std::int64_t bas,
+                               int k) noexcept {
+    const int bas_heures = haut + HAUTEUR_HEURES;
+    const int haut_jours = bas_heures + ECART_LEGENDE + HAUTEUR_LEGENDE;
+    d.heures = bords(x0, u(haut), x1, u(bas_heures), k);
+    const int c = colonnes(x1 - x0);
+    const int n = c > COLONNES_MAINTENANT ? c : COLONNES_MAINTENANT + 1;
+    const std::int64_t xm = x0 + (x1 - x0) * COLONNES_MAINTENANT / n;
+    d.colonne = bords(x0, u(haut), xm, u(bas_heures), k);
+    d.frise = bords(xm, u(haut), x1, u(bas_heures), k);
+    d.n_heures = n - COLONNES_MAINTENANT;
+    d.legende = bords(x0, u(bas_heures + ECART_LEGENDE), x1, u(haut_jours), k);
+    d.jours = bords(x0, u(haut_jours), x1, bas, k);
 }
 
 } // namespace detail
@@ -154,13 +176,7 @@ constexpr Disposition disposer(int largeur, int hauteur, int rangees) noexcept {
                 bords(u(12 + c * 154), u(216 + extra + r * 88), u(12 + c * 154 + 146), u(216 + extra + r * 88 + 80), k);
         }
         d.soleil = bords(u(12), u(392 + extra), u(312), B, k);
-        d.heures = bords(u(324), u(12), R, u(212), k);
-        const std::int64_t x0 = u(328 + COLONNE_MAINTENANT + ECART_MAINTENANT);
-        d.colonne = bords(u(328), u(16), x0, u(208), k);
-        const std::int64_t x1 = R - u(4);
-        d.frise = bords(x0, u(16), x1, u(208), k);
-        d.n_heures = detail::colonnes(x1 - x0);
-        d.jours = bords(u(324), u(220), R, B, k);
+        detail::heures_et_jours(d, u(324), R, 12, B, k);
     } else {
         // La deuxième rangée est sous la ligne du lieu : tout ce qui suit descend de `dec` unités, les sept jours rétrécissent.
         const int dec = n > 1 ? (n - 1) * PAS_RANGEE : 0;
@@ -178,13 +194,7 @@ constexpr Disposition disposer(int largeur, int hauteur, int rangees) noexcept {
             d.tuiles[i] = bords(x, u(160 + dec + r * 80), x + tw, u(160 + dec + r * 80 + 72), k);
         }
         d.soleil = bords(u(12), u(320 + dec), R, u(430 + dec), k);
-        d.heures = bords(u(12), u(438 + dec), R, u(638 + dec), k);
-        const std::int64_t x0 = u(16 + COLONNE_MAINTENANT + ECART_MAINTENANT);
-        d.colonne = bords(u(16), u(442 + dec), x0, u(634 + dec), k);
-        const std::int64_t x1 = R - u(4);
-        d.frise = bords(x0, u(442 + dec), x1, u(634 + dec), k);
-        d.n_heures = detail::colonnes(x1 - x0);
-        d.jours = bords(u(12), u(646 + dec), R, B, k);
+        detail::heures_et_jours(d, u(12), R, 438 + dec, B, k);
     }
     d.bloc_tuiles = detail::reunion(d.tuiles[T_VENT], d.tuiles[T_NUAGES]);
     return d;

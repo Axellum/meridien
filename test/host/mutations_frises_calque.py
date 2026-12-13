@@ -48,4 +48,11 @@ MUTATIONS_FRISES_CALQUE = [
      T, "les_coins_du_ciel", "le bord de l'arc est décalé d'un demi-pixel vers l'intérieur"),
     (C, "rayon = 2 * rayon > r.w ? r.w / 2 : rayon;", "", T, "les_coins_du_ciel",
      "un rayon plus large que le rectangle n'est plus borné"),
+    # Les cases (ADR-0042).
+    (C, "const int x0 = glisse::bord(b, i) + marge;", "const int x0 = glisse::bord(b, i);", T, "les_cases_et_leurs_ecarts",
+     "la case touche le bord gauche de sa colonne : plus d'écart entre deux cases"),
+    (C, "const Rect c = {x0, 0, glisse::bord(b, i + 1) - marge - x0, h};", "const Rect c = {x0, 0, glisse::bord(b, i + 1) - x0, h};", T,
+     "les_cases_et_leurs_ecarts", "la case touche le bord droit de sa colonne"),
+    (C, "return couverture(x, y, c, rayon, rayon);", "return couverture(x, y, c, rayon, 0);", T, "les_cases_et_leurs_ecarts",
+     "les coins du bas des cases restent droits"),
 ]

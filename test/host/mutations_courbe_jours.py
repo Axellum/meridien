@@ -81,8 +81,10 @@ MUTATIONS_COURBE_JOURS = [
      "sans lieu, des nuits sont posées pour 0° N, 0° E"),
     (C, "soleil::lever_coucher_e5(s.debut[j], latitude_e5", "soleil::lever_coucher_e5(s.debut[0], latitude_e5",
      T, "les_nuits_de_chaque_colonne_sont_celles_du_lieu", "chaque jour prend le lever et le coucher du premier"),
-    (C, "if (h.instant_s < s.debut[j] || h.instant_s >= s.debut[j + 1]) {",
-     "if (h.instant_s < s.debut[j] || h.instant_s > s.debut[j + 1]) {",
+    (C, "bool vu = false;\n    for (int i = 0; i < s.n_heures; ++i) {\n        const Heure &h = s.heures[i];\n"
+        "        if (h.instant_s < s.debut[j] || h.instant_s >= s.debut[j + 1]) {",
+     "bool vu = false;\n    for (int i = 0; i < s.n_heures; ++i) {\n        const Heure &h = s.heures[i];\n"
+        "        if (h.instant_s < s.debut[j] || h.instant_s > s.debut[j + 1]) {",
      T, "les_extremes_d_une_colonne_sont_ceux_de_ses_heures", "le minuit suivant compte dans les extrêmes de la colonne"),
     (C, "e.lo_dix = !vu || h.temp_dix < e.lo_dix ? h.temp_dix : e.lo_dix;",
      "e.lo_dix = !vu || h.temp_dix > e.lo_dix ? h.temp_dix : e.lo_dix;",

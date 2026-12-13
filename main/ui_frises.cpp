@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "ecran/entete_soleil.hpp"
 #include "ecran/i18n.hpp"
 #include "ecran/visuel_ciel72.hpp"
 #include "ecran/visuel_dates.hpp"
@@ -565,7 +566,8 @@ GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const R
 
 void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
                      const char (*etiquette)[16], const RangsHeures &r, int k_pm, const visuel::ThemePrincipal &t,
-                     const PaletteFrises &p, const PolicesFrise &f, Parties parties, VentMaintenant vent_maintenant) {
+                     const PaletteFrises &p, const PolicesFrise &f, Parties parties, VentMaintenant vent_maintenant,
+                     bool au_dixieme) {
     const int y = g.b.y;
     const bool echelle = parties != Parties::SansEchelle; // la courbe et les températures
     const bool reste = parties != Parties::Echelle;       // icônes, vent, heures
@@ -582,7 +584,13 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
                           y + u(r.ico, k_pm) - cote / 2, t);
         }
         if (echelle && g.y_temp[i] != INCONNUE) {
-            std::snprintf(s, sizeof s, "%d\xC2\xB0", visuel::arrondi_dix(c[i].temp_dix));
+            if (au_dixieme) { // la case « maintenant » : « 14,4° » (la carte)
+                const int a = c[i].temp_dix < 0 ? -c[i].temp_dix : c[i].temp_dix;
+                std::snprintf(s, sizeof s, "%s%d%c%d\xC2\xB0", c[i].temp_dix < 0 ? "-" : "", a / 10,
+                              i18n::langue_courante() == i18n::Langue::En ? '.' : ',', a % 10);
+            } else {
+                std::snprintf(s, sizeof s, "%d\xC2\xB0", visuel::arrondi_dix(c[i].temp_dix));
+            }
             texte_centre(pc, *f.temp, s, cx, g.y_temp[i] - u(9, k_pm), cw + u(8, k_pm),
                          visuel::couleur_temperature(c[i].temp_dix, t.rampe));
         }
@@ -1429,26 +1437,57 @@ void texte_halo(const dz::Pinceau &pc, const dz::Police &p, const char *s, int x
     dz::texte(pc, p, s, x, y, w, align, rgb);
 }
 
+void verre_des_cases(Formes &fs, const int *bord, int n, float y, float h, float marge, float rayon,
+                     const frises::Teinte &verre) {
+    for (int i = 0; i < n; ++i) {
+        const float x = static_cast<float>(bord[i]) + marge;
+        const float w = static_cast<float>(bord[i + 1] - bord[i]) - 2 * marge;
+        if (w > 0 && h > 0) {
+            rect(fs, x, y, w, h, rayon, verre.rgb, verre.opa);
+        }
+    }
+}
+
+void entetes_des_cases(Formes &fs, const int *bord, int n, float y, float h, float marge, float rayon,
+                       const int *soleil_pm) {
+    for (int i = 0; i < n; ++i) {
+        const float x = static_cast<float>(bord[i]) + marge;
+        const float w = static_cast<float>(bord[i + 1] - bord[i]) - 2 * marge;
+        if (w > 0 && h > 0) {
+            rect(fs, x, y, w, h, rayon,
+                 entete_soleil::teinte(entete_soleil::kPalette, soleil_pm != nullptr ? soleil_pm[i] : 0), 255);
+        }
+    }
+}
+
 void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeCiel &a, const bool *nouveau_jour,
-                        const RangsCielHeures &r, int k_pm, const visuel::ThemePrincipal &t) {
+                        const int *soleil_pm, bool verre, const RangsCielHeures &r, int k_pm,
+                        const visuel::ThemePrincipal &t, const PaletteFrises &p) {
+    const float y = static_cast<float>(g.b.y);
+    const float h = static_cast<float>(g.b.h);
+    const float marge = uf(r.marge, k_pm);
+    if (verre) {
+        verre_des_cases(fs, g.bord, g.n, y + uf(r.ciel, k_pm), h - uf(r.ciel, k_pm), marge, uf(r.rayon, k_pm),
+                        p.verre_frise);
+    }
+    // Les en-têtes, dorés par le soleil de leur heure (la carte : `headGlass(hourSun(...))`).
+    entetes_des_cases(fs, g.bord, g.n, y, uf(r.entete, k_pm), marge, uf(r.rayon_entete, k_pm), soleil_pm);
+    // Un nouveau jour : un pointillé blanc (35 %) entre les deux cases, 3 unités sur 3 (la carte : `stroke-dasharray="3 3"`).
+    for (int i = 1; i < g.n; ++i) {
+        if (nouveau_jour[i]) {
+            pointille_v(fs, static_cast<float>(g.bord[i]), y + uf(r.ciel + 4, k_pm), y + h - uf(4, k_pm),
+                        std::max(1.0F, uf(1, k_pm)), uf(3, k_pm), uf(3, k_pm), ciel72::kPalette.blanc, 89);
+        }
+    }
     if (!sur_l_axe(a, premiere, g.n)) {
         return;
     }
     const std::int64_t *inst = a.instants + premiere;
-    const float y = static_cast<float>(g.b.y);
-    const float h = static_cast<float>(g.b.h);
     const float y_hor = y + uf(r.horizon, k_pm);
     const ciel_frises::Frises &f = *a.f;
     pluie_en_formes(fs, g.bord, inst, g.n, a, y_hor, uf(r.barre, k_pm), k_pm);
     // La barre des tranches de la pluie, sous l'horizon (13/12/2026, la carte) : elle remplace les repères des quarts d'heure.
     barre_tranches(fs, g.bord, inst, g.n, f, a.maintenant_s, y_hor, k_pm);
-    // Minuit : un pointillé blanc (35 %), 3 unités sur 4.
-    for (int i = 1; i < g.n; ++i) {
-        if (nouveau_jour[i]) {
-            pointille_v(fs, static_cast<float>(g.bord[i]), y + uf(4, k_pm), y + h - uf(4, k_pm),
-                        std::max(1.0F, uf(1.3F, k_pm)), uf(3, k_pm), uf(4, k_pm), ciel72::kPalette.blanc, 89);
-        }
-    }
     // Le lever et le coucher : un point d'or posé sur l'horizon.
     for (int j = 0; j < f.ciel.nb_jours; ++j) {
         const soleil::LeverCoucher &sc = f.ciel.jours[j].soleil;
@@ -1486,86 +1525,58 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
         v.rafales_dix_kmh = c[i].rafales_dix_kmh;
         v.direction_deg = c[i].direction_deg;
         v.pastille = a.vent == ciel_choix::Vent::Pastilles;
-        vent_en_bande(pc, g.bord[i], cw, y + u(r.vent, k_pm), v, k_pm, t, p, f);
-        texte_centre(pc, *f.petit, etiquette[i], cx, y + u(r.heure, k_pm), cw + u(8, k_pm), t.texte_2);
-        // Après minuit, le nom du jour à droite du pointillé.
-        if (i > 0 && nouveau_jour[i] && nom_jour[i][0] != '\0') {
-            texte_halo(pc, *f.unite, nom_jour[i], g.bord[i] + u(5, k_pm), y + u(r.nom_jour, k_pm), cw,
-                       LV_TEXT_ALIGN_LEFT, p.accent, std::max(1, u(1.4F, k_pm)));
-        }
+        const int marge = u(r.marge, k_pm);
+        vent_en_bande(pc, g.bord[i] + marge, cw - 2 * marge, y + u(r.vent, k_pm), v, k_pm, t, p, f);
+        // Dans l'en-tête : l'heure ; au premier pas d'un jour, son nom à l'accent (la carte).
+        const bool nom = nouveau_jour[i] && nom_jour[i][0] != '\0';
+        texte_centre(pc, *f.petit, nom ? nom_jour[i] : etiquette[i], cx, y + u(r.heure, k_pm), cw - 2 * marge,
+                     nom ? p.accent : t.texte_2);
     }
     // Le lever et le coucher du soleil et de la Lune : leur point seul, sans leur heure, pour une frise moins chargée (Axel, le
     // 13/12/2026, sur la carte Vigie de Home Assistant, vigie-api#285 ; ADR-0041). Les points sont dans `formes_ciel_heures`.
 }
 
-void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, bool premier_aujourdhui,
+void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, const int *soleil_pm, bool verre,
                        const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p) {
     const float y = static_cast<float>(g.b.y);
     const float h = static_cast<float>(g.b.h);
-    for (int i = 0; i < g.n; ++i) {
-        const float x = static_cast<float>(g.bord[i]);
-        const float cw = static_cast<float>(g.bord[i + 1] - g.bord[i]);
-        const bool auj = i == 0 && premier_aujourdhui;
-        // L'en-tête du jour : une case claire (aujourd'hui : à l'accent).
-        rect(fs, x + uf(2, k_pm), y + uf(3, k_pm), cw - uf(4, k_pm), uf(r.ciel - 7, k_pm), uf(9, k_pm),
-             auj ? p.accent : ciel72::kPalette.blanc, auj ? 26 : 15);
+    const float marge = uf(r.marge, k_pm);
+    if (verre) {
+        verre_des_cases(fs, g.bord, g.n, y + uf(r.ciel, k_pm), h - uf(r.ciel, k_pm), marge, uf(r.rayon, k_pm),
+                        p.verre_frise);
     }
-    // Entre deux jours, un pointillé blanc (30 %) dans le ciel.
-    for (int i = 1; i < g.n; ++i) {
-        pointille_v(fs, static_cast<float>(g.bord[i]), y + uf(r.ciel, k_pm), y + h - uf(6, k_pm),
-                    std::max(1.0F, uf(1.2F, k_pm)), uf(3, k_pm), uf(4, k_pm), ciel72::kPalette.blanc, 77);
-    }
+    // Les en-têtes, dorés par les heures de soleil de leur jour (la carte : `headGlass(sunshine / daylight)`) : elles ne sont plus
+    // écrites, la couleur les dit.
+    entetes_des_cases(fs, g.bord, g.n, y, uf(r.entete, k_pm), marge, uf(r.rayon_entete, k_pm), soleil_pm);
     if (sur_l_axe(a, premiere, g.n)) {
         pluie_en_formes(fs, g.bord, a.instants + premiere, g.n, a, y + uf(r.horizon, k_pm), uf(r.barre, k_pm), k_pm);
         points_lune(fs, g.bord, a.instants + premiere, g.n, *a.f, y + uf(r.horizon, k_pm), k_pm);
-    }
-    if (premier_aujourdhui && g.n > 0) {
-        const float x = static_cast<float>(g.bord[0]);
-        const float cw = static_cast<float>(g.bord[1] - g.bord[0]);
-        cadre(fs, x + uf(1, k_pm), y + uf(1, k_pm), cw - uf(2, k_pm), h - uf(2, k_pm), uf(13, k_pm),
-              std::max(1.0F, uf(2, k_pm)), p.accent, 255);
     }
     (void)t;
 }
 
 void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const ColonneJour *c,
-                         bool premier_aujourdhui, const char (*nom)[16], const RangsCielJours &r, int k_pm,
-                         const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f) {
+                         const char (*nom)[16], const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t,
+                         const PaletteFrises &p, const PolicesFrise &f) {
     const int y = g.b.y;
     const int h = g.b.h;
-    char s[24];
     if (sur_l_axe(a, premiere, g.n)) {
         signes_sous_nuage(pc, g.bord, a.instants + premiere, g.n, *a.f, a.signes_depuis_s, zones_signes(r, y, k_pm),
                           k_pm);
     }
+    const int marge = u(r.marge, k_pm);
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
         const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
-        const bool auj = i == 0 && premier_aujourdhui;
-        texte_centre(pc, *f.nom, nom[i], cx, y + u(r.nom, k_pm), cw, auj ? p.accent : t.texte);
-        // Les heures de soleil : un petit soleil et « 7,0 h », du gris à l'or de 0 à 5 heures.
-        if (c[i].ensoleillement_min >= 0) {
-            const int dix = (c[i].ensoleillement_min + 3) / 6; // heures × 10
-            std::snprintf(s, sizeof s, "%d%c%d h", dix / 10, i18n::langue_courante() == i18n::Langue::En ? '.' : ',',
-                          dix % 10);
-            const std::uint32_t teinte = visuel::en_hex(visuel::melanger(
-                visuel::depuis_hex(t.texte_3), visuel::depuis_hex(t.lueur_soleil), std::min(1000, dix * 1000 / 50)));
-            const int w_txt = dz::largeur_texte(*f.petit, s);
-            const int soleil = u(6.5F, k_pm);
-            const int total = 2 * soleil + u(5, k_pm) + w_txt;
-            const int x0 = cx - total / 2;
-            petit_soleil(pc, x0 + soleil, y + u(r.soleil_y, k_pm), soleil, teinte);
-            texte_base(pc, *f.petit, s, x0 + 2 * soleil + u(5, k_pm), y + u(r.soleil_base, k_pm), w_txt + u(4, k_pm),
-                       LV_TEXT_ALIGN_LEFT, teinte);
-        }
-        cumul_jour(pc, c[i], cx, y + h - u(r.cumul_depuis_bas, k_pm), cw, t, f);
+        texte_centre(pc, *f.petit, nom[i], cx, y + u(r.nom, k_pm), cw - 2 * marge, t.texte);
+        cumul_jour(pc, c[i], cx, y + h - u(r.cumul_depuis_bas, k_pm), cw - 2 * marge, t, f);
         VentCase v;
         v.vent_dix_kmh = c[i].vent_dix_kmh;
         v.rafales_dix_kmh = c[i].rafales_dix_kmh;
         v.direction_deg = c[i].direction_deg;
         v.unite = true;
         v.pastille = a.vent == ciel_choix::Vent::Pastilles;
-        vent_en_bande(pc, g.bord[i], cw, y + h - u(r.vent_depuis_bas, k_pm), v, k_pm, t, p, f);
+        vent_en_bande(pc, g.bord[i] + marge, cw - 2 * marge, y + h - u(r.vent_depuis_bas, k_pm), v, k_pm, t, p, f);
     }
 }
 
