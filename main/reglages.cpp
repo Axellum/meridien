@@ -1,6 +1,7 @@
 // Réglages de la page (contrat main/reglages.h) : langue de l'écran, langue de l'assistant, thème, luminosité en NVS (espace
 // « reglages », clé « affichage », un blob de 5 octets écrit d'un seul coup ; le profil de l'accueil, un octet à part sous la clé
-// « profil », validé dans le même commit), et le complément de la ville (région, pays) qui
+// « profil », la pluie et le vent du ciel des frises, un octet chacun sous « pluie_ciel » et « vent_ciel », validés dans le même
+// commit), et le complément de la ville (région, pays) qui
 // s'ajoute à la zone de meteo_zone.h sans en créer une seconde : la zone elle-même (nom, position, fuseau) n'est lue et écrite
 // que par zone_lire / zone_ecrire.
 //
@@ -33,6 +34,10 @@ constexpr const char *kCleAffichage = "affichage";
 // Le profil de l'accueil (ADR-0023) : un octet à part (l'indice de reglages::ProfilAccueil), pour ne pas changer le blob « affichage »
 // de 5 octets déjà en service. Absent ou hors table : Auto, c'est-à-dire PAS d'épinglage.
 constexpr const char *kCleProfil = "profil";
+// La pluie et le vent du ciel des frises (13/12/2026) : un octet chacun (l'indice de ciel_choix::Pluie et ciel_choix::Vent). Absent
+// ou hors table : le voile et la bande.
+constexpr const char *kClePluieCiel = "pluie_ciel";
+constexpr const char *kCleVentCiel = "vent_ciel";
 constexpr const char *kCleZoneExtra = "zone_extra";
 constexpr const char *kCleSource = "source_meteo";
 constexpr std::size_t kSourceOctets = 16; // « meteosuisse » + zéro : les identifiants de la table tiennent largement
@@ -160,6 +165,10 @@ void reglages_demarrer() {
         const esp_err_t err = nvs_get_blob(h, kCleAffichage, &brut, &taille);
         uint8_t profil_brut = 0;
         const esp_err_t err_profil = nvs_get_u8(h, kCleProfil, &profil_brut);
+        uint8_t pluie_brut = 0;
+        const esp_err_t err_pluie = nvs_get_u8(h, kClePluieCiel, &pluie_brut);
+        uint8_t vent_brut = 0;
+        const esp_err_t err_vent = nvs_get_u8(h, kCleVentCiel, &vent_brut);
         nvs_close(h);
         if (err == ESP_OK && taille == sizeof(brut) && brut.version == kVersionAffichage) {
             lu = affichage_depuis_nvs(brut);
@@ -170,6 +179,8 @@ void reglages_demarrer() {
         // Une valeur hors table (NVS abîmée) vaut « Auto » : jamais un profil épinglé par accident.
         lu.profil =
             err_profil == ESP_OK ? reglages::profil_accueil_depuis_indice(profil_brut) : reglages::ProfilAccueil::Auto;
+        lu.pluie_ciel = reglages::pluie_ciel_depuis_indice(err_pluie == ESP_OK ? pluie_brut : 0);
+        lu.vent_ciel = reglages::vent_ciel_depuis_indice(err_vent == ESP_OK ? vent_brut : 0);
     } else if (ouvert != ESP_ERR_NVS_NOT_FOUND) {
         ESP_LOGW(TAG, "NVS « %s » non ouverte (%s) : valeurs par défaut", kEspace, esp_err_to_name(ouvert));
     }
@@ -199,6 +210,11 @@ bool reglages_enregistrer_affichage(const reglages::Affichage &nouveau) {
         ESP_LOGW(TAG, "profil %u refusé (hors table) : rien n'est changé", static_cast<unsigned>(nouveau.profil));
         return false;
     }
+    if (static_cast<unsigned>(nouveau.pluie_ciel) >= reglages::NOMBRE_PLUIES_CIEL ||
+        static_cast<unsigned>(nouveau.vent_ciel) >= reglages::NOMBRE_VENTS_CIEL) {
+        ESP_LOGW(TAG, "pluie ou vent du ciel refusé (hors table) : rien n'est changé");
+        return false;
+    }
     AffichageNvs brut = {};
     brut.version = kVersionAffichage;
     brut.langue_ecran = static_cast<uint8_t>(i18n::indice(nouveau.langue_ecran));
@@ -212,6 +228,12 @@ bool reglages_enregistrer_affichage(const reglages::Affichage &nouveau) {
         if (err == ESP_OK) {
             err = nvs_set_u8(h, kCleProfil,
                              static_cast<uint8_t>(nouveau.profil)); // même validation : un seul commit pour les deux
+        }
+        if (err == ESP_OK) {
+            err = nvs_set_u8(h, kClePluieCiel, static_cast<uint8_t>(nouveau.pluie_ciel));
+        }
+        if (err == ESP_OK) {
+            err = nvs_set_u8(h, kCleVentCiel, static_cast<uint8_t>(nouveau.vent_ciel));
         }
         if (err == ESP_OK) {
             err = nvs_commit(h);

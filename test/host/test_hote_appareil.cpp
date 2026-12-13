@@ -104,6 +104,28 @@ int le_profil_de_l_accueil_passe_par_l_hote() {
     return 0;
 }
 
+// La pluie et le vent du ciel des frises (13/12/2026) passent par l'hôte comme le profil : l'écran de réglages écrit par ici.
+int la_pluie_et_le_vent_du_ciel_passent_par_l_hote() {
+    Banc b;
+    VERIFIER(b.hote.nombre("affichage.pluie_ciel") == 0 && b.hote.nombre("affichage.vent_ciel") == 0);
+    b.hote.definir_nombre("affichage.pluie_ciel", 2);
+    VERIFIER(b.ports.etat_affichage.pluie_ciel == ecran::ciel_choix::Pluie::Colonnes && b.ports.enregistrements == 1);
+    b.hote.definir_nombre("affichage.vent_ciel", 1);
+    VERIFIER(b.ports.etat_affichage.vent_ciel == ecran::ciel_choix::Vent::Pastilles && b.ports.enregistrements == 2);
+    VERIFIER(b.hote.nombre("affichage.pluie_ciel") == 2 && b.hote.nombre("affichage.vent_ciel") == 1);
+    VERIFIER(b.ports.etat_affichage.profil == reglages::ProfilAccueil::Auto); // un seul champ change à la fois
+    // Hors liste : refusé par l'hôte, rien n'est écrit.
+    for (int v : {3, -1, 255}) {
+        b.hote.definir_nombre("affichage.pluie_ciel", v);
+    }
+    for (int v : {2, -1}) {
+        b.hote.definir_nombre("affichage.vent_ciel", v);
+    }
+    VERIFIER(b.ports.etat_affichage.pluie_ciel == ecran::ciel_choix::Pluie::Colonnes &&
+             b.ports.etat_affichage.vent_ciel == ecran::ciel_choix::Vent::Pastilles && b.ports.enregistrements == 2);
+    return 0;
+}
+
 int luminosite_qui_eteindrait_l_ecran_est_refusee() {
     Banc b;
     b.ports.etat_affichage.luminosite = 60;
@@ -830,6 +852,7 @@ int la_liste_de_vigie_se_demande_et_ne_se_copie_qu_une_fois_terminee() {
     X(affichage_passe_par_la_porte_de_la_page_web)                                                                     \
     X(un_seul_champ_change_a_la_fois)                                                                                  \
     X(le_profil_de_l_accueil_passe_par_l_hote)                                                                         \
+    X(la_pluie_et_le_vent_du_ciel_passent_par_l_hote)                                                                  \
     X(luminosite_qui_eteindrait_l_ecran_est_refusee)                                                                   \
     X(choix_hors_liste_ou_inconnu_est_refuse)                                                                          \
     X(ville_affichee_est_celle_de_la_page_web)                                                                         \

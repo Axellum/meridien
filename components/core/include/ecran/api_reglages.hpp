@@ -549,6 +549,8 @@ template <class Hote> class Api {
             e.champ("theme", reglages::code(a.theme));
             e.champ_entier("luminosite", a.luminosite);
             e.champ("profil", reglages::code(a.profil));
+            e.champ("pluie_ciel", reglages::code(a.pluie_ciel));
+            e.champ("vent_ciel", reglages::code(a.vent_ciel));
             for (std::string_view liste : {"langues", "langues_assistant"}) {
                 e.cle(liste);
                 e.ouvrir_tableau();
@@ -569,6 +571,16 @@ template <class Hote> class Api {
             e.ouvrir_tableau();
             for (std::string_view pr : reglages::PROFILS_ACCUEIL)
                 e.chaine(pr);
+            e.fermer_tableau();
+            e.cle("pluies_ciel");
+            e.ouvrir_tableau();
+            for (std::string_view pc : reglages::PLUIES_CIEL)
+                e.chaine(pc);
+            e.fermer_tableau();
+            e.cle("vents_ciel");
+            e.ouvrir_tableau();
+            for (std::string_view vc : reglages::VENTS_CIEL)
+                e.chaine(vc);
             e.fermer_tableau();
             e.fermer_objet();
         });
@@ -594,6 +606,11 @@ template <class Hote> class Api {
             return erreur(t, 422, "luminosite", "La luminosité doit être entre 5 et 100 %.", "luminosite");
         case reglages::ErreurAffichage::Profil:
             return erreur(t, 422, "profil_inconnu", "Ce profil n’existe pas.", "profil");
+        case reglages::ErreurAffichage::PluieCiel:
+            return erreur(t, 422, "pluie_ciel_inconnue", "Cette façon de dessiner la pluie n’existe pas.",
+                          "pluie_ciel");
+        case reglages::ErreurAffichage::VentCiel:
+            return erreur(t, 422, "vent_ciel_inconnu", "Cette façon de dessiner le vent n’existe pas.", "vent_ciel");
         case reglages::ErreurAffichage::Aucune:
             break;
         }

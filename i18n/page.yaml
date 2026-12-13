@@ -119,6 +119,15 @@
 "ecran.profil_aide": "Auto : l’écran choisit seul, selon la pluie et les alertes. Météo : l’écran reste sur la météo (une alerte officielle s’affiche quand même)."
 "profil.auto": "Auto"
 "profil.meteo": "Météo"
+"ecran.pluie_ciel": "Pluie du ciel"
+"ecran.pluie_ciel_aide": "Comment les frises de l’accueil dessinent la pluie : un voile bleu au pied du ciel, un ruban sous le ciel ou des colonnes."
+"ciel.pluie_voile": "Voile"
+"ciel.pluie_ruban": "Ruban"
+"ciel.pluie_colonnes": "Colonnes"
+"ecran.vent_ciel": "Vent du ciel"
+"ecran.vent_ciel_aide": "Comment les frises de l’accueil dessinent le vent : une bande teintée par sa force ou des pastilles."
+"ciel.vent_bande": "Bande"
+"ciel.vent_pastilles": "Pastilles"
 "toast.enregistre": "Enregistré"
 
 # --- Page de réglages : alertes officielles ---

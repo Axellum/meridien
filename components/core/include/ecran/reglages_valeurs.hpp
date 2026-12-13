@@ -16,6 +16,7 @@
 #include <string_view>
 
 #include "ecran/api_json.hpp"
+#include "ecran/ciel_choix.hpp"
 #include "ecran/fuseaux.hpp"
 #include "ecran/i18n.hpp"
 #include "ecran/json_mini.hpp"
@@ -247,6 +248,40 @@ constexpr ProfilAccueil profil_accueil_depuis_indice(int i, ProfilAccueil defaut
     return (i >= 0 && i < static_cast<int>(NOMBRE_PROFILS_ACCUEIL)) ? static_cast<ProfilAccueil>(i) : defaut;
 }
 
+// La pluie et le vent du ciel dessiné des frises de l'accueil B (13/12/2026, les réglages `sky_rain` et `sky_wind` de la carte Vigie
+// de Home Assistant). Les codes sont ceux de l'API ; l'ordre est celui de ciel_choix (les indices enregistrés en NVS), il ne change
+// jamais.
+inline constexpr std::size_t NOMBRE_PLUIES_CIEL = 3;
+inline constexpr std::string_view PLUIES_CIEL[NOMBRE_PLUIES_CIEL] = {"voile", "ruban", "colonnes"};
+inline constexpr std::size_t NOMBRE_VENTS_CIEL = 2;
+inline constexpr std::string_view VENTS_CIEL[NOMBRE_VENTS_CIEL] = {"bande", "pastilles"};
+
+constexpr std::string_view code(ciel_choix::Pluie p) noexcept { return PLUIES_CIEL[static_cast<std::size_t>(p)]; }
+constexpr std::string_view code(ciel_choix::Vent v) noexcept { return VENTS_CIEL[static_cast<std::size_t>(v)]; }
+constexpr std::optional<ciel_choix::Pluie> pluie_ciel_depuis_code(std::string_view c) noexcept {
+    for (std::size_t i = 0; i < NOMBRE_PLUIES_CIEL; ++i) {
+        if (PLUIES_CIEL[i] == c)
+            return static_cast<ciel_choix::Pluie>(i);
+    }
+    return std::nullopt;
+}
+constexpr std::optional<ciel_choix::Vent> vent_ciel_depuis_code(std::string_view c) noexcept {
+    for (std::size_t i = 0; i < NOMBRE_VENTS_CIEL; ++i) {
+        if (VENTS_CIEL[i] == c)
+            return static_cast<ciel_choix::Vent>(i);
+    }
+    return std::nullopt;
+}
+// Indice lu en NVS -> choix ; hors table (une NVS abîmée) : le défaut (le voile, la bande).
+constexpr ciel_choix::Pluie pluie_ciel_depuis_indice(int i) noexcept {
+    return (i >= 0 && i < static_cast<int>(NOMBRE_PLUIES_CIEL)) ? static_cast<ciel_choix::Pluie>(i)
+                                                                : ciel_choix::Pluie::Voile;
+}
+constexpr ciel_choix::Vent vent_ciel_depuis_indice(int i) noexcept {
+    return (i >= 0 && i < static_cast<int>(NOMBRE_VENTS_CIEL)) ? static_cast<ciel_choix::Vent>(i)
+                                                               : ciel_choix::Vent::Bande;
+}
+
 inline constexpr int LUMINOSITE_MIN = 5;
 inline constexpr int LUMINOSITE_MAX = 100;
 // 75 % comme le rétroéclairage du premier démarrage (main.cpp) : moins de courant et de chaleur que 100 %.
@@ -264,14 +299,26 @@ struct Affichage {
     Theme theme = Theme::Auto;
     int luminosite = LUMINOSITE_DEFAUT;
     ProfilAccueil profil = ProfilAccueil::Auto;
+    ciel_choix::Pluie pluie_ciel = ciel_choix::Pluie::Voile;
+    ciel_choix::Vent vent_ciel = ciel_choix::Vent::Bande;
 };
 
 constexpr bool operator==(const Affichage &a, const Affichage &b) noexcept {
     return a.langue_ecran == b.langue_ecran && a.langue_assistant == b.langue_assistant && a.theme == b.theme &&
-           a.luminosite == b.luminosite && a.profil == b.profil;
+           a.luminosite == b.luminosite && a.profil == b.profil && a.pluie_ciel == b.pluie_ciel &&
+           a.vent_ciel == b.vent_ciel;
 }
 
-enum class ErreurAffichage : std::uint8_t { Aucune, LangueEcran, LangueAssistant, Theme, Luminosite, Profil };
+enum class ErreurAffichage : std::uint8_t {
+    Aucune,
+    LangueEcran,
+    LangueAssistant,
+    Theme,
+    Luminosite,
+    Profil,
+    PluieCiel,
+    VentCiel
+};
 
 struct ResultatAffichage {
     ErreurAffichage erreur = ErreurAffichage::Aucune;
@@ -340,6 +387,30 @@ constexpr ResultatAffichage valider_affichage(const json::Valeur &corps, const A
             return r;
         }
         n.profil = *v;
+    }
+    const json::Valeur pc = corps.champ("pluie_ciel");
+    if (pc.existe()) {
+        char t[16] = {};
+        bool tronque = false;
+        pc.copier_texte(t, sizeof t, &tronque);
+        const auto v = pc.genre() == json::Genre::Chaine && !tronque ? pluie_ciel_depuis_code(t) : std::nullopt;
+        if (!v) {
+            r.erreur = ErreurAffichage::PluieCiel;
+            return r;
+        }
+        n.pluie_ciel = *v;
+    }
+    const json::Valeur vc = corps.champ("vent_ciel");
+    if (vc.existe()) {
+        char t[16] = {};
+        bool tronque = false;
+        vc.copier_texte(t, sizeof t, &tronque);
+        const auto v = vc.genre() == json::Genre::Chaine && !tronque ? vent_ciel_depuis_code(t) : std::nullopt;
+        if (!v) {
+            r.erreur = ErreurAffichage::VentCiel;
+            return r;
+        }
+        n.vent_ciel = *v;
     }
     r.valeur = n;
     return r;

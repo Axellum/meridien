@@ -501,6 +501,12 @@ void noter_pile_lvgl() {
         return place != nullptr ? new (place) visuel::Previsions() : nullptr;
     }();
     entrees.previsions = previsions != nullptr && meteo_previsions_lire(previsions) ? previsions : nullptr;
+    // La pluie et le vent du ciel des frises (13/12/2026 : écran de réglages, page web, /api/display).
+    {
+        const reglages::Affichage aff = reglages_affichage();
+        entrees.pluie_ciel = aff.pluie_ciel;
+        entrees.vent_ciel = aff.vent_ciel;
+    }
 
     // L'alerte officielle de Vigie (ADR-0009) : la dernière réponse lue, ce qui est en vigueur à cet instant, la pastille. Aucune
     // pastille quand les alertes sont désactivées, que l'heure n'est pas sûre (on ne sait pas ce qui est « en vigueur »), qu'aucune

@@ -768,6 +768,19 @@ function carteEcran() {
       segProfil.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b === segProfil.querySelector(`[data-p="${pr}"]`))));
       enregistrer({ profil: pr });
     }, 'data-p': pr })));
+  /* La pluie et le vent du ciel des frises de l'accueil (13/12/2026, comme la carte Vigie de Home Assistant). La liste vient de l'appareil. */
+  const segmentCiel = (id, champ, libelle, nom, liste, courant) => {
+    const s = h('div', { class: 'seg', id, role: 'radiogroup', 'aria-label': libelle, 'aria-describedby': id + '-aide' }, liste.map((v) =>
+      h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === courant), text: nom(v), onclick: () => {
+        s.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.c === v)));
+        enregistrer({ [champ]: v });
+      }, 'data-c': v })));
+    return s;
+  };
+  const segPluie = segmentCiel('pluie-ciel', 'pluie_ciel', t('ecran.pluie_ciel'), (v) => t('ciel.pluie_' + v),
+    d.pluies_ciel || ['voile', 'ruban', 'colonnes'], d.pluie_ciel);
+  const segVent = segmentCiel('vent-ciel', 'vent_ciel', t('ecran.vent_ciel'), (v) => t('ciel.vent_' + v),
+    d.vents_ciel || ['bande', 'pastilles'], d.vent_ciel);
   const valeur = h('span', { class: 'valeur', text: pourcent(d.luminosite) });
   const lum = h('input', { id: 'luminosite', type: 'range', min: '5', max: '100', step: '1', value: String(d.luminosite), 'aria-valuetext': pourcent(d.luminosite) });
   lum.addEventListener('input', () => { valeur.textContent = pourcent(lum.value); lum.setAttribute('aria-valuetext', pourcent(lum.value)); });
@@ -779,7 +792,11 @@ function carteEcran() {
     h('div', { class: 'f' }, h('span', { class: 'lab', text: t('ecran.theme') }), seg),
     h('div', { class: 'f' }, h('label', { class: 'lab', for: 'luminosite' }, t('ecran.luminosite'), valeur), lum),
     h('div', { class: 'f' }, h('span', { class: 'lab', text: t('ecran.profil') }), segProfil,
-      h('p', { class: 'aide', id: 'profil-aide', text: t('ecran.profil_aide') })));
+      h('p', { class: 'aide', id: 'profil-aide', text: t('ecran.profil_aide') })),
+    h('div', { class: 'f' }, h('span', { class: 'lab', text: t('ecran.pluie_ciel') }), segPluie,
+      h('p', { class: 'aide', id: 'pluie-ciel-aide', text: t('ecran.pluie_ciel_aide') })),
+    h('div', { class: 'f' }, h('span', { class: 'lab', text: t('ecran.vent_ciel') }), segVent,
+      h('p', { class: 'aide', id: 'vent-ciel-aide', text: t('ecran.vent_ciel_aide') })));
 }
 
 /* ---------- Wi-Fi ---------- */
