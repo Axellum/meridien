@@ -528,6 +528,9 @@ constexpr int les_gouttes_se_serrent_avec_la_pluie() {
         VERIFIER(rayon == (k == 0 ? BRUINE_RAYON_10 : GOUTTE_RAYON_10[k]));
     }
     VERIFIER(n[4] > n[1] && n[3] > n[1]);
+    // Au niveau 4, toutes les places sont tirées : au pas de 7 unités, 8 gouttes par rangée (7 sur les rangées décalées d'une
+    // demi-case), 4 rangées (au pas du niveau 1, 11 unités, il n'y en aurait que 18).
+    VERIFIER(n[4] == 30);
     int a = 0;
     int b = 0;
     pour_chaque_goutte(2, W, H, 1000, 11U, [&](int x, int y, int) { a += x * 7 + y; });

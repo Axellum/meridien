@@ -682,6 +682,21 @@ constexpr int la_pluie_tranche_par_tranche() {
     b.p.proche_source = visuel::SourcePluieProche::Modele;
     b.composer_(2);
     VERIFIER(f.radar_debut_s == 0 && f.radar_fin_s == 0 && bloc_a(f, heure_s(13) + 500) == 0);
+    // AROME-PI commence une heure avant le radar : il repart de la fin du radar, ses quarts d'avant ne sont pas lus ; l'heure d'avant,
+    // sèche, le reste (la carte : `rainSlices`).
+    b.p.proche_source = visuel::SourcePluieProche::Radar;
+    b.p.aromepi_debut_s = heure_s(12);
+    b.p.nb_aromepi = 12;
+    for (int k = 11; k >= 4; --k) {
+        b.p.aromepi[k] = b.p.aromepi[k - 4];
+    }
+    for (int k = 0; k < 4; ++k) {
+        b.p.aromepi[k].pluie_cent_mm = 100; // 12 h : 1 mm par quart, jamais lu
+        b.p.aromepi[k].genre = Genre::Pluie;
+    }
+    b.composer_(2);
+    VERIFIER(f.nb_blocs == 7 && bloc_a(f, heure_s(12) + 300) == -1 && bloc_a(f, heure_s(12) + 3000) == -1);
+    VERIFIER(f.blocs[0].debut_s == heure_s(13) + 900 && f.blocs[4].debut_s == heure_s(14) + 600);
     return 0;
 }
 
