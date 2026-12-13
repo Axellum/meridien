@@ -754,6 +754,51 @@ constexpr int la_nuit_les_nappes_sont_ardoise() {
     return 0;
 }
 
+// Le voile de la pluie : bleu le jour, l'ombre du ciel la nuit, mêlés à l'aube (13/12/2026, la même règle que la carte Vigie de Home
+// Assistant, vigie-api#274). Une nuit pluvieuse est plus sombre qu'une nuit sèche sous le nuage, jamais plus claire.
+constexpr int canal_vert(std::uint16_t p) { return (p >> 5) & 63; }
+
+constexpr int la_nuit_le_voile_de_la_pluie_est_sombre() {
+    Banc b;
+    b.composer_(2);
+    const auto teinte = [&b](std::int64_t debut, std::int64_t fin) {
+        return ciel72::teinte_voile_pluie(b.f.ciel, debut, fin, kPalette.voile_pluie, kPalette.voile_pluie_nuit);
+    };
+    VERIFIER(kPalette.voile_pluie_nuit == ciel72::kPalette.ombre);
+    VERIFIER(teinte(heure_s(12), heure_s(13)) == kPalette.voile_pluie);    // midi : le bleu du jour
+    VERIFIER(teinte(heure_s(2), heure_s(3)) == kPalette.voile_pluie_nuit); // 2 h : l'ombre du ciel
+    VERIFIER(teinte(heure_s(22), heure_s(23)) == kPalette.voile_pluie_nuit);
+    // Un créneau centré sur le lever : les deux à parts égales (le crépuscule de son MILIEU, 500 ‰ ; celui de son début : 381 ‰).
+    const std::int64_t lever = b.f.ciel.jours[0].soleil.lever_s;
+    VERIFIER(b.f.ciel.jours[0].soleil.situation == ecran::soleil::Situation::Normal && lever > heure_s(7) &&
+             lever < heure_s(10));
+    const std::uint32_t aube = teinte(lever - 600, lever + 600);
+    VERIFIER((aube & 255U) >= 130 && (aube & 255U) <= 150); // 0x18 + (0xFF - 0x18) / 2 = 139
+
+    // Dessinée : une pluie de 2 h à 3 h (la colonne 1 d'un axe de 1 h à 5 h), sous la nappe basse.
+    AxeBanc ax;
+    for (int i = 0; i < 5; ++i) {
+        ax.inst[i] = MINUIT + (1 + i) * 3600;
+    }
+    ciel72::Travail w;
+    Supplement s;
+    s.f = &b.f;
+    s.voile_haut = 21;
+    Image sec, pluie;
+    ciel72::dessiner(b.f.ciel, trame_frise(&ax.a, 0, 133), sec.px, 133, ciel72::kPalette, w, s);
+    b.p.serie_pluie_cent_mm[2] = 800;
+    b.composer_(2);
+    ciel72::dessiner(b.f.ciel, trame_frise(&ax.a, 0, 133), pluie.px, 133, ciel72::kPalette, w, s);
+    for (int y = 22; y < 30; ++y) {
+        const int i = y * 133 + 50;
+        VERIFIER(canal_rouge(pluie.px[i]) <= canal_rouge(sec.px[i]) &&
+                 canal_vert(pluie.px[i]) <= canal_vert(sec.px[i]) && canal_bleu(pluie.px[i]) <= canal_bleu(sec.px[i]));
+    }
+    VERIFIER(canal_bleu(pluie.px[27 * 133 + 50]) < canal_bleu(sec.px[27 * 133 + 50])); // plus sombre, pas plus bleu
+    VERIFIER(pluie.px[27 * 133 + 10] == sec.px[27 * 133 + 10]); // la colonne 0, sèche : rien de changé
+    return 0;
+}
+
 // Les nappes lissées : une heure seule de nuages bas est étalée sur ses voisines ; sans lissage, chaque heure garde la sienne.
 constexpr int le_lissage_des_nappes() {
     Banc b;
@@ -785,6 +830,7 @@ constexpr int le_lissage_des_nappes() {
     X(le_passe_est_eteint)                                                                                             \
     X(hors_des_series_le_jour_de_la_source)                                                                            \
     X(la_nuit_les_nappes_sont_ardoise)                                                                                 \
+    X(la_nuit_le_voile_de_la_pluie_est_sombre)                                                                         \
     X(le_lissage_des_nappes)                                                                                           \
     X(le_type_de_temps_dit_ce_qui_tombe)                                                                               \
     X(un_brouillard_sec_ne_voile_pas)                                                                                  \

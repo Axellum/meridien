@@ -407,7 +407,8 @@ void dessiner_grain(const dz::Pinceau &pc, const Etat &E) {
 }
 
 // La pluie : une barre par pas de la source (une heure au grain horaire, 3 ou 6 heures au-delà), posée sur l'horizon et qui monte avec
-// l'intensité (échelle de l'accueil), sous un voile de sa couleur qui se fonce de la nappe basse jusqu'à l'horizon.
+// l'intensité (échelle de l'accueil), sous un voile qui se fonce de la nappe basse jusqu'à l'horizon : de sa couleur le jour, de l'ombre du
+// ciel la nuit.
 void dessiner_pluie(const dz::Pinceau &pc, const Etat &E) {
     const jr::Jour &j = E.jour;
     const int pleine = E.Y(kHautPluie);
@@ -423,8 +424,12 @@ void dessiner_pluie(const dz::Pinceau &pc, const Etat &E) {
             continue;
         }
         const std::uint32_t couleur = visuel::couleur_pluie(*pc.theme, b.pluie_cent);
+        // Le voile : de la couleur de la pluie le jour, de l'ombre du ciel la nuit, mêlées à l'aube et au crépuscule (comme les frises) ;
+        // une nuit pluvieuse reste sombre. Les barres gardent la couleur de la pluie.
+        const std::uint32_t voile =
+            cl::teinte_voile_pluie(j.ciel, debut_heure(E, b.debut), debut_heure(E, b.fin), couleur, cl::kPalette.ombre);
         const int haut_voile = E.y_haut + E.Y(kBasNappes);
-        dz::rect_degrade_v(pc, xa, haut_voile, xb - xa, E.y_hor - haut_voile, couleur, 0, couleur, kOpaVoilePluie);
+        dz::rect_degrade_v(pc, xa, haut_voile, xb - xa, E.y_hor - haut_voile, voile, 0, voile, kOpaVoilePluie);
         const int h = visuel::hauteur_pluie_px(b.pluie_cent, pleine);
         dz::rect(pc, xa, E.y_hor - h, xb - xa, h, std::min(E.U(2), (xb - xa) / 2), couleur);
     }

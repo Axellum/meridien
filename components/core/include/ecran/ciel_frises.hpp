@@ -3,8 +3,9 @@
 // bas) sur un ciel plus long, de minuit à minuit sur quatorze jours, que ce fichier COMPOSE une fois par réponse de Vigie. Les deux frises,
 // et la colonne « maintenant », en dessinent chacune une fenêtre sur leur propre axe du temps (`ciel72::Axe`).
 //
-// Ce que la trame du ciel ne sait pas et qu'ajoute `Supplement`, colonne par colonne : le voile bleu de la pluie sous le nuage, l'horizon
-// et le passé du jour, éteint. La lumière prévue est dans la trame, en aire dorée sous la courbe du soleil (ADR-0040) : le composeur donne
+// Ce que la trame du ciel ne sait pas et qu'ajoute `Supplement`, colonne par colonne : le voile de la pluie sous le nuage (bleu le jour,
+// sombre la nuit), l'horizon et le passé du jour, éteint. La lumière prévue est dans la trame, en aire dorée sous la courbe du soleil
+// (ADR-0040) : le composeur donne
 // à chaque heure du ciel sa lumière (`HeureCiel::lumiere_wm2`, au grain de la source) et sa part de soleil.
 //
 // L'HONNÊTETÉ DU GRAIN (choix d'Axel du 10/12/2026) : au-delà de 72 heures, les nuages, la lumière et la pluie ne sont connus que par
@@ -50,12 +51,14 @@ inline constexpr int GRAIN_JOUR = 24;
 
 // ---- couleurs : celles du ciel (une image, indépendante du thème de l'accueil), UNE place ------------------------------------------
 struct Palette {
-    std::uint32_t voile_pluie; // le voile sous le nuage qui pleut
-    std::uint32_t horizon;     // le trait de l'horizon (l'or du soleil)
-    std::uint32_t passe;       // le voile du passé du jour
-    std::uint32_t nappe_nuit;  // les nappes de nuages la nuit : ardoise (le jour, celles de la page « 72 heures »)
+    std::uint32_t voile_pluie;      // le voile sous le nuage qui pleut, le jour
+    std::uint32_t horizon;          // le trait de l'horizon (l'or du soleil)
+    std::uint32_t passe;            // le voile du passé du jour
+    std::uint32_t nappe_nuit;       // les nappes de nuages la nuit : ardoise (le jour, celles de la page « 72 heures »)
+    std::uint32_t voile_pluie_nuit; // le même voile la nuit : l'ombre du ciel (ciel72::teinte_voile_pluie)
 };
-inline constexpr Palette kPalette = {0x4FA8FF, visuel::kThemeCiel.lueur_soleil, 0x0D131D, 0x7E8CA6};
+inline constexpr Palette kPalette = {0x4FA8FF, visuel::kThemeCiel.lueur_soleil, 0x0D131D, 0x7E8CA6,
+                                     ciel72::kPalette.ombre};
 
 // Le temps qu'il fait au grain de sa source : [debut_s, fin_s), son intensité de pluie moyenne et ce que l'on dessine sous le nuage. Un
 // bloc existe si sa pluie est visible (au moins 0,1 mm/h) OU si son signe n'est pas vide (un brouillard sec, une neige que le code
@@ -605,8 +608,11 @@ struct Supplement {
             return; // pas de bloc, ou un bloc sans pluie visible (un brouillard sec)
         }
         // Le voile de la pluie, du nuage bas à l'horizon : 15 % en haut, plein au tiers, 55 % en bas ; 13 % à 40 % selon la force.
-        const int force = 33 + 69 * intensite_pm(f->blocs[b].cent_mm_h) / 1000; // (0,13 + 0,27 k) sur 256
-        const Rvb c = rvb(pal.voile_pluie);
+        // Bleu le jour, l'ombre du ciel la nuit, mêlés à l'aube et au crépuscule (au milieu du bloc) : une nuit pluvieuse reste sombre.
+        const Bloc &bl = f->blocs[b];
+        const int force = 33 + 69 * intensite_pm(bl.cent_mm_h) / 1000; // (0,13 + 0,27 k) sur 256
+        const Rvb c =
+            rvb(ciel72::teinte_voile_pluie(f->ciel, bl.debut_s, bl.fin_s, pal.voile_pluie, pal.voile_pluie_nuit));
         const int n = h_ciel - voile_haut;
         for (int y = voile_haut; y < h_ciel; ++y) {
             const int fr = (2 * (y - voile_haut) + 1) * 500 / n; // 0..1000

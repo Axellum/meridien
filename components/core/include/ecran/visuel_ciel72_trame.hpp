@@ -343,6 +343,20 @@ constexpr std::uint16_t en_rgb565(int r, int v, int b, int x, int y) noexcept {
 
 } // namespace detail
 
+// La teinte du voile de la pluie sous le nuage bas (les frises de l'accueil B, la fenêtre d'un jour) pour un créneau de pluie
+// [debut_s, fin_s) : sa couleur de JOUR (`jour`) le jour, la couleur de NUIT (`nuit` : l'ombre du ciel, `Palette::ombre`) la nuit,
+// mêlées par le crépuscule (`crepuscule_pm` : 1 h 24 autour du lever et du coucher) au MILIEU du créneau ; une teinte par créneau,
+// l'opacité ne change pas. Jusqu'au 13/12/2026 le voile gardait sa couleur de jour à toute heure : une nuit pluvieuse était plus claire
+// qu'une nuit sèche (remarqué par Axel ce jour-là sur la carte Vigie de Home Assistant, qui suit la même règle depuis vigie-api#274).
+template <int NH, int NJ>
+constexpr std::uint32_t teinte_voile_pluie(const CielDe<NH, NJ> &c, std::int64_t debut_s, std::int64_t fin_s,
+                                           std::uint32_t jour, std::uint32_t nuit) noexcept {
+    const int jour256 = detail::crepuscule_pm(c, debut_s + (fin_s - debut_s) / 2) * 256 / 1000;
+    const detail::Rvb m = detail::entre(detail::rvb(nuit), detail::rvb(jour), jour256);
+    return (static_cast<std::uint32_t>(m.r) << 16) | (static_cast<std::uint32_t>(m.v) << 8) |
+           static_cast<std::uint32_t>(m.b);
+}
+
 // Dessine le ciel dans `px` (RGB565, `stride` pixels par ligne, `p.largeur` x `p.hauteur` pixels), le travail des colonnes dans `w`, et ce
 // que `sup` ajoute dans chaque colonne. Sans effet si le ciel est vide, le tampon nul ou l'axe sans colonne.
 template <int NH, int NJ, typename Supplement>

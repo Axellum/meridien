@@ -44,8 +44,17 @@ MUTATIONS_CIEL_FRISES = [
     # Les blocs et le voile.
     (C, "return a < f.nb_blocs && f.blocs[a].debut_s <= t ? a : -1;", "return a < f.nb_blocs ? a : -1;", T,
      "la_pluie_au_grain_de_sa_source", "un instant sec avant un bloc de pluie est pris dans ce bloc"),
-    (C, "const int force = 33 + 69 * intensite_pm(f->blocs[b].cent_mm_h) / 1000;", "const int force = 33;", T,
+    (C, "const int force = 33 + 69 * intensite_pm(bl.cent_mm_h) / 1000;", "const int force = 33;", T,
      "la_pluie_voile_le_ciel_sous_le_nuage", "le voile de la pluie ne dépend plus de sa force"),
+    # La teinte du voile : bleue le jour, l'ombre du ciel la nuit, au milieu du créneau (13/12/2026, vigie-api#274).
+    (C, "rvb(ciel72::teinte_voile_pluie(f->ciel, bl.debut_s, bl.fin_s, pal.voile_pluie, pal.voile_pluie_nuit))",
+     "rvb(pal.voile_pluie)", T, "la_nuit_le_voile_de_la_pluie_est_sombre",
+     "la nuit, le voile de la pluie reste bleu et éclaircit le ciel"),
+    (TR, "detail::entre(detail::rvb(nuit), detail::rvb(jour), jour256)",
+     "detail::entre(detail::rvb(jour), detail::rvb(nuit), jour256)", T, "la_nuit_le_voile_de_la_pluie_est_sombre",
+     "le voile prend l'ombre le jour et le bleu la nuit"),
+    (TR, "detail::crepuscule_pm(c, debut_s + (fin_s - debut_s) / 2)", "detail::crepuscule_pm(c, debut_s)", T,
+     "la_nuit_le_voile_de_la_pluie_est_sombre", "la teinte suit le début du créneau de pluie au lieu de son milieu"),
     # La lumière arrive dans le ciel (la trame la dessine sous la courbe du soleil, ADR-0040) ; le passé.
     (C, "        h.lumiere_wm2 = static_cast<std::int16_t>(lum);", "        h.lumiere_wm2 = static_cast<std::int16_t>(visuel::INCONNU);", T,
      "la_lumiere_d_un_bloc_suit_le_ciel_clair", "la lumière des frises n'arrive plus dans le ciel : l'arc reste vide"),
