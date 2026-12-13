@@ -44,6 +44,8 @@ MUTATIONS_VISUEL_SOUS_NUAGE = [
      T, "le_quart_d_heure_d_arome_pi_decide_du_genre", "un cumul de 15 minutes lu comme des mm/h"),
     (H, "                         ? 1\n                         : niveau_mm;", "                         ? 0\n                         : niveau_mm;",
      T, "le_quart_d_heure_d_arome_pi_decide_du_genre", "un genre de précipitation sans quantité ne dessine plus rien"),
+    (H, "return (2 * mx + 9) / 10 + 1;", "return (2 * mx) / 10;", T, "une_suite_etroite_a_la_largeur_d_une_goutte",
+     "une suite élargie à la largeur d'une goutte reste trop étroite pour elle"),
     # --- honnêteté : jamais de signe sans donnée ---
     (H, "    if (niveau == 0)\n        p = Precip::Rien;\n", "",
      T, "le_quart_d_heure_d_arome_pi_decide_du_genre", "un signe d'intensité nulle est gardé : un genre sous le bruit dessine quand même"),

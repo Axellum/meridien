@@ -1271,7 +1271,7 @@ void pluie_en_formes(Formes &fs, const int *bord, const std::int64_t *inst, int 
     case ciel_choix::Pluie::Voile:
         break;
     case ciel_choix::Pluie::Ruban:
-        ruban_pluie(fs, bord, inst, n, *a.f, y_hor + uf(2, k_pm), k_pm);
+        ruban_pluie(fs, bord, inst, n, *a.f, y_hor + uf(6, k_pm), k_pm); // sous la barre des tranches (la carte)
         break;
     case ciel_choix::Pluie::Colonnes:
         barres_pluie(fs, bord, inst, n, *a.f, y_hor, barre * 0.6F, k_pm, ciel_frises::kPalette.pluie_ciel, 217);
@@ -1315,8 +1315,12 @@ template <class Rangs> ZonesSignes zones_signes(const Rangs &r, int y, int k_pm)
     ZonesSignes z;
     z.haut = y + u(r.signes, k_pm);
     z.bas = y + u(r.signes_bas, k_pm);
-    z.eclair_haut = y + u(r.eclair, k_pm);
-    z.eclair_bas = y + u(r.eclair_bas, k_pm);
+    // L'éclair d'un orage dans le nuage, autour du milieu entre la nappe moyenne et la basse (13/12/2026, la carte Vigie de Home
+    // Assistant : « the lightning in the clouds », vigie-api#287) ; sa zone garde sa hauteur.
+    const float centre_eclair = (r.nappe_centre[1] + r.nappe_centre[2]) / 2 + 1;
+    const float demi_eclair = (r.eclair_bas - r.eclair) / 2;
+    z.eclair_haut = y + u(centre_eclair - demi_eclair, k_pm);
+    z.eclair_bas = y + u(centre_eclair + demi_eclair, k_pm);
     z.horizon = y + u(r.horizon, k_pm);
     z.brume = u(r.brume, k_pm);
     z.pas_s = r.pas_signes_s;
@@ -1338,17 +1342,82 @@ void signes_sous_nuage(const dz::Pinceau &pc, const int *bord, const std::int64_
             continue;
         }
         const auto x_de = [&](std::int64_t t) { return x0 + static_cast<int>((t - t0) * w / (t1 - t0)); };
-        const auto suites = [&](auto part, int y0, int y1) {
-            ciel_frises::pour_chaque_suite(f, t0, t1, z.pas_s, depuis_s, part,
-                                           [&](std::int64_t a, std::int64_t b, const sous_nuage::Signe &s) {
-                                               const int xa = x_de(a);
-                                               sous_nuage_ui::dessiner(pc, s, xa, y0, x_de(b) - xa, y1 - y0, k_pm,
-                                                                       static_cast<std::uint32_t>(a / 60));
-                                           });
+        // Les colonnes du radar se lisent par 5 minutes (la pluie tranche par tranche, 13/12/2026, la carte : vigie-api#286).
+        const int pas = z.pas_s <= ciel_frises::PAS_QUART_S && t0 < f.radar_fin_s && t1 > f.radar_debut_s
+                            ? ciel_frises::PAS_RADAR_S
+                            : z.pas_s;
+        // Une suite de gouttes trop étroite pour sa première goutte est élargie autour de son milieu, dans sa colonne (la carte).
+        const int bord_g = x0 + u(3, k_pm);
+        const int bord_d = x0 + w - u(3, k_pm);
+        const auto suites = [&](auto part, int y0, int y1, bool elargir) {
+            ciel_frises::pour_chaque_suite(
+                f, t0, t1, pas, depuis_s, part, [&](std::int64_t a, std::int64_t b, const sous_nuage::Signe &s) {
+                    int xa = x_de(a);
+                    int xb = x_de(b);
+                    const int besoin =
+                        !elargir                                 ? 0
+                        : s.precip == sous_nuage::Precip::Pluie  ? sous_nuage::largeur_min_goutte_px(s.goutte, k_pm)
+                        : s.precip == sous_nuage::Precip::Bruine ? sous_nuage::largeur_min_goutte_px(0, k_pm)
+                                                                 : 0;
+                    if (xb - xa < besoin) {
+                        xa = std::max(bord_g, std::min((xa + xb) / 2 - besoin / 2, bord_d - besoin));
+                        xb = xa + besoin;
+                    }
+                    sous_nuage_ui::dessiner(pc, s, xa, y0, xb - xa, y1 - y0, k_pm, static_cast<std::uint32_t>(a / 60));
+                });
         };
-        suites(ciel_frises::le_brouillard, z.horizon - z.brume, z.horizon);
-        suites(ciel_frises::ce_qui_tombe, z.haut, z.bas);
-        suites(ciel_frises::l_orage, z.eclair_haut, z.eclair_bas);
+        suites(ciel_frises::le_brouillard, z.horizon - z.brume, z.horizon, false);
+        suites(ciel_frises::ce_qui_tombe, z.haut, z.bas, true);
+        suites(ciel_frises::l_orage, z.eclair_haut, z.eclair_bas, false);
+    }
+}
+
+// La barre des tranches au pied du ciel des heures (13/12/2026, la carte Vigie de Home Assistant : vigie-api#286 et #288) : un segment
+// par tranche de pluie (5 minutes du radar, quart d'heure d'AROME-PI, heure), de la couleur de sa pluie quand elle pleut, blanc à 12 %
+// quand elle est sèche ; 1 pixel entre deux, un segment de moins de 1,5 pixel omis, chacun dans sa colonne. Rien avant `depuis_s`.
+void barre_tranches(Formes &fs, const int *bord, const std::int64_t *inst, int n, const ciel_frises::Frises &f,
+                    std::int64_t depuis_s, float y_hor, int k_pm) {
+    for (int i = 0; i < n; ++i) {
+        const float lo = static_cast<float>(bord[i]) + uf(2, k_pm);
+        const float hi = static_cast<float>(bord[i + 1]) - uf(2, k_pm);
+        ciel_frises::pour_chaque_tranche(
+            f, inst[i], inst[i + 1], depuis_s, [&](std::int64_t a, std::int64_t b, int cent, bool mouille) {
+                const float xa = std::max(lo, std::min(hi, abscisse(bord, inst, n, a)));
+                const float xb = std::max(lo, std::min(hi, abscisse(bord, inst, n, b)));
+                if (xb - xa < 1.5F) {
+                    return;
+                }
+                rect(fs, xa + 0.5F, y_hor + uf(1, k_pm), xb - xa - 1.0F, uf(3, k_pm), uf(1, k_pm),
+                     mouille ? ciel_frises::kPalette.pluie_ciel[visuel::indice_radar(cent)] : ciel72::kPalette.blanc,
+                     mouille ? 242 : 31);
+            });
+    }
+}
+
+// La pluie de chaque case des heures, écrite au pied de son ciel : la somme de ses tranches qui pleuvent, dès 0,05 mm (« 0,6 mm »,
+// « 12 mm »), sauf la case du moment (celle qui contient `maintenant_s`), qui dit la sienne dans ses détails (13/12/2026, la carte :
+// vigie-api#286 et #288).
+void quantites_heures(const dz::Pinceau &pc, const int *bord, const std::int64_t *inst, int n,
+                      const ciel_frises::Frises &f, std::int64_t maintenant_s, int base, int k_pm, std::uint32_t rgb,
+                      const dz::Police &police) {
+    const char sep = i18n::langue_courante() == i18n::Langue::En ? '.' : ',';
+    char s[24];
+    for (int i = 0; i < n; ++i) {
+        if (inst[i + 1] <= maintenant_s || (inst[i] <= maintenant_s && maintenant_s < inst[i + 1])) {
+            continue; // le passé, la case du moment
+        }
+        const int m = ciel_frises::quantite_milli_mm(f, inst[i], inst[i + 1]);
+        if (m < ciel_frises::QUANTITE_ECRITE_MILLI) {
+            continue;
+        }
+        const int dix = (m + 50) / 100;
+        if (dix < 100) {
+            std::snprintf(s, sizeof s, "%d%c%d mm", dix / 10, sep, dix % 10);
+        } else {
+            std::snprintf(s, sizeof s, "%d mm", (m + 500) / 1000);
+        }
+        const int cw = bord[i + 1] - bord[i];
+        texte_halo(pc, police, s, bord[i], base, cw, LV_TEXT_ALIGN_CENTER, rgb, std::max(1, u(1.2F, k_pm)));
     }
 }
 
@@ -1417,20 +1486,8 @@ void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeC
     const float y_hor = y + uf(r.horizon, k_pm);
     const ciel_frises::Frises &f = *a.f;
     pluie_en_formes(fs, g.bord, inst, g.n, a, y_hor, uf(r.barre, k_pm), k_pm);
-    // Les repères des quarts d'heure, sous l'horizon : seulement là où la source donne le quart d'heure (AROME-PI), pas dans toutes les
-    // heures comme l'esquisse : un repère dirait une précision que l'heure n'a pas.
-    for (int i = 0; i < g.n; ++i) {
-        const float x = static_cast<float>(g.bord[i]);
-        const float cw = static_cast<float>(g.bord[i + 1] - g.bord[i]);
-        for (int q = 1; q < 4; ++q) {
-            const std::int64_t tq = inst[i] + static_cast<std::int64_t>(q) * ciel_frises::PAS_QUART_S;
-            if (tq < f.quarts_debut_s || tq > f.quarts_fin_s || f.quarts_fin_s == 0) {
-                continue;
-            }
-            rect(fs, x + cw * static_cast<float>(q) / 4.0F - 0.5F, y_hor + uf(1, k_pm), std::max(1.0F, uf(1, k_pm)),
-                 uf(3, k_pm), 0, ciel72::kPalette.blanc, 64);
-        }
-    }
+    // La barre des tranches de la pluie, sous l'horizon (13/12/2026, la carte) : elle remplace les repères des quarts d'heure.
+    barre_tranches(fs, g.bord, inst, g.n, f, a.maintenant_s, y_hor, k_pm);
     // Le lever et le coucher : un point d'or posé sur l'horizon.
     for (int j = 0; j < f.ciel.nb_jours; ++j) {
         const soleil::LeverCoucher &sc = f.ciel.jours[j].soleil;
@@ -1456,6 +1513,8 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
     if (sur_l_axe(a, premiere, g.n)) {
         signes_sous_nuage(pc, g.bord, a.instants + premiere, g.n, *a.f, a.signes_depuis_s, zones_signes(r, y, k_pm),
                           k_pm);
+        quantites_heures(pc, g.bord, a.instants + premiere, g.n, *a.f, a.maintenant_s, y + u(r.horizon - 3, k_pm), k_pm,
+                         t.pluie, *f.petit);
     }
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];

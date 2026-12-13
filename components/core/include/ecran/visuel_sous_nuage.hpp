@@ -497,6 +497,17 @@ inline constexpr int GOUTTE_PAS_10[5] = {0, 110, 90, 80, 70};
 inline constexpr int GOUTTE_PART_PM[5] = {0, 550, 750, 950, 1000};
 inline constexpr int BRUINE_RAYON_10 = 11; // 1,05 unité
 
+// La plus petite largeur (pixels) où `pour_chaque_goutte` pose une goutte de niveau `niveau` (0 : la bruine), plus un pixel : une
+// tranche plus étroite est élargie autour de son milieu (la carte : `need`, 13/12/2026, vigie-api#286). 0 hors des niveaux.
+constexpr int largeur_min_goutte_px(int niveau, int k_pm) noexcept {
+    if (niveau < 0 || niveau > 4 || k_pm <= 0)
+        return 0;
+    const bool bruine = niveau == 0;
+    const int r = detail::echelle(bruine ? BRUINE_RAYON_10 : GOUTTE_RAYON_10[niveau], k_pm);
+    const int mx = bruine ? 20 : r + 10; // dixièmes de pixel, comme `pour_chaque_goutte`
+    return (2 * mx + 9) / 10 + 1;
+}
+
 // Appelle `f(x, y, rayon)` (dixièmes de pixel depuis le coin haut gauche de la zone de w x h pixels ; le rayon du ventre d'une goutte,
 // ou d'un point de bruine) pour chaque goutte de la pluie de niveau `niveau` (1 à 4 ; 0 : la bruine). `k_pm` : la taille, en millièmes
 // des unités de la 7B.
