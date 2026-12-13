@@ -551,8 +551,28 @@ constexpr int les_gouttes_se_serrent_avec_la_pluie() {
     return 0;
 }
 
+// La plus petite largeur d'une suite de gouttes (la carte : `need`) : une goutte y tient, une de moins n'y tient pas ; elle croît
+// avec la goutte ; la bruine a ses marges de 2 pixels.
+constexpr int une_suite_etroite_a_la_largeur_d_une_goutte() {
+    for (int k = 0; k <= 4; ++k) {
+        const int w = largeur_min_goutte_px(k, 1000);
+        int dedans = 0;
+        pour_chaque_goutte(k, w, 20, 1000, 3U, [&](int, int, int) { ++dedans; });
+        int dehors = 0;
+        pour_chaque_goutte(k, w - 2, 20, 1000, 3U, [&](int, int, int) { ++dehors; });
+        VERIFIER(dedans >= 1 && dehors == 0);
+        VERIFIER(k < 2 || w > largeur_min_goutte_px(k - 1, 1000));
+    }
+    VERIFIER(largeur_min_goutte_px(0, 1000) == 5 && largeur_min_goutte_px(1, 1000) == 7);
+    VERIFIER(largeur_min_goutte_px(4, 2000) > largeur_min_goutte_px(4, 1000));
+    VERIFIER(largeur_min_goutte_px(5, 1000) == 0 && largeur_min_goutte_px(-1, 1000) == 0 &&
+             largeur_min_goutte_px(2, 0) == 0);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(codes_de_la_table_wmo)                                                                                           \
+    X(une_suite_etroite_a_la_largeur_d_une_goutte)                                                                     \
     X(le_ciel_clair_et_nuageux_ne_dessinent_rien)                                                                      \
     X(sans_donnee_aucun_signe_n_est_invente)                                                                           \
     X(la_quantite_de_pluie_donne_l_intensite)                                                                          \

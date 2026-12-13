@@ -43,6 +43,7 @@ inline constexpr int JOURS = 18;
 // jours au-delà de la série (test `les_blocs_tiennent_dans_la_place`).
 inline constexpr int BLOCS_MAX = 192;
 inline constexpr int PAS_QUART_S = 900; // le pas d'AROME-PI
+inline constexpr int PAS_RADAR_S = 300; // le pas du radar PIAF (`rain_nowcast.rate_5m_mm_h`)
 using Ciel = ciel72::CielDe<HEURES, JOURS>;
 
 // Le grain de la source (1, 3 ou 6 heures) : `visuel::grain_source_h` (visuel_previsions.hpp, mesuré le 10/12/2026, ADR-0037), sans copie
@@ -96,13 +97,19 @@ constexpr bool rafale_a_dire(int vent_dix_kmh, int rafales_dix_kmh) noexcept {
 inline constexpr Palette kPalette = {0x4FA8FF, visuel::kThemeCiel.lueur_soleil, 0x0D131D, 0x7E8CA6,
                                      ciel72::kPalette.ombre};
 
-// Le temps qu'il fait au grain de sa source : [debut_s, fin_s), son intensité de pluie moyenne et ce que l'on dessine sous le nuage. Un
-// bloc existe si sa pluie est visible (au moins 0,1 mm/h) OU si son signe n'est pas vide (un brouillard sec, une neige que le code
-// annonce sans quantité).
+// Le temps qu'il fait au grain de sa source : [debut_s, fin_s), sa pluie et ce que l'on dessine sous le nuage. Un bloc existe s'il
+// pleut (`mouille`) OU si son signe n'est pas vide (un brouillard sec, une neige que le code annonce sans quantité).
+// Où il pleut, une seule règle (13/12/2026, la carte Vigie de Home Assistant, vigie-api#288, la question d'Axel : « pourquoi on n'a pas
+// la même chose sur la détection de la pluie ? ») : un pas du radar pleut si son débit n'est pas nul ; un quart d'heure d'AROME-PI si
+// son genre n'est pas « none » ou s'il donne au moins 0,05 mm ; une heure (ou un bloc plus long) à partir de 0,1 mm/h. Les gouttes, le
+// voile, le ruban, les colonnes, la barre des tranches et la quantité sous la case suivent tous `mouille`.
 struct Bloc {
     std::int64_t debut_s = 0;
     std::int64_t fin_s = 0;
-    int cent_mm_h = 0;       // mm/h × 100 ; visuel::INCONNU_DIX si inconnue
+    int cent_mm_h =
+        0; // le débit dessiné, mm/h × 100 : au moins 0,1 mm/h quand il pleut (la couleur, le voile), 0 quand c'est sec
+    std::int16_t cent_quantite = 0; // le débit tel quel quand il pleut (la quantité sous la case), mm/h × 100 ; 0 sinon
+    bool mouille = false;
     sous_nuage::Signe signe; // 6 octets depuis les gouttes graduées (13/12/2026) : sizeof(Bloc) passe de 24 à 32
 };
 static_assert(sizeof(Bloc) == 32, "Bloc : 32 octets (192 blocs, 6 Ko en PSRAM)");
@@ -116,6 +123,12 @@ struct Frises {
     // AROME-PI donne le temps au quart d'heure dans [quarts_debut_s, quarts_fin_s) ; vide (0, 0) hors de France.
     std::int64_t quarts_debut_s = 0;
     std::int64_t quarts_fin_s = 0;
+    // Les tranches de la pluie (13/12/2026, la carte : `rainSlices`, vigie-api#286) : le radar par 5 minutes dans
+    // [radar_debut_s, radar_fin_s) (vide sans radar), puis les quarts d'heure d'AROME-PI à partir de la fin du radar, puis l'heure
+    // jusqu'à `tranches_fin_s` (la fin de la pluie heure par heure de la série).
+    std::int64_t radar_debut_s = 0;
+    std::int64_t radar_fin_s = 0;
+    std::int64_t tranches_fin_s = 0;
 };
 
 struct Entrees {
@@ -256,6 +269,34 @@ constexpr sous_nuage::Signe signe_bloc(const visuel::Previsions &p, std::int64_t
     return s;
 }
 
+// Le signe d'une tranche fine (un pas du radar, ou le reste d'une heure qui a des tranches fines ; la carte : `hoursSky`) : ce qui tombe
+// vient de la seule pluie de la tranche, quel que soit le code de son heure (des gouttes de son débit, de la bruine si le code de
+// l'heure dit bruine), rien si elle est sèche ; le brouillard et l'éclair restent ceux de l'heure. La neige, la grêle et les autres
+// signes du code gardent le signe de l'heure.
+constexpr sous_nuage::Signe signe_de_tranche(const sous_nuage::Signe &heure, int cent, bool mouille) noexcept {
+    using sous_nuage::Precip;
+    if (heure.precip != Precip::Rien && heure.precip != Precip::Pluie && heure.precip != Precip::Bruine) {
+        return heure;
+    }
+    sous_nuage::Signe s;
+    s.orage = heure.orage;
+    s.brouillard = heure.brouillard;
+    if (!mouille) {
+        return s;
+    }
+    sous_nuage::Creneau c;
+    c.code = heure.precip == Precip::Bruine
+                 ? 53
+                 : 61; // bruine modérée ; pluie faible : le niveau vient du débit (au moins 1)
+    c.pluie_cent_mm_h = cent;
+    const sous_nuage::Signe t = sous_nuage::classer(c);
+    s.precip = t.precip;
+    s.intensite = t.intensite;
+    s.goutte = t.goutte;
+    s.palier = t.palier;
+    return s;
+}
+
 } // namespace detail
 
 // Compose les frises. Sans prévisions, sans fuseau ou sans durée : un ciel vide (`ciel.nb == 0`).
@@ -273,6 +314,9 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
     f.nb_blocs = 0;
     f.quarts_debut_s = 0;
     f.quarts_fin_s = 0;
+    f.radar_debut_s = 0;
+    f.radar_fin_s = 0;
+    f.tranches_fin_s = 0;
     if (e.previsions == nullptr || e.fuseau == nullptr || e.fin_s <= e.debut_s) {
         return;
     }
@@ -435,42 +479,115 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
     const std::int64_t q1 = q0 != 0 ? q0 + static_cast<std::int64_t>(nq) * PAS_QUART_S : 0;
     f.quarts_debut_s = q0;
     f.quarts_fin_s = q1;
-    // Un bloc qui a quelque chose à dessiner : une pluie visible ou un signe.
-    const auto poser = [&f](std::int64_t a, std::int64_t b, int cent, const sous_nuage::Signe &s) {
-        if (b <= a || f.nb_blocs >= BLOCS_MAX || (!visuel::pluie_visible(cent) && s.vide())) {
+    // Le radar par 5 minutes : [r0, r1) (la carte : `nowcastBars` ; une pluie proche d'un modèle n'est pas une tranche : AROME-PI la
+    // donne déjà). AROME-PI commence où le radar finit (`qe`), l'heure où AROME-PI finit : chaque source à partir de la fin de la
+    // précédente (la carte : `rainSlices`).
+    const int nr = p.proche_source == visuel::SourcePluieProche::Radar && p.proche_pas_s == PAS_RADAR_S
+                       ? (p.nb_proche < visuel::PREV_PROCHE_MAX ? p.nb_proche : visuel::PREV_PROCHE_MAX)
+                       : 0;
+    const std::int64_t r0 = nr > 0 ? p.proche_debut_s : 0;
+    const std::int64_t r1 = nr > 0 ? r0 + static_cast<std::int64_t>(nr) * PAS_RADAR_S : 0;
+    const std::int64_t qe = q0 != 0 && r1 > q0 ? (r1 < q1 ? r1 : q1) : q0;
+    f.radar_debut_s = r0;
+    f.radar_fin_s = r1;
+    f.tranches_fin_s = p.nb_serie > 0 ? p.serie_debut_s + static_cast<std::int64_t>(p.nb_serie) * 3600 : 0;
+    // Un bloc qui a quelque chose à dessiner : une pluie (`mouille`) ou un signe. `cent` : le débit tel quel, mm/h × 100.
+    const auto poser = [&f](std::int64_t a, std::int64_t b, int cent, const sous_nuage::Signe &s, bool mouille) {
+        if (b <= a || f.nb_blocs >= BLOCS_MAX || (!mouille && s.vide())) {
             return;
         }
         Bloc &bl = f.blocs[f.nb_blocs++];
         bl.debut_s = a;
         bl.fin_s = b;
-        bl.cent_mm_h = cent;
+        const int reel = mouille && cent > 0 ? (cent < 30000 ? cent : 30000) : 0;
+        bl.cent_mm_h = mouille ? (reel > visuel::PLUIE_VISIBLE_CENT ? reel : visuel::PLUIE_VISIBLE_CENT) : 0;
+        bl.cent_quantite = static_cast<std::int16_t>(reel);
+        bl.mouille = mouille;
         bl.signe = s;
     };
-    // Un bloc, et à sa place les quarts d'heure d'AROME-PI qu'il contient. Un quart dont ni la pluie ni le genre ne sont connus garde
-    // ce que dit le bloc (jamais un trou inventé dans une pluie connue).
-    const auto poser_avec_quarts = [&](std::int64_t a, std::int64_t b, int cent, const sous_nuage::Signe &s) {
-        if (b <= q0 || a >= q1) {
-            poser(a, b, cent, s);
-            return;
-        }
-        poser(a, q0, cent, s);
-        for (int k = 0; k < nq; ++k) {
-            const std::int64_t qa = q0 + static_cast<std::int64_t>(k) * PAS_QUART_S;
-            const std::int64_t qb = qa + PAS_QUART_S;
-            if (qb <= a || qa >= b) {
+    // Une tranche fine (un pas du radar, le reste d'une heure qui a des tranches fines) : la règle des tranches.
+    const auto poser_tranche = [&](std::int64_t a, std::int64_t b, int cent, bool mouille,
+                                   const sous_nuage::Signe &heure) {
+        poser(a, b, cent, detail::signe_de_tranche(heure, cent, mouille), mouille);
+    };
+    // Un bloc, et à sa place les tranches fines qu'il contient : les pas du radar, puis les quarts d'heure d'AROME-PI. Une heure sans
+    // tranche fine garde son signe (celui de son code, la carte : « une case entièrement à l'heure garde le signe de son code ») ; dans
+    // une heure qui en a, ce qui reste suit la règle des tranches, et rien ne tombe avant la première tranche fine (la carte : les
+    // tranches commencent maintenant, au pas du radar ou au quart d'heure en cours). Un pas inconnu laisse la place à la source suivante.
+    const std::int64_t premiere_fine = nr > 0 ? r0 : (q1 > qe ? qe : 0);
+    const auto poser_avec_tranches = [&](std::int64_t a, std::int64_t b, int cent, const sous_nuage::Signe &s) {
+        const bool fine = (nr > 0 && a < r1 && b > r0) || (q1 > qe && a < q1 && b > qe);
+        const bool mouille_heure = visuel::pluie_visible(cent);
+        const auto reste = [&](std::int64_t x, std::int64_t y) {
+            if (y <= x) {
+                return;
+            }
+            if (fine) {
+                poser_tranche(x, y, cent, mouille_heure && y > premiere_fine, s);
+            } else {
+                poser(x, y, cent, s, mouille_heure);
+            }
+        };
+        std::int64_t t = a;
+        for (int k = 0; k < nr; ++k) {
+            const std::int64_t ra = r0 + static_cast<std::int64_t>(k) * PAS_RADAR_S;
+            const std::int64_t rb = ra + PAS_RADAR_S;
+            if (rb <= t || ra >= b) {
                 continue;
             }
-            const std::int64_t da = qa > a ? qa : a;
+            const std::int64_t da = ra > t ? ra : t;
+            const std::int64_t db = rb < b ? rb : b;
+            reste(t, da);
+            const int v = p.proche_cent_mm_h[k];
+            if (visuel::connu(v)) {
+                poser_tranche(da, db, v, v > 0, s);
+            } else {
+                reste(da, db);
+            }
+            t = db;
+        }
+        for (int k = 0; k < nq && q1 > qe; ++k) {
+            const std::int64_t q_debut = q0 + static_cast<std::int64_t>(k) * PAS_QUART_S;
+            const std::int64_t qa = q_debut > qe ? q_debut : qe;
+            const std::int64_t qb = q_debut + PAS_QUART_S;
+            if (qb <= qa || qb <= t || qa >= b) {
+                continue;
+            }
+            const std::int64_t da = qa > t ? qa : t;
             const std::int64_t db = qb < b ? qb : b;
+            reste(t, da);
             const visuel::PasAromePi &q = p.aromepi[k];
             if (q.pluie_cent_mm == visuel::INCONNU_DIX && q.genre == visuel::GenreAromePi::Inconnu) {
-                poser(da, db, cent, s);
-                continue;
+                reste(da, db);
+            } else {
+                // Un quart pleut si son genre n'est pas « none » ou s'il donne au moins 0,05 mm (la carte : `rainsAt`) ; sans genre
+                // de précipitation, sa quantité tombe en pluie (en bruine si le code de l'heure le dit). Sec : rien ne tombe, son
+                // brouillard et l'éclair de l'heure restent. Mouillé sans quantité : 0,1 mm/h.
+                sous_nuage::Creneau cq = sous_nuage::creneau_de_quart(q, sous_nuage::code_heure(p, q_debut));
+                const bool genre_mouille =
+                    q.genre != visuel::GenreAromePi::Inconnu && q.genre != visuel::GenreAromePi::Aucun;
+                const bool mouille = genre_mouille || (visuel::connu(q.pluie_cent_mm) && q.pluie_cent_mm >= 5);
+                if (mouille && !genre_mouille) {
+                    cq.genre = s.precip == sous_nuage::Precip::Bruine ? visuel::GenreAromePi::Bruine
+                                                                      : visuel::GenreAromePi::Pluie;
+                }
+                if (!mouille) {
+                    cq.genre = visuel::GenreAromePi::Aucun;
+                    cq.pluie_cent_mm_h = 0;
+                }
+                const int debit = mouille && !visuel::connu(cq.pluie_cent_mm_h) ? visuel::PLUIE_VISIBLE_CENT
+                                  : mouille                                     ? cq.pluie_cent_mm_h
+                                                                                : 0;
+                // Un quart qui pleut se classe à 0,1 mm/h au moins : il a ses gouttes même sous le seuil (`classer` n'en change pas :
+                // la fenêtre d'un jour garde sa règle).
+                if (mouille && debit < visuel::PLUIE_VISIBLE_CENT) {
+                    cq.pluie_cent_mm_h = visuel::PLUIE_VISIBLE_CENT;
+                }
+                poser(da, db, debit, sous_nuage::classer(cq), mouille);
             }
-            const sous_nuage::Creneau cq = sous_nuage::creneau_de_quart(q, sous_nuage::code_heure(p, qa));
-            poser(da, db, cq.pluie_cent_mm_h, sous_nuage::classer(cq));
+            t = db;
         }
-        poser(q1, b, cent, s);
+        reste(t, b);
     };
 
     // Les blocs : une heure, ou un bloc du grain (une fois, à son début) ; les quarts d'heure à la place de ce qu'ils couvrent.
@@ -505,7 +622,7 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
             }
         }
         const int cent = c.h[i].pluie_cent;
-        poser_avec_quarts(t, fin_bloc, cent, detail::signe_bloc(p, t, fin_bloc, cent, jd < 0));
+        poser_avec_tranches(t, fin_bloc, cent, detail::signe_bloc(p, t, fin_bloc, cent, jd < 0));
     }
     ciel72::poser_lune(p, c); // la Lune (13/12/2026) : ses passages qui touchent les quatorze jours
 }
@@ -531,6 +648,70 @@ constexpr int premier_bloc_apres(const Frises &f, std::int64_t t) noexcept {
 constexpr int bloc_a(const Frises &f, std::int64_t t) noexcept {
     const int a = premier_bloc_apres(f, t);
     return a < f.nb_blocs && f.blocs[a].debut_s <= t ? a : -1;
+}
+
+// La pluie tombée dans [a, b) d'après les tranches qui pleuvent, millièmes de mm (la carte : la quantité sous chaque case, somme
+// des seules tranches mouillées, débit × durée dans la case).
+constexpr int quantite_milli_mm(const Frises &f, std::int64_t a, std::int64_t b) noexcept {
+    std::int64_t somme = 0; // mm/h × 100 × s
+    for (int k = premier_bloc_apres(f, a); k < f.nb_blocs && f.blocs[k].debut_s < b; ++k) {
+        const Bloc &bl = f.blocs[k];
+        const std::int64_t da = bl.debut_s > a ? bl.debut_s : a;
+        const std::int64_t db = bl.fin_s < b ? bl.fin_s : b;
+        if (bl.mouille && db > da) {
+            somme += static_cast<std::int64_t>(bl.cent_quantite) * (db - da);
+        }
+    }
+    return static_cast<int>((somme * 10 + 1800) / 3600);
+}
+
+// La quantité écrite sous une case : dès 0,05 mm (la carte, comme sa tuile « Pluie à »).
+inline constexpr int QUANTITE_ECRITE_MILLI = 50;
+
+// Les tranches de la pluie dans [a, b), à partir de `depuis_s` (la carte : la barre des tranches au pied du ciel, `hoursSky`) : les pas
+// de 5 minutes du radar, puis les quarts d'heure d'AROME-PI à partir de la fin du radar, puis les heures jusqu'à la fin de la série ;
+// chacune coupée aux bords de [a, b). `fn(debut_s, fin_s, cent, mouille)` pour chacune : `cent` est le débit dessiné (0 si elle est
+// sèche). Rien après `tranches_fin_s`, ni avant le premier pas connu.
+template <class F>
+constexpr void pour_chaque_tranche(const Frises &f, std::int64_t a, std::int64_t b, std::int64_t depuis_s,
+                                   F &&fn) noexcept {
+    const std::int64_t r0 = f.radar_debut_s;
+    const std::int64_t r1 = f.radar_fin_s;
+    const std::int64_t q0 = f.quarts_debut_s;
+    const std::int64_t q1 = f.quarts_fin_s;
+    const std::int64_t qe = q0 != 0 && r1 > q0 ? (r1 < q1 ? r1 : q1) : q0;
+    const std::int64_t fin = f.tranches_fin_s > q1 ? f.tranches_fin_s : q1;
+    std::int64_t t = a > depuis_s ? a : depuis_s;
+    const std::int64_t debut_sources = r1 > r0 ? r0 : (q1 > qe ? qe : 0);
+    if (debut_sources != 0 && t < debut_sources) {
+        t = debut_sources < b ? debut_sources : b; // avant le radar (le passé de l'heure) : pas de tranche
+    }
+    while (t < b && t < fin) {
+        std::int64_t e = 0;
+        if (r1 > r0 && t >= r0 && t < r1) {
+            e = r0 + ((t - r0) / PAS_RADAR_S + 1) * PAS_RADAR_S;
+        } else if (q1 > qe && t >= qe && t < q1) {
+            e = q0 + ((t - q0) / PAS_QUART_S + 1) * PAS_QUART_S;
+        } else {
+            e = t - (t % 3600 + 3600) % 3600 + 3600;
+            if (t < qe && e > qe) {
+                e = qe;
+            }
+        }
+        if (e > b) {
+            e = b;
+        }
+        if (e > fin) {
+            e = fin;
+        }
+        if (e <= t) {
+            break;
+        }
+        const int k = bloc_a(f, t + (e - t) / 2);
+        const bool mouille = k >= 0 && f.blocs[k].mouille;
+        fn(t, e, mouille ? f.blocs[k].cent_mm_h : 0, mouille);
+        t = e;
+    }
 }
 
 // Ce qu'on dessine sous le nuage, en trois parts posées chacune à sa place (ui_frises.cpp) : ce qui tombe, l'éclair, le brouillard.
@@ -648,9 +829,7 @@ constexpr std::uint64_t racine64(std::uint64_t v) noexcept {
     return r;
 }
 
-constexpr bool mouille(const Frises &f, int b) noexcept {
-    return b >= 0 && b < f.nb_blocs && visuel::pluie_visible(f.blocs[b].cent_mm_h);
-}
+constexpr bool mouille(const Frises &f, int b) noexcept { return b >= 0 && b < f.nb_blocs && f.blocs[b].mouille; }
 
 // Le bloc `b` commence-t-il où finit le précédent (la carte : à moins d'une seconde) ?
 constexpr bool touche_precedent(const Frises &f, int b) noexcept {
@@ -847,7 +1026,7 @@ struct Supplement {
             return;
         }
         const int b = bloc_a(*f, t);
-        if (b < 0 || !visuel::pluie_visible(f->blocs[b].cent_mm_h)) {
+        if (b < 0 || !f->blocs[b].mouille) {
             return; // pas de bloc, ou un bloc sans pluie visible (un brouillard sec)
         }
         // Le voile de la pluie, du nuage bas à l'horizon : 15 % en haut, plein au tiers, 55 % en bas ; 13 % à 40 % selon la force.

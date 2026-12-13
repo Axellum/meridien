@@ -582,8 +582,9 @@ constexpr int les_quarts_d_heure_d_arome_pi() {
         sn::Precip precip;
         int brouillard;
     };
+    // Avant le premier quart d'heure, rien ne tombe : les tranches commencent maintenant (la carte : `rainSlices`, vigie-api#286).
+    VERIFIER(bloc_a(f, heure_s(13) + 900) == -1);
     const Attendu attendu[] = {
-        {heure_s(13), heure_s(13) + 1800, 200, sn::Precip::Pluie, 0},        // l'heure, avant AROME-PI
         {heure_s(13) + 1800, heure_s(13) + 2700, 200, sn::Precip::Pluie, 0}, // le quart : 50 × 4
         {heure_s(14), heure_s(14) + 900, 100, sn::Precip::Neige, 0},
         {heure_s(14) + 900, heure_s(14) + 1800, 200, sn::Precip::Pluie, 0}, // l'heure, à la place du quart inconnu
@@ -591,17 +592,180 @@ constexpr int les_quarts_d_heure_d_arome_pi() {
         {heure_s(14) + 2700, heure_s(15), 40, sn::Precip::Grele, 0},
         {heure_s(15) + 1800, heure_s(16), 200, sn::Precip::Pluie, 0}, // l'heure, après AROME-PI
     };
-    VERIFIER(f.nb_blocs == 7);
-    for (int k = 0; k < 7; ++k) {
+    VERIFIER(f.nb_blocs == 6);
+    for (int k = 0; k < 6; ++k) {
         const Bloc &bl = f.blocs[k];
         VERIFIER(bl.debut_s == attendu[k].debut && bl.fin_s == attendu[k].fin && bl.cent_mm_h == attendu[k].cent);
         VERIFIER(bl.signe.precip == attendu[k].precip && bl.signe.brouillard == attendu[k].brouillard);
+        VERIFIER(bl.mouille == (attendu[k].cent > 0));
     }
-    VERIFIER(f.blocs[5].signe.intensite == 3); // 17 kg/m² : la grêle forte
+    VERIFIER(f.blocs[4].signe.intensite == 3); // 17 kg/m² : la grêle forte
     // Un autre pas que 15 minutes n'est pas lu : l'heure partout.
     b.p.aromepi_pas_s = 600;
     b.composer_(2);
     VERIFIER(b.f.quarts_fin_s == 0 && b.f.nb_blocs == 3 && b.f.blocs[0].fin_s == heure_s(14));
+    return 0;
+}
+
+// ---- la pluie tranche par tranche (13/12/2026, la carte Vigie de Home Assistant : `rainSlices`, vigie-api#286 et #288) ---------
+
+// Le radar par 5 minutes (dès 13 h 10), puis AROME-PI au quart d'heure à partir de la fin du radar, puis l'heure. Une seule règle de la
+// pluie : un pas du radar pleut s'il n'est pas nul, un quart d'heure si son genre n'est pas « none » ou s'il donne 0,05 mm, une heure
+// dès 0,1 mm/h ; une tranche qui pleut se dessine à 0,1 mm/h au moins, sa quantité reste la sienne.
+struct BancTranches : Banc {
+    constexpr BancTranches() : Banc() {
+        p.serie_pluie_cent_mm[13] = 50;
+        p.serie_pluie_cent_mm[15] = 300;
+        p.proche_source = visuel::SourcePluieProche::Radar;
+        p.proche_pas_s = PAS_RADAR_S;
+        p.proche_debut_s = heure_s(13) + 600;
+        p.nb_proche = 12;
+        const int X = visuel::INCONNU_DIX;
+        const int radar[12] = {0, 30, 0, 0, 5, X, 200, 0, 0, 0, 0, 0};
+        for (int k = 0; k < 12; ++k) {
+            p.proche_cent_mm_h[k] = static_cast<std::int16_t>(radar[k]);
+        }
+        p.nb_aromepi = 8;
+        p.aromepi_pas_s = PAS_QUART_S;
+        p.aromepi_debut_s = heure_s(13); // de 13 h à 15 h ; ses quatre premiers quarts sont sous le radar
+        const auto pas = [this](int k, int pluie, Genre genre) {
+            p.aromepi[k].pluie_cent_mm = static_cast<std::int16_t>(pluie);
+            p.aromepi[k].genre = genre;
+        };
+        for (int k = 0; k < 4; ++k) {
+            pas(k, 100, Genre::Pluie); // sous le radar : jamais lus
+        }
+        pas(4, 2, Genre::Pluie);   // 14 h 00 : 0,02 mm, le genre dit pluie : il pleut (à 0,1 mm/h)
+        pas(5, 3, Genre::Aucun);   // 14 h 15 : 0,03 mm sans genre : sec
+        pas(6, 6, Genre::Aucun);   // 14 h 30 : 0,06 mm : il pleut
+        pas(7, X, Genre::Inconnu); // 14 h 45 : inconnu, l'heure (sèche)
+    }
+};
+
+constexpr int la_pluie_tranche_par_tranche() {
+    BancTranches b;
+    b.composer_(2);
+    const Frises &f = b.f;
+    VERIFIER(f.radar_debut_s == heure_s(13) + 600 && f.radar_fin_s == heure_s(14) + 600);
+    VERIFIER(f.quarts_debut_s == heure_s(13) && f.quarts_fin_s == heure_s(15));
+    VERIFIER(f.tranches_fin_s == heure_s(SERIE));
+    struct Attendu {
+        std::int64_t debut, fin;
+        int cent, quantite;
+    };
+    const Attendu attendu[] = {
+        {heure_s(13) + 900, heure_s(13) + 1200, 30, 30},  // le radar : 0,3 mm/h
+        {heure_s(13) + 1800, heure_s(13) + 2100, 10, 5},  // 0,05 mm/h : il pleut, dessiné à 0,1
+        {heure_s(13) + 2100, heure_s(13) + 2400, 50, 50}, // le pas inconnu : l'heure
+        {heure_s(13) + 2400, heure_s(13) + 2700, 200, 200},
+        {heure_s(14) + 600, heure_s(14) + 900, 10, 8}, // AROME-PI dès la fin du radar
+        {heure_s(14) + 1800, heure_s(14) + 2700, 24, 24},
+        {heure_s(15), heure_s(16), 300, 300}, // après AROME-PI : l'heure
+    };
+    VERIFIER(f.nb_blocs == 7);
+    for (int k = 0; k < 7; ++k) {
+        const Bloc &bl = f.blocs[k];
+        VERIFIER(bl.debut_s == attendu[k].debut && bl.fin_s == attendu[k].fin && bl.mouille);
+        VERIFIER(bl.cent_mm_h == attendu[k].cent && bl.cent_quantite == attendu[k].quantite);
+        VERIFIER(bl.signe.precip == sn::Precip::Pluie && bl.signe.goutte >= 1);
+    }
+    // Avant le radar (le passé de l'heure), et dans ses pas secs, rien ne tombe.
+    VERIFIER(bloc_a(f, heure_s(13) + 300) == -1 && bloc_a(f, heure_s(13) + 700) == -1);
+    VERIFIER(bloc_a(f, heure_s(13) + 3000) == -1 && bloc_a(f, heure_s(14) + 1000) == -1);
+    // La quantité de chaque case : la somme de ses tranches qui pleuvent, en millièmes de mm.
+    VERIFIER(quantite_milli_mm(f, heure_s(13), heure_s(14)) == 238); // (30 + 5 + 50 + 200) / 12
+    VERIFIER(quantite_milli_mm(f, heure_s(14), heure_s(15)) == 67);  // 8 / 12 (le quart entamé par le radar) + 24 / 4
+    VERIFIER(quantite_milli_mm(f, heure_s(15), heure_s(16)) == 3000);
+    VERIFIER(quantite_milli_mm(f, heure_s(16), heure_s(17)) == 0);
+    VERIFIER(quantite_milli_mm(f, heure_s(13), heure_s(13) + 1050) == 13); // une demi-tranche : 30 × 150 s
+    // La pluie proche d'un modèle n'est pas un pas du radar : AROME-PI la donne déjà au quart d'heure.
+    b.p.proche_source = visuel::SourcePluieProche::Modele;
+    b.composer_(2);
+    VERIFIER(f.radar_debut_s == 0 && f.radar_fin_s == 0 && bloc_a(f, heure_s(13) + 500) == 0);
+    return 0;
+}
+
+// Les tranches de la barre : le radar par 5 minutes à partir de maintenant, AROME-PI au quart d'heure, puis l'heure ; rien avant le
+// premier pas connu, rien après la série.
+constexpr int les_tranches_de_la_barre() {
+    BancTranches b;
+    b.composer_(2);
+    const Frises &f = b.f;
+    struct Tranche {
+        std::int64_t a, b;
+        int cent;
+        bool mouille;
+    };
+    Tranche t[16] = {};
+    int n = 0;
+    const auto lire = [&](std::int64_t a, std::int64_t z, std::int64_t depuis) {
+        n = 0;
+        pour_chaque_tranche(f, a, z, depuis, [&](std::int64_t x, std::int64_t y, int cent, bool m) {
+            if (n < 16) {
+                t[n] = {x, y, cent, m};
+            }
+            ++n;
+        });
+    };
+    lire(heure_s(13), heure_s(14), heure_s(13) + 700); // maintenant : 13 h 11 min 40 s
+    VERIFIER(n == 10);
+    VERIFIER(t[0].a == heure_s(13) + 700 && t[0].b == heure_s(13) + 900 && !t[0].mouille && t[0].cent == 0);
+    VERIFIER(t[1].a == heure_s(13) + 900 && t[1].b == heure_s(13) + 1200 && t[1].mouille && t[1].cent == 30);
+    VERIFIER(t[3].mouille == false && t[4].cent == 10 && t[5].cent == 50 && t[6].cent == 200 && !t[9].mouille);
+    VERIFIER(t[9].b == heure_s(14));
+    lire(heure_s(14), heure_s(15), 0);
+    VERIFIER(n == 6);
+    VERIFIER(t[1].b == heure_s(14) + 600 && !t[1].mouille);                               // la fin du radar
+    VERIFIER(t[2].a == heure_s(14) + 600 && t[2].b == heure_s(14) + 900 && t[2].mouille); // le quart entamé
+    VERIFIER(t[3].b == heure_s(14) + 1800 && !t[3].mouille && t[4].cent == 24 &&
+             !t[5].mouille); // le quart inconnu : l'heure
+    lire(heure_s(15), heure_s(17), 0);
+    VERIFIER(n == 2 && t[0].b == heure_s(16) && t[0].cent == 300 && !t[1].mouille);
+    lire(heure_s(12), heure_s(13), 0); // avant le radar : rien
+    VERIFIER(n == 0);
+    lire(heure_s(SERIE), heure_s(SERIE + 2), 0); // après la série : rien
+    VERIFIER(n == 0);
+    // Sans radar ni AROME-PI : les heures, dès maintenant.
+    b.p.nb_proche = 0;
+    b.p.nb_aromepi = 0;
+    b.composer_(2);
+    lire(heure_s(15), heure_s(16), heure_s(15) + 600);
+    VERIFIER(n == 1 && t[0].a == heure_s(15) + 600 && t[0].cent == 300);
+    return 0;
+}
+
+// Le signe d'une tranche fine : ses gouttes viennent de sa seule pluie ; la bruine de l'heure reste de la bruine ; l'orage et le
+// brouillard de l'heure couvrent les tranches sèches ; la neige de l'heure reste la neige.
+constexpr int le_signe_d_une_tranche() {
+    BancTranches b;
+    codes(b.p, visuel::SourceSerieCode::CodeHourly, SERIE, 72);
+    b.p.serie_code[13] = 95; // l'orage
+    b.composer_(2);
+    const sn::Signe sec = signe_a(b.f, heure_s(13) + 1300);
+    VERIFIER(sec.precip == sn::Precip::Rien && sec.orage && b.f.blocs[bloc_a(b.f, heure_s(13) + 1300)].cent_mm_h == 0);
+    VERIFIER(!b.f.blocs[bloc_a(b.f, heure_s(13) + 1300)].mouille);
+    const sn::Signe mouille = signe_a(b.f, heure_s(13) + 1000);
+    VERIFIER(mouille.precip == sn::Precip::Pluie && mouille.orage && mouille.goutte == 1);
+    const sn::Signe fort = signe_a(b.f, heure_s(13) + 2500);
+    VERIFIER(fort.precip == sn::Precip::Pluie && fort.goutte == 2); // 2 mm/h
+    // Le code de l'heure dit bruine : les tranches mouillées en bruine ; neige : la neige partout dans l'heure, même sèche.
+    b.p.serie_code[13] = 53;
+    b.composer_(2);
+    VERIFIER(signe_a(b.f, heure_s(13) + 1000).precip == sn::Precip::Bruine);
+    VERIFIER(signe_a(b.f, heure_s(13) + 1300).vide());
+    b.p.serie_code[13] = 71;
+    b.composer_(2);
+    VERIFIER(signe_a(b.f, heure_s(13) + 1300).precip == sn::Precip::Neige);
+    // Le signe d'une tranche, à part : une heure de neige garde la sienne, une heure sèche n'a rien à donner.
+    sn::Signe neige;
+    neige.precip = sn::Precip::Neige;
+    neige.intensite = 2;
+    VERIFIER(detail::signe_de_tranche(neige, 0, false) == neige);
+    sn::Signe brume;
+    brume.brouillard = 2;
+    const sn::Signe tb = detail::signe_de_tranche(brume, 40, true);
+    VERIFIER(tb.precip == sn::Precip::Pluie && tb.brouillard == 2 && tb.goutte == 1);
+    VERIFIER(detail::signe_de_tranche(sn::Signe{}, 0, false).vide());
     return 0;
 }
 
@@ -719,6 +883,14 @@ constexpr int les_blocs_tiennent_dans_la_place() {
     for (int j = 0; j < visuel::PREV_JOURS_MAX; ++j) {
         p.jours[j].date_s = MINUIT + static_cast<std::int64_t>(j) * 86400;
         p.jours[j].pluie_dix_mm = 50;
+    }
+    // Le radar par 5 minutes, avant AROME-PI : douze tranches de plus.
+    p.proche_source = visuel::SourcePluieProche::Radar;
+    p.proche_pas_s = PAS_RADAR_S;
+    p.proche_debut_s = heure_s(0) + 1200;
+    p.nb_proche = visuel::PREV_PROCHE_MAX;
+    for (int k = 0; k < visuel::PREV_PROCHE_MAX; ++k) {
+        p.proche_cent_mm_h[k] = 100;
     }
     b.composer_(HEURES / 24);
     VERIFIER(b.f.nb_blocs > 100 && b.f.nb_blocs < BLOCS_MAX);
@@ -903,6 +1075,9 @@ constexpr int le_vent_prend_la_teinte_de_sa_force() {
     X(un_brouillard_sec_ne_voile_pas)                                                                                  \
     X(le_code_d_un_jour_n_est_pas_celui_d_une_heure)                                                                   \
     X(les_quarts_d_heure_d_arome_pi)                                                                                   \
+    X(la_pluie_tranche_par_tranche)                                                                                    \
+    X(les_tranches_de_la_barre)                                                                                        \
+    X(le_signe_d_une_tranche)                                                                                          \
     X(les_suites_de_signes_par_colonne)                                                                                \
     X(les_rafales_au_quart_d_heure)                                                                                    \
     X(les_blocs_tiennent_dans_la_place)                                                                                \
