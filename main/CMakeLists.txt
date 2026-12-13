@@ -100,6 +100,14 @@ if(MERIDIEN_BANC_ESSAI)
     target_sources(${COMPONENT_LIB} PRIVATE "banc_wifi.cpp")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE MERIDIEN_BANC_ESSAI=1)
 endif()
+# Banc du « flash blanc » de la 7B (binaire de mesure seulement, JAMAIS dans le binaire normal : OFF par defaut) :
+#   .\tools\idf.ps1 -DMERIDIEN_BANC_TLS=ON build
+# - banc_tls.cpp : "tls_liste", "tls_stop" et un essai par calcul d'une poignee de main TLS ("tls_vigie", "tls_p384"...).
+set(MERIDIEN_BANC_TLS OFF CACHE BOOL "Banc des calculs TLS pour le flash de la 7B (jamais dans le binaire normal)")
+if(MERIDIEN_BANC_TLS)
+    target_sources(${COMPONENT_LIB} PRIVATE "banc_tls.cpp")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MERIDIEN_BANC_TLS=1)
+endif()
 # Reglages et installation guidee (ADR-0007, session reglages-ecran) : les ecrans (LVGL pur, rendus aussi sur le PC), la colle
 # qui les ouvre (ui_reglages_ouvrir.cpp : ecran de la carte, police, hote) et l'hote de l'appareil (hote_appareil_esp.cpp : memoire
 # permanente, Wi-Fi, lieu, redemarrage) sont compiles tels quels. Le bouchon de ui_reglages_ouvrir() ("Reglages : bientot") a
