@@ -23,13 +23,13 @@
     `hoursSky` ; vigie-api#286, #287 et #288, `main` `98a71d2`) ;
   - d'après le choix d'Axel de l'esquisse B (planche `brouillons/vigie-carte-ha/ciel-dessine/png/v14/planche15_tranches_720.png` du
     dépôt 00ProjetTab, hors de ce dépôt) et sa demande du 13/12/2026 : « je veux les graph quasiment comme sur l'intégration HA ».
-- **Vu sur** : le 13/12/2026, branche `claude/pluie-tranches` sur `claude/ciel-carte-ha` `89ea8b2`, non flashée :
+- **Vu sur** : le 13/12/2026, branche `claude/pluie-tranches` fusionnée avec `main` `69c1673` (les cases, ADR-0042), non flashée :
   - tests du noyau sur le PC (`test_ciel_frises`, `test_visuel_sous_nuage`), compilés et exécutés avec AddressSanitizer et UBSan ;
   - rendus du banc PC (`tools\rendre.ps1 -Scene vigie_point`, LVGL 9.5.0, 1024x600, en français) des vraies réponses de Vigie de
     Strasbourg (il pleut à la capture : radar par 5 minutes, puis AROME-PI), Lorient et Biarritz. On y voit la barre des tranches,
     les quantités « 0,2 mm » et « 0,1 mm » sous les cases qui pleuvent, et les gouttes sur les seules tranches mouillées ;
-    0 texte qui déborde. La frise des heures y a encore sa hauteur d'avant la refonte en cases (ADR-0042) : la quantité y passe
-    sur les gouttes, lisible par son halo.
+    0 texte qui déborde. Les mêmes rendus après la fusion avec les cases (ADR-0042), plus Strasbourg en ruban et glissée de trois
+    heures : la barre est entre l'horizon et le vent, la quantité au-dessus de l'horizon, sur le voile, lisible par son halo.
 
 ## Contexte
 
@@ -88,7 +88,8 @@ cet écran.
   - la mesure du radar « maintenant » (`rain_nowcast.wet_now`, vigie-api#284) n'est pas lue : elle demande la lecture d'un champ de
     plus dans `vigie_point.hpp`. C'est une suite.
   - la fenêtre d'un jour garde sa règle : un quart d'heure sous 0,1 mm/h n'y dessine rien (`sous_nuage::classer` ne change pas).
-    La carte y a porté la même règle (vigie-api#289) : c'est une suite ;
+    La carte a porté la règle unique à ses quarts d'heure de la page Détails et à sa tuile de la pluie (vigie-api#289) : la porter
+    à la fenêtre d'un jour est une suite ;
   - la frise des jours garde ses blocs et ses signes à l'heure, la page « 72 heures » ses barres.
 - **Tests** : `test_ciel_frises.cpp` (`la_pluie_tranche_par_tranche`, `les_tranches_de_la_barre`, `le_signe_d_une_tranche` ; la
   règle des quarts d'heure mise à jour) et `test_visuel_sous_nuage.cpp` (la largeur d'une goutte), avec
