@@ -297,6 +297,9 @@ void remplir_fond_zone(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas
 // haut de `hauteur_ecran` lignes : la bande du calque d'une frise et les coins du verre (ADR-0035), au pixel de l'écran.
 void remplir_fond_ailleurs(lv_draw_buf_t *buf, std::uint32_t haut, std::uint32_t bas, int x1, int x2, int ox, int oy,
                            int hauteur_ecran);
+// Le pixel (x, y) de l'écran (haut de `hauteur_ecran` lignes) du fond tramé de `haut` à `bas` : le même que remplir_fond_ailleurs y
+// pose (les coins des cases de la bande du glissé y sont fondus, ADR-0042).
+std::uint16_t pixel_du_fond(std::uint32_t haut, std::uint32_t bas, int x, int y, int hauteur_ecran);
 void cuire_verre();
 void appliquer_ciel();
 

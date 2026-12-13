@@ -176,4 +176,27 @@ constexpr int couverture(int x, int y, const Rect &r, int rayon_haut, int rayon_
     return static_cast<int>(v * 255 / 256);
 }
 
+// ---- les cases (13/12/2026, ADR-0042) ---------------------------------------------------------------------------------------------
+
+// Les frises en cases (la carte Vigie de Home Assistant) : chaque colonne de la bande `b` porte une case, le rectangle de la colonne
+// moins `marge` pixels de chaque côté, haute de `h` pixels, aux quatre coins de `rayon`. La part (0..255) du pixel (`x` depuis le bord
+// gauche de la bande, `y` depuis le haut des cases) couverte par la case de sa colonne : 0 entre deux cases et hors de la bande. Le
+// même calcul fait le masque du ciel au repos et le découpage des tranches de la bande du glissé : au glissé, rien ne saute.
+constexpr int couverture_case(const glisse::Bande &b, int x, int y, int h, int marge, int rayon) noexcept {
+    if (!glisse::valide(b) || x < 0 || x >= glisse::bord(b, b.n_total)) {
+        return 0;
+    }
+    int i = static_cast<int>(static_cast<std::int64_t>(x) * b.n_visibles / b.largeur);
+    i = i < 0 ? 0 : (i > b.n_total - 1 ? b.n_total - 1 : i);
+    while (i > 0 && x < glisse::bord(b, i)) {
+        --i;
+    }
+    while (i < b.n_total - 1 && x >= glisse::bord(b, i + 1)) {
+        ++i;
+    }
+    const int x0 = glisse::bord(b, i) + marge;
+    const Rect c = {x0, 0, glisse::bord(b, i + 1) - marge - x0, h};
+    return couverture(x, y, c, rayon, rayon);
+}
+
 } // namespace ecran::calque
