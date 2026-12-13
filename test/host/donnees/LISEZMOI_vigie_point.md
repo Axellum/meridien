@@ -19,6 +19,12 @@ Les captures du matin (08:57 UTC, Vigie d'avant `f785b5b`, qui datait les valeur
 celles-ci ; elles sont dans l'historique de git. Aucune vraie réponse du secours MET Norway de Vigie n'a été capturée : Vigie ne le
 relaie que quand Open-Meteo ne lui répond pas.
 
+**Biarritz** (43,483 / -1,559, Météo-France AROME et ARPEGE, 66 880 / 12 144 octets, 12 pas de 5 min de pluie proche, 334 heures de ciel)
+a été capturée le 13/12/2026 à 14:15:55 UTC sur l'instance publique, pour porter sur l'écran la carte Vigie de Home Assistant : c'est la
+seule capture qui a la Lune (`moon.passes`, 16 passages, vigie-api#279), la direction et la rafale de chaque jour (`daily[].wind_deg`,
+`daily[].gust_max`, vigie-api#277) et le code de chaque heure (`code_hourly`) ; les cinq autres restent le cas d'une Vigie plus
+ancienne, sans ces champs.
+
 `vigie_point_captures.json` garde, pour chaque lieu, l'adresse, l'instant du serveur (`server_utc`, que les tests prennent pour
 « maintenant »), le fuseau IANA donné au lecteur, les tailles, la durée et les en-têtes utiles (`Cache-Control: public, max-age=450,
 s-maxage=900`). Les `.inc` sont les mêmes octets en littéral brut C++ pour `#include` dans un test ; `attendu_vigie_point_*.inc` et
@@ -28,5 +34,5 @@ régénérer, puis relire l'écart avant de commiter. Les données gardent la li
 
 ## `short_term` et `code_hourly` (ADR-0037, 10/12/2026)
 
-- Lorient (19 pas) et Strasbourg (22 pas) ont `short_term` (AROME-PI, quarts d'heure, France) ; Oslo, Adélaïde et Fort-de-France l'ont à `null`. Les attendus (`attendu_vigie_point_*.inc`) portent ces pas, écrits par `controle_python_vigie_point.py` (jamais à la main).
-- **Aucune capture n'a `code_hourly`** (vigie-api ne le sert pas encore) : leur série de codes est le repli (code de chaque heure de `hourly`, puis code du jour). Le chemin `code_hourly` est testé sur une variante FABRIQUÉE de la capture de Lorient (un `code_hourly` inventé glissé dans la vraie réponse), dite telle dans `test_vigie_point.cpp`.
+- Lorient (19 pas), Strasbourg (22 pas) et Biarritz (19 pas) ont `short_term` (AROME-PI, quarts d'heure, France) ; Oslo, Adélaïde et Fort-de-France l'ont à `null`. Les attendus (`attendu_vigie_point_*.inc`) portent ces pas, écrits par `controle_python_vigie_point.py` (jamais à la main).
+- **Seule Biarritz a `code_hourly`** (capturée le 13/12/2026) ; les cinq autres ne l'ont pas : leur série de codes est le repli (code de chaque heure de `hourly`, puis code du jour). Le chemin `code_hourly` est testé sur la vraie réponse de Biarritz et sur une variante FABRIQUÉE de la capture de Lorient (un `code_hourly` inventé glissé dans la vraie réponse), dite telle dans `test_vigie_point.cpp`.

@@ -53,6 +53,10 @@ constexpr sv P_FORT_DE_FRANCE[] = {
 #include "donnees/vigie_point_fort_de_france.inc"
 };
 constexpr auto J_FORT_DE_FRANCE = joindre<longueur_totale(P_FORT_DE_FRANCE)>(P_FORT_DE_FRANCE);
+constexpr sv P_BIARRITZ[] = {
+#include "donnees/vigie_point_biarritz.inc"
+};
+constexpr auto J_BIARRITZ = joindre<longueur_totale(P_BIARRITZ)>(P_BIARRITZ);
 
 constexpr long long ATT_LORIENT[][2] = {
 #include "donnees/attendu_vigie_point_lorient.inc"
@@ -69,6 +73,9 @@ constexpr long long ATT_ADELAIDE[][2] = {
 constexpr long long ATT_FORT_DE_FRANCE[][2] = {
 #include "donnees/attendu_vigie_point_fort_de_france.inc"
 };
+constexpr long long ATT_BIARRITZ[][2] = {
+#include "donnees/attendu_vigie_point_biarritz.inc"
+};
 
 // {nom, reçu à, latitude e5, longitude e5, fuseau, crédit}, dans l'ordre de LIEUX (controle_python_vigie_point.py).
 struct Lieu {
@@ -82,8 +89,8 @@ struct Lieu {
 constexpr Lieu LIEUX[] = {
 #include "donnees/lieux_vigie_point.inc"
 };
-constexpr std::size_t I_LORIENT = 0, I_STRASBOURG = 1, I_OSLO = 2, I_ADELAIDE = 3, I_FORT_DE_FRANCE = 4;
-static_assert(sizeof LIEUX / sizeof LIEUX[0] == 5, "lieux_vigie_point.inc : cinq lieux");
+constexpr std::size_t I_LORIENT = 0, I_STRASBOURG = 1, I_OSLO = 2, I_ADELAIDE = 3, I_FORT_DE_FRANCE = 4, I_BIARRITZ = 5;
+static_assert(sizeof LIEUX / sizeof LIEUX[0] == 6, "lieux_vigie_point.inc : six lieux");
 
 struct Resultat {
     vp::Lecture lecture{};
@@ -104,6 +111,7 @@ constexpr Resultat R_STRASBOURG = lire(J_STRASBOURG.vue(), LIEUX[I_STRASBOURG]);
 constexpr Resultat R_OSLO = lire(J_OSLO.vue(), LIEUX[I_OSLO]);
 constexpr Resultat R_ADELAIDE = lire(J_ADELAIDE.vue(), LIEUX[I_ADELAIDE]);
 constexpr Resultat R_FORT_DE_FRANCE = lire(J_FORT_DE_FRANCE.vue(), LIEUX[I_FORT_DE_FRANCE]);
+constexpr Resultat R_BIARRITZ = lire(J_BIARRITZ.vue(), LIEUX[I_BIARRITZ]);
 
 // ---- la météo lue en une liste de nombres, dans l'ordre de `lire()` de controle_python_vigie_point.py -------------------------
 
@@ -225,6 +233,7 @@ constexpr Plat aplatir(const Resultat &res) noexcept {
         p.ajouter(j.direction_deg);
         p.ajouter(j.uv_dix);
         p.ajouter(j.neige_dix_cm);
+        p.ajouter(j.rafales_max_dix_kmh);
     }
     p.ajouter(v.nb_serie);
     p.ajouter(v.serie_debut_s);
@@ -259,6 +268,17 @@ constexpr Plat aplatir(const Resultat &res) noexcept {
     p.ajouter(v.serie_code_horaire_nb);
     for (int i = 0; i < v.serie_code_nb; ++i)
         p.ajouter(v.serie_code[i]);
+    p.ajouter(v.nb_lune);
+    for (int i = 0; i < v.nb_lune; ++i) {
+        const vis::PassageLune &l = v.lune[i];
+        p.ajouter(l.lever_s);
+        p.ajouter(l.culmination_s);
+        p.ajouter(l.coucher_s);
+        p.ajouter(l.hauteur_dix_deg);
+        p.ajouter(l.eclairee_pm);
+        p.ajouter(l.limbe_deg);
+        p.ajouter(l.croissante ? 1 : 0);
+    }
     return p;
 }
 
@@ -299,6 +319,7 @@ constexpr int strasbourg_identique_a_python() { return comparer(R_STRASBOURG, AT
 constexpr int oslo_identique_a_python() { return comparer(R_OSLO, ATT_OSLO); }
 constexpr int adelaide_identique_a_python() { return comparer(R_ADELAIDE, ATT_ADELAIDE); }
 constexpr int fort_de_france_identique_a_python() { return comparer(R_FORT_DE_FRANCE, ATT_FORT_DE_FRANCE); }
+constexpr int biarritz_identique_a_python() { return comparer(R_BIARRITZ, ATT_BIARRITZ); }
 
 constexpr int le_credit_est_celui_que_vigie_donne() {
     const Resultat *r[] = {&R_LORIENT, &R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE};
@@ -555,6 +576,7 @@ struct Morceaux {
     sv temp = TEMP;
     sv code{};  // `code_hourly` (vigie-api du 10/12/2026) : absent par défaut, comme chez une Vigie plus ancienne
     sv court{}; // `short_term` (AROME-PI, France seulement) : absent par défaut
+    sv lune{};  // `moon` (vigie-api#279, 13/12/2026) : absent par défaut
 };
 
 // Heure i, datée par son début comme chez Vigie (ADR 0080 de vigie_api) : température i,5 °C ; pluie de l'heure i + 1 mm ;
@@ -604,6 +626,10 @@ constexpr Doc fabriquer(const Morceaux &m) {
     if (!m.court.empty()) {
         d += R"(,"short_term":)";
         d += m.court;
+    }
+    if (!m.lune.empty()) {
+        d += R"(,"moon":)";
+        d += m.lune;
     }
     d += "}";
     return d;
@@ -1317,7 +1343,7 @@ constexpr int la_memoire_de_travail_reste_petite() {
     VERIFIER(sizeof(vp::Travail) < 4 * 1024);
     VERIFIER(sizeof(vis::Previsions) <
              12 * 1024);                 // le contrat : les pas d'AROME-PI et les codes tiennent dans la même place
-    VERIFIER(sizeof(vp::Lecture) < 336); // 13 diagnostics de 24 octets sur le PC (14 sur l'appareil), en PSRAM
+    VERIFIER(sizeof(vp::Lecture) < 360); // 14 diagnostics de 24 octets sur le PC (la Lune comprise), en PSRAM
     return 0;
 }
 
@@ -1692,12 +1718,133 @@ constexpr int le_grain_reel_se_voit_dans_les_captures() {
     return 0;
 }
 
+// ---- le vent de chaque jour et la Lune (vigie-api#277 et #279, 13/12/2026) -------------------------------------------------
+
+constexpr int biarritz_a_le_vent_et_la_rafale_de_chaque_jour() {
+    const vis::Previsions &p = R_BIARRITZ.prev;
+    VERIFIER(p.nb_jours == 14);
+    // les 14 jours ont la direction et la rafale que Vigie donne, même au-delà des 72 heures de `hourly`
+    for (int i = 0; i < p.nb_jours; ++i)
+        VERIFIER(p.jours[i].direction_deg >= 0 && p.jours[i].direction_deg < 360 && p.jours[i].rafales_max_dix_kmh > 0);
+    VERIFIER(p.jours[2].direction_deg == 98 && p.jours[2].rafales_max_dix_kmh == 234);   // lu tel quel, pas recalculé
+    VERIFIER(p.jours[6].direction_deg == 241 && p.jours[6].rafales_max_dix_kmh == 1300); // la tempête du samedi
+    // une Vigie plus ancienne : la rafale du jour reste inconnue, la direction vient des heures
+    for (const Resultat *r : {&R_LORIENT, &R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE})
+        for (int i = 0; i < r->prev.nb_jours; ++i)
+            VERIFIER(r->prev.jours[i].rafales_max_dix_kmh == vis::INCONNU_DIX);
+    return 0;
+}
+
+constexpr int biarritz_a_les_passages_de_la_lune() {
+    const vis::Previsions &p = R_BIARRITZ.prev;
+    VERIFIER(R_BIARRITZ.lecture.diag_lune.ok() && p.nb_lune == 16);
+    const vis::PassageLune &l = p.lune[0];
+    VERIFIER(l.lever_s == 1797070503 && l.culmination_s == 1797086931 && l.coucher_s == 1797103746);
+    VERIFIER(l.hauteur_dix_deg == 235 && l.eclairee_pm == 111 && l.croissante && l.limbe_deg == 99);
+    for (int i = 0; i < p.nb_lune; ++i) {
+        VERIFIER(p.lune[i].lever_s < p.lune[i].culmination_s && p.lune[i].culmination_s < p.lune[i].coucher_s);
+        VERIFIER(i == 0 || p.lune[i].culmination_s > p.lune[i - 1].culmination_s);
+    }
+    // les captures d'avant vigie-api#279 n'ont pas de Lune : rien, et les autres sections restent lues
+    for (const Resultat *r : {&R_LORIENT, &R_STRASBOURG, &R_OSLO, &R_ADELAIDE, &R_FORT_DE_FRANCE})
+        VERIFIER(r->prev.nb_lune == 0 && r->lecture.diag_lune.erreur == Erreur::ChampAbsent && r->lecture.ok());
+    return 0;
+}
+
+// La seule capture qui a le code de chaque heure (`code_hourly`, vigie-api du 10/12/2026) : il est lu tel quel, au-delà de `hourly`.
+constexpr int biarritz_a_le_code_de_chaque_heure() {
+    const vis::Previsions &p = R_BIARRITZ.prev;
+    VERIFIER(R_BIARRITZ.lecture.diag_code_14j.ok());
+    VERIFIER(p.serie_code_source == vis::SourceSerieCode::CodeHourly && p.serie_code_nb > p.nb_heures);
+    return 0;
+}
+
+constexpr sv LUNE_DEBUT = R"({"passes":[)";
+constexpr sv PASSE_0 = R"({"rise_utc":1796790000,"transit_utc":1796810000,"set_utc":1796830000,"altitude_deg":30.5,)"
+                       R"("illuminated":0.5,"waxing":true,"bright_limb_deg":95})";
+
+constexpr Resultat lire_lune(sv lune) {
+    Morceaux m;
+    m.lune = lune;
+    return lire_mini(m);
+}
+
+constexpr int la_lune_se_lit_et_saute_ce_qui_ne_se_dessine_pas() {
+    Texte<2048> t;
+    t += LUNE_DEBUT;
+    t += PASSE_0;
+    // une Lune qui ne se couche pas (au-delà du cercle polaire) : sautée, pas refusée
+    t += R"(,{"rise_utc":1796880000,"transit_utc":1796900000,"set_utc":null,"altitude_deg":12.0,"illuminated":0.6,)"
+         R"("waxing":true,"bright_limb_deg":100})";
+    // sans côté éclairé : celui d'une décroissante vue du nord (à gauche)
+    t += R"(,{"rise_utc":1796970000,"transit_utc":1796990000,"set_utc":1797010000,"altitude_deg":20.0,)"
+         R"("illuminated":0.7,"waxing":false})";
+    t += "]}";
+    const Resultat r = lire_lune(t.vue());
+    VERIFIER(r.lecture.ok() && r.lecture.diag_lune.ok() && r.prev.nb_lune == 2);
+    VERIFIER(r.prev.lune[0].eclairee_pm == 500 && r.prev.lune[0].hauteur_dix_deg == 305 &&
+             r.prev.lune[0].limbe_deg == 95);
+    VERIFIER(r.prev.lune[1].culmination_s == 1796990000 && !r.prev.lune[1].croissante &&
+             r.prev.lune[1].limbe_deg == 270);
+    // la même au sud de l'équateur : à droite
+    Morceaux m;
+    m.lune = t.vue();
+    const Doc d = fabriquer(m);
+    const Resultat sud = lire(d.vue(), RECU, -LAT, LON, "Europe/Paris");
+    VERIFIER(sud.prev.nb_lune == 2 && sud.prev.lune[1].limbe_deg == 90 && sud.prev.lune[0].limbe_deg == 95);
+    return 0;
+}
+
+constexpr int une_lune_mal_formee_vide_sa_section_seulement() {
+    const auto refuse = [](sv lune, Erreur attendue) {
+        const Resultat r = lire_lune(lune);
+        if (!r.lecture.ok() || r.lecture.diag_lune.erreur != attendue || r.prev.nb_lune != 0)
+            return false;
+        for (const vis::PassageLune &l : r.prev.lune)
+            if (l.culmination_s != 0 || l.eclairee_pm != 0)
+                return false;
+        return r.lecture.diag_pluie_14j.ok() && r.lecture.diag_frise_jours.ok();
+    };
+    Texte<2048> eclat; // une part éclairée de 1,2
+    eclat += LUNE_DEBUT;
+    eclat += PASSE_0;
+    eclat +=
+        R"(,{"rise_utc":1796880000,"transit_utc":1796900000,"set_utc":1796920000,"illuminated":1.2,"waxing":true})";
+    eclat += "]}";
+    VERIFIER(refuse(eclat.vue(), Erreur::HorsPlage));
+    Texte<2048> ordre; // deux passages dans le désordre
+    ordre += LUNE_DEBUT;
+    ordre += PASSE_0;
+    ordre +=
+        R"(,{"rise_utc":1796700000,"transit_utc":1796720000,"set_utc":1796740000,"illuminated":0.4,"waxing":true})";
+    ordre += "]}";
+    VERIFIER(refuse(ordre.vue(), Erreur::TableauxIncoherents));
+    VERIFIER(refuse(R"({"passes":[{"transit_utc":"midi","illuminated":0.4}]})", Erreur::MauvaisType));
+    VERIFIER(refuse(R"({"passes":{}})", Erreur::MauvaisType));
+    // un jour : la direction de 360 est le nord (0) ; une direction de 400 refuse les jours
+    Morceaux m;
+    m.jours =
+        R"([{"date":"2026-12-09","code":3,"tmin":8.0,"tmax":13.5,"wind_max":30.0,"wind_deg":360,"gust_max":55.4}])";
+    const Resultat r = lire_mini(m);
+    VERIFIER(r.lecture.diag_frise_jours.ok() && r.prev.jours[0].direction_deg == 0 &&
+             r.prev.jours[0].rafales_max_dix_kmh == 554);
+    m.jours = R"([{"date":"2026-12-09","code":3,"tmin":8.0,"tmax":13.5,"wind_deg":400}])";
+    VERIFIER(lire_mini(m).lecture.diag_frise_jours.erreur == Erreur::HorsPlage);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(lorient_identique_a_python)                                                                                      \
     X(strasbourg_identique_a_python)                                                                                   \
     X(oslo_identique_a_python)                                                                                         \
     X(adelaide_identique_a_python)                                                                                     \
     X(fort_de_france_identique_a_python)                                                                               \
+    X(biarritz_identique_a_python)                                                                                     \
+    X(biarritz_a_le_vent_et_la_rafale_de_chaque_jour)                                                                  \
+    X(biarritz_a_les_passages_de_la_lune)                                                                              \
+    X(biarritz_a_le_code_de_chaque_heure)                                                                              \
+    X(la_lune_se_lit_et_saute_ce_qui_ne_se_dessine_pas)                                                                \
+    X(une_lune_mal_formee_vide_sa_section_seulement)                                                                   \
     X(le_credit_est_celui_que_vigie_donne)                                                                             \
     X(ce_que_vigie_ne_donne_pas_reste_inconnu)                                                                         \
     X(lorient_n_a_ni_probabilite_ni_uv_par_heure)                                                                      \

@@ -35,6 +35,7 @@ inline constexpr int PREV_SERIE_MAX = 336; // `rain_hourly` / `sky_hourly` : 14 
 inline constexpr int PREV_PROCHE_MAX = 12; // `rain_nowcast` : 12 pas de 5 min (PIAF) ou 4 pas de 15 min (modèles)
 inline constexpr int PREV_AROMEPI_MAX =
     24; // `short_term.steps` : 6 h de pas de 15 min au plus (19 à 22 vus sur les captures)
+inline constexpr int PREV_LUNE_MAX = 18; // `moon.passes` : 16 passages (de la veille à J+15) ; au-delà, ignorés
 inline constexpr std::uint8_t PCT_INCONNU = 255;
 inline constexpr std::uint8_t CODE_INCONNU =
     255; // `serie_code` : un code WMO va de 0 à 99, et 0 est « ciel clair » : jamais l'inconnu
@@ -134,10 +135,30 @@ struct JourFrise {
     int proba_pct = INCONNU;
     int ensoleillement_min = INCONNU; // `sunshine_h` × 60
     int vent_max_dix_kmh = INCONNU_DIX;
-    int direction_deg =
-        INCONNU; // vent dominant ; Vigie ne la donne pas par jour : déduite des heures connues, sinon INCONNU
+    // D'où vient le vent du jour (0 nord, 90 est) : `daily[].wind_deg` de Vigie (vigie-api#277, 13/12/2026 : moyenne des directions de
+    // ses heures pondérée par la vitesse) ; une Vigie plus ancienne ne la donne pas : déduite alors des heures connues, sinon INCONNU.
+    int direction_deg = INCONNU;
     int uv_dix = INCONNU_DIX; // UV maximal × 10
     int neige_dix_cm = INCONNU_DIX;
+    // Ajouté le 13/12/2026 : la plus forte rafale du jour (`daily[].gust_max` de Vigie, vigie-api#277), km/h × 10 ; INCONNU_DIX si Vigie ne
+    // la donne pas (une Vigie plus ancienne, MET Norway, les jours d'outre-mer au-delà du modèle). Au-delà de ≈ +72 h, elle a le grain des
+    // heures de la source (3 h puis 6 h).
+    int rafales_max_dix_kmh = INCONNU_DIX;
+};
+
+// Un passage de la Lune au-dessus du lieu (`moon.passes` de Vigie, vigie-api#279, 13/12/2026 : calcul d'astronomy-engine sur le serveur,
+// aucune source météo) : son lever, sa culmination (le plus haut) et son coucher, en secondes UNIX UTC. Seuls les passages qui ont les
+// trois sont gardés (au-delà des cercles polaires, une Lune qui ne se lève ou ne se couche pas n'est pas dessinée, comme la carte de
+// Home Assistant). `limbe_deg` : le côté éclairé du disque VU DU LIEU, en degrés dans le sens des aiguilles d'une montre depuis le haut
+// du disque (≈ 90, à droite, pour une Lune croissante vue de France ; ≈ 270 vue de Nouméa).
+struct PassageLune {
+    std::int64_t lever_s = 0;
+    std::int64_t culmination_s = 0;
+    std::int64_t coucher_s = 0;
+    std::int16_t hauteur_dix_deg = static_cast<std::int16_t>(INCONNU_DIX); // hauteur à la culmination, degrés × 10
+    std::int16_t eclairee_pm = 0;                                          // part éclairée du disque, 0..1000
+    std::int16_t limbe_deg = 90;                                           // 0..359
+    bool croissante = false;
 };
 
 struct Previsions {
@@ -210,6 +231,11 @@ struct Previsions {
     int proche_pas_s = 0;
     SourcePluieProche proche_source = SourcePluieProche::Aucune;
     std::int16_t proche_cent_mm_h[PREV_PROCHE_MAX] = {}; // INCONNU_DIX si inconnue
+
+    // Ajouté le 13/12/2026 (le trajet de la lune dans le ciel dessiné, comme la carte de Home Assistant) : les passages de la Lune, dans
+    // l'ordre du temps. 0 passage : une Vigie sans le bloc `moon` (avant vigie-api#279) ou un autre fournisseur ; rien n'est alors dessiné.
+    int nb_lune = 0; // 0..PREV_LUNE_MAX
+    PassageLune lune[PREV_LUNE_MAX] = {};
 };
 
 static_assert(grain_source_h(0) == 1 && grain_source_h(71) == 1 && grain_source_h(72) == 3 &&

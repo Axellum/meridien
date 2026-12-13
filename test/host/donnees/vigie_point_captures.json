@@ -25,6 +25,32 @@
   "serveur_utc": 1796834465,
   "url": "https://vigie.auxfilsdesidees.fr/v1/point?lat=-34.929&lon=138.601&compact=false"
  },
+ "biarritz": {
+  "cache_control": "public, max-age=450, s-maxage=900",
+  "content_encoding": "gzip",
+  "contenu": {
+   "ciel_14j": 334,
+   "fournisseur": "Météo-France (AROME, ARPEGE)",
+   "heures": 72,
+   "jours": 14,
+   "pluie_14j": 333,
+   "proche_5min": 12,
+   "proche_horizon_min": 60,
+   "proche_max_mm_h": 0.0,
+   "proche_pas_min": 15,
+   "repli": false
+  },
+  "duree_ms": 306,
+  "fuseau": "Europe/Paris",
+  "http": 200,
+  "latitude_e5": 4348320,
+  "longitude_e5": -155860,
+  "octets_decompresses": 66880,
+  "octets_gzip_niveau_9": 11669,
+  "octets_sur_le_fil": 12144,
+  "serveur_utc": 1797171355,
+  "url": "https://vigie.auxfilsdesidees.fr/v1/point?lat=43.483&lon=-1.559&compact=false"
+ },
  "fort_de_france": {
   "cache_control": "public, max-age=450, s-maxage=900",
   "content_encoding": "gzip",
