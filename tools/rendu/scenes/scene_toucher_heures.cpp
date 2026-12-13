@@ -218,8 +218,9 @@ void ouvrir_par_le_toucher(const ecran::accueil_b::Disposition &d, int attendues
 }
 
 // Un appui court au milieu de la frise des jours : la fenêtre du jour de la colonne du milieu doit s'ouvrir, avec les prévisions de
-// l'écran, et pas « 72 heures ». La colonne du milieu est la (n / 2)-ième des n colonnes visibles ; son jour, le (n / 2)-ième jour pas
-// encore fini (jour::indice_de_colonne, testé dans test_visuel_jour.cpp).
+// l'écran, et pas « 72 heures ». La colonne du milieu est la (n / 2)-ième des n colonnes visibles ; les jours commencent demain
+// (ADR-0042 : aujourd'hui, pas fini, est dans les heures), son jour est donc le (n / 2 + 1)-ième jour pas encore fini
+// (jour::indice_de_colonne, testé dans test_visuel_jour.cpp).
 void ouvrir_jours_par_le_toucher(const banc::Contexte &c, const ecran::accueil_b::Disposition &d, int attendues) {
     const lv_point_t p = centre(d.jours);
     toucher(p.x, p.y);
@@ -227,10 +228,10 @@ void ouvrir_jours_par_le_toucher(const banc::Contexte &c, const ecran::accueil_b
            "un appui court sur la frise des jours n'a pas demandé la fenêtre du jour (ou l'a demandée deux fois)");
     exiger(g_ouvertures == 0, "un appui court sur la frise des jours a demandé la page « 72 heures »");
     exiger(g_recues_jours == &s_previsions, "la fenêtre du jour n'a pas reçu les prévisions que l'écran affiche");
-    const int nj = ecran::jour::nombre_de_colonnes(s_previsions, c.instant_utc_s, 14);
+    const int nj = ecran::jour::nombre_de_colonnes(s_previsions, c.instant_utc_s, 14) - 1; // sans aujourd'hui
     const int visibles = nj < d.n_jours ? nj : d.n_jours;
     exiger(g_jour_recu >= 0 &&
-               g_jour_recu == ecran::jour::indice_de_colonne(s_previsions, c.instant_utc_s, visibles / 2),
+               g_jour_recu == ecran::jour::indice_de_colonne(s_previsions, c.instant_utc_s, visibles / 2 + 1),
            "la fenêtre n'a pas reçu le jour de la colonne touchée");
     lv_obj_t *page = lv_screen_active();
     exiger(page != g_accueil, "la fenêtre du jour n'est pas l'écran affiché après le toucher");

@@ -4,8 +4,8 @@
 //
 // Les nombres sont ceux de la 7B (bande des heures : 518 px pour 10 colonnes sur 72 heures, la frise d'avant la colonne « maintenant »
 // de 128 unités, gardée pour ses calculs faits à la main ; jours : 688 px pour 7 sur 14 ; carte des heures (324, 12) 688 x 200, coins
-// de 14 px, filet de 1 px ; frise des heures (459, 16) 549 x 192 ; accueil_b.hpp), calculés à la main. Chaque test est évalué à la
-// compilation ET à l'exécution.
+// de 14 px, filet de 1 px ; frise des heures (459, 16) 549 x 192 : celles d'avant les cases du 13/12/2026), calculés à la main ; les
+// cases, sur la bande des heures d'aujourd'hui (516 px pour 6 colonnes). Chaque test est évalué à la compilation ET à l'exécution.
 #include "ecran/accueil_b.hpp"
 #include "ecran/frises_calque.hpp"
 #include "mini.hpp"
@@ -134,8 +134,6 @@ constexpr int deux_coins_de_la_carte_entrent_dans_la_frise_des_heures() {
         }
         VERIFIER(r[0].y == d.frise.y && r[1].y + r[1].h == d.frise.y + d.frise.h);
     }
-    VERIFIER(meme(en_rect(ecran::accueil_b::disposer(1024, 600, 0).heures), CARTE_HEURES_7B));
-    VERIFIER(meme(en_rect(ecran::accueil_b::disposer(1024, 600, 0).frise), FRISE_HEURES_7B));
     // Une frise loin des coins n'en reçoit aucun.
     VERIFIER(coins(Rect{400, 50, 200, 100}, CARTE_HEURES_7B, 14, c) == 0);
     VERIFIER(coins(Rect{}, CARTE_HEURES_7B, 14, c) == 0);
@@ -190,6 +188,36 @@ constexpr int les_coins_du_ciel() {
     return 0;
 }
 
+// Les cases (ADR-0042) : la bande des heures de la 7B, 516 px pour 6 colonnes de 86 px ; à 2 px du bord de leur colonne (4 px entre
+// deux cases), coins de 9 px, hautes de 254 px.
+constexpr int les_cases_et_leurs_ecarts() {
+    constexpr Bande b = {516, 6, 72};
+    // Entre deux cases, rien : les deux derniers pixels d'une colonne et les deux premiers de la suivante.
+    VERIFIER(couverture_case(b, 0, 100, 254, 2, 9) == 0 && couverture_case(b, 1, 100, 254, 2, 9) == 0);
+    VERIFIER(couverture_case(b, 2, 100, 254, 2, 9) == 255 && couverture_case(b, 83, 100, 254, 2, 9) == 255);
+    VERIFIER(couverture_case(b, 84, 100, 254, 2, 9) == 0 && couverture_case(b, 87, 100, 254, 2, 9) == 0);
+    VERIFIER(couverture_case(b, 88, 100, 254, 2, 9) == 255);
+    // Les quatre coins arrondis, le même bord de chaque côté et d'une case à l'autre.
+    VERIFIER(couverture_case(b, 2, 0, 254, 2, 9) == 0 && couverture_case(b, 2, 253, 254, 2, 9) == 0);
+    VERIFIER(couverture_case(b, 83, 0, 254, 2, 9) == 0 && couverture_case(b, 83, 253, 254, 2, 9) == 0);
+    const int bord = couverture_case(b, 4, 2, 254, 2, 9);
+    VERIFIER(bord > 0 && bord < 255);
+    VERIFIER(couverture_case(b, 81, 2, 254, 2, 9) == bord && couverture_case(b, 4, 251, 254, 2, 9) == bord);
+    VERIFIER(couverture_case(b, 262, 2, 254, 2, 9) == bord);
+    // Au-delà de la dernière colonne, avant la bande, ou une bande vide : rien.
+    VERIFIER(couverture_case(b, 6192, 100, 254, 2, 9) == 0 && couverture_case(b, -1, 100, 254, 2, 9) == 0);
+    VERIFIER(couverture_case(b, 6190, 100, 254, 2, 9) == 0 && couverture_case(b, 6189, 100, 254, 2, 9) == 255);
+    VERIFIER(couverture_case(Bande{}, 10, 100, 254, 2, 9) == 0);
+    // Des colonnes de largeur fractionnaire (549 px pour 10) : les cases suivent les bords arrondis de la bande (55, 110, 165).
+    constexpr Bande f = {549, 10, 72};
+    VERIFIER(couverture_case(f, 56, 100, 254, 2, 9) == 0 && couverture_case(f, 57, 100, 254, 2, 9) == 255);
+    VERIFIER(couverture_case(f, 107, 100, 254, 2, 9) == 255 && couverture_case(f, 108, 100, 254, 2, 9) == 0);
+    VERIFIER(couverture_case(f, 166, 100, 254, 2, 9) == 0 && couverture_case(f, 167, 100, 254, 2, 9) == 255);
+    // Sans marge ni rayon, la case est toute sa colonne.
+    VERIFIER(couverture_case(b, 0, 0, 254, 0, 0) == 255 && couverture_case(b, 86, 253, 254, 0, 0) == 255);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(les_tranches_couvrent_la_bande)                                                                                  \
     X(les_colonnes_d_une_tranche_et_leurs_voisines)                                                                    \
@@ -197,7 +225,8 @@ constexpr int les_coins_du_ciel() {
     X(une_tranche_vide_ne_pose_rien)                                                                                   \
     X(deux_coins_de_la_carte_entrent_dans_la_frise_des_heures)                                                         \
     X(le_bord_fixe_et_le_verre_qui_glisse)                                                                             \
-    X(les_coins_du_ciel)
+    X(les_coins_du_ciel)                                                                                               \
+    X(les_cases_et_leurs_ecarts)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

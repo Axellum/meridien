@@ -32,12 +32,14 @@ constexpr int a_la_7b_c_est_l_esquisse() {
     VERIFIER(egal(d.tuiles[T_NUAGES], 166, 304, 146, 80));
     VERIFIER(egal(d.bloc_tuiles, 12, 216, 300, 168));
     VERIFIER(egal(d.soleil, 12, 392, 300, 196));
-    VERIFIER(egal(d.heures, 324, 12, 688, 200));
-    // La colonne « maintenant » : 128 unités de cadre et 3 d'écart, jusqu'à la frise (esquisse P2, choix d'Axel du 10/12/2026).
-    VERIFIER(egal(d.colonne, 328, 16, 131, 192));
-    VERIFIER(egal(d.frise, 459, 16, 549, 192));
-    VERIFIER(d.n_heures == 6); // six heures de 91,5 unités (ADR-0039)
-    VERIFIER(egal(d.jours, 324, 220, 688, 368));
+    // Les frises en cases (choix d'Axel du 13/12/2026, « A · 6 h, 5 jours », ADR-0042) : huit colonnes de 86 unités, dont deux pour la
+    // case « maintenant » et six heures ; la légende de la pluie, puis les jours, à peu près aussi hauts que les heures.
+    VERIFIER(egal(d.heures, 324, 12, 688, 276));
+    VERIFIER(egal(d.colonne, 324, 12, 172, 276));
+    VERIFIER(egal(d.frise, 496, 12, 516, 276));
+    VERIFIER(d.n_heures == 6);
+    VERIFIER(egal(d.legende, 324, 296, 688, 18));
+    VERIFIER(egal(d.jours, 324, 314, 688, 274));
     VERIFIER(d.n_jours == 5);
     VERIFIER(d.pastilles.w == 0 && d.pastilles.h == 0); // rien à dire : pas de rangée
     return 0;
@@ -109,11 +111,13 @@ constexpr int les_deux_portraits() {
     VERIFIER(egal(petit.tuiles[T_PRESSION], 304, 160, 284, 72));
     VERIFIER(egal(petit.tuiles[T_NUAGES], 304, 240, 284, 72));
     VERIFIER(egal(petit.soleil, 12, 320, 576, 110));
-    VERIFIER(egal(petit.heures, 12, 438, 576, 200));
-    VERIFIER(egal(petit.colonne, 16, 442, 131, 192));
-    VERIFIER(egal(petit.frise, 147, 442, 437, 192));
+    VERIFIER(egal(petit.heures, 12, 438, 576, 276));
+    VERIFIER(
+        egal(petit.colonne, 12, 438, 165, 276)); // sept colonnes de 82 unités : deux pour « maintenant », cinq heures
+    VERIFIER(egal(petit.frise, 177, 438, 411, 276));
     VERIFIER(petit.n_heures == 5);
-    VERIFIER(egal(petit.jours, 12, 646, 576, 366));
+    VERIFIER(egal(petit.legende, 12, 722, 576, 18));
+    VERIFIER(egal(petit.jours, 12, 740, 576, 272));
     // En portrait la rangée des pastilles ne change rien (elles sont sur la ligne du lieu).
     const Disposition avec = disposer(600, 1024, true);
     VERIFIER(egal(avec.soleil, 12, 320, 576, 110));
@@ -134,9 +138,10 @@ constexpr int la_deuxieme_rangee_du_portrait_est_sous_le_lieu() {
     VERIFIER(deux.decalage == 32 && une.decalage == 0);
     VERIFIER(egal(deux.tuiles[T_VENT], 12, 192, 284, 72));
     VERIFIER(egal(deux.soleil, 12, 352, 576, 110));
-    VERIFIER(egal(deux.heures, 12, 470, 576, 200));
-    VERIFIER(egal(deux.frise, 147, 474, 437, 192));
-    VERIFIER(egal(deux.jours, 12, 678, 576, 334));
+    VERIFIER(egal(deux.heures, 12, 470, 576, 276));
+    VERIFIER(egal(deux.frise, 177, 470, 411, 276));
+    VERIFIER(egal(deux.legende, 12, 754, 576, 18));
+    VERIFIER(egal(deux.jours, 12, 772, 576, 240));
     VERIFIER(deux.jours.h == une.jours.h - PAS_RANGEE);
     // Au Tab5 en portrait, à l'échelle.
     const Disposition grand = disposer(720, 1280, 2);
@@ -149,23 +154,33 @@ constexpr int rien_ne_se_recouvre_et_tout_tient_dans_l_ecran() {
     for (const auto &t : tailles) {
         for (const int n : {0, 1, 2}) {
             const Disposition d = disposer(t[0], t[1], n);
-            const Rect cartes[] = {
-                d.carte,  d.tuiles[T_VENT], d.tuiles[T_PRESSION], d.tuiles[T_HUMIDITE], d.tuiles[T_NUAGES], d.soleil,
-                d.heures, d.jours};
-            for (int i = 0; i < 8; ++i) {
+            const Rect cartes[] = {d.carte,
+                                   d.tuiles[T_VENT],
+                                   d.tuiles[T_PRESSION],
+                                   d.tuiles[T_HUMIDITE],
+                                   d.tuiles[T_NUAGES],
+                                   d.soleil,
+                                   d.heures,
+                                   d.legende,
+                                   d.jours};
+            for (int i = 0; i < 9; ++i) {
                 VERIFIER(dans_l_ecran(cartes[i], t[0], t[1]));
-                for (int j = i + 1; j < 8; ++j) {
+                for (int j = i + 1; j < 9; ++j) {
                     VERIFIER(!se_touchent(cartes[i], cartes[j]));
                 }
             }
             VERIFIER(contient(d.heures, d.colonne));
             VERIFIER(contient(d.heures, d.frise));
             VERIFIER(!se_touchent(d.colonne, d.frise));
-            // La colonne « maintenant » touche la frise, sans trou : la courbe des températures passe de l'une à l'autre.
+            // La case « maintenant » touche la frise, sans trou : la courbe des températures passe de l'une à l'autre. Elle a la
+            // largeur de COLONNES_MAINTENANT heures de la frise (au pixel près de chacune).
             VERIFIER(d.colonne.x + d.colonne.w == d.frise.x && d.colonne.y == d.frise.y && d.colonne.h == d.frise.h);
-            VERIFIER(d.colonne.w == px(COLONNE_MAINTENANT + ECART_MAINTENANT, d.k_pm) ||
-                     d.colonne.w == px(COLONNE_MAINTENANT + ECART_MAINTENANT, d.k_pm) - 1 ||
-                     d.colonne.w == px(COLONNE_MAINTENANT + ECART_MAINTENANT, d.k_pm) + 1);
+            const int ecart = d.colonne.w * d.n_heures - d.frise.w * COLONNES_MAINTENANT;
+            VERIFIER(ecart <= d.n_heures + COLONNES_MAINTENANT && -ecart <= d.n_heures + COLONNES_MAINTENANT);
+            // Les heures ont leur hauteur ; la légende est entre elles et les jours, qu'elle touche.
+            VERIFIER(d.heures.h * 1000 / d.k_pm >= HAUTEUR_HEURES - 1 && d.heures.h * 1000 / d.k_pm <= HAUTEUR_HEURES);
+            VERIFIER(d.legende.y > d.heures.y + d.heures.h && d.legende.y + d.legende.h == d.jours.y);
+            VERIFIER(d.legende.x == d.heures.x && d.legende.w == d.heures.w && d.jours.w == d.heures.w);
             VERIFIER(contient(d.bloc_tuiles, d.tuiles[T_VENT]) && contient(d.bloc_tuiles, d.tuiles[T_NUAGES]));
             if (d.pastilles.w > 0) {
                 VERIFIER(contient(d.carte, d.pastilles));
