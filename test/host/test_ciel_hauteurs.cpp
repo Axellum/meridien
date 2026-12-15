@@ -252,7 +252,9 @@ constexpr int la_hauteur_de_la_lune_est_celle_d_astronomy_engine_a_un_degre_pres
     return 0;
 }
 
-constexpr int une_lune_plus_haute_que_le_soleil_est_tenue_en_haut_de_l_echelle() {
+// Une Lune plus haute que le jour le plus haut du soleil (69,3° sur une échelle de 65,69°) dépasse la bande, d'un dixième et demi ici :
+// elle n'est plus tenue en haut de l'échelle (vigie-api#300) ; la carte la borne à 1,2 seulement.
+constexpr int une_lune_plus_haute_que_le_soleil_depasse_la_bande_jusqu_a_1_2() {
     cf::Ciel c{};
     c.debut_s = DEC_24.lever - 7200;
     c.nb = 24;
@@ -260,12 +262,18 @@ constexpr int une_lune_plus_haute_que_le_soleil_est_tenue_en_haut_de_l_echelle()
     c.lune[0] = passage(DEC_24);
     ch::Hauteurs h;
     ch::composer(c, LAT_E5, LON_E5, HIVER, h);
-    VERIFIER(ch::lune_pm(h, 0, c.lune[0], DEC_24.culmination) == 1000); // 69,3° sur une échelle qui s'arrête à 65,69°
+    const int transit = ch::lune_pm(h, 0, c.lune[0], DEC_24.culmination);
+    VERIFIER(transit >= 1050 && transit <= 1060); // 69,3 / 65,69 = 1,055
     for (int k = 0; k < 5; ++k) {
         const std::int64_t t = DEC_24.lever + (DEC_24.coucher - DEC_24.lever) * PARTS[k] / 100;
-        const double voulu = DEC_24.vrai[k] < 65.69 ? DEC_24.vrai[k] : 65.69;
-        VERIFIER(absolu(ch::lune_pm(h, 0, c.lune[0], t) * 65.69 / 1000.0 - voulu) <= 1.0);
+        VERIFIER(absolu(ch::lune_pm(h, 0, c.lune[0], t) * 65.69 / 1000.0 - DEC_24.vrai[k]) <= 1.0);
     }
+    // une hauteur que la carte borne : 85° sur 65,69° ferait 1,29
+    Passage haute = DEC_24;
+    haute.hauteur = 85.0;
+    c.lune[0] = passage(haute);
+    ch::composer(c, LAT_E5, LON_E5, HIVER, h);
+    VERIFIER(ch::lune_pm(h, 0, c.lune[0], haute.culmination) == 1200);
     return 0;
 }
 
@@ -557,15 +565,24 @@ constexpr int la_lune_suit_sa_hauteur_dans_le_dessin() {
     return 0;
 }
 
-// Un disque de Lune (une nouvelle lune : toute sombre, ici d'un rouge pur pour la retrouver) dont la hauteur dépasse celle du soleil ne
-// monte pas au-dessus de la bande : le haut du disque est au plus au haut de la bande.
-constexpr int un_disque_de_lune_haute_reste_dans_la_bande() {
+// Le disque de la Lune (une nouvelle lune : toute sombre, ici d'un rouge pur pour la retrouver) dessiné dans un tampon plus haut que la
+// bande : le centre des pixels rouges, en pixels de la frise entière (`colonne_0` : la tranche qui commence à cette colonne de l'axe).
+struct Disque {
+    int n;
+    double x, y;
+};
+
+constexpr int HT_LUNE =
+    110; // le tampon : de la place au-dessus de la bande pour une Lune d'un dixième plus haute qu'elle
+constexpr int HC_LUNE = 100;
+
+constexpr Disque disque_de_lune(const Passage &p, int colonne_0) {
     cf::Ciel c{};
-    const std::int64_t debut = DEC_24.lever - 4 * 3600;
+    const std::int64_t debut = p.lever - 4 * 3600;
     c.debut_s = debut;
     c.nb = 24;
     c.nb_lune = 1;
-    c.lune[0] = passage(DEC_24);
+    c.lune[0] = passage(p);
     c.lune[0].eclairee_pm = 0;
     ch::Hauteurs h;
     ch::composer(c, LAT_E5, LON_E5, HIVER, h);
@@ -575,34 +592,60 @@ constexpr int un_disque_de_lune_haute_reste_dans_la_bande() {
     axe.n = 1;
     axe.largeur = LARGEUR;
     axe.n_visibles = 1;
-    std::uint16_t px[LARGEUR * HAUT_TAMPON] = {};
+    const int largeur = LARGEUR - colonne_0;
+    std::uint16_t px[LARGEUR * HT_LUNE] = {};
     ciel72::Trame t;
-    t.largeur = LARGEUR;
-    t.hauteur = HAUT_TAMPON;
-    t.hauteur_ciel = HAUT_CIEL;
+    t.largeur = largeur;
+    t.hauteur = HT_LUNE;
+    t.hauteur_ciel = HC_LUNE;
     t.h_soleil = BANDE;
     t.soleil = false;
     t.axe = &axe;
+    t.colonne_0 = colonne_0;
     t.echelle_pm = 1000;
     t.hauteurs = &h;
     ciel72::Palette pal = ciel72::kPalette;
     pal.lune_sombre = 0xFF0000;
     ciel72::Travail w;
-    ciel72::dessiner(c, t, px, LARGEUR, pal, w, ciel72::SansSupplement{});
-    int rouges = 0;
-    int plus_haut = HAUT_TAMPON;
-    for (int y = 0; y < HAUT_CIEL; ++y) {
-        for (int x = 0; x < LARGEUR; ++x) {
-            const std::uint16_t p = px[y * LARGEUR + x];
-            if ((p >> 11) >= 24 && ((p >> 5) & 63) <= 14 && (p & 31) <= 10) {
-                ++rouges;
-                plus_haut = y < plus_haut ? y : plus_haut;
+    ciel72::dessiner(c, t, px, largeur, pal, w, ciel72::SansSupplement{});
+    Disque d{0, 0.0, 0.0};
+    double sx = 0.0;
+    double sy = 0.0;
+    for (int y = 0; y < HC_LUNE; ++y) {
+        for (int x = 0; x < largeur; ++x) {
+            const std::uint16_t q = px[y * largeur + x];
+            if ((q >> 11) >= 24 && ((q >> 5) & 63) <= 14 && (q & 31) <= 10) {
+                ++d.n;
+                sx += x + colonne_0 + 0.5;
+                sy += y + 0.5;
             }
         }
     }
-    VERIFIER(rouges > 80); // le disque (rayon 7 : 150 pixels) est dessiné
-    VERIFIER(plus_haut >= HAUT_CIEL - BANDE -
-                              1); // et son haut est au plus au haut de la bande (60 px) : 69° sur une échelle de 65,7°
+    if (d.n > 0) {
+        d.x = sx / d.n;
+        d.y = sy / d.n;
+    }
+    return d;
+}
+
+// Le disque est sur son arc, à toute hauteur (la carte, vigie-api#300) : son centre est à l'instant du transit (le transit est au tiers
+// du passage, pas au milieu : l'arc est asymétrique) et à la hauteur de l'arc en ce point, hauteur / échelle de la bande ; même plus haut
+// que la bande (69,3° sur 65,69°), il n'est plus tenu dessous.
+constexpr int le_disque_de_la_lune_est_sur_son_arc_a_toute_hauteur() {
+    for (const double alt : {14.4, 40.0, 58.0, 69.3}) {
+        Passage p = DEC_24;
+        p.hauteur = alt;
+        p.culmination = p.lever + (p.coucher - p.lever) / 3;
+        const Disque d = disque_de_lune(p, 0);
+        VERIFIER(d.n > 80); // le disque (rayon 7 : 150 pixels) est dessiné, tout entier
+        const double x_transit = static_cast<double>(p.culmination - (p.lever - 4 * 3600)) * LARGEUR / 86400.0;
+        VERIFIER(absolu(d.x - x_transit) <= 0.75);
+        const double y_arc = HC_LUNE - alt / 65.69 * BANDE; // l'arc à cet instant, en pixels
+        VERIFIER(absolu(d.y - y_arc) <= 1.0);
+        // la même Lune dans la tranche de la frise qui commence à la colonne 20 : le disque ne bouge pas d'un pixel
+        const Disque t = disque_de_lune(p, 20);
+        VERIFIER(t.n == d.n && absolu(t.x - d.x) <= 0.01 && absolu(t.y - d.y) <= 0.01);
+    }
     return 0;
 }
 
@@ -615,14 +658,14 @@ constexpr int un_disque_de_lune_haute_reste_dans_la_bande() {
     X(une_nuit_polaire_n_a_ni_arc_ni_reference_de_jour)                                                                \
     X(sans_lieu_ou_sans_heure_rien_n_est_pose)                                                                         \
     X(la_hauteur_de_la_lune_est_celle_d_astronomy_engine_a_un_degre_pres)                                              \
-    X(une_lune_plus_haute_que_le_soleil_est_tenue_en_haut_de_l_echelle)                                                \
+    X(une_lune_plus_haute_que_le_soleil_depasse_la_bande_jusqu_a_1_2)                                                  \
     X(sans_hauteur_au_transit_l_ancien_dessin_reste)                                                                   \
     X(l_arc_de_decembre_est_bas)                                                                                       \
     X(en_juin_l_arc_monte_a_la_bande)                                                                                  \
     X(les_pointilles_et_les_graduations)                                                                               \
     X(le_transit_de_la_lune_n_est_pas_au_milieu_du_passage)                                                            \
     X(la_lune_suit_sa_hauteur_dans_le_dessin)                                                                          \
-    X(un_disque_de_lune_haute_reste_dans_la_bande)
+    X(le_disque_de_la_lune_est_sur_son_arc_a_toute_hauteur)
 
 TESTS_A_LA_COMPILATION(LISTE)
 
