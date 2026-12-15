@@ -22,6 +22,7 @@
 
 #include <cstdint>
 
+#include "ecran/ciel_hauteurs.hpp"
 #include "ecran/frises_glisse.hpp"
 #include "ecran/visuel_astres.hpp"
 #include "ecran/visuel_ciel72.hpp"
@@ -78,6 +79,13 @@ struct Trame {
     int rayon_lune_10 =
         70; // rayon du disque, dixièmes de pixel de la zone de référence (la carte : 7 dans les heures, 5,5 dans les jours)
     int epaisseur_lune_16 = 22; // épaisseur de l'arc, seizièmes de pixel (la carte : 1,6 x 0,85)
+    // La hauteur RÉELLE du soleil et de la Lune (15/12/2026, la carte : vigie-api#297 et #299, ADR-0044). Nul : l'ancien dessin (la
+    // parabole du soleil, deux demi-paraboles pour la Lune), celui de la page « 72 heures ». Posé (`Hauteurs::posee`) : la hauteur de
+    // l'arc est l'élévation sur `Hauteurs::ref_dix`, les `h_soleil` pixels étant la hauteur du jour le plus haut de l'année.
+    const ciel_hauteurs::Hauteurs *hauteurs = nullptr;
+    bool references =
+        false; // les deux jours de référence en pointillé derrière chaque arc (21 juin or, 21 décembre bleu)
+    bool graduations = false; // un trait à 30° et à 60° sur toute la bande (les chiffres sont écrits par la frise)
 };
 
 // Le travail d'une colonne : 5 x TRAME_H_MAX octets.
@@ -445,6 +453,20 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
               lune_halo = rvb(pal.lune_halo);
     // La Lune : la hauteur de son arc (0,8 fois celle du soleil, comme la carte), le rayon du disque et de son halo, l'épaisseur de l'arc.
     const int hm_q8 = p.h_soleil * 256 * 8 / 10;
+    // La hauteur réelle (frises) : nulle tant que rien n'est posé.
+    const ciel_hauteurs::Hauteurs *const hr = p.hauteurs != nullptr && p.hauteurs->posee ? p.hauteurs : nullptr;
+    // Le soleil à `t` : -1 couché ; sinon 0..1000 ‰ de la bande (la parabole sans hauteur réelle, l'élévation sur l'échelle sinon).
+    const auto pm_soleil = [&](std::int64_t t) {
+        const int pm = hauteur_soleil_pm(c, t);
+        return pm < 0 || hr == nullptr ? pm : ciel_hauteurs::soleil_pm(*hr, t);
+    };
+    // La Lune du passage `j` à `t`, en 256es de pixel au-dessus de l'horizon : sa hauteur réelle quand Vigie la donne au transit (même
+    // échelle que le soleil, la bande entière au plus), sinon l'ancien dessin (quatre cinquièmes de la bande au sommet).
+    const auto lune_vraie = [&](int j) { return hr != nullptr && j < hr->nb_lune && hr->lune_connue[j]; };
+    const auto haut_lune_q8 = [&](int j, const visuel::PassageLune &l, std::int64_t t) {
+        return lune_vraie(j) ? ciel_hauteurs::lune_pm(*hr, j, l, t) * p.h_soleil * 256 / 1000
+                             : forme_lune_pm(l, t) * hm_q8 / 1000;
+    };
     const int r_lune_q8 = p.rayon_lune_10 * 256 / 10 * esc / 1000;
     const int halo_lune_q8 = r_lune_q8 * 28 / 10;
     const int ep_lune_q8 = p.epaisseur_lune_16 * 16 * esc / 1000;
@@ -581,7 +603,7 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
             }
             const int vue = lune_vue_pm(c, l, t_s);
             // le clair de lune : un motif de 4 x 4 pixels, un point plein et un à 70 %, à 90 %, accroché à l'axe (il ne glisse pas)
-            const int yl_q8 = H * 256 - forme_lune_pm(l, t_s) * hm_q8 / 1000 * vue / 1000;
+            const int yl_q8 = H * 256 - haut_lune_q8(j, l, t_s) * vue / 1000;
             const int mx = (xa + p.tramage_x) & 3;
             if (yl_q8 < H * 256 && (mx == 1 || mx == 3)) {
                 for (int y = yl_q8 / 256; y < H; ++y) {
@@ -593,7 +615,7 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
                 }
             }
             // l'arc : 40 % de sa teinte là où rien ne se voit, plein là où la Lune se voit toute
-            const auto haut_q8 = [&](std::int64_t t) { return forme_lune_pm(l, t) * hm_q8 / 1000; };
+            const auto haut_q8 = [&](std::int64_t t) { return haut_lune_q8(j, l, t); };
             const int yc_q8 = H * 256 - haut_q8(t_s);
             const int pente_q8 = borne(haut_q8(t_s - dt) - haut_q8(t_s + dt), -4000, 4000);
             const int longueur_q8 =
@@ -610,12 +632,51 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
             }
         }
 
+        // 3 ter. les deux jours de référence (15/12/2026, la carte : `refs`), en pointillé derrière l'arc : le soleil du jour le plus haut
+        //    de l'année ici (or) et du plus bas (bleu), sur la même horloge, minuit à minuit ; 60 % d'opacité, un trait de 1,1 unité,
+        //    2 unités de trait pour 3 de vide, accroché à la colonne de l'axe (il ne glisse pas) ; rien sous 4 ‰ de l'échelle.
+        if (p.references && p.soleil && hr != nullptr) {
+            const int jr = ciel_hauteurs::jour_de(*hr, t_s);
+            if (jr >= 0 && hr->sommet_dix[jr] >= 0) {
+                const int periode_q8 = 5 * 256 * esc / 1000 > 0 ? 5 * 256 * esc / 1000 : 1;
+                const int trait_q8 = 2 * 256 * esc / 1000;
+                const int pos = (xa * 256) % periode_q8;
+                // la part de la colonne (256es) qui tombe dans un trait : la fin de la période et le début de la suivante
+                int plein = borne(trait_q8 - pos, 0, 256);
+                if (pos + 256 > periode_q8) {
+                    plein += borne(pos + 256 - periode_q8, 0, trait_q8 < 256 ? trait_q8 : 256);
+                }
+                plein = borne(plein, 0, 256);
+                for (int haut = 0; plein > 0 && haut < 2; ++haut) {
+                    const auto h_q8 = [&](std::int64_t t) {
+                        return ciel_hauteurs::reference_pm(*hr, jr, t, haut == 0) * p.h_soleil * 256 / 1000;
+                    };
+                    if (ciel_hauteurs::reference_pm(*hr, jr, t_s, haut == 0) <= 4) {
+                        continue;
+                    }
+                    const int yr_q8 = H * 256 - h_q8(t_s);
+                    const int pente_q8 = borne(h_q8(t_s - dt) - h_q8(t_s + dt), -4000, 4000);
+                    const int longueur_q8 =
+                        static_cast<int>(racine_entiere(static_cast<std::uint32_t>(65536 + pente_q8 * pente_q8)));
+                    const int demi_q8 = 11 * 256 * esc / 10000 * longueur_q8 / 256 / 2;
+                    const Rvb couleur = rvb(haut == 0 ? pal.ref_haut : pal.ref_bas);
+                    for (int y = (yr_q8 - demi_q8) / 256 - 1; y <= (yr_q8 + demi_q8) / 256 + 1; ++y) {
+                        if (y < 0 || y >= H) {
+                            continue;
+                        }
+                        poser(cr, cv, cb, y, couleur,
+                              borne(demi_q8 + 128 - absolu(y * 256 + 128 - yr_q8), 0, 256) * 154 / 256 * plein / 256);
+                    }
+                }
+            }
+        }
+
         // 4. la lumière prévue, puis la courbe du soleil (plus haute à midi, grise sous les nuages, or au grand soleil). Choix d'Axel du
         //    11/12/2026 (ADR-0040) : plus de disque de midi ni de ligne de lumière à part ; la lumière est une aire dorée SOUS la courbe, de
         //    hauteur « part de soleil x hauteur de la courbe » (pleine au grand soleil, rien par temps couvert), bordée d'un trait d'or.
         //    Entre les deux, ce que le supplément pose sous la courbe (la pluie au pied du ciel, 13/12/2026).
         const auto hauteur_q8 = [&](std::int64_t t) {
-            const int pm = hauteur_soleil_pm(c, t);
+            const int pm = pm_soleil(t);
             return (pm < 0 ? 0 : pm) * p.h_soleil * 256 / 1000; // pixels au-dessus de l'horizon, 256es de pixel
         };
         if (p.soleil) {
@@ -650,7 +711,25 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
             }
         }
         sup.sous_courbe(xa, t_s, dt, cr, cv, cb, H, Htot);
-        if (p.soleil && hauteur_soleil_pm(c, t_s) > 0) {
+        // Les graduations de la hauteur (15/12/2026, la carte : 30° et 60° quand le soleil y monte) : un trait blanc à 20 % sur toute la
+        // bande, par-dessus la pluie et sous la courbe ; les chiffres sont écrits par la frise.
+        if (p.graduations && p.soleil && hr != nullptr) {
+            for (int deg = 30; deg <= 60; deg += 30) {
+                if (deg * 10 >= hr->ref_dix - 20) {
+                    continue;
+                }
+                const int yg_q8 = H * 256 - deg * 10 * p.h_soleil * 256 / hr->ref_dix;
+                const int demi_q8 = 7 * 256 * esc / 10000 / 2 > 0 ? 7 * 256 * esc / 10000 / 2 : 1;
+                for (int y = (yg_q8 - demi_q8) / 256 - 1; y <= (yg_q8 + demi_q8) / 256 + 1; ++y) {
+                    if (y < 0 || y >= H) {
+                        continue;
+                    }
+                    poser(cr, cv, cb, y, rvb(0xFFFFFF),
+                          borne(demi_q8 + 128 - absolu(y * 256 + 128 - yg_q8), 0, 256) * 51 / 256);
+                }
+            }
+        }
+        if (p.soleil && pm_soleil(t_s) > 0) {
             {
                 const int yc_q8 = H * 256 - hauteur_q8(t_s);
                 // la courbe est une ligne épaisse : sa coupe VERTICALE mesure l'épaisseur x sqrt(1 + pente^2) ; `dt` est une demi-colonne
@@ -712,7 +791,10 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
             if (absolu(dx) > halo_lune_q8 + 256) {
                 continue;
             }
-            const int cy_q8 = H * 256 - hm_q8;
+            // Le disque au sommet de son arc, gardé dans la bande : un disque de plus haut qu'elle serait sur la courbe des températures.
+            const int sommet_q8 = haut_lune_q8(j, l, l.culmination_s);
+            const int garde_q8 = p.h_soleil * 256 - r_lune_q8;
+            const int cy_q8 = H * 256 - (lune_vraie(j) && sommet_q8 > garde_q8 ? garde_q8 : sommet_q8);
             const int vue = lune_vue_pm(c, l, l.culmination_s);
             const int m = (static_cast<int>(l.limbe_deg) - 90) * 1000 / 360; // limbe − 90°, en millièmes de tour
             const int cos_a = visuel::detail::cos_tour_milliemes(m);

@@ -63,6 +63,10 @@ struct Palette {
     std::uint32_t lune_sombre = 0x202A44;
     std::uint32_t lune_trait = 0xA3B6FF;
     std::uint32_t lune_halo = 0xDCE6FF;
+    // Les deux jours de référence de la hauteur réelle du soleil, en pointillé derrière l'arc (15/12/2026, la carte : `SKY_SUN_REF`) :
+    // le jour le plus haut de l'année (or), le plus bas (bleu).
+    std::uint32_t ref_haut = 0xFFD27A;
+    std::uint32_t ref_bas = 0x8FB4FF;
 };
 
 inline constexpr Palette kPalette = {
