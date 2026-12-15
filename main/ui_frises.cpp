@@ -1588,7 +1588,8 @@ void degres_du_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premie
             continue;
         }
         const int x = static_cast<int>(abscisse(g.bord, inst, g.n, l.culmination_s));
-        const int haut = std::min(ciel_hauteurs::lune_pm(h, i, l, l.culmination_s) * bande / 1000, bande - rayon);
+        const int haut = ciel_hauteurs::lune_pm(h, i, l, l.culmination_s) * bande /
+                         1000; // le disque est sur son arc, même plus haut que la bande
         std::snprintf(s, sizeof s, "%d\xC2\xB0", (l.hauteur_dix_deg + 5) / 10);
         texte_halo(pc, *f.unite, s, x + rayon + u(3, k_pm), y_hor - haut + u(3.2F, k_pm), u(40, k_pm),
                    LV_TEXT_ALIGN_LEFT, ciel72::kPalette.lune_trait, halo);

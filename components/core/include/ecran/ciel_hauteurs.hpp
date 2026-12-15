@@ -35,6 +35,8 @@ inline constexpr int JOURS_MAX = 18;       // ciel_frises::JOURS (vérifié par 
 inline constexpr int POINTS_REF = 97;      // un jour de référence : minuit à minuit, 96 quarts d'heure
 inline constexpr int POINTS_LUNE = 33;     // un passage : 16 pas du lever au transit, 16 du transit au coucher
 inline constexpr int REF_MIN_DIX = 10;     // sous 1° l'échelle n'a plus de sens (un pôle)
+inline constexpr int LUNE_MAX_PM =
+    1200; // la Lune monte jusqu'à 28,6° de l'équateur, le soleil à 23,44° : un dixième au-dessus de la bande
 
 namespace detail {
 inline constexpr double RAD = soleil::detail::RAD;
@@ -77,7 +79,7 @@ struct Hauteurs {
     // du jour : le 21 juin et le 21 décembre dans l'hémisphère nord, l'inverse au sud.
     std::int16_t ref_haut_pm[POINTS_REF] = {};
     std::int16_t ref_bas_pm[POINTS_REF] = {};
-    // La Lune : un tableau par passage du ciel (même indice que `CielDe::lune`), 0..1000 ‰ de l'échelle ; faux : pas de hauteur au
+    // La Lune : un tableau par passage du ciel (même indice que `CielDe::lune`), 0..1200 ‰ de l'échelle ; faux : pas de hauteur au
     // transit, l'ancien dessin.
     int nb_lune = 0;
     bool lune_connue[visuel::PREV_LUNE_MAX] = {};
@@ -134,7 +136,8 @@ constexpr int reference_pm(const Hauteurs &h, int j, std::int64_t t, bool haut) 
     return v[q] + (v[q + 1] - v[q]) * f / PAS_S;
 }
 
-// La hauteur de la Lune du passage `i` à `t`, 0..1000 ‰ de l'échelle ; 0 hors du passage. Les points sont répartis séparément de part
+// La hauteur de la Lune du passage `i` à `t`, 0..1200 ‰ de l'échelle (au plus 1,2 : une pleine Lune d'hiver dépasse la bande d'un
+// dixième, son disque reste sur son arc, vigie-api#300) ; 0 hors du passage. Les points sont répartis séparément de part
 // et d'autre de la culmination (le transit n'est pas au milieu du passage).
 constexpr int lune_pm(const Hauteurs &h, int i, const visuel::PassageLune &l, std::int64_t t) noexcept {
     if (!h.posee || i < 0 || i >= h.nb_lune || !h.lune_connue[i] || t <= l.lever_s || t >= l.coucher_s) {
@@ -157,17 +160,17 @@ constexpr int lune_pm(const Hauteurs &h, int i, const visuel::PassageLune &l, st
 // ---- calcul (doubles, une fois par composition) -----------------------------------------------------------------------------------
 
 // La hauteur de la Lune du passage `l` en `k` : la part de la demi-durée qui sépare `t` du transit (1 au lever et au coucher, 0 au
-// transit), `demi_s` cette demi-durée. 0..1 de l'échelle (`ref_deg`) ; `alt_deg` la hauteur au transit.
+// transit), `demi_s` cette demi-durée. 0..1,2 de l'échelle (`ref_deg`) ; `alt_deg` la hauteur au transit.
 constexpr double hauteur_lune(double alt_deg, double ref_deg, double demi_s, double k) noexcept {
     const double h0 = detail::borner_d(detail::TOUR_LUNE_RAD_S * demi_s, 0.0, detail::PI * 0.999);
     const double den = 1.0 - soleil::detail::cosinus(h0);
     const double pente = alt_deg > 0.0 ? alt_deg / ref_deg : 0.0;
     if (den < 1e-3) { // un passage trop court pour tourner : la forme d'une parabole à la hauteur du transit
-        return (1.0 - k * k) * detail::borner_d(pente, 0.0, 1.0);
+        return (1.0 - k * k) * detail::borner_d(pente, 0.0, 1.2);
     }
     const double u = (soleil::detail::cosinus(h0 * k) - soleil::detail::cosinus(h0)) / den;
     const double s = detail::borner_d(soleil::detail::sinus(alt_deg * detail::RAD) * u, 0.0, 1.0);
-    return detail::borner_d(soleil::detail::arc_sinus(s) / detail::RAD / ref_deg, 0.0, 1.0);
+    return detail::borner_d(soleil::detail::arc_sinus(s) / detail::RAD / ref_deg, 0.0, 1.2);
 }
 
 // Pose les hauteurs d'un ciel (`C` : `CielDe<NH, NJ>`, des instants UTC, `nb` heures, `jours[]` avec leur lever et coucher, `lune[]`).
@@ -279,7 +282,7 @@ constexpr void composer(const C &c, std::int32_t latitude_e5, std::int32_t longi
                 static_cast<double>(avant ? l.culmination_s - l.lever_s : l.coucher_s - l.culmination_s);
             const double k = avant ? 1.0 - static_cast<double>(j) / 16.0 : static_cast<double>(j - 16) / 16.0;
             const double v = hauteur_lune(alt, ref_deg, demi, k);
-            h.lune_pm[i][j] = static_cast<std::int16_t>(detail::borner(detail::arrondi(v * 1000.0), 0, 1000));
+            h.lune_pm[i][j] = static_cast<std::int16_t>(detail::borner(detail::arrondi(v * 1000.0), 0, LUNE_MAX_PM));
         }
     }
     h.posee = true;

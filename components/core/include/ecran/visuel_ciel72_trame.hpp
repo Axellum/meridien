@@ -461,7 +461,7 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
         return pm < 0 || hr == nullptr ? pm : ciel_hauteurs::soleil_pm(*hr, t);
     };
     // La Lune du passage `j` à `t`, en 256es de pixel au-dessus de l'horizon : sa hauteur réelle quand Vigie la donne au transit (même
-    // échelle que le soleil, la bande entière au plus), sinon l'ancien dessin (quatre cinquièmes de la bande au sommet).
+    // échelle que le soleil, jusqu'à 1,2 fois la bande), sinon l'ancien dessin (quatre cinquièmes de la bande au sommet).
     const auto lune_vraie = [&](int j) { return hr != nullptr && j < hr->nb_lune && hr->lune_connue[j]; };
     const auto haut_lune_q8 = [&](int j, const visuel::PassageLune &l, std::int64_t t) {
         return lune_vraie(j) ? ciel_hauteurs::lune_pm(*hr, j, l, t) * p.h_soleil * 256 / 1000
@@ -791,10 +791,10 @@ constexpr void dessiner(const CielDe<NH, NJ> &c, const Trame &p, std::uint16_t *
             if (absolu(dx) > halo_lune_q8 + 256) {
                 continue;
             }
-            // Le disque au sommet de son arc, gardé dans la bande : un disque de plus haut qu'elle serait sur la courbe des températures.
-            const int sommet_q8 = haut_lune_q8(j, l, l.culmination_s);
-            const int garde_q8 = p.h_soleil * 256 - r_lune_q8;
-            const int cy_q8 = H * 256 - (lune_vraie(j) && sommet_q8 > garde_q8 ? garde_q8 : sommet_q8);
+            // Le disque exactement au sommet de son arc, à l'instant du transit (jamais au milieu du lever et du coucher : les deux
+            // moitiés du passage ont des durées différentes), à toute hauteur : une Lune plus haute que le jour le plus haut du soleil
+            // dépasse la bande d'un dixième au plus (vigie-api#300 : tenu dans la bande, le disque restait sous le sommet de l'arc).
+            const int cy_q8 = H * 256 - haut_lune_q8(j, l, l.culmination_s);
             const int vue = lune_vue_pm(c, l, l.culmination_s);
             const int m = (static_cast<int>(l.limbe_deg) - 90) * 1000 / 360; // limbe − 90°, en millièmes de tour
             const int cos_a = visuel::detail::cos_tour_milliemes(m);
