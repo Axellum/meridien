@@ -108,6 +108,14 @@ if(MERIDIEN_BANC_TLS)
     target_sources(${COMPONENT_LIB} PRIVATE "banc_tls.cpp")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE MERIDIEN_BANC_TLS=1)
 endif()
+# Mire de gris du « flash blanc » de la 7B (binaire de mesure seulement, JAMAIS dans le binaire normal : OFF par defaut) :
+#   .\tools\idf.ps1 -DMERIDIEN_MIRE_GRIS=ON build
+# - mire_gris.cpp : apres l'accueil, charge un ecran de treize barres de gris (noyau : ecran/mire_gris.hpp) ; tout le reste tourne.
+set(MERIDIEN_MIRE_GRIS OFF CACHE BOOL "Mire de gris pour filmer le flash de la 7B (jamais dans le binaire normal)")
+if(MERIDIEN_MIRE_GRIS)
+    target_sources(${COMPONENT_LIB} PRIVATE "mire_gris.cpp")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MERIDIEN_MIRE_GRIS=1)
+endif()
 # Reglages et installation guidee (ADR-0007, session reglages-ecran) : les ecrans (LVGL pur, rendus aussi sur le PC), la colle
 # qui les ouvre (ui_reglages_ouvrir.cpp : ecran de la carte, police, hote) et l'hote de l'appareil (hote_appareil_esp.cpp : memoire
 # permanente, Wi-Fi, lieu, redemarrage) sont compiles tels quels. Le bouchon de ui_reglages_ouvrir() ("Reglages : bientot") a

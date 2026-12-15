@@ -20,6 +20,10 @@
 #include "tache_donnees.h"
 #include "vigie_client.h"
 
+#if MERIDIEN_MIRE_GRIS
+#include "mire_gris.h"
+#endif
+
 static const char *TAG = "ecran";
 
 // Rétroéclairage : la luminosité réglée par la page (reglages.h) ; 75 % tant qu'elle n'a jamais été réglée, comme le firmware
@@ -90,6 +94,13 @@ extern "C" void app_main(void) {
         ecran::ecran_principal_finir_demarrage();
         board_display_unlock();
     }
+#if MERIDIEN_MIRE_GRIS
+    // Binaire de mesure du flash blanc de la 7B (docs/mesures/mire-gris.md) : la mire de gris prend l'écran, le reste tourne comme d'habitude.
+    if (board_display_lock(0)) {
+        ecran::mire_gris_afficher();
+        board_display_unlock();
+    }
+#endif
     ESP_LOGI(TAG, "rétroéclairage allumé à %d %% à %d ms ; première image affichée (dernier transfert attendu %d ms)",
              luminosite, t_lumiere, attente_ms);
     // Une ligne par démarrage avec chaque étape jusqu'à la lumière (ms depuis le début de l'application, esp_timer) : de quoi comparer
