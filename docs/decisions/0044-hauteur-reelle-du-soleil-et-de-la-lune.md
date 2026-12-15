@@ -10,8 +10,10 @@
 >   a line at 30° and 60° with its figure when the sun can reach it; the day's maximum in degrees at the top of the arc.
 > - **The Moon** (already read and drawn since ADR-0041, so this is a change of height, not an addition): `moon.passes[].altitude_deg`
 >   is the height at the transit; the path between rise and set follows sin h = sin alt · (cos H − cos H0) / (1 − cos H0) with
->   H = 14.49°/h; same scale as the sun; the disc stays inside the band; its degrees are written beside it in the hours frieze.
->   Without `altitude_deg` the old drawing stays.
+>   H = 14.49°/h; same scale as the sun, held at 1.2 of the band at most; the disc is exactly on the top of its arc, at the transit
+>   instant, at any height (a Moon higher than the sun's highest day goes up to a tenth over the band: held inside it, the disc sat
+>   under its arc, vigie-api#300, 15/12/2026); its degrees are written beside it in the hours frieze. Without `altitude_deg` the old
+>   drawing stays.
 > - **The light area** (ADR-0040) follows the new arc by itself: it was already "share of sun × height of the curve".
 > - **Not changed**: the "72 heures" page and the day window keep the parabola (they do not get the heights); the rain bar keeps its
 >   28 units. Status: **proposed**. Seen on host tests and PC renders; not flashed when written.
@@ -41,7 +43,8 @@ mais sans s'en servir : la Lune montait toujours aux quatre cinquièmes de la ba
 ## Décision
 
 1. **Une échelle** : `ref = min(90, 90 − |latitude| + 23,44)°` (`ciel_hauteurs::ref_dix`), la hauteur du jour le plus haut de l'année au
-   lieu. La hauteur d'un astre est son élévation sur `ref`, bornée entre 0 et 1, puis multipliée par la hauteur de la bande.
+   lieu. La hauteur du soleil est son élévation sur `ref`, bornée entre 0 et 1, puis multipliée par la hauteur de la bande ; celle de la Lune est bornée
+   à 1,2 (voir le point 5).
 2. **Le soleil** : un tableau d'élévations au quart d'heure, calculé une fois par composition du ciel (`ciel_hauteurs::composer`, dans
    `ciel_frises::composer`), jour par jour : l'élévation sur le modèle d'un jour (déclinaison de son midi solaire, angle horaire de 15°
    par heure) entre le lever et le coucher de la NOAA (`ecran/soleil.hpp`), qui donnent le midi solaire. L'arc est nul au lever et au
@@ -57,8 +60,12 @@ mais sans s'en servir : la Lune montait toujours aux quatre cinquièmes de la ba
    pointillés (pas de place pour des chiffres).
 5. **La Lune** : un tableau par passage, 33 points (16 pas du lever au transit, 16 du transit au coucher : le transit n'est pas au
    milieu), `sin h = sin alt · (cos H − cos H0) / (1 − cos H0)` avec `H = 14,49°/h` et `H0` l'angle horaire du lever ; même échelle
-   que le soleil, jamais plus haut que la bande ; le disque est tenu dans la bande (son haut au plus au haut de la bande) ; ses degrés
-   sont écrits à côté dans la frise des heures. Sans `altitude_deg`, l'ancien dessin (quatre cinquièmes de la bande au sommet).
+   que le soleil, bornée à 1,2 de la bande (la Lune monte à 28,6° de l'équateur, le soleil à 23,44° : une pleine Lune d'hiver dépasse la
+   bande d'un dixième, jusqu'à 1,08 à 48° N) ; le disque est **exactement sur le sommet de son arc**, à l'instant du transit (pas au milieu
+   du lever et du coucher : les deux demi-passes ont des durées différentes) et à toute hauteur, il n'est plus tenu dans la bande ; ses
+   degrés sont écrits à côté dans la frise des heures.
+   *Corrigé le 15/12/2026 (vigie-api#300) :* tenu dans la bande et l'arc bloqué à 1, le disque restait sous le sommet de l'arc et la Lune
+   semblait descendre par rapport à sa parabole (constat d'Axel sur Home Assistant) ; l'arc n'est plus aplati. Sans `altitude_deg`, l'ancien dessin (quatre cinquièmes de la bande au sommet).
 6. **Le calcul** : en nombres à virgule, une seule fois par composition ; au dessin, des entiers seulement (le P4 n'a pas de double
    matériel). Le noyau reste pur (`components/core/include/ecran/ciel_hauteurs.hpp`).
 7. **Pages inchangées** : « 72 heures » et la fenêtre d'un jour ne posent pas `Trame::hauteurs` : parabole d'avant, au pixel.
