@@ -1062,7 +1062,12 @@ cl::Trame trame_ciel(ImageCiel quoi, const cl::Axe *axe, int colonne_0, int larg
             t.centre_nappe[n] = ub(rh.nappe_centre[n] - rh.ciel);
             t.epaisseur_nappe[n] = ub(rh.nappe_ep[n]);
         }
+        t.graduations = true; // 30° et 60° sur toute la bande des heures (les jours n'en ont pas : la carte, ADR-0044)
     }
+    // La hauteur réelle du soleil et de la Lune, dans les heures comme dans les jours (ADR-0044) : l'arc est l'élévation sur la hauteur
+    // du jour le plus haut de l'année ici et les deux jours de référence sont derrière lui ; `hauteurs` est posé par l'appelant
+    // (celles des frises composées) ; rien de posé, l'ancien dessin.
+    t.references = true;
     return t;
 }
 
@@ -1112,7 +1117,8 @@ std::uint32_t cle_ciel_repos(const EtatB &e, ImageCiel quoi, const cl::Axe &axe,
 
 // Les lignes de l'image d'un ciel, colonnes [x0, x0 + largeur) d'un tampon RGB565 de `pas` pixels par ligne.
 void tramer_ciel(EtatB &e, ImageCiel quoi, const cl::Axe &axe, int colonne_0, int largeur, std::uint16_t *px, int pas) {
-    const cl::Trame t = trame_ciel(quoi, &axe, colonne_0, largeur);
+    cl::Trame t = trame_ciel(quoi, &axe, colonne_0, largeur);
+    t.hauteurs = &e.frises.hauteurs; // la hauteur réelle du soleil et de la Lune (ADR-0044), posée avec les frises
     const cf::Supplement s = supplement_ciel(e, quoi, axe);
     cl::dessiner(e.frises.ciel, t, px, pas, palette_ciel(true), e.travail, s); // le sol : celui des cases (ADR-0042)
 }
@@ -2515,6 +2521,15 @@ void dessiner_pluie(const Ctx &c) {
         c.pc, geo, &m, accent, etiquette, r, g.b.k_pm, t, palette(), f, fu::Parties::Tout,
         g.e.vent_ciel == ciel_choix::Vent::Pastilles ? fu::VentMaintenant::Pastille : fu::VentMaintenant::Bande, true);
     const int halo = std::max(1, ub(1.4F));
+    // Les degrés de la hauteur réelle (ADR-0044) : « 30° » et « 60° » au bord de la case (la première de la carte porte l'échelle),
+    // le sommet de l'arc s'il passe par ici, la hauteur de la Lune.
+    {
+        fu::AxeCiel axe_m;
+        axe_m.instants = e->axe_m;
+        axe_m.n_total = e->axe_m[0] > 0 ? 1 : 0;
+        axe_m.f = &e->frises;
+        fu::degres_du_ciel_heures(c.pc, geo, 0, axe_m, rc, g.b.k_pm, f, true);
+    }
     // La lumière de l'heure en W/m², en or, en bas à gauche du ciel (la carte : `k0.sw`).
     if (m.lumiere_wm2 >= 1) {
         char lum[24];

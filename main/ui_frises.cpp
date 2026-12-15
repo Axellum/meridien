@@ -1534,6 +1534,65 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
     }
     // Le lever et le coucher du soleil et de la Lune : leur point seul, sans leur heure, pour une frise moins chargée (Axel, le
     // 13/12/2026, sur la carte Vigie de Home Assistant, vigie-api#285 ; ADR-0041). Les points sont dans `formes_ciel_heures`.
+    // Les degrés de la hauteur réelle (ADR-0044) : le sommet de l'arc de chaque jour, la hauteur de chaque Lune.
+    degres_du_ciel_heures(pc, g, premiere, a, r, k_pm, f, false);
+}
+
+void degres_du_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
+                           const RangsCielHeures &r, int k_pm, const PolicesFrise &f, bool echelle) {
+    if (!sur_l_axe(a, premiere, g.n) || g.n <= 0 || !a.f->hauteurs.posee) {
+        return;
+    }
+    const ciel_hauteurs::Hauteurs &h = a.f->hauteurs;
+    const std::int64_t *inst = a.instants + premiere;
+    const int y_hor = g.b.y + u(r.horizon, k_pm);
+    const int bande = u(r.soleil_h, k_pm);
+    const int halo = std::max(1, u(1.4F, k_pm));
+    const int x_gauche = g.bord[0];
+    const int x_droite = g.bord[g.n];
+    char s[16];
+    // Les graduations : 30° et 60° quand le soleil y monte (la trame trace les traits), leurs chiffres au bord gauche de la case.
+    if (echelle) {
+        for (int deg = 30; deg <= 60; deg += 30) {
+            if (deg * 10 >= h.ref_dix - 20) {
+                continue;
+            }
+            const int y = y_hor - deg * 10 * bande / h.ref_dix;
+            std::snprintf(s, sizeof s, "%d\xC2\xB0", deg);
+            texte_halo(pc, *f.unite, s, x_gauche + u(5, k_pm), y - u(2, k_pm), u(40, k_pm), LV_TEXT_ALIGN_LEFT,
+                       0xC8D0E0, halo);
+        }
+    }
+    // La hauteur maximale de chaque jour, au sommet de son arc : dedans (12 unités plus bas) quand l'arc est haut, sinon au-dessus.
+    for (int j = 0; j < h.nb_jours; ++j) {
+        const std::int64_t t = h.midi_solaire_s[j];
+        if (h.sommet_dix[j] < 0 || t < inst[0] || t >= inst[g.n]) {
+            continue;
+        }
+        const int pm = ciel_hauteurs::soleil_pm(h, t);
+        const int x = static_cast<int>(abscisse(g.bord, inst, g.n, t));
+        if (pm <= 30 || x <= x_gauche + u(10, k_pm) || x >= x_droite - u(10, k_pm)) {
+            continue;
+        }
+        const int y_arc = y_hor - pm * bande / 1000;
+        std::snprintf(s, sizeof s, "%d\xC2\xB0", (h.sommet_dix[j] + 5) / 10);
+        const int largeur = u(40, k_pm);
+        texte_halo(pc, *f.unite, s, x - largeur / 2, pm > 620 ? y_arc + u(12, k_pm) : y_arc - u(3, k_pm), largeur,
+                   LV_TEXT_ALIGN_CENTER, 0xFFFFFF, halo);
+    }
+    // La Lune : sa hauteur à la culmination, à droite de son disque (la carte : seulement dans les heures).
+    const int rayon = u(7, k_pm); // le rayon du disque dans les heures (Trame::rayon_lune_10 : 70 dixièmes d'unité)
+    for (int i = 0; i < h.nb_lune && i < a.f->ciel.nb_lune; ++i) {
+        const visuel::PassageLune &l = a.f->ciel.lune[i];
+        if (!h.lune_connue[i] || l.culmination_s < inst[0] || l.culmination_s >= inst[g.n]) {
+            continue;
+        }
+        const int x = static_cast<int>(abscisse(g.bord, inst, g.n, l.culmination_s));
+        const int haut = std::min(ciel_hauteurs::lune_pm(h, i, l, l.culmination_s) * bande / 1000, bande - rayon);
+        std::snprintf(s, sizeof s, "%d\xC2\xB0", (l.hauteur_dix_deg + 5) / 10);
+        texte_halo(pc, *f.unite, s, x + rayon + u(3, k_pm), y_hor - haut + u(3.2F, k_pm), u(40, k_pm),
+                   LV_TEXT_ALIGN_LEFT, ciel72::kPalette.lune_trait, halo);
+    }
 }
 
 void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, const int *soleil_pm, bool verre,

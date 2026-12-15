@@ -27,6 +27,7 @@
 #include <cstdint>
 
 #include "ecran/ciel_choix.hpp"
+#include "ecran/ciel_hauteurs.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ecran/soleil.hpp"
 #include "ecran/visuel_ciel72.hpp"
@@ -39,6 +40,8 @@ namespace ecran::ciel_frises {
 
 inline constexpr int HEURES = visuel::PREV_SERIE_MAX + 48; // quatorze jours, plus la veille et le lendemain des bouts
 inline constexpr int JOURS = 18;
+static_assert(JOURS == ciel_hauteurs::JOURS_MAX && 4 * HEURES + 1 == ciel_hauteurs::QUARTS_MAX,
+              "les tableaux de hauteurs ont une place par quart d'heure et par jour du ciel");
 // Au plus : 72 heures, 24 blocs de 3 h, 32 de 6 h, les 24 quarts d'heure d'AROME-PI et les bouts d'heure qui les bordent, quelques
 // jours au-delà de la série (test `les_blocs_tiennent_dans_la_place`).
 inline constexpr int BLOCS_MAX = 192;
@@ -116,7 +119,9 @@ static_assert(sizeof(Bloc) == 32, "Bloc : 32 octets (192 blocs, 6 Ko en PSRAM)")
 
 // Ce que les frises dessinent du temps qu'il fait, heure par heure de `ciel.debut_s` à `ciel.debut_s + 3600 × ciel.nb`.
 struct Frises {
-    Ciel ciel;                       // la lumière de chaque heure, au grain de la source : `ciel.h[i].lumiere_wm2`
+    Ciel ciel; // la lumière de chaque heure, au grain de la source : `ciel.h[i].lumiere_wm2`
+    // La hauteur réelle du soleil et de la Lune (ADR-0044) : le quart d'heure, les jours de référence, les passages de la Lune ; 4,7 Ko.
+    ciel_hauteurs::Hauteurs hauteurs;
     std::uint8_t grain[HEURES] = {}; // le grain de la source à cette heure (1, 3, 6 ou GRAIN_JOUR)
     int nb_blocs = 0;
     Bloc blocs[BLOCS_MAX] = {};
@@ -311,6 +316,7 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
     c.temp_min_dix = visuel::INCONNU_DIX;
     c.temp_max_dix = visuel::INCONNU_DIX;
     c.nb_lune = 0;
+    f.hauteurs.posee = false;
     f.nb_blocs = 0;
     f.quarts_debut_s = 0;
     f.quarts_fin_s = 0;
@@ -625,6 +631,8 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
         poser_avec_tranches(t, fin_bloc, cent, detail::signe_bloc(p, t, fin_bloc, cent, jd < 0));
     }
     ciel72::poser_lune(p, c); // la Lune (13/12/2026) : ses passages qui touchent les quatorze jours
+    ciel_hauteurs::composer(c, e.latitude_e5, e.longitude_e5, *e.fuseau,
+                            f.hauteurs); // leur hauteur réelle (15/12/2026)
 }
 
 // L'intensité d'une pluie pour le dessin, 0..1000 ‰ (échelle logarithmique de la barre, visuel_frises.hpp).

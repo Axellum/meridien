@@ -193,7 +193,10 @@ struct RangsHeures {
 // (ligne de base à 15), la courbe des températures posée sur le ciel, de 140 à 207 (la carte : yT, hT), le vent au pied du ciel (ligne
 // de base à 266) ; ni icône, ni traits de nuages, ni ligne de lumière (ico, ico_s, nua, lum_y, lum_h, pl_base, pl_zone inutilisés : la
 // lumière est sous la courbe du soleil, dans le ciel, ADR-0040).
-inline constexpr RangsHeures RANGS_HEURES_ACCUEIL = {0, 0, 0, 140, 207, 18, 0, 0, 0, 0, 266, 15};
+// 15/12/2026 (ADR-0044) : la bande du soleil passe de 34 à 62 unités (la carte : 62) pour lire la hauteur réelle de l'arc ; la courbe
+// des températures remonte de 28 (de 140 à 112 et de 207 à 179, elle garde sa hauteur) et laisse la bande sous elle, à 6 unités
+// comme sur la carte (`yT + hT + 6 + band`).
+inline constexpr RangsHeures RANGS_HEURES_ACCUEIL = {0, 0, 0, 112, 179, 18, 0, 0, 0, 0, 266, 15};
 
 // Les rangées de la frise des jours (l'esquisse : friseJours). Celles qui dépendent de la hauteur sont données depuis le BAS.
 struct RangsJours {
@@ -371,8 +374,9 @@ struct RangsCielHeures {
     float nappe_centre[3] = {29, 38, 49}; // hautes, moyennes, basses (la carte : 7, 16, 27 sous l'en-tête)
     float nappe_ep[3] = {9, 12, 16};
     float barre = 28; // le plein du rideau de pluie (la carte : la course du soleil moins 6)
-    // La courbe du soleil et la lumière dessous (ADR-0040) : longue et basse (une colonne par heure).
-    float soleil_h = 34, trait_soleil = 2.2F;
+    // La courbe du soleil et la lumière dessous (ADR-0040) : longue et basse (une colonne par heure). 62 de haut depuis le 15/12/2026
+    // (ADR-0044, la carte : `SKY_SUN.hours`) : l'arc y est la hauteur réelle du soleil, il lui faut la place de se lire.
+    float soleil_h = 62, trait_soleil = 2.2F;
     float vent = 266;    // la ligne de base du vent, dans le sol
     float lumiere = 243; // la case « maintenant » : la ligne de base de sa lumière (W/m²), sur le ciel en bas à gauche
     // Sous le nuage (ADR-0037) : ce qui tombe sous la nappe basse (57 au plus couvert : la carte, signs 37 à 48 sous l'en-tête) ;
@@ -455,6 +459,13 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
                           const ColonneHeure *c, const bool *nouveau_jour, const char (*etiquette)[16],
                           const char (*nom_jour)[16], const RangsCielHeures &r, int k_pm,
                           const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f);
+// Les degrés de la hauteur réelle (15/12/2026, ADR-0044, la carte : `peaks`, `sun.marks`, le chiffre de la Lune) posés sur le ciel d'une
+// frise des heures ou de la case « maintenant » (colonnes [premiere, premiere + g.n) de l'axe `a`) : au sommet de l'arc de chaque jour la
+// hauteur maximale du soleil (dedans quand l'arc est haut), à côté du disque de chaque Lune sa hauteur au transit (si Vigie la donne),
+// et, `echelle` (la case « maintenant » seulement, la première de la carte), « 30° » et « 60° » au bord gauche des deux graduations que
+// la trame trace sur toute la bande. Rien sans hauteurs posées (`Frises::hauteurs`).
+void degres_du_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
+                           const RangsCielHeures &r, int k_pm, const PolicesFrise &f, bool echelle);
 // Les formes de la frise des jours : l'en-tête de chaque case (`soleil_pm` : la part de soleil de chaque jour) ; sur le ciel, les
 // barres de pluie sur l'horizon (selon le choix de la pluie) et le lever et le coucher de la Lune. `verre` : comme les heures.
 void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, const int *soleil_pm, bool verre,
