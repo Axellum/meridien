@@ -58,7 +58,7 @@ MUTATIONS_ACCUEIL_FRISES = [
      "un_trou_ne_dit_pas_que_la_pluie_finit", "un trou de données est pris pour la fin de la pluie"),
     (A, "        r.dans_min = static_cast<int>((attente + 59) / 60);", "        r.dans_min = static_cast<int>(attente / 60);", T,
      "une_pluie_a_venir_dit_dans_combien_de_minutes", "l'attente est arrondie vers le bas"),
-    (A, "        const int v = k < nb_utile ? cent_mm_h[k] : INCONNU_DIX;", "        const int v = k < nb_utile ? cent_mm_h[k] : 0;", T,
+    (A, "        const int v0 = k < nb_utile ? cent_mm_h[k] : INCONNU_DIX;", "        const int v0 = k < nb_utile ? cent_mm_h[k] : 0;", T,
      "la_fenetre_avance_avec_le_pas_en_cours", "au-delà de la série, les pas deviennent secs"),
     (A, "    if (courant_64 >= nb) {\n        return r; // tous les pas sont passés", "    if (courant_64 > nb) {\n        return r; // tous les pas sont passés",
      T, "une_heure_seche_ou_inconnue", "une série toute passée dit encore quelque chose"),

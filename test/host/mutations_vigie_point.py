@@ -243,4 +243,9 @@ MUTATIONS_VIGIE_POINT = [
      "l_orage_d_arome_se_lit_heure_par_heure", "une heure d'AROME sans densité d'éclairs lisible compte quand même"),
     (V, ": niveau.texte_egal(\"possible\") ? 1", ": niveau.texte_egal(\"possible\") ? 2", T,
      "l_orage_d_arome_se_lit_heure_par_heure", "un orage possible est lu comme probable"),
+    # --- la pluie mesurée au lieu (`rain_nowcast.wet_now`, la carte : `measuredNow`, ADR-0046) ---
+    (V, "if (!b.champ(\"wet_now_source\").texte_egal(\"radar\") ||", "if (false ||", T,
+     "la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours", "une mesure qui ne vient pas du radar est lue quand même"),
+    (V, "if (ici_lu && (ici > 0 || !pres_lu))", "if (ici_lu)", T, "la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours",
+     "un débit nul au lieu cache la pluie mesurée à moins d'un kilomètre"),
 ]
