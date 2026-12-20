@@ -296,16 +296,52 @@ constexpr Rgb depuis_hex(std::uint32_t h) noexcept {
     return {static_cast<std::uint8_t>(h >> 16), static_cast<std::uint8_t>(h >> 8), static_cast<std::uint8_t>(h)};
 }
 
-// Rampe de 5 teintes (froid -> chaud) aux repères -10, 0, 12, 24 et 36 °C ; entre deux repères, mélange linéaire.
+// Le gel (20/12/2026, la carte Vigie de Home Assistant, vigie-api#401, `TEMP_SCALE` et `tempColour`) : ses couleurs à lui, de 0 °C à
+// -30 °C, d'autant plus profondes qu'il fait froid (lavande, violet, puis magenta), et une cassure à 0 °C. Une valeur ÉCRITE « 0° »
+// ou en dessous est du gel ; une valeur écrite « 1° » ne l'est pas. Une couleur par degré entier, celle que la carte écrit (sa table,
+// déjà rendue lisible à 4,5:1 sur ses fonds) : `GEL_SOMBRE` pour les thèmes sombres, `GEL_CLAIR` pour le thème clair. Indice 0 :
+// -30 °C ; indice 30 : 0 °C ; plus froid que -30 : la couleur de -30.
+inline constexpr int GEL_DEGRES = 31;
+inline constexpr std::uint32_t GEL_SOMBRE[GEL_DEGRES] = {
+    0xFF6FB8, 0xFB6FBE, 0xF76EC4, 0xF36EC9, 0xEF6DCF, 0xEC6DD5, 0xE86DDB, 0xE46CE1, 0xE06CE6, 0xDC6BEC, 0xDA72F3,
+    0xD574F4, 0xD075F6, 0xCC77F6, 0xC779F7, 0xC27BF9, 0xBD7CFA, 0xB87EFB, 0xB380FC, 0xAE81FE, 0xAA83FF, 0xAC88FF,
+    0xAB88FF, 0xAD8FFF, 0xB095FF, 0xB39BFF, 0xBAA4FF, 0xC0ACFF, 0xC7B5FF, 0xCDBDFF, 0xD4C6FF};
+// Le thème Ciel pose ses cartes de verre sur un ciel parfois clair (le jour) : la table sombre y descend à 3,8:1. Mêmes repères que
+// la carte (-30 °C FF6FB8, -20 D86BF2, -10 A57CFF, -5 B39BFF, 0 D4C6FF), chaque degré éclairci vers le blanc par pas de 5 % jusqu'à
+// 4,5:1 sur chaque carte de ses 28 ciels (la règle `readableOn` de la carte, sur les fonds de Méridien ; test_visuel_themes.cpp).
+inline constexpr std::uint32_t GEL_CIEL[GEL_DEGRES] = {
+    0xFF7DBF, 0xFB7DC5, 0xF87DCA, 0xF584D1, 0xF183D6, 0xEF83DB, 0xEB83E0, 0xE882E6, 0xE582EA, 0xE389F0, 0xE089F5,
+    0xDC8AF5, 0xD88BF7, 0xD48DF8, 0xD08EF9, 0xCC90FA, 0xC791FB, 0xC392FC, 0xBF94FD, 0xBB95FE, 0xB796FF, 0xB595FF,
+    0xB89AFF, 0xB59AFF, 0xB49AFF, 0xB39BFF, 0xBAA4FF, 0xC0ACFF, 0xC7B5FF, 0xCDBDFF, 0xD4C6FF};
+inline constexpr std::uint32_t GEL_CLAIR[GEL_DEGRES] = {
+    0xB5176F, 0xB31775, 0xB0187A, 0xAE1880, 0xAB1885, 0xA9198B, 0xA71990, 0xA41996, 0xA2199B, 0x9F1AA1, 0x9D1AA6,
+    0x991BA8, 0x941CAA, 0x901DAB, 0x8B1EAD, 0x871FAF, 0x8220B1, 0x7E21B3, 0x7922B4, 0x7523B6, 0x7024B8, 0x6D27BB,
+    0x6A2ABE, 0x682CC2, 0x652FC5, 0x6232C8, 0x6438CA, 0x663ECC, 0x6943CD, 0x6B49CF, 0x6D4FD1};
+
+// Rampe de 5 teintes (froid -> chaud) aux repères -10, 0, 12, 24 et 36 °C ; entre deux repères, mélange linéaire. Le gel a sa table
+// (`gel`, GEL_DEGRES couleurs) : la rampe ne sert qu'au-dessus de 0 °C.
 struct Rampe {
     std::uint32_t teinte[5];
+    const std::uint32_t *gel = GEL_SOMBRE;
 };
 
 inline constexpr int REPERES_RAMPE_DIX[5] = {-100, 0, 120, 240, 360};
 
-constexpr std::uint32_t couleur_temperature(int temperature_dix, const Rampe &r) noexcept {
+// Une température telle qu'elle est écrite : au degré (`au_dixieme` faux, « -3° », arrondi_dix) ou au dixième (« 0,4° »). Écrite
+// « 0° » ou en dessous : la couleur du gel de son degré ; au-dessus, la rampe, jamais sous 1 °C (« 0,4° » a la couleur de 1 °C, comme
+// sur la carte : la cassure du gel se voit).
+constexpr std::uint32_t couleur_temperature(int temperature_dix, const Rampe &r, bool au_dixieme = false) noexcept {
     if (!connu(temperature_dix))
         return r.teinte[2];
+    if (r.gel != nullptr) { // sans table du gel (`gel` nul) : la rampe seule, de -10 à 36 °C
+        const bool gel = au_dixieme ? temperature_dix <= 0 : arrondi_dix(temperature_dix) <= 0;
+        if (gel) {
+            const int degre = borner(arrondi_dix(temperature_dix), -(GEL_DEGRES - 1), 0);
+            return r.gel[degre + GEL_DEGRES - 1];
+        }
+        if (temperature_dix < 10)
+            temperature_dix = 10;
+    }
     if (temperature_dix <= REPERES_RAMPE_DIX[0])
         return r.teinte[0];
     for (int i = 1; i < 5; ++i) {
@@ -316,6 +352,20 @@ constexpr std::uint32_t couleur_temperature(int temperature_dix, const Rampe &r)
         }
     }
     return r.teinte[4];
+}
+
+// La ligne du gel d'une frise (la carte : `crosses0`) : parmi les températures connues (dixièmes), au moins une sous 0 °C et une
+// au-dessus ; une courbe qui touche 0 sans le franchir n'en a pas.
+constexpr bool traverse_zero(const int *temperatures_dix, int n) noexcept {
+    bool dessous = false;
+    bool dessus = false;
+    for (int i = 0; i < n; ++i) {
+        if (!connu(temperatures_dix[i]))
+            continue;
+        dessous = dessous || temperatures_dix[i] < 0;
+        dessus = dessus || temperatures_dix[i] > 0;
+    }
+    return dessous && dessus;
 }
 
 // ---- heure locale d'un instant de prévision ----

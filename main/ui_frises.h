@@ -233,6 +233,12 @@ struct GeoHeures {
     int y_avant = 0; // l'ordonnée des points d'avant (Fenetre::avant_temp_dix), INT32_MIN : aucun
     accueil::CourbeMonotone courbe;
     int ancre = SANS_ANCRE; // la grille des traits de la courbe (trace_courbe) ; posée par le calque du glissé
+    // La ligne du gel (la carte Vigie de Home Assistant, vigie-api#401, `freezeLine`) : un pointillé à 0 °C quand les températures de
+    // la frise, la colonne « maintenant » comprise, passent sous 0 et au-dessus (`gel`) ; `y_zero` son ordonnée sur l'échelle de la
+    // frise (INT32_MIN : inconnue) ; « 0° » à son bout gauche si `etiquette_zero` (sinon la colonne « maintenant » le porte).
+    bool gel = false;
+    int y_zero = 0;
+    bool etiquette_zero = true;
 };
 
 GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const RangsHeures &r, int k_pm);

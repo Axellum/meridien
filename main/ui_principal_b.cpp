@@ -2116,9 +2116,27 @@ void dessiner_maintenant_b(const Ctx &c) {
             if (connu(m.ressenti_dix)) {
                 char ressenti[24], mention[48];
                 fmt_temp(ressenti, sizeof ressenti, m.ressenti_dix);
-                std::snprintf(mention, sizeof mention, texte_principal::t("ressenti %s"), ressenti);
+                const char *motif = texte_principal::t("ressenti %s");
+                std::snprintf(mention, sizeof mention, motif, ressenti);
                 const Ajuste r = ajuster({&g.petit, &g.micro}, mention, w);
-                texte_base(c.pc, *r.police, r.texte, x_t, b_ressenti, w + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_3);
+                // La valeur dans la couleur de sa température, le mot autour en discret (la carte Vigie de Home Assistant,
+                // vigie-api#401) ; une mention abrégée pour tenir reste d'une seule couleur.
+                const char *ou = std::strstr(motif, "%s");
+                if (ou != nullptr && std::strcmp(r.texte, mention) == 0) {
+                    char avant[48] = {};
+                    std::snprintf(avant, sizeof avant, "%.*s", static_cast<int>(ou - motif), motif);
+                    int x = x_t;
+                    const auto morceau = [&](const char *s, std::uint32_t rgb) {
+                        const int l = dz::largeur_texte(*r.police, s);
+                        texte_base(c.pc, *r.police, s, x, b_ressenti, l + ub(4), LV_TEXT_ALIGN_LEFT, rgb);
+                        x += l;
+                    };
+                    morceau(avant, t.texte_3);
+                    morceau(ressenti, couleur_temperature(m.ressenti_dix, t.rampe));
+                    morceau(ou + 2, t.texte_3);
+                } else {
+                    texte_base(c.pc, *r.police, r.texte, x_t, b_ressenti, w + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_3);
+                }
             }
         }
     }
@@ -2508,6 +2526,10 @@ void dessiner_pluie(const Ctx &c) {
     // cadre, pour ne pas faire croire que sa courbe continue dans la frise.
     s_colonne_en_palier = g.decalage_frise[0] != 0;
     geo.courbe = s_colonne_en_palier ? e->palier_maintenant : e->courbe_maintenant;
+    // La ligne du gel commence ici, « 0° » à son bout gauche, et continue dans la frise (même échelle) ; pas sur un palier.
+    geo.gel = e->geo_h0.gel && !s_colonne_en_palier;
+    geo.y_zero = e->geo_h0.y_zero;
+    geo.etiquette_zero = true;
     fr::ColonneHeure &m = e->maintenant_sans_icone;
     m = e->maintenant;
     m.code = visuel::INCONNU_DIX; // plus d'icône : le ciel de l'heure la remplace (ADR-0039)

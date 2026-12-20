@@ -567,8 +567,67 @@ GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const R
         }
     }
     g.courbe = accueil::courbe_monotone(pts, k);
+    // La ligne du gel : les températures des colonnes et celle de « maintenant » (à gauche de la frise) passent sous 0 et au-dessus.
+    int temps[frises::COLONNES_HEURES_MAX + 1];
+    int nt = 0;
+    for (int i = 0; i < g.n; ++i) {
+        temps[nt++] = c[i].temp_dix;
+    }
+    temps[nt++] = f.avant_temp_dix;
+    g.gel = f.echelle.connue && visuel::traverse_zero(temps, nt);
+    g.y_zero = f.echelle.connue ? arrondi(bas - static_cast<float>(0 - tmin) / static_cast<float>(amp) * (bas - haut))
+                                : INCONNUE;
+    g.etiquette_zero = !visuel::connu(f.avant_temp_dix);
     return g;
 }
+
+namespace {
+
+// Une boîte où la ligne du gel s'interrompt : sous un chiffre (la carte : 2 px de chaque côté, sinon ses tirets traversaient « -4° »
+// à 1,6:1).
+struct TrouLigne {
+    int x0, x1, y0, y1;
+};
+
+// La ligne du gel de `x_debut` à `x_fin` à l'ordonnée `y` : des tirets de 5 unités tous les 9 (la carte : `stroke-dasharray="5 4"`,
+// 1,3 d'épaisseur), de la couleur de 0 °C, « 0° » au-dessus de son bout gauche si `etiquette`.
+void ligne_gel(const dz::Pinceau &pc, int x_debut, int x_fin, int y, int k_pm, const visuel::ThemePrincipal &t,
+               const PolicesFrise &f, const TrouLigne *trous, int n_trous, bool etiquette) {
+    const std::uint32_t col = visuel::couleur_temperature(0, t.rampe);
+    const int plein = std::max(3, u(5, k_pm));
+    const int vide = std::max(2, u(4, k_pm));
+    const int ep = std::max(1, u(1.3F, k_pm));
+    const int marge = std::max(1, u(2, k_pm));
+    for (int x = x_debut; x < x_fin; x += plein + vide) {
+        const int xa = x;
+        const int xb = std::min(x + plein, x_fin);
+        bool cache = false;
+        for (int k = 0; k < n_trous && !cache; ++k) {
+            cache =
+                y >= trous[k].y0 - 1 && y <= trous[k].y1 + 1 && xb >= trous[k].x0 - marge && xa <= trous[k].x1 + marge;
+        }
+        if (!cache) {
+            dz::trait(pc, xa, y, xb, y, ep, col);
+        }
+    }
+    if (etiquette) {
+        texte_base(pc, *f.unite, "0\xC2\xB0", x_debut + u(3, k_pm), y - u(3, k_pm), u(40, k_pm), LV_TEXT_ALIGN_LEFT,
+                   col);
+    }
+}
+
+// Le texte de la température d'une colonne des heures : « -3° », ou au dixième (« 14,4° », la case « maintenant »).
+void texte_temperature(char *s, std::size_t n, int temp_dix, bool au_dixieme) {
+    if (au_dixieme) {
+        const int a = temp_dix < 0 ? -temp_dix : temp_dix;
+        std::snprintf(s, n, "%s%d%c%d\xC2\xB0", temp_dix < 0 ? "-" : "", a / 10,
+                      i18n::langue_courante() == i18n::Langue::En ? '.' : ',', a % 10);
+    } else {
+        std::snprintf(s, n, "%d\xC2\xB0", visuel::arrondi_dix(temp_dix));
+    }
+}
+
+} // namespace
 
 void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeure *c, const bool *nouveau_jour,
                      const char (*etiquette)[16], const RangsHeures &r, int k_pm, const visuel::ThemePrincipal &t,
@@ -577,10 +636,26 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
     const int y = g.b.y;
     const bool echelle = parties != Parties::SansEchelle; // la courbe et les températures
     const bool reste = parties != Parties::Echelle;       // icônes, vent, heures
+    char s[24];
     if (echelle) {
         trace_courbe(pc, g.courbe, p.courbe_max, std::max(2, u(3, k_pm)), std::max(3, u(6, k_pm)), g.ancre);
+        if (g.gel && g.y_zero != INCONNUE) {
+            TrouLigne trous[frises::COLONNES_HEURES_MAX];
+            int nt = 0;
+            for (int i = 0; i < g.n; ++i) {
+                if (g.y_temp[i] == INCONNUE) {
+                    continue;
+                }
+                texte_temperature(s, sizeof s, c[i].temp_dix, au_dixieme);
+                const int w = dz::largeur_texte(*f.temp, s);
+                const int base = g.y_temp[i] - u(9, k_pm);
+                const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
+                trous[nt++] = {cx - w / 2, cx + w / 2, base - dz::hauteur_ligne(*f.temp) + u(4, k_pm),
+                               base + u(2, k_pm)};
+            }
+            ligne_gel(pc, g.bord[0], g.bord[g.n], g.y_zero, k_pm, t, f, trous, nt, g.etiquette_zero);
+        }
     }
-    char s[24];
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
         const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
@@ -590,15 +665,9 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
                           y + u(r.ico, k_pm) - cote / 2, t);
         }
         if (echelle && g.y_temp[i] != INCONNUE) {
-            if (au_dixieme) { // la case « maintenant » : « 14,4° » (la carte)
-                const int a = c[i].temp_dix < 0 ? -c[i].temp_dix : c[i].temp_dix;
-                std::snprintf(s, sizeof s, "%s%d%c%d\xC2\xB0", c[i].temp_dix < 0 ? "-" : "", a / 10,
-                              i18n::langue_courante() == i18n::Langue::En ? '.' : ',', a % 10);
-            } else {
-                std::snprintf(s, sizeof s, "%d\xC2\xB0", visuel::arrondi_dix(c[i].temp_dix));
-            }
+            texte_temperature(s, sizeof s, c[i].temp_dix, au_dixieme); // au dixième : la case « maintenant » (la carte)
             texte_centre(pc, *f.temp, s, cx, g.y_temp[i] - u(9, k_pm), cw + u(8, k_pm),
-                         visuel::couleur_temperature(c[i].temp_dix, t.rampe));
+                         visuel::couleur_temperature(c[i].temp_dix, t.rampe, au_dixieme));
         }
         if (!reste) {
             continue;
@@ -847,6 +916,47 @@ void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const
     }
 }
 
+// La ligne du gel sur la courbe unique des jours : les heures de la courbe dans la frise passent sous 0 et au-dessus. L'ordonnée
+// d'une température est affine (courbe_jours::ordonnee) : deux points de températures différentes donnent celle de 0 °C. Elle
+// s'interrompt sous les étiquettes posées.
+void ligne_gel_jours(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const visuel::ThemePrincipal &t,
+                     const PolicesFrise &f) {
+    const courbe_jours::Serie &se = *g.serie;
+    const TraceJours &tr = *g.trace;
+    int temps[courbe_jours::POINTS_MAX];
+    int nt = 0;
+    int ia = -1;
+    int ib = -1;
+    for (int k = 0; k < se.n_heures && k < courbe_jours::POINTS_MAX; ++k) {
+        const int tk = se.heures[k].temp_dix;
+        if (!visuel::connu(tk) || tr.points[k].x < g.bord[0] || tr.points[k].x > g.bord[g.n]) {
+            continue;
+        }
+        temps[nt++] = tk;
+        if (ia < 0) {
+            ia = k;
+        } else if (ib < 0 && tk != se.heures[ia].temp_dix) {
+            ib = k;
+        }
+    }
+    if (!visuel::traverse_zero(temps, nt) || ia < 0 || ib < 0) {
+        return;
+    }
+    const int ta = se.heures[ia].temp_dix;
+    const int tb = se.heures[ib].temp_dix;
+    const int y0 = tr.points[ia].y + static_cast<int>(static_cast<std::int64_t>(0 - ta) *
+                                                      (tr.points[ib].y - tr.points[ia].y) / (tb - ta));
+    TrouLigne trous[courbe_jours::TOURNANTS_MAX];
+    int n = 0;
+    for (int m = 0; m < courbe_jours::TOURNANTS_MAX; ++m) {
+        if (tr.gardee[m]) {
+            const courbe_jours::Boite &e = tr.etiquette[m];
+            trous[n++] = {e.x, e.x + e.l, e.y + u(4, k_pm), e.y + e.h};
+        }
+    }
+    ligne_gel(pc, g.bord[0], g.bord[g.n], y0, k_pm, t, f, trous, n, true);
+}
+
 } // namespace
 
 namespace {
@@ -904,6 +1014,7 @@ void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour 
         trace_courbe(pc, g.trace->courbe, p.courbe_max, std::max(2, u(3.2F, k_pm)), std::max(3, u(8, k_pm)), g.ancre,
                      g.bord[0], g.bord[g.n]);
         etiquettes_courbe(pc, g, k_pm, t, p, f);
+        ligne_gel_jours(pc, g, k_pm, t, f);
     }
     if (echelle) { // les deux courbes : sans courbe unique, ou sur les jours qu'elle ne traverse pas
         trace_courbe(pc, g.haut, p.courbe_max, std::max(2, u(3, k_pm)), std::max(3, u(8, k_pm)), g.ancre);

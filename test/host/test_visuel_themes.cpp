@@ -129,6 +129,25 @@ constexpr int les_couleurs_des_grandeurs_des_barres_et_des_niveaux_gardent_3_pou
     return 0;
 }
 
+// Le gel (vigie-api#401, la carte) : chaque degré de 0 à -30 °C s'écrit à 4,5:1 au moins sur les cartes de chaque thème ; 0 °C et
+// 1 °C ont deux couleurs différentes (la cassure du gel se voit, audit des écarts du 20/12/2026, lot G). 1 °C est la rampe, tenue à
+// 3:1 comme ses repères (un gros chiffre) : 3,98:1 dans le thème clair, 6,6 et plus dans les thèmes sombres.
+constexpr int les_couleurs_du_gel_se_lisent_sur_chaque_theme() {
+    for (const ThemePrincipal *t : THEMES) {
+        VERIFIER(t->rampe.gel != nullptr);
+        VERIFIER(t->rampe.gel == (t == &kThemeClair ? GEL_CLAIR : (t == &kThemeCiel ? GEL_CIEL : GEL_SOMBRE)));
+        VERIFIER(couleur_temperature(0, t->rampe) != couleur_temperature(10, t->rampe));
+        VERIFIER(pour_chaque_arriere_plan(*t, [&](std::uint32_t, std::uint32_t carte) {
+            for (int d = -300; d <= 0; d += 10) {
+                if (contraste(couleur_temperature(d, t->rampe), carte) < TEXTE)
+                    return false;
+            }
+            return contraste(couleur_temperature(10, t->rampe), carte) >= ICONE;
+        }));
+    }
+    return 0;
+}
+
 constexpr int le_texte_d_une_alerte_se_lit_sur_sa_pastille_et_la_pastille_sur_le_fond() {
     for (const ThemePrincipal *t : THEMES) {
         for (int a = 1; a < 6; ++a) {
@@ -259,6 +278,7 @@ constexpr int les_accesseurs_par_role_lisent_le_bon_tableau() {
     X(l_heure_et_la_date_posees_directement_sur_le_ciel_gardent_4_5_pour_1)                                            \
     X(chaque_icone_garde_3_pour_1_sur_la_carte_et_sur_le_fond)                                                         \
     X(les_couleurs_des_grandeurs_des_barres_et_des_niveaux_gardent_3_pour_1)                                           \
+    X(les_couleurs_du_gel_se_lisent_sur_chaque_theme)                                                                  \
     X(le_texte_d_une_alerte_se_lit_sur_sa_pastille_et_la_pastille_sur_le_fond)                                         \
     X(le_texte_d_une_alerte_officielle_se_lit_sur_sa_pastille_et_la_pastille_sur_le_fond)                              \
     X(la_mesure_de_contraste_donne_les_valeurs_connues_de_la_norme)                                                    \
