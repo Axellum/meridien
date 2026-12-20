@@ -29,7 +29,7 @@ namespace ecran {
 
 // Ce que l'écran affiche, à chaque mise à jour. Les chaînes sont copiées pendant l'appel (rien n'est gardé).
 struct EntreesPrincipal {
-    bool heure_connue; // faux : « --:-- » et la date est remplacée par `date_attente`
+    bool heure_connue; // faux : l'heure est masquée (ADR-0045) et la date est remplacée par `date_attente`
     char heure[8];     // « 11:40 » (24 h, deux chiffres)
     const char *date;  // « vendredi 6 novembre 2026 » dans la langue de l'écran (utilisée seulement si heure_connue)
     const char

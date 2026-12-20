@@ -124,20 +124,12 @@ void dessiner_semaine(const Ctx &c) {
     if (n <= 0) {
         return;
     }
-    int mins[VUE_JOURS_MAX], maxs[VUE_JOURS_MAX];
-    for (int i = 0; i < n; ++i) {
-        mins[i] = m.jours[debut + i].min_dix;
-        maxs[i] = m.jours[debut + i].max_dix;
-    }
-    const Echelle ech = echelle_semaine(mins, maxs, static_cast<std::size_t>(n));
     const std::int64_t numero_aujourdhui = ecran::heure::numero_jour_local(g.e.maintenant_s, fuseau());
     const int pad = px(10);
     const bool lignes = g.portrait; // portrait : une ligne par jour ; paysage : une colonne par jour
-    const int h_barre = px(8);
-    // Contenu d'une colonne, pour le centrer dans la carte.
+    // Contenu d'une colonne, pour le centrer dans la carte. Plus de barre min-max sous les températures (ADR-0045).
     const int h_icone = px(44);
-    const int h_colonne =
-        dz::hauteur_ligne(g.petit) + px(2) + h_icone + px(2) + dz::hauteur_ligne(g.corps) + px(6) + h_barre;
+    const int h_colonne = dz::hauteur_ligne(g.petit) + px(2) + h_icone + px(2) + dz::hauteur_ligne(g.corps);
     for (int i = 0; i < n; ++i) {
         const JourPrevu &j = m.jours[debut + i];
         const bool aujourdhui = numero_du_jour_prevu(j) == numero_aujourdhui;
@@ -147,7 +139,6 @@ void dessiner_semaine(const Ctx &c) {
         fmt_temp(bas, sizeof bas, j.min_dix);
         fmt_temp(haut, sizeof haut, j.max_dix);
         std::snprintf(proba, sizeof proba, "%d %%", j.proba_pct);
-        const std::uint32_t c_bas = connu(j.min_dix) ? couleur_temperature(j.min_dix, t.rampe) : t.texte_3;
         const std::uint32_t c_haut = connu(j.max_dix) ? couleur_temperature(j.max_dix, t.rampe) : t.texte_3;
         const std::uint32_t c_jour = aujourdhui ? t.accent : t.texte_2;
         if (!lignes) {
@@ -172,16 +163,6 @@ void dessiner_semaine(const Ctx &c) {
             dz::texte(c.pc, g.corps, haut, x, y, col_w / 2 - px(3), LV_TEXT_ALIGN_RIGHT, c_haut);
             dz::texte(c.pc, g.petit, bas, cx + px(6), base - (dz::hauteur_ligne(g.petit) - g.petit.f->base_line),
                       col_w / 2 - px(6), LV_TEXT_ALIGN_LEFT, t.texte_2);
-            y += dz::hauteur_ligne(g.corps) + px(6);
-            // barre min-max sur l'échelle commune
-            const int bw = col_w * 7 / 10;
-            const int bx = x + (col_w - bw) / 2;
-            dz::rect(c.pc, bx, y, bw, h_barre, h_barre / 2, t.filet);
-            if (connu(j.min_dix) && connu(j.max_dix)) {
-                const int a = position_sur_echelle(j.min_dix, ech, bw);
-                const int b = position_sur_echelle(j.max_dix, ech, bw);
-                dz::rect_degrade_h(c.pc, bx + a, y, std::max(h_barre, b - a), h_barre, h_barre / 2, c_bas, c_haut);
-            }
         } else {
             const int ligne_h = (c.h - 2 * pad) / n;
             const int centre = c.y + pad + i * ligne_h + ligne_h / 2;
@@ -194,22 +175,16 @@ void dessiner_semaine(const Ctx &c) {
             const int w_t = px(64);
             const int x_bas = c.x + pad + w_jour + icone + px(24);
             const int x_proba = c.x + c.w - pad - px(78);
-            const int x_haut = x_proba - px(12) - w_t;
-            const int bx = x_bas + w_t + px(12);
-            const int bw = x_haut - px(12) - bx;
-            dz::texte(c.pc, g.petit, bas, x_bas, centre - dz::hauteur_ligne(g.petit) / 2, w_t, LV_TEXT_ALIGN_RIGHT,
-                      t.texte_2);
-            if (bw > 0) {
-                dz::rect(c.pc, bx, centre - h_barre / 2, bw, h_barre, h_barre / 2, t.filet);
-                if (connu(j.min_dix) && connu(j.max_dix)) {
-                    const int a = position_sur_echelle(j.min_dix, ech, bw);
-                    const int b = position_sur_echelle(j.max_dix, ech, bw);
-                    dz::rect_degrade_h(c.pc, bx + a, centre - h_barre / 2, std::max(h_barre, b - a), h_barre,
-                                       h_barre / 2, c_bas, c_haut);
-                }
+            // La minimale puis la maximale côte à côte : plus de barre min-max entre elles (ADR-0045).
+            // Une minimale inconnue est masquée : la maximale prend sa place, sans trou devant elle.
+            const bool bas_connu = bas[0] != '\0';
+            if (bas_connu) {
+                dz::texte(c.pc, g.petit, bas, x_bas, centre - dz::hauteur_ligne(g.petit) / 2, w_t, LV_TEXT_ALIGN_RIGHT,
+                          t.texte_2);
             }
-            dz::texte(c.pc, g.petit, haut, x_haut, centre - dz::hauteur_ligne(g.petit) / 2, w_t, LV_TEXT_ALIGN_LEFT,
-                      c_haut);
+            dz::texte(c.pc, g.petit, haut, bas_connu ? x_bas + w_t + px(12) : x_bas,
+                      centre - dz::hauteur_ligne(g.petit) / 2, w_t,
+                      bas_connu ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_RIGHT, c_haut);
             if (j.proba_pct >= 0) {
                 dz::texte(c.pc, g.mini, proba, x_proba, centre - dz::hauteur_ligne(g.mini) / 2, px(78),
                           LV_TEXT_ALIGN_RIGHT, couleur_metrique(t, Metrique::PLUIE));

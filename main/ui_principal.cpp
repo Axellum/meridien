@@ -21,8 +21,8 @@
 // Le thème « horloge » garde sa composition d'avant (l'heure géante, la météo du moment, les sept jours).
 //
 // Une zone n'est redessinée que si ses données ont changé (empreinte par zone) : l'horloge change à la minute, le reste à la mise à
-// jour de la météo. Ce qui est inconnu est caché ou remplacé par « — », jamais inventé. Une météo périmée est dessinée avec le thème
-// grisé (ecran/accueil.hpp).
+// jour de la météo. Ce qui est inconnu est caché, sans tiret à sa place (ADR-0045), jamais inventé. Une météo périmée est
+// dessinée avec le thème grisé (ecran/accueil.hpp).
 //
 // Couleurs, opacités, dispositions : visuel_themes.hpp et accueil.hpp (aucune couleur écrite ici). Textes : visuel_textes.hpp (sept
 // langues). Tout ce qui se calcule sans LVGL est dans le noyau pur (visuel_*.hpp, accueil.hpp, testé sur le PC).

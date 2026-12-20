@@ -154,7 +154,8 @@ struct Vue {
     int calque_repos[2] = {0, 0};
 };
 
-constexpr const char *TIRET = "\xE2\x80\x94"; // —
+// Une valeur inconnue n'a pas de texte de remplacement : elle est masquée (ADR-0045, ni « — » ni « – » ; contrôlé par
+// test/host/controle_tirets.py).
 
 // Texte qui tient dans `largeur` : la première police de la liste qui convient, sinon la dernière, tronquée avec « … ».
 struct Ajuste {

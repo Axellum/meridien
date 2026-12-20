@@ -6,7 +6,8 @@
 
 namespace ecran::texte_principal {
 
-inline constexpr const char *kHeureAbsente = "--:--";
+// L'heure inconnue (réseau en attente) n'a pas de texte : l'heure est masquée, la phrase d'attente le dit (ADR-0045).
+inline constexpr const char *kHeureAbsente = "";
 
 // Clés françaises (l'identifiant d'une phrase est son texte français).
 inline constexpr const char *kDateAttente = "Heure du réseau en attente";

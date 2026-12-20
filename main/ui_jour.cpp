@@ -73,9 +73,9 @@ constexpr const char *kMinMax = "min \xC2\xB7 max";
 
 const char *t(const char *francais) { return visuel::texte_c(francais); }
 
-constexpr const char *DEGRE = "\xC2\xB0";     // °
-constexpr const char *POINT = " \xC2\xB7 ";   // « · »
-constexpr const char *TIRET = "\xE2\x80\x94"; // « — » : une valeur inconnue
+constexpr const char *DEGRE = "\xC2\xB0";   // °
+constexpr const char *POINT = " \xC2\xB7 "; // « · »
+// Une valeur inconnue est masquée (ADR-0045) : ni « — » ni « – », ni la ligne qui l'explique.
 
 // La mise en page, en unités de l'esquisse F1 (1024 x 600).
 constexpr float kCarteX0 = 28.0F, kCarteY0 = 20.0F, kCarteX1 = 996.0F, kCarteY1 = 580.0F, kRayonCarte = 20.0F;
@@ -630,7 +630,7 @@ void dessiner_tuiles(const dz::Pinceau &pc, const Etat &E) {
     if (cumul == frises::Cumul::Millimetres) {
         std::snprintf(v1, sizeof v1, "%d mm", frises::millimetres_arrondis(tu.pluie_dix_mm));
     } else {
-        std::snprintf(v1, sizeof v1, "%s", cumul == frises::Cumul::Sec ? t(kSec) : TIRET);
+        std::snprintf(v1, sizeof v1, "%s", cumul == frises::Cumul::Sec ? t(kSec) : ""); // inconnue : TextePluie::Rien
     }
     switch (tu.texte_pluie) {
     case jr::TextePluie::Rien:
@@ -660,9 +660,11 @@ void dessiner_tuiles(const dz::Pinceau &pc, const Etat &E) {
     if (visuel::connu(tu.vent_dix)) {
         std::snprintf(v1, sizeof v1, "%d km/h", visuel::arrondi_dix(tu.vent_dix));
     } else {
-        std::snprintf(v1, sizeof v1, "%s", TIRET);
+        v1[0] = '\0';
     }
-    if (tu.heure_vent >= 0) {
+    if (!visuel::connu(tu.vent_dix)) {
+        v2[0] = '\0'; // ni l'heure ni la rafale d'un vent inconnu
+    } else if (tu.heure_vent >= 0) {
         etiquette_heure(E, tu.heure_vent, hh, sizeof hh);
         char a[24] = {};
         std::snprintf(a, sizeof a, t(kA), hh);
@@ -674,7 +676,7 @@ void dessiner_tuiles(const dz::Pinceau &pc, const Etat &E) {
             std::snprintf(v2, sizeof v2, "%s", a);
         }
     } else {
-        std::snprintf(v2, sizeof v2, "%s", visuel::connu(tu.vent_dix) ? t(kVentLePlusFort) : "");
+        std::snprintf(v2, sizeof v2, "%s", t(kVentLePlusFort));
     }
     valeurs(pc, E, tl[1], tl[1].x + dx_texte, v1, v2, th.texte);
     // le soleil
@@ -683,13 +685,17 @@ void dessiner_tuiles(const dz::Pinceau &pc, const Etat &E) {
         char nombre[12] = {};
         heures_de(tu.soleil_min, nombre, sizeof nombre);
         std::snprintf(v1, sizeof v1, "%s h", nombre);
+        if (visuel::connu(tu.uv_dix)) {
+            std::snprintf(v2, sizeof v2, t(kDeSoleilUv), visuel::arrondi_dix(tu.uv_dix));
+        } else {
+            std::snprintf(v2, sizeof v2, "%s", t(kDeSoleil));
+        }
+    } else if (visuel::connu(tu.uv_dix)) { // la durée inconnue : l'indice UV seul prend la place de la valeur
+        std::snprintf(v1, sizeof v1, "UV %d", visuel::arrondi_dix(tu.uv_dix));
+        v2[0] = '\0';
     } else {
-        std::snprintf(v1, sizeof v1, "%s", TIRET);
-    }
-    if (visuel::connu(tu.uv_dix)) {
-        std::snprintf(v2, sizeof v2, t(kDeSoleilUv), visuel::arrondi_dix(tu.uv_dix));
-    } else {
-        std::snprintf(v2, sizeof v2, "%s", t(kDeSoleil));
+        v1[0] = '\0';
+        v2[0] = '\0';
     }
     valeurs(pc, E, tl[2], tl[2].x + dx_texte, v1, v2, th.texte);
     // min · max
@@ -700,9 +706,11 @@ void dessiner_tuiles(const dz::Pinceau &pc, const Etat &E) {
         visuel::formater_temperature(tu.tmax_dix, b, sizeof b);
         std::snprintf(v1, sizeof v1, "%s%s%s%s%s", a, DEGRE, POINT, b, DEGRE);
     } else {
-        std::snprintf(v1, sizeof v1, "%s", TIRET);
+        v1[0] = '\0';
     }
-    if (tu.heure_tmin >= 0 && tu.heure_tmax >= 0) {
+    if (v1[0] == '\0') {
+        v2[0] = '\0'; // ni les heures ni « min · max » sous des températures inconnues
+    } else if (tu.heure_tmin >= 0 && tu.heure_tmax >= 0) {
         etiquette_heure(E, tu.heure_tmin, hh, sizeof hh);
         etiquette_heure(E, tu.heure_tmax, hh2, sizeof hh2);
         char a[24] = {};
