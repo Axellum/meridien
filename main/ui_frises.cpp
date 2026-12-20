@@ -426,8 +426,8 @@ void vent_en_bande(const dz::Pinceau &pc, int x, int w, int base, const VentCase
     if (ciel_frises::rafale_a_dire(v.vent_dix_kmh, v.rafales_dix_kmh)) {
         if (v.maintenant) {
             std::snprintf(raf, sizeof raf, visuel::texte_c("raf. %d"), visuel::arrondi_dix(v.rafales_dix_kmh));
-        } else {
-            std::snprintf(raf, sizeof raf, "\xE2\x80\x93%d", visuel::arrondi_dix(v.rafales_dix_kmh)); // « –21 »
+        } else { // « 51 [66] » : la rafale seule dans sa petite pastille, sans tiret (ADR-0045 ; la carte : `.gch`)
+            std::snprintf(raf, sizeof raf, "%d", visuel::arrondi_dix(v.rafales_dix_kmh));
         }
     }
     const char *kmh = "km/h";
@@ -435,8 +435,11 @@ void vent_en_bande(const dz::Pinceau &pc, int x, int w, int base, const VentCase
     const int wf = fleche ? u(12, k_pm) : 0;
     const int esp = u(3, k_pm);
     const int w_val = dz::largeur_texte(*f.petit, val);
-    const int w_raf = raf[0] != '\0' ? dz::largeur_texte(*f.unite, raf) : 0;
-    const int esp_raf = v.maintenant ? esp : u(1, k_pm);
+    const bool puce = raf[0] != '\0' && !v.maintenant; // la rafale en pastille (hors de la case de maintenant)
+    const int bord_puce = puce ? u(3, k_pm) : 0;       // le texte dans sa pastille, de chaque côté
+    const int w_raf_texte = raf[0] != '\0' ? dz::largeur_texte(*f.unite, raf) : 0;
+    const int w_raf = w_raf_texte > 0 ? w_raf_texte + 2 * bord_puce : 0;
+    const int esp_raf = esp;
     int w_kmh = v.unite ? dz::largeur_texte(*f.unite, kmh) : 0;
     const auto total = [&] {
         return (wf > 0 ? wf + esp : 0) + w_val + (w_kmh > 0 ? esp + w_kmh : 0) + (w_raf > 0 ? esp_raf + w_raf : 0);
@@ -463,7 +466,10 @@ void vent_en_bande(const dz::Pinceau &pc, int x, int w, int base, const VentCase
     }
     if (w_raf > 0) {
         xx += esp_raf;
-        texte_base(pc, *f.unite, raf, xx, base, w_raf + u(4, k_pm), LV_TEXT_ALIGN_LEFT, c_raf);
+        if (puce) { // la pastille : 14 unités de haut, au milieu de la bande (de base - 14 à base + 5)
+            dz::rect(pc, xx, base - u(11, k_pm), w_raf, u(14, k_pm), u(5, k_pm), pal.fond_rafale, pal.opa_fond_rafale);
+        }
+        texte_base(pc, *f.unite, raf, xx + bord_puce, base, w_raf_texte + u(4, k_pm), LV_TEXT_ALIGN_LEFT, c_raf);
     }
 }
 

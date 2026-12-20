@@ -70,6 +70,9 @@ struct Palette {
     std::uint32_t vent_force[8] = {0x2E3A4E, 0x3A4861, 0x4D5A74, 0x7C6C3C, 0xA6732B, 0xBF612F, 0xC24A37, 0xA8305A};
     std::uint32_t texte_vent = 0xFFFFFF;
     std::uint32_t verre_vent = 0x22304A; // les pastilles de verre du vent (la carte : `SKY.glass`)
+    // La petite pastille de la rafale, après la vitesse, sans tiret (ADR-0045 ; la carte : `.gch`, noir à 32 %).
+    std::uint32_t fond_rafale = 0x000000;
+    std::uint8_t opa_fond_rafale = 82;
     // Les gouttes graduées sous le nuage (13/12/2026, la carte : `DROP_RIM`, `DRIZZLE`) : leur liseré sombre, leur reflet, la bruine.
     std::uint32_t goutte_bord = 0x0B1426;
     std::uint32_t goutte_reflet = 0xFFFFFF;

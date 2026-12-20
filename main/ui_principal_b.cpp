@@ -16,7 +16,7 @@
 // Deux sortes de dessins (ui_frises.h) : les FORMES (verre des cartes, cadres des tuiles, lueurs des colonnes, traits des nuages,
 // points de la lumière, bâtonnets de pluie) sont peintes une fois dans l'image du fond (cuire_formes_b) et ne coûtent plus rien au
 // repeint ; le reste (texte, icônes, courbes, flèches, arc du soleil) est dessiné par chaque zone. Rien n'est animé. Une valeur
-// inconnue n'est pas dessinée (ou « — ») : rien n'est inventé.
+// inconnue n'est pas dessinée, sans tiret à sa place (ADR-0045) : rien n'est inventé.
 #include "ui_principal_interne.h"
 
 #include <cstdlib>
@@ -356,8 +356,12 @@ void textes_pastilles(TextesPastilles *t) {
     if (m.perimee) {
         char hhmm[16];
         fmt_hhmm(hhmm, sizeof hhmm, m.instant_s);
-        std::snprintf(t->perimee, sizeof t->perimee, texte_principal::t("Données de %s · périmées"), hhmm);
         t->courte = texte_principal::t(texte_principal::kPerimee);
+        if (hhmm[0] != '\0') {
+            std::snprintf(t->perimee, sizeof t->perimee, texte_principal::t("Données de %s · périmées"), hhmm);
+        } else { // l'heure de la réponse est inconnue : la phrase courte, sans trou (ADR-0045)
+            std::snprintf(t->perimee, sizeof t->perimee, "%s", t->courte);
+        }
     }
     t->exemple = m.exemple ? texte_principal::t(texte_principal::kExemple) : "";
     t->m.w[accueil_b::P_MODE] = largeur_pilule(t->mode);
@@ -2208,7 +2212,7 @@ void dessiner_tuiles(const Ctx &c) {
         case accueil_b::T_VENT: {
             const grandeurs::Tuile tv = grandeurs::tuile_vent(m, langue);
             boussole(c.pc, gx, cy, ub(19), tv.fleche_deg, p.valeur_vent);
-            valeur_unite(c.pc, pv, tv.valeur, pu_kmh, tv.unite, vx, v1, tv.connue ? p.valeur_vent : t.texte_3);
+            valeur_unite(c.pc, pv, tv.connue ? tv.valeur : "", pu_kmh, tv.unite, vx, v1, p.valeur_vent);
             char ligne[96];
             if (tv.ligne1[0] != '\0' && tv.ligne2[0] != '\0') {
                 std::snprintf(ligne, sizeof ligne, "%s%s%s", tv.ligne1, POINT_MEDIAN, tv.ligne2);
@@ -2234,8 +2238,7 @@ void dessiner_tuiles(const Ctx &c) {
             const grandeurs::Tuile tp = grandeurs::tuile_pression(m, langue);
             const int v_pm = tp.connue ? (visuel::arrondi_dix(m.pression_dix_hpa) - 970) * 1000 / 70 : INCONNU;
             jauge(c.pc, gx, cy + ub(7), ub(17), v_pm, p, t.texte);
-            const int fin =
-                valeur_unite(c.pc, pv, tp.valeur, pu_pct, "", vx, v1, tp.connue ? p.valeur_pression : t.texte_3);
+            const int fin = valeur_unite(c.pc, pv, tp.connue ? tp.valeur : "", pu_pct, "", vx, v1, p.valeur_pression);
             int angle = INCONNU;
             switch (tp.tendance) {
             case visuel::TendancePression::HAUSSE:
@@ -2262,7 +2265,7 @@ void dessiner_tuiles(const Ctx &c) {
         case accueil_b::T_HUMIDITE: {
             const grandeurs::Tuile th = grandeurs::tuile_humidite(m, langue);
             goutte(c.pc, gx, cy, ub(34), t.pluie);
-            valeur_unite(c.pc, pv, th.valeur, pu_pct, th.unite, vx, v1, th.connue ? p.valeur_humidite : t.texte_3);
+            valeur_unite(c.pc, pv, th.connue ? th.valeur : "", pu_pct, th.unite, vx, v1, p.valeur_humidite);
             const Ajuste a = ajuster({&ps, &g.micro}, th.libelle, w_txt);
             texte_base(c.pc, *a.police, a.texte, vx, v2, w_txt + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_2);
             break;
@@ -2274,9 +2277,8 @@ void dessiner_tuiles(const Ctx &c) {
                                    pr != nullptr ? pr->nuages_bas_pct : INCONNU};
             barres_nuages(c.pc, r.x + ub(10), cy - ub(17), ub(42), etages, t, p);
             const int total = pr != nullptr ? pr->nuages_total_pct : INCONNU;
-            char v[8];
+            char v[8] = {}; // inconnue : masquée (ADR-0045)
             const bool connue = total >= 0 && total <= 100;
-            std::snprintf(v, sizeof v, "%s", connue ? "" : TIRET);
             if (connue) {
                 std::snprintf(v, sizeof v, "%d", total);
             }
@@ -2405,9 +2407,7 @@ void dessiner_soleil(const Ctx &c) {
             texte_base(c.pc, g.petit, hh_txt, xc + ub(12), ty, dz::largeur_texte(g.petit, hh_txt) + ub(4),
                        LV_TEXT_ALIGN_LEFT, t.texte_2);
         }
-    } else {
-        texte_base(c.pc, g.b16, TIRET, x + ub(14), y + ub(22), ub(40), LV_TEXT_ALIGN_LEFT, t.texte_3);
-    }
+    } // lever et coucher inconnus : la durée du jour est masquée (ADR-0045), l'horizon et ses heures restent
     if (!portrait) {
         for (const int hh : {6, 12, 18}) {
             std::snprintf(s, sizeof s, en_francais() ? "%d h" : "%d:00", hh);

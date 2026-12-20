@@ -141,6 +141,10 @@ def controles_croises():
     from controle_python_mer import controle_mer  # noqa: PLC0415  (mer : trames enregistrées relues par un lecteur Python indépendant)
 
     echecs += controle_mer()
+
+    from controle_tirets import controle_tirets  # noqa: PLC0415  (accueil : aucun tiret, ADR-0045)
+
+    echecs += controle_tirets()
     return echecs
 
 

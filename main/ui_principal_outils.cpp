@@ -13,11 +13,13 @@ constexpr const char *DEGRE = "\xC2\xB0"; // °
 char virgule_decimale() { return i18n::langue_courante() == i18n::Langue::En ? '.' : ','; }
 } // namespace
 
-// Température en dixièmes -> « 12° », « −3° » ; « — » si inconnue.
+// Température en dixièmes -> « 12° », « −3° » ; vide si inconnue (masquée, ADR-0045).
 void fmt_temp(char *sortie, std::size_t n, int dix) {
     char nombre[16];
     if (!connu(dix) || formater_temperature(dix, nombre, sizeof nombre) == 0) {
-        std::snprintf(sortie, n, "%s", TIRET);
+        if (n > 0) {
+            sortie[0] = '\0';
+        }
         return;
     }
     std::snprintf(sortie, n, "%s%s", nombre, DEGRE);
@@ -49,10 +51,10 @@ ecran::heure::HeureLocale heure_du(std::int64_t instant_s) {
     return ecran::heure::en_heure_locale(instant_s, fuseau());
 }
 
-// « 07:12 » ; « — » quand l'instant est inconnu.
+// « 07:12 » ; vide quand l'instant est inconnu (masqué, ADR-0045).
 void fmt_hhmm(char *sortie, std::size_t n, std::int64_t epoch_s) {
-    if (epoch_s <= 0 || ecran::heure::formater_hhmm(heure_du(epoch_s), sortie, n) == 0) {
-        std::snprintf(sortie, n, "%s", TIRET);
+    if ((epoch_s <= 0 || ecran::heure::formater_hhmm(heure_du(epoch_s), sortie, n) == 0) && n > 0) {
+        sortie[0] = '\0';
     }
 }
 

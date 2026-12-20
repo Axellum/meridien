@@ -9,13 +9,13 @@ namespace principal {
 void dessiner_heures_accueil(const Ctx &c) {
     const ThemePrincipal &t = theme_meteo();
     const VueMeteo &m = g.e.meteo;
-    carte_de_verre(c, px(28));
     const int debut = premiere_heure();
     const int n = std::min(COLONNES_HEURES, m.nb_heures - debut);
-    if (!m.connue || n <= 0) { // pas de prévision heure par heure : la carte le dit par un tiret
-        texte_ajuste(c.pc, {&g.titre}, TIRET, c.x, c.y + c.h / 2, c.w, LV_TEXT_ALIGN_CENTER, t.texte_3);
+    // Pas de prévision heure par heure : la carte est masquée (ADR-0045), ni tiret ni verre vide.
+    if (!m.connue || n <= 0) {
         return;
     }
+    carte_de_verre(c, px(28));
     const HeurePrevue *h = m.heures + debut;
     const int pad_x = px(20);
     const int largeur = c.w - 2 * pad_x;
