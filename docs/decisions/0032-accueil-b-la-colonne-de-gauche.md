@@ -66,7 +66,8 @@ des frises ([visuel_frises.hpp](../../components/core/include/ecran/visuel_frise
    qu'elles ne sont pas cuites (premier rendu, image absente), le même dessin est fait en direct à la fin du dessin du fond ; le banc
    vérifie que les deux donnent les mêmes pixels (`BANC_VERRE_DIFFERE`). Un dégradé à trois arrêts est dessiné en deux dégradés à deux
    arrêts découpés (`CONFIG_LV_GRADIENT_MAX_STOPS=2`). Au plus 2 400 formes, en PSRAM ; au-delà, le journal le dit.
-5. **Rien n'est inventé** : une valeur inconnue n'est pas dessinée (ni trait, ni point, ni bâtonnet) ou s'écrit « — ». Écarts voulus
+5. **Rien n'est inventé** : une valeur inconnue n'est pas dessinée (ni trait, ni point, ni bâtonnet) ; elle ne s'écrit plus « — »
+   depuis le 20/12/2026 ([ADR-0045](0045-pas-de-tiret-a-l-accueil.md)). Écarts voulus
    à l'esquisse pour cette raison : la lune est la phase calculée pour la date ; le libellé vient du code du temps ; la tuile humidité
    ne dit pas « humide » ou « sec » ; le vent des jours n'est jamais coloré par les rafales (le contrat n'a pas de rafales par jour) ;
    la pluie d'une heure est **un** bâtonnet (l'esquisse en dessinait quatre, inventés) ; le texte d'une alerte est le titre donné par
