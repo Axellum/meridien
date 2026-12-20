@@ -35,6 +35,8 @@ inline constexpr int PREV_SERIE_MAX = 336; // `rain_hourly` / `sky_hourly` : 14 
 inline constexpr int PREV_PROCHE_MAX = 12; // `rain_nowcast` : 12 pas de 5 min (PIAF) ou 4 pas de 15 min (modèles)
 inline constexpr int PREV_AROMEPI_MAX =
     24; // `short_term.steps` : 6 h de pas de 15 min au plus (19 à 22 vus sur les captures)
+inline constexpr int PREV_ORAGE_MAX =
+    48; // `storms.hours` : l'orage d'AROME, 46 heures vues le 20/12/2026 ; au-delà, ignorées
 inline constexpr int PREV_LUNE_MAX = 18; // `moon.passes` : 16 passages (de la veille à J+15) ; au-delà, ignorés
 inline constexpr std::uint8_t PCT_INCONNU = 255;
 inline constexpr std::uint8_t CODE_INCONNU =
@@ -236,6 +238,22 @@ struct Previsions {
     // l'ordre du temps. 0 passage : une Vigie sans le bloc `moon` (avant vigie-api#279) ou un autre fournisseur ; rien n'est alors dessiné.
     int nb_lune = 0; // 0..PREV_LUNE_MAX
     PassageLune lune[PREV_LUNE_MAX] = {};
+
+    // Ajouté le 20/12/2026 (l'orage dans les trois styles de la carte Vigie de Home Assistant, vigie-api#401) : l'orage d'AROME
+    // (`storms.hours`, France seulement), heure UTC par heure depuis `orage_debut_s` : -1 une heure qu'AROME ne couvre pas, 0 aucun,
+    // 1 possible, 2 probable, 3 fort. 0 heure : une réponse sans `storms` (hors de France, un autre fournisseur) ; l'orage vient alors
+    // du code de l'heure (sous_nuage::niveau_orage).
+    int nb_orage = 0; // 0..PREV_ORAGE_MAX
+    std::int64_t orage_debut_s = 0;
+    std::int8_t orage_niveau[PREV_ORAGE_MAX] = {};
+
+    // Ajouté le 20/12/2026 (« il pleut » mesuré, la carte Vigie de Home Assistant, vigie-api#408, ADR 0100 de vigie-api) : ce que le
+    // radar mesure au lieu (`rain_nowcast.wet_now`, quand `wet_now_source` vaut « radar ») et l'heure de son image (`radar_utc`).
+    // -1 : pas de mesure (une autre source, un autre fournisseur, une Vigie plus ancienne) ; 0 sec ; 1 il pleut. Son débit, mm/h × 100
+    // (`radar_mm_h`, ou s'il est nul le plus fort à moins d'un kilomètre, `radar_near_mm_h`) : INCONNU_DIX s'il n'est pas lu.
+    std::int8_t pluie_mesuree = -1;
+    std::int64_t radar_s = 0;
+    int radar_cent_mm_h = INCONNU_DIX;
 };
 
 static_assert(grain_source_h(0) == 1 && grain_source_h(71) == 1 && grain_source_h(72) == 3 &&

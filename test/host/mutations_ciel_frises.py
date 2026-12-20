@@ -144,6 +144,11 @@ MUTATIONS_CIEL_FRISES = [
     # La pluie en voile et le vent en bande (ADR-0041, la carte Vigie de Home Assistant).
     (C, "if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {", "if (false) {", T,
      "le_vent_prend_la_teinte_de_sa_force", "la teinte de la bande du vent oublie sa rafale"),
+    # L'orage : un éclair par jour, à son heure la plus forte (la carte Vigie de Home Assistant, `stormPeakIn`).
+    (C, "        if (n > e.niveau) {\n            e.niveau = n;", "        if (n >= e.niveau && n > 0) {\n            e.niveau = n;", T,
+     "un_eclair_par_jour_a_son_heure_la_plus_forte", "l'éclair d'un jour va à la dernière de ses heures les plus fortes"),
+    (C, "const std::int64_t a = t0 > depuis_s ? t0 : depuis_s;", "const std::int64_t a = t0;", T,
+     "un_eclair_par_jour_a_son_heure_la_plus_forte", "l'éclair d'aujourd'hui est posé sur une heure déjà passée"),
     (C, "rafales_dix_kmh >= vent_dix_kmh + 50;", "rafales_dix_kmh > vent_dix_kmh;", T, "le_vent_prend_la_teinte_de_sa_force",
      "la rafale se dit dès qu'elle dépasse la vitesse, même d'un dixième de km/h"),
     (C, "return h < mini ? mini : h;", "return h;", T, "le_voile_de_la_pluie_suit_ses_blocs",
@@ -152,4 +157,8 @@ MUTATIONS_CIEL_FRISES = [
      "le_voile_de_la_pluie_suit_ses_blocs", "le voile ne remonte plus au début de sa suite : il retombe à zéro entre deux heures de pluie"),
     (C, "ciel72::detail::rvb(pal.pluie_ciel[visuel::indice_radar(a.cent)]),", "ciel72::detail::rvb(pal.pluie_ciel[0]),", T,
      "le_voile_de_la_pluie_suit_ses_blocs", "le voile prend la couleur de la plus faible pluie, quelle que soit la sienne"),
+    # La pluie écrite dans la classe du radar (la carte : `stripTone`, ADR-0046).
+    (C, "return pal.quantite[visuel::indice_radar(milli_mm_en_une_heure / 10)];",
+     "return pal.quantite[visuel::indice_radar(milli_mm_en_une_heure / 100)];", T, "la_pluie_ecrite_prend_la_classe_du_radar",
+     "la pluie écrite prend la classe d'une pluie dix fois plus faible"),
 ]

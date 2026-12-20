@@ -69,6 +69,11 @@ struct Palette {
     // orange, rouge dès 60, cramoisi dès 80 (paliers `PALIERS_VENT_KMH`). Le texte posé dessus : `texte_vent`.
     std::uint32_t vent_force[8] = {0x2E3A4E, 0x3A4861, 0x4D5A74, 0x7C6C3C, 0xA6732B, 0xBF612F, 0xC24A37, 0xA8305A};
     std::uint32_t texte_vent = 0xFFFFFF;
+    // La pluie écrite en chiffres (la quantité d'une case d'heure, le cumul d'un jour) dans la classe du radar de son intensité (la
+    // carte : `stripTone(P, 'rain', v)`, vigie-api#403 ; ADR-0046) : les teintes de `RAIN_SCALE`, éclaircies par la carte jusqu'à
+    // 4,5:1 sur ses bandes sombres (test_visuel_themes.cpp : sur le halo et sur le verre).
+    std::uint32_t quantite[visuel::NB_PALIERS_RADAR] = {0xA6CEE3, 0x98C5FC, 0xA8C1F7, 0x59D486,
+                                                        0xFACC15, 0xFBAB73, 0xF3B3B3, 0xDEB0E3};
     std::uint32_t verre_vent = 0x22304A; // les pastilles de verre du vent (la carte : `SKY.glass`)
     // La petite pastille de la rafale, après la vitesse, sans tiret (ADR-0045 ; la carte : `.gch`, noir à 32 %).
     std::uint32_t fond_rafale = 0x000000;
@@ -93,6 +98,12 @@ constexpr std::uint32_t teinte_vent(const Palette &pal, int vent_dix_kmh, int ra
         k = v >= PALIERS_VENT_KMH[i] * 10 ? i : k;
     }
     return pal.vent_force[k];
+}
+
+// La teinte d'une pluie écrite : la classe du radar de `milli_mm` tombés en une heure (mm/h × 1000) ; sous 0,1 mm, la première. Le cumul
+// d'un jour prend la classe de son heure la plus pluvieuse (la carte : `dayRainTone`) : 40 mm en un jour ne finissent pas en violet.
+constexpr std::uint32_t teinte_quantite(const Palette &pal, int milli_mm_en_une_heure) noexcept {
+    return pal.quantite[visuel::indice_radar(milli_mm_en_une_heure / 10)];
 }
 
 // La rafale se dit après la vitesse dès qu'elle la dépasse de 5 km/h (la carte).
@@ -244,37 +255,37 @@ constexpr int part_soleil_jour_pm(const visuel::Previsions &p, int j, std::int32
     return static_cast<int>(part > 1000 ? 1000 : part);
 }
 
-// Le poids d'un signe pour choisir le plus marquant des heures d'un bloc : l'orage, puis la précipitation la plus forte, puis celle dont
-// le genre vient du type de temps (une neige annoncée l'emporte sur la pluie que la seule quantité suppose), puis le brouillard le plus
-// épais.
+// Le poids d'un signe pour choisir le plus marquant des heures d'un bloc : l'orage (le plus fort niveau d'abord), puis la précipitation
+// la plus forte, puis celle dont le genre vient du type de temps (une neige annoncée l'emporte sur la pluie que la seule quantité
+// suppose), puis le brouillard le plus épais.
 constexpr int poids(const sous_nuage::Signe &s, int code) noexcept {
     const bool genre_du_code = code != visuel::INCONNU && sous_nuage::par_code(code).precip != sous_nuage::Precip::Rien;
-    return (s.orage ? 1000 : 0) + s.intensite * 100 + (genre_du_code ? 10 : 0) + s.brouillard;
+    return (s.orage ? 1000 + 1000 * s.niveau_orage : 0) + s.intensite * 100 + (genre_du_code ? 10 : 0) + s.brouillard;
 }
 
 // Le signe d'un bloc [debut, fin) de pluie moyenne `cent` : le plus marquant de ses heures (à égalité, la première), chacune classée
 // avec son type de temps et la pluie du bloc. Au-delà de 72 h, le type de temps de Vigie suit le grain de sa source et se répète d'une
 // heure à l'autre du même pas : le plus marquant ne dépend pas de l'alignement du bloc sur ce pas. `avec_code` faux (un bloc au grain du
-// jour) : la pluie seule.
+// jour) : la pluie seule. L'orage, lui, suit la règle de la carte (sous_nuage::niveau_orage) : le plus fort niveau des heures du bloc.
 constexpr sous_nuage::Signe signe_bloc(const visuel::Previsions &p, std::int64_t debut, std::int64_t fin, int cent,
                                        bool avec_code) noexcept {
     sous_nuage::Creneau c;
     c.pluie_cent_mm_h = cent;
     sous_nuage::Signe s = sous_nuage::classer(c);
-    if (!avec_code) {
-        return s;
-    }
-    int meilleur = -1;
-    for (std::int64_t t = debut; t < fin; t += 3600) {
-        c.code = sous_nuage::code_heure(p, t); // la lecture partagée avec la fenêtre d'un jour (visuel_sous_nuage.hpp)
-        const sous_nuage::Signe h = sous_nuage::classer(c);
-        const int w = poids(h, c.code);
-        if (w > meilleur) {
-            s = h;
-            meilleur = w;
+    if (avec_code) {
+        int meilleur = -1;
+        for (std::int64_t t = debut; t < fin; t += 3600) {
+            c.code =
+                sous_nuage::code_heure(p, t); // la lecture partagée avec la fenêtre d'un jour (visuel_sous_nuage.hpp)
+            const sous_nuage::Signe h = sous_nuage::avec_orage(sous_nuage::classer(c), sous_nuage::niveau_orage(p, t));
+            const int w = poids(h, c.code);
+            if (w > meilleur) {
+                s = h;
+                meilleur = w;
+            }
         }
     }
-    return s;
+    return sous_nuage::avec_orage(s, sous_nuage::niveau_orage_entre(p, debut, fin));
 }
 
 // Le signe d'une tranche fine (un pas du radar, ou le reste d'une heure qui a des tranches fines ; la carte : `hoursSky`) : ce qui tombe
@@ -288,6 +299,7 @@ constexpr sous_nuage::Signe signe_de_tranche(const sous_nuage::Signe &heure, int
     }
     sous_nuage::Signe s;
     s.orage = heure.orage;
+    s.niveau_orage = heure.niveau_orage;
     s.brouillard = heure.brouillard;
     if (!mouille) {
         return s;
@@ -592,7 +604,8 @@ constexpr void composer(const Entrees &e, Frises &f) noexcept {
                 if (mouille && debit < visuel::PLUIE_VISIBLE_CENT) {
                     cq.pluie_cent_mm_h = visuel::PLUIE_VISIBLE_CENT;
                 }
-                poser(da, db, debit, sous_nuage::classer(cq), mouille);
+                // L'éclair d'un quart d'heure est celui de son bloc (la règle de l'orage), pas celui du code de son heure.
+                poser(da, db, debit, sous_nuage::avec_orage(sous_nuage::classer(cq), s.niveau_orage), mouille);
             }
             t = db;
         }
@@ -735,6 +748,7 @@ constexpr sous_nuage::Signe ce_qui_tombe(const sous_nuage::Signe &s) noexcept {
 constexpr sous_nuage::Signe l_orage(const sous_nuage::Signe &s) noexcept {
     sous_nuage::Signe r;
     r.orage = s.orage;
+    r.niveau_orage = s.niveau_orage;
     return r;
 }
 constexpr sous_nuage::Signe le_brouillard(const sous_nuage::Signe &s) noexcept {
@@ -794,6 +808,33 @@ constexpr void pour_chaque_suite(const Frises &f, std::int64_t t0, std::int64_t 
     if (ouverte && !courant.vide()) {
         fn(debut, t1, courant);
     }
+}
+
+// L'éclair d'une colonne de la frise des jours [t0, t1) : un seul, à son heure la plus forte (la carte Vigie de Home Assistant :
+// `stormPeakIn`, « un par jour : heure par heure, ils se serraient dans sa case étroite » ; Axel, le 20/12/2026). L'heure qui a le plus
+// fort niveau d'orage de ses blocs (la première à égalité ; rien avant `depuis_s`, le passé du jour) ; son instant est le milieu de
+// sa part dans la colonne. Niveau 0 : aucun éclair.
+struct EclairColonne {
+    std::int64_t instant_s = 0;
+    int niveau = 0;
+};
+constexpr EclairColonne eclair_de_colonne(const Frises &f, std::int64_t t0, std::int64_t t1,
+                                          std::int64_t depuis_s) noexcept {
+    EclairColonne e;
+    const std::int64_t a = t0 > depuis_s ? t0 : depuis_s;
+    for (std::int64_t h = a - ((a % 3600) + 3600) % 3600; h < t1; h += 3600) {
+        const std::int64_t ha = h > a ? h : a;
+        const std::int64_t hb = h + 3600 < t1 ? h + 3600 : t1;
+        if (hb <= ha) {
+            continue;
+        }
+        const int n = signe_entre(f, ha, hb, l_orage).niveau_orage;
+        if (n > e.niveau) {
+            e.niveau = n;
+            e.instant_s = ha + (hb - ha) / 2;
+        }
+    }
+    return e;
 }
 
 // La plus forte rafale des quatre quarts d'heure d'AROME-PI de l'heure qui commence à `t`, km/h × 10 ; visuel::INCONNU_DIX si l'un

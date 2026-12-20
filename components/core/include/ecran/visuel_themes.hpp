@@ -205,6 +205,19 @@ constexpr std::uint32_t couleur_officielle(const ThemePrincipal &t, int niveau) 
     return t.officielle[niveau >= 0 && niveau <= 4 ? niveau : 0];
 }
 
+// La couleur d'une rafale écrite (la carte Vigie de Home Assistant : `gustColour`, vigie-api#403) : jaune dès 60 km/h, orange dès 80,
+// les teintes des alertes officielles ; en dessous, ou inconnue, `sinon` (la couleur ordinaire de l'endroit). La valeur écrite décide :
+// « 60 » est jaune.
+inline constexpr int RAFALE_JAUNE_KMH = 60;
+inline constexpr int RAFALE_ORANGE_KMH = 80;
+constexpr std::uint32_t couleur_rafale(const ThemePrincipal &t, int rafales_dix_kmh, std::uint32_t sinon) noexcept {
+    if (!connu(rafales_dix_kmh)) {
+        return sinon;
+    }
+    const int ecrite = arrondi_dix(rafales_dix_kmh);
+    return ecrite >= RAFALE_ORANGE_KMH ? t.officielle[3] : ecrite >= RAFALE_JAUNE_KMH ? t.officielle[2] : sinon;
+}
+
 // Couleur d'une carte posée sur `fond_rgb` (mélange de la teinte de la carte et du fond selon l'opacité du thème).
 constexpr std::uint32_t carte_sur(const ThemePrincipal &t, std::uint32_t fond_rgb) noexcept {
     return en_hex(melanger(depuis_hex(fond_rgb), depuis_hex(t.carte), t.carte_opa * 1000 / 255));

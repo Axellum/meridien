@@ -238,4 +238,9 @@ MUTATIONS_VIGIE_POINT = [
      T, "sans_code_hourly_le_code_est_celui_de_chaque_heure_puis_celui_du_jour", "la série de repli n'a pas d'heure de début"),
     (P, "    for (std::uint8_t &c : p.serie_code)\n        c = visuel::CODE_INCONNU;\n", "",
      T, "la_serie_des_codes_se_place_sur_les_autres", "une série de codes d'une réponse reste dans la suivante"),
+    # --- l'orage d'AROME (`storms.hours`, la carte : `stormByHour`) ---
+    (V, "!h.champ(\"lightning_per_100km2\").en_double(eclairs) ||", "false ||", T,
+     "l_orage_d_arome_se_lit_heure_par_heure", "une heure d'AROME sans densité d'éclairs lisible compte quand même"),
+    (V, ": niveau.texte_egal(\"possible\") ? 1", ": niveau.texte_egal(\"possible\") ? 2", T,
+     "l_orage_d_arome_se_lit_heure_par_heure", "un orage possible est lu comme probable"),
 ]

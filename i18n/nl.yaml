@@ -483,6 +483,8 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Maintenant": "Nu"
 "dans %d min": "over %d min"
 "Il pleut": "Het regent"
+"Il neige": "Het sneeuwt"
+"Neige": "Sneeuw"
 "Sec 2 h": "Droog 2 u"
 "En hausse": "Stijgend"
 "En baisse": "Dalend"

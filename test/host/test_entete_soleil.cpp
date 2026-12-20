@@ -80,9 +80,9 @@ constexpr int le_verre_tire_vers_l_or() {
     constexpr Palette p = kPalette;
     VERIFIER(teinte(p, 0) == 0x22304A);
     VERIFIER(teinte(p, INCONNUE) == 0x22304A);
-    VERIFIER(teinte(p, 1000) == 0xA27A12);
-    // À mi-chemin, chaque composante au milieu (arrondie) : 0x22 -> 0xA2 : 0x62 ; 0x30 -> 0x7A : 0x55 ; 0x4A -> 0x12 : 0x2E.
-    VERIFIER(teinte(p, 500) == 0x62552E);
+    VERIFIER(teinte(p, 1000) == 0x8A680F); // l'or de la version C (vigie-api#404)
+    // À mi-chemin, chaque composante au milieu (arrondie) : 0x22 -> 0x8A : 0x56 ; 0x30 -> 0x68 : 0x4C ; 0x4A -> 0x0F : 0x2D (44,5).
+    VERIFIER(teinte(p, 500) == 0x564C2D);
     // Une autre palette est suivie.
     constexpr Palette q = {0x000000, 0xFFFFFF};
     VERIFIER(teinte(q, 1000) == 0xFFFFFF && teinte(q, 0) == 0x000000);

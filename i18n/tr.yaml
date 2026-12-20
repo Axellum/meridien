@@ -483,6 +483,8 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Maintenant": "Şimdi"
 "dans %d min": "%d dk sonra"
 "Il pleut": "Yağmurlu"
+"Il neige": "Kar yağıyor"
+"Neige": "Kar"
 "Sec 2 h": "2 sa kuru"
 "En hausse": "Yükseliyor"
 "En baisse": "Düşüyor"

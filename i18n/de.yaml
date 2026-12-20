@@ -483,6 +483,8 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Maintenant": "Jetzt"
 "dans %d min": "in %d Min."
 "Il pleut": "Es regnet"
+"Il neige": "Es schneit"
+"Neige": "Schnee"
 "Sec 2 h": "Trocken"
 "En hausse": "Steigend"
 "En baisse": "Fallend"

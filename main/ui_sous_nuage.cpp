@@ -60,9 +60,10 @@ void grain(const dz::Pinceau &pc, int cx, int cy, int k_pm) {
     dz::disque(pc, cx, cy, r, c.grain);
 }
 
-// L'éclair : sept points (sn::ECLAIR_X / ECLAIR_Y), remplis par cinq triangles, cernés d'un trait d'un pixel. Jaune du thème.
-void eclair(const dz::Pinceau &pc, int cx, int cy, int k_pm) {
-    const sn::Couleurs c = sn::couleurs(*pc.theme);
+// L'éclair : sept points (sn::ECLAIR_X / ECLAIR_Y), remplis par cinq triangles, cernés d'un trait d'un pixel. La couleur de son niveau
+// d'orage (sn::teintes_eclair : pâle, jaune, orange).
+void eclair(const dz::Pinceau &pc, int cx, int cy, int k_pm, int niveau) {
+    const sn::TeintesEclair c = sn::teintes_eclair(*pc.theme, niveau);
     int x[7];
     int y[7];
     for (int i = 0; i < 7; ++i) {
@@ -70,9 +71,9 @@ void eclair(const dz::Pinceau &pc, int cx, int cy, int k_pm) {
         y[i] = cy + px(sn::ECLAIR_Y[i], k_pm);
     }
     for (int i = 0; i < 7; ++i)
-        dz::trait(pc, x[i], y[i], x[(i + 1) % 7], y[(i + 1) % 7], 1, c.eclair_bord);
+        dz::trait(pc, x[i], y[i], x[(i + 1) % 7], y[(i + 1) % 7], 1, c.bord);
     for (const auto &t : sn::ECLAIR_TRIANGLES)
-        dz::triangle(pc, x[t[0]], y[t[0]], x[t[1]], y[t[1]], x[t[2]], y[t[2]], c.eclair);
+        dz::triangle(pc, x[t[0]], y[t[0]], x[t[1]], y[t[1]], x[t[2]], y[t[2]], c.fond);
 }
 
 namespace {
@@ -152,7 +153,7 @@ void dessiner(const dz::Pinceau &pc, const sn::Signe &signe, int x, int y, int w
         });
     }
     if (signe.orage)
-        eclair(pc, x + w / 2, y + h / 2, sn::echelle_eclair_pm(h, k_pm));
+        eclair(pc, x + w / 2, y + h / 2, sn::echelle_eclair_pm(h, k_pm), signe.niveau_orage);
 }
 
 } // namespace ecran::sous_nuage_ui

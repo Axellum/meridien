@@ -32,6 +32,8 @@ constexpr std::string_view ETIQUETTES[] = {
     "Maintenant",
     "dans %d min",
     "Il pleut",
+    "Il neige",
+    "Neige",
     "Sec 2 h",
     "En hausse",
     "En baisse",
