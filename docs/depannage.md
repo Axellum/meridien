@@ -231,6 +231,18 @@ The safeguard of the author's AI session tool refuses any command containing a `
 
 **Seen on** the PC, no board, commit `52f6372`, 07/11/2026. **Evidence**: the 7B configures and builds (1,837,760 bytes); the Tab5 builds too (commit `093ac94`, separate build directory) and the root `dependencies.lock` was not modified by it. **Status**: resolved (build side only).
 
+#### The CI's g++ job loses its runner: “The runner has received a shutdown signal”, exit code 143
+
+*Applies to: this project only (its code, tools or services) (and any project that compiles heavy `constexpr` tests with g++ on GitHub's hosted runners).*
+
+**Symptom.** `noyau-gpp` stops after about 4 minutes with `##[error]The runner has received a shutdown signal` and `Process completed with exit code 143`. Every test printed so far passes (`0 echec(s)`); the log stops after `test_surf_vent.cpp`, while the biggest file, `test_vigie_point.cpp`, is still compiling (`lancer.py` starts the biggest files first and prints in alphabetical order). Re-running the job stops at the same point; `noyau-clang` passes.
+
+**Cause (a reading, not measured).** g++ running out of the runner's memory on `test_vigie_point.cpp`. Every test is evaluated at compile time, and each full reading of a Vigie answer (`lire_mini`) is a large `constexpr` evaluation, which g++ keeps in memory. The branch had added two tests that made 13 such readings, on top of the many already in the file. The memory of g++ was not measured (there is no g++ on the author's PC); on the PC, clang peaks at 0.13 GiB on that file with or without the two tests.
+
+**Solution.** Test the wrong shapes of a section on that section alone (`vp::detail::lire_orage` and `vp::detail::lire_mesure` on a small JSON), and keep one full reading per test, to show that the whole reading does not fail: the 13 readings became 5. Before adding full readings to `test_vigie_point.cpp`, prefer the section's own function; if the file has to grow, split it. The time of `noyau-clang` on that file varies too much from one runner to another (733 to 1 674 s in runs a few hours apart) to show such a change: the g++ job is the alarm.
+
+**Seen on** GitHub Actions, ubuntu-24.04, [#91](https://github.com/Axellum/meridien/pull/91) (`claude/report-carte-ha`), 21/12/2026. **Evidence**: run 50697909090, jobs 156439955286 and 156449739589 (exit code 143 twice, at the same point); after commit `280ee26`, run 50706340664, job 156466682202: everything passes, `test_vigie_point.cpp` compiled in 266.7 s (242.8 to 377.7 s in recent runs of `main`). **Status**: resolved (the cause remains a reading).
+
 ---
 
 ### Chip, display and touch
@@ -1162,6 +1174,18 @@ Le garde-fou de l'outil de session IA de l'auteur refuse toute commande contenan
 **Solution.** Supprimer `sdkconfig`, puis relancer `set-target` avec `"-DBOARD=<carte>"` ([commandes](carte-7b.md#compiler)). Le CMake de la racine exclut le composant de la carte non choisie (`EXCLUDE_COMPONENTS`, donc le gestionnaire de composants ne le voit pas) et chaque carte autre que le Tab5 a son propre verrou (`boards/<carte>/dependencies.lock` ; le Tab5 garde celui de la racine).
 
 **Vu sur** le PC, aucune carte, commit `52f6372`, 07/11/2026. **Preuve** : la 7B se configure et se compile (1 837 760 octets) ; le Tab5 se compile aussi (commit `093ac94`, dossier de compilation à part) et le `dependencies.lock` de la racine n'a pas été modifié. **Statut** : résolu (côté compilation seulement).
+
+#### Le job g++ de la CI perd son runner : « The runner has received a shutdown signal », code 143
+
+*Concerne : ce projet seulement (son code, ses outils ou ses services) (et tout projet qui compile des tests `constexpr` lourds avec g++ sur les runners hébergés de GitHub).*
+
+**Symptôme.** `noyau-gpp` s'arrête après environ 4 minutes sur `##[error]The runner has received a shutdown signal` et `Process completed with exit code 143`. Tous les tests déjà affichés passent (`0 echec(s)`) ; le journal s'arrête après `test_surf_vent.cpp`, pendant que le plus gros fichier, `test_vigie_point.cpp`, compile encore (`lancer.py` lance les plus gros fichiers d'abord et affiche dans l'ordre alphabétique). Relancé, le job s'arrête au même endroit ; `noyau-clang` passe.
+
+**Cause (une lecture, non mesurée).** g++ qui épuise la mémoire du runner sur `test_vigie_point.cpp`. Chaque test est évalué à la compilation, et chaque lecture complète d'une réponse de Vigie (`lire_mini`) est une grosse évaluation `constexpr`, que g++ garde en mémoire. La branche avait ajouté deux tests qui faisaient 13 de ces lectures, en plus des nombreuses que le fichier contient déjà. La mémoire de g++ n'a pas été mesurée (pas de g++ sur le PC de l'auteur) ; sur le PC, clang culmine à 0,13 Gio sur ce fichier, avec ou sans les deux tests.
+
+**Solution.** Tester les formes fausses d'une section sur cette seule section (`vp::detail::lire_orage` et `vp::detail::lire_mesure` sur un petit JSON), et garder une lecture complète par test, pour montrer que la lecture entière n'échoue pas : les 13 lectures sont devenues 5. Avant d'ajouter des lectures complètes à `test_vigie_point.cpp`, préférer la fonction de la section ; si le fichier doit grandir, le couper en deux. Le temps de `noyau-clang` sur ce fichier varie trop d'un runner à l'autre (733 à 1 674 s, à quelques heures d'écart) pour montrer un tel changement : l'alarme, c'est le job g++.
+
+**Vu sur** GitHub Actions, ubuntu-24.04, [#91](https://github.com/Axellum/meridien/pull/91) (`claude/report-carte-ha`), 21/12/2026. **Preuve** : run 50697909090, jobs 156439955286 et 156449739589 (code 143 deux fois, au même endroit) ; après le commit `280ee26`, run 50706340664, job 156466682202 : tout passe, `test_vigie_point.cpp` compilé en 266,7 s (242,8 à 377,7 s sur les derniers runs de `main`). **Statut** : résolu (la cause reste une lecture).
 
 ---
 
