@@ -391,7 +391,7 @@ int les_pistes_et_alertes_actives_gerent_plusieurs_alertes() {
     VERIFIER(p.nb_pistes == 1 && p.piste[0] == 0 && p.piste[1] == 0);
 
     // 2 puis 3 chevauchantes, puis 4e chevauchante (reste à 3 pistes, piste 2) + 1 future libre (réutilise piste 0).
-    f = {};
+    f = AlertesFrises{};
     f.nombre = 5;
     f.alertes[0] = {Niveau::Rouge, Phenomene::Pluie, 100, 400};
     f.alertes[1] = {Niveau::Orange, Phenomene::Vent, 150, 450};
@@ -407,7 +407,7 @@ int les_pistes_et_alertes_actives_gerent_plusieurs_alertes() {
     VERIFIER(p.visible[4] && p.piste[4] == 0);
 
     // alertes_actives_sur : plusieurs phénomènes par ordre de gravité, dédoublonnage par phénomène, hors fenêtre exclu.
-    f = {};
+    f = AlertesFrises{};
     f.nombre = 5;
     f.alertes[0] = {Niveau::Rouge, Phenomene::Pluie, 100, 400};
     f.alertes[1] = {Niveau::Orange, Phenomene::Vent, 100, 400};
