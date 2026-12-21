@@ -144,8 +144,44 @@ MUTATIONS_CIEL_FRISES = [
     (TR, "for (int j = i - lissage / 2; j <= i + lissage / 2; ++j) {", "for (int j = i; j <= i; ++j) {", T,
      "le_lissage_des_nappes", "les nappes de la frise des jours ne sont plus lissées"),
     # La pluie en voile et le vent en bande (ADR-0041, la carte Vigie de Home Assistant).
-    (C, "if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {", "if (false) {", T,
-     "le_vent_prend_la_teinte_de_sa_force", "la teinte de la bande du vent oublie sa rafale"),
+    (
+        C,
+        "if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {\n"
+        "        v = rafales_dix_kmh * 6 / 10;\n"
+        "    }\n"
+        "    int k = 0;\n"
+        "    for (int i = 0; i < 8; ++i) {",
+        "if (false) {\n"
+        "        v = rafales_dix_kmh * 6 / 10;\n"
+        "    }\n"
+        "    int k = 0;\n"
+        "    for (int i = 0; i < 8; ++i) {",
+        T,
+        "le_vent_prend_la_teinte_de_sa_force",
+        "la teinte de la bande du vent oublie sa rafale",
+    ),
+    (
+        C,
+        "if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {\n"
+        "        v = rafales_dix_kmh * 6 / 10;\n"
+        "    }\n"
+        "    const int kmh = visuel::arrondi_dix(v);",
+        "if (false) {\n"
+        "        v = rafales_dix_kmh * 6 / 10;\n"
+        "    }\n"
+        "    const int kmh = visuel::arrondi_dix(v);",
+        T,
+        "la_teinte_des_chiffres_du_vent_suit_ses_paliers",
+        "le fond de la bande du vent oublie sa rafale",
+    ),
+    (
+        C,
+        "if (kmh >= PALIERS_CHIFFRE_VENT_KMH[i]) {\n            k = i;",
+        "if (kmh > PALIERS_CHIFFRE_VENT_KMH[i]) {\n            k = i;",
+        T,
+        "la_teinte_des_chiffres_du_vent_suit_ses_paliers",
+        "un chiffre de vent pile sur un palier reste dans le palier inférieur",
+    ),
     # L'orage : un éclair par jour, à son heure la plus forte (la carte Vigie de Home Assistant, `stormPeakIn`).
     (C, "        if (n > e.niveau) {\n            e.niveau = n;", "        if (n >= e.niveau && n > 0) {\n            e.niveau = n;", T,
      "un_eclair_par_jour_a_son_heure_la_plus_forte", "l'éclair d'un jour va à la dernière de ses heures les plus fortes"),
