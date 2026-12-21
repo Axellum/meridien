@@ -187,7 +187,7 @@ void fmt_temp(char *sortie, std::size_t n, int dix);
 void fmt_dixieme(char *sortie, std::size_t n, int dix);
 ecran::heure::Fuseau fuseau();
 ecran::heure::HeureLocale heure_du(std::int64_t instant_s);
-void fmt_hhmm(char *sortie, std::size_t n, std::int64_t epoch_s);
+void fmt_heure(char *sortie, std::size_t n, std::int64_t epoch_s);
 void libelle_meteo(char *sortie, std::size_t n, int code, bool jour);
 Ajuste ajuster(std::initializer_list<const Police *> polices, const char *s, int largeur);
 void texte_ajuste(const dz::Pinceau &pc, std::initializer_list<const Police *> polices, const char *s, int x,

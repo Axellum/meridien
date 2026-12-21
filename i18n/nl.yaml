@@ -457,7 +457,6 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Enregistrement impossible : réessayez.": "Opslaan lukt niet: probeer het opnieuw."
 
 # --- Écran : diagnostic, Wi-Fi et heure (ex-main/textes_1b.h, 11/11/2026) ---
-"-- h --": "--:--"
 "Wi-Fi : réglages absents du firmware": "Wifi: geen instellingen in de firmware"
 "Wi-Fi : coprocesseur absent": "Wifi: coprocessor ontbreekt"
 "Wi-Fi : coprocesseur en démarrage": "Wifi: coprocessor start op"

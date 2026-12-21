@@ -457,7 +457,6 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Enregistrement impossible : réessayez.": "Kaydedilemedi: tekrar dene."
 
 # --- Écran : diagnostic, Wi-Fi et heure (ex-main/textes_1b.h, 11/11/2026) ---
-"-- h --": "--:--"
 "Wi-Fi : réglages absents du firmware": "Wi-Fi: bellenim yazılımında ayar yok"
 "Wi-Fi : coprocesseur absent": "Wi-Fi: yardımcı işlemci yok"
 "Wi-Fi : coprocesseur en démarrage": "Wi-Fi: yardımcı işlemci başlıyor"

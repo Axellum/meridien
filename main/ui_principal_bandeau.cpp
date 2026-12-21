@@ -230,10 +230,10 @@ void dessiner_bandeau(const Ctx &c) {
             break;
         }
         case accueil::Puce::PERIMEE: {
-            char hhmm[16], s[96];
-            fmt_hhmm(hhmm, sizeof hhmm, m.instant_s);
-            if (hhmm[0] != '\0') {
-                std::snprintf(s, sizeof s, texte_principal::t("Données de %s · périmées"), hhmm);
+            char heure[16], s[96];
+            fmt_heure(heure, sizeof heure, m.instant_s);
+            if (heure[0] != '\0') {
+                std::snprintf(s, sizeof s, texte_principal::t("Données de %s · périmées"), heure);
             } else { // l'heure de la réponse est inconnue : la phrase courte, sans trou (ADR-0045)
                 std::snprintf(s, sizeof s, "%s", texte_principal::t(texte_principal::kPerimee));
             }

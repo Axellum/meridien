@@ -148,11 +148,11 @@ constexpr int sans_vitesse_pas_de_rafales_ni_d_unite() {
     m.vent_dix_kmh = INCONNU_DIX; // les rafales restent connues : elles ne se disent pas sans le vent
     const Tuile t = tuile_vent(m, Langue::Fr);
     VERIFIER(!t.connue);
-    VERIFIER(egal(t.valeur, "—"));
+    VERIFIER(egal(t.valeur, ""));
     VERIFIER(egal(t.unite, ""));
     VERIFIER(egal(t.ligne2, ""));
     m.vent_dix_kmh = -30; // une vitesse négative n'existe pas : inconnue
-    VERIFIER(egal(tuile_vent(m, Langue::Fr).valeur, "—"));
+    VERIFIER(egal(tuile_vent(m, Langue::Fr).valeur, ""));
     return 0;
 }
 
@@ -235,7 +235,7 @@ constexpr int une_probabilite_inconnue_n_est_pas_zero() {
     m.proba_pluie_pct = INCONNU;
     const Tuile t = tuile_pluie(m, Langue::Fr);
     VERIFIER(!t.connue);
-    VERIFIER(egal(t.valeur, "—"));
+    VERIFIER(egal(t.valeur, ""));
     VERIFIER(egal(t.unite, ""));
     m.proba_pluie_pct = 0; // zéro pour cent est une valeur
     const Tuile z = tuile_pluie(m, Langue::Fr);
@@ -267,13 +267,13 @@ constexpr int l_humidite_et_sa_jauge() {
     return 0;
 }
 
-constexpr int une_humidite_inconnue_ou_absurde_est_un_tiret_sans_jauge() {
+constexpr int une_humidite_inconnue_ou_absurde_est_masquee_sans_jauge() {
     ecran::visuel::VueMeteo m = ordinaire();
     for (const int pct : {INCONNU, 101, -5}) {
         m.humidite_pct = pct;
         const Tuile t = tuile_humidite(m, Langue::Fr);
         VERIFIER(!t.connue);
-        VERIFIER(egal(t.valeur, "—"));
+        VERIFIER(egal(t.valeur, ""));
         VERIFIER(egal(t.unite, ""));
         VERIFIER(t.jauge_pm == INCONNU);
     }
@@ -325,7 +325,7 @@ constexpr int la_tendance_est_inconnue_sans_mesure_et_sans_pression() {
     m.pression_dix_hpa = INCONNU_DIX;
     const Tuile s = tuile_pression(m, Langue::Fr);
     VERIFIER(!s.connue);
-    VERIFIER(egal(s.valeur, "—"));
+    VERIFIER(egal(s.valeur, ""));
     VERIFIER(egal(s.unite, ""));
     VERIFIER(egal(s.ligne1, ""));
     VERIFIER(s.tendance == ecran::visuel::TendancePression::INCONNUE);
@@ -373,13 +373,13 @@ constexpr int les_cinq_niveaux_de_l_oms_aux_bornes() {
     return 0;
 }
 
-constexpr int un_uv_inconnu_ou_negatif_est_un_tiret_sans_segment() {
+constexpr int un_uv_inconnu_ou_negatif_est_masque_sans_segment() {
     ecran::visuel::VueMeteo m = ordinaire();
     for (const int dix : {INCONNU_DIX, -5}) {
         m.uv_dix = dix;
         const Tuile t = tuile_uv(m, Langue::Fr);
         VERIFIER(!t.connue);
-        VERIFIER(egal(t.valeur, "—"));
+        VERIFIER(egal(t.valeur, ""));
         VERIFIER(egal(t.ligne1, ""));
         VERIFIER(t.segments == 0);
         VERIFIER(t.categorie_uv == ecran::visuel::CategorieUv::INCONNU);
@@ -393,14 +393,22 @@ constexpr int le_soleil_ordinaire() {
     const Tuile t = tuile_soleil(ordinaire(), MIDI, CET_FIXE, Langue::Fr);
     VERIFIER(t.connue);
     VERIFIER(egal(t.libelle, "Soleil"));
-    VERIFIER(egal(t.valeur, "07:12"));
-    VERIFIER(egal(t.valeur2, "17:10"));
+    VERIFIER(egal(t.valeur, "7 h 12"));
+    VERIFIER(egal(t.valeur2, "17 h 10"));
     VERIFIER(egal(t.ligne1, "Lever"));
     VERIFIER(egal(t.ligne2, "Coucher"));
     VERIFIER(t.position_pm == 481); // 4 h 48 sur 9 h 58 : 17 280 / 35 880
     const Tuile en = tuile_soleil(ordinaire(), MIDI, CET_FIXE, Langue::En);
     VERIFIER(egal(en.ligne1, "Sunrise"));
     VERIFIER(egal(en.ligne2, "Sunset"));
+    // les heures comme à l'accueil et sur la carte Vigie (ADR-0048) : « 7 h 12 » en français, « 07:12 » dans les autres langues
+    VERIFIER(egal(en.valeur, "07:12"));
+    VERIFIER(egal(en.valeur2, "17:10"));
+    VERIFIER(egal(tuile_soleil(ordinaire(), MIDI, CET_FIXE, Langue::De).valeur, "07:12"));
+    ecran::visuel::VueMeteo ronde = ordinaire();
+    ronde.lever_s = MINUIT_LOCAL + 8 * 3600; // 08:00 pile
+    VERIFIER(egal(tuile_soleil(ronde, MIDI, CET_FIXE, Langue::Fr).valeur, "8 h"));
+    VERIFIER(egal(tuile_soleil(ronde, MIDI, CET_FIXE, Langue::En).valeur, "08:00"));
     return 0;
 }
 
@@ -411,26 +419,26 @@ constexpr int le_soleil_hors_de_son_arc_n_a_pas_de_position() {
     VERIFIER(tuile_soleil(ordinaire(), COUCHER + 1, CET_FIXE, Langue::Fr).position_pm == INCONNU); // après le coucher
     const Tuile nuit = tuile_soleil(ordinaire(), COUCHER + 3600, CET_FIXE, Langue::Fr);
     VERIFIER(nuit.connue); // les heures du jour restent dites la nuit
-    VERIFIER(egal(nuit.valeur, "07:12"));
+    VERIFIER(egal(nuit.valeur, "7 h 12"));
     return 0;
 }
 
 constexpr int sans_heure_sure_les_heures_du_soleil_restent_mais_pas_sa_position() {
     const Tuile t = tuile_soleil(ordinaire(), 0, CET_FIXE, Langue::Fr);
     VERIFIER(t.connue);
-    VERIFIER(egal(t.valeur, "07:12"));
-    VERIFIER(egal(t.valeur2, "17:10"));
+    VERIFIER(egal(t.valeur, "7 h 12"));
+    VERIFIER(egal(t.valeur2, "17 h 10"));
     VERIFIER(t.position_pm == INCONNU);
     return 0;
 }
 
-constexpr int un_soleil_absent_ou_incoherent_est_deux_tirets() {
+constexpr int un_soleil_absent_ou_incoherent_est_masque() {
     ecran::visuel::VueMeteo m = ordinaire();
     const auto verifier = [](const ecran::visuel::VueMeteo &v) {
         const Tuile t = tuile_soleil(v, MIDI, CET_FIXE, Langue::Fr);
         VERIFIER(!t.connue);
-        VERIFIER(egal(t.valeur, "—"));
-        VERIFIER(egal(t.valeur2, "—"));
+        VERIFIER(egal(t.valeur, ""));
+        VERIFIER(egal(t.valeur2, ""));
         VERIFIER(egal(t.ligne1, ""));
         VERIFIER(egal(t.ligne2, ""));
         VERIFIER(t.position_pm == INCONNU);
@@ -455,8 +463,8 @@ constexpr int les_heures_d_hier_ne_sont_pas_celles_d_aujourd_hui() {
     m.coucher_s = COUCHER - 86400;
     const Tuile t = tuile_soleil(m, MIDI, CET_FIXE, Langue::Fr);
     VERIFIER(!t.connue);
-    VERIFIER(egal(t.valeur, "—"));
-    VERIFIER(egal(t.valeur2, "—"));
+    VERIFIER(egal(t.valeur, ""));
+    VERIFIER(egal(t.valeur2, ""));
     // à 00:30 locale le lendemain, le jour local a changé : les heures de la veille ne servent plus
     VERIFIER(!tuile_soleil(ordinaire(), MINUIT_LOCAL + 86400 + 1800, CET_FIXE, Langue::Fr).connue);
     // 23:59 locale : le même jour local encore
@@ -472,8 +480,8 @@ constexpr int le_soleil_se_lit_a_l_heure_du_lieu_pas_a_celle_de_l_utc() {
     m.lever_s = minuit + 6 * 3600 + 15 * 60;
     m.coucher_s = minuit + 17 * 3600 + 45 * 60;
     const Tuile t = tuile_soleil(m, minuit + 12 * 3600, kolkata, Langue::Fr);
-    VERIFIER(egal(t.valeur, "06:15"));
-    VERIFIER(egal(t.valeur2, "17:45"));
+    VERIFIER(egal(t.valeur, "6 h 15"));
+    VERIFIER(egal(t.valeur2, "17 h 45"));
     return 0;
 }
 
@@ -523,10 +531,10 @@ constexpr int les_huit_phases_ont_un_nom_chacune() {
     return 0;
 }
 
-constexpr int sans_heure_sure_la_lune_est_un_tiret_et_n_a_pas_d_image() {
+constexpr int sans_heure_sure_la_lune_est_masquee_et_n_a_pas_d_image() {
     const Tuile t = tuile_lune(0, Langue::Fr);
     VERIFIER(!t.connue);
-    VERIFIER(egal(t.valeur, "—"));
+    VERIFIER(egal(t.valeur, ""));
     VERIFIER(egal(t.unite, ""));
     VERIFIER(egal(t.ligne1, ""));
     VERIFIER(t.phase == INCONNU);
@@ -582,7 +590,7 @@ constexpr int une_meteo_perimee_garde_ses_valeurs_grisees_et_dit_l_heure_du_rele
     m.instant_s = MINUIT_LOCAL + 7 * 3600 + 52 * 60; // le relevé date de 07:52
     const Page p = composer(m, MIDI, CET_FIXE, Langue::Fr);
     VERIFIER(p.perimee);
-    VERIFIER(egal(p.mention, "Données de 07:52 · périmées"));
+    VERIFIER(egal(p.mention, "Données de 7 h 52 · périmées"));
     VERIFIER(egal(p.tuile[0].valeur,
                   "14")); // la dernière valeur reste lisible : comme l'accueil, elle est grisée, pas effacée
     VERIFIER(egal(p.tuile[3].valeur, "1024"));
@@ -598,7 +606,7 @@ constexpr int une_meteo_perimee_garde_ses_valeurs_grisees_et_dit_l_heure_du_rele
     return 0;
 }
 
-constexpr int sans_meteo_toutes_les_grandeurs_meteo_sont_des_tirets_et_la_lune_reste() {
+constexpr int sans_meteo_toutes_les_grandeurs_meteo_sont_masquees_et_la_lune_reste() {
     const Page p = composer(ecran::visuel::VueMeteo{}, MIDI, CET_FIXE, Langue::Fr);
     VERIFIER(!p.meteo_connue);
     VERIFIER(!p.perimee);
@@ -606,8 +614,8 @@ constexpr int sans_meteo_toutes_les_grandeurs_meteo_sont_des_tirets_et_la_lune_r
     for (int i = 0; i < NB_TUILES - 1; ++i) {
         const Tuile &t = p.tuile[i];
         VERIFIER(!t.connue);
-        VERIFIER(egal(t.valeur, "—"));
-        VERIFIER(egal(t.valeur2, i == 5 ? "—" : ""));
+        VERIFIER(egal(t.valeur, ""));
+        VERIFIER(egal(t.valeur2, ""));
         VERIFIER(egal(t.unite, ""));
         VERIFIER(egal(t.ligne2, ""));
         VERIFIER(!t.grisee);
@@ -617,7 +625,7 @@ constexpr int sans_meteo_toutes_les_grandeurs_meteo_sont_des_tirets_et_la_lune_r
         VERIFIER(t.position_pm == INCONNU);
         VERIFIER(t.phase == INCONNU);
     }
-    // aucune ligne de détail sous un tiret : « Sec 2 h » sous « — » dirait ce que l'on ne sait pas
+    // aucune ligne de détail sous une valeur masquée : « Sec 2 h » dirait ce que l'on ne sait pas
     VERIFIER(egal(p.tuile[1].ligne1, ""));
     VERIFIER(p.tuile[6].connue); // la lune ne vient pas de la météo
     VERIFIER(egal(composer(ecran::visuel::VueMeteo{}, MIDI, CET_FIXE, Langue::En).mention, "Weather unavailable"));
@@ -892,27 +900,27 @@ constexpr int le_bouton_fermer_est_assez_grand_pour_un_doigt() {
     X(sans_pluie_proche_le_cumul_de_l_heure_prend_la_place)                                                            \
     X(une_probabilite_inconnue_n_est_pas_zero)                                                                         \
     X(l_humidite_et_sa_jauge)                                                                                          \
-    X(une_humidite_inconnue_ou_absurde_est_un_tiret_sans_jauge)                                                        \
+    X(une_humidite_inconnue_ou_absurde_est_masquee_sans_jauge)                                                         \
     X(la_pression_et_sa_tendance)                                                                                      \
     X(la_pression_s_arrondit_comme_le_vent)                                                                            \
     X(la_tendance_est_inconnue_sans_mesure_et_sans_pression)                                                           \
     X(l_indice_uv_et_son_niveau)                                                                                       \
     X(les_cinq_niveaux_de_l_oms_aux_bornes)                                                                            \
-    X(un_uv_inconnu_ou_negatif_est_un_tiret_sans_segment)                                                              \
+    X(un_uv_inconnu_ou_negatif_est_masque_sans_segment)                                                                \
     X(le_soleil_ordinaire)                                                                                             \
     X(le_soleil_hors_de_son_arc_n_a_pas_de_position)                                                                   \
     X(sans_heure_sure_les_heures_du_soleil_restent_mais_pas_sa_position)                                               \
-    X(un_soleil_absent_ou_incoherent_est_deux_tirets)                                                                  \
+    X(un_soleil_absent_ou_incoherent_est_masque)                                                                       \
     X(les_heures_d_hier_ne_sont_pas_celles_d_aujourd_hui)                                                              \
     X(le_soleil_se_lit_a_l_heure_du_lieu_pas_a_celle_de_l_utc)                                                         \
     X(la_lune_a_la_nouvelle_lune_de_reference)                                                                         \
     X(la_pleine_lune_est_a_la_moitie_du_cycle)                                                                         \
     X(les_huit_phases_ont_un_nom_chacune)                                                                              \
-    X(sans_heure_sure_la_lune_est_un_tiret_et_n_a_pas_d_image)                                                         \
+    X(sans_heure_sure_la_lune_est_masquee_et_n_a_pas_d_image)                                                          \
     X(la_page_ordinaire_a_sept_tuiles_dans_l_ordre_des_metriques)                                                      \
     X(la_ville_et_la_mention_exemple_suivent_la_vue)                                                                   \
     X(une_meteo_perimee_garde_ses_valeurs_grisees_et_dit_l_heure_du_releve)                                            \
-    X(sans_meteo_toutes_les_grandeurs_meteo_sont_des_tirets_et_la_lune_reste)                                          \
+    X(sans_meteo_toutes_les_grandeurs_meteo_sont_masquees_et_la_lune_reste)                                            \
     X(un_manque_n_ecrit_jamais_un_chiffre)                                                                             \
     X(les_pires_textes_tiennent_dans_chaque_langue)                                                                    \
     X(deux_pages_identiques_ont_la_meme_empreinte_et_tout_changement_la_change)                                        \

@@ -1,4 +1,4 @@
-"""Contrôle croisé : aucun tiret à l'accueil (ADR-0045), lancé par lancer.py après les tests C++ (rien à compiler).
+"""Contrôle croisé : aucun tiret à l'écran (ADR-0045, ADR-0048), lancé par lancer.py après les tests C++ (rien à compiler).
 
 Décision du 20/12/2026, la même que pour la carte Vigie de Home Assistant et l'appli : à l'accueil, une valeur inconnue est
 MASQUÉE (ni « — » ni « – »), aucun tiret ne sépare deux chiffres (la rafale suit la vitesse dans sa pastille), et la barre
@@ -10,13 +10,16 @@ Il lit le code SANS ses commentaires (qui citent « — » pour expliquer) et re
      écrits tels quels, en octets UTF-8 (\\xE2\\x80\\x93) ou en \\u2013 ; deux traits d'union de suite (« --:-- ») ; un trait
      d'union seul (« - ») ailleurs que dans le signe d'une température négative (`x < 0 ? "-" : ""`) ;
   2. dans le code : le nom `TIRET` (l'ancienne constante « — » des valeurs inconnues) ;
-  3. dans le code : `.valeur` lu sur une tuile de ecran/grandeurs.hpp autrement que par `t.connue ? t.valeur : ""` (une
-     tuile inconnue y vaut « — », pour la page « Détails »).
+  3. dans le code de l'accueil : `.valeur` lu sur une tuile de ecran/grandeurs.hpp autrement que par `t.connue ? t.valeur : ""`.
 Le signe moins « − » (U+2212) d'une température n'est pas un tiret.
 
-Pas concernés, volontairement (décision du 20/12/2026) : la fenêtre « 14–22 h » d'une alerte (`formater_fenetre`,
-ecran/accueil.hpp : un intervalle, pas une valeur inconnue), l'écran des réglages, la page « Détails » (ecran/grandeurs.hpp),
-la page de la mer et l'écran « Bonjour », qui ne sont pas l'accueil.
+Le 21/12/2026 (ADR-0048, comme la carte Vigie de Home Assistant), la page « Détails », l'écran des réglages et l'écran « Bonjour »
+suivent la même règle : leurs fichiers (AUTRES_PAGES) passent les contrôles 1 et 2. Le contrôle 3 n'y sert pas : une tuile
+inconnue de la page « Détails » est vide à la source (ecran/grandeurs.hpp, couvert par 1 et 2), et `.valeur` y désigne aussi la
+police des chiffres.
+
+Pas concernés, volontairement : la fenêtre « 14–22 h » d'une alerte (`formater_fenetre`, ecran/accueil.hpp : un intervalle, pas
+une valeur inconnue) et la page de la mer, que personne n'a encore revue.
 
 Code de sortie non nul = un contrôle a échoué. Utilisable seul : python test/host/controle_tirets.py
 """
@@ -49,6 +52,18 @@ MOTIFS = [
     "components/core/include/ecran/visuel_ciel72*.hpp",
     "components/core/include/ecran/visuel_frises.hpp",
     "components/core/include/ecran/visuel_jour.hpp",
+]
+
+# Les autres pages (ADR-0048) : la page « Détails », l'écran des réglages et l'écran « Bonjour », avec le noyau qui compose leurs
+# textes. Contrôles 1 et 2 seulement (voir plus haut).
+AUTRES_PAGES = [
+    "main/ui_details*.cpp",
+    "components/core/include/ecran/grandeurs.hpp",
+    "main/ui_reglages*.cpp",
+    "main/ui_reglages*.h",
+    "components/core/include/ecran/registre_reglages.hpp",
+    "components/core/include/ecran/ecrans_reglages.hpp",
+    "main/ui_bonjour.cpp",
 ]
 
 # Les fonctions dont les chaînes ne sont pas lues : (fichier, début de la définition). Le corps va jusqu'à la première ligne
@@ -136,8 +151,8 @@ def plages_exceptees(texte: str, debuts: list[str]) -> list[tuple[int, int]]:
     return plages
 
 
-def defauts(nom: str, texte: str) -> list[str]:
-    """Les tirets trouvés dans le source `texte` (nom affiché : `nom`), un message par défaut."""
+def defauts(nom: str, texte: str, tuiles: bool = True) -> list[str]:
+    """Les tirets trouvés dans le source `texte` (nom affiché : `nom`), un message par défaut. `tuiles` : avec le contrôle 3."""
     code, chaines = decouper(texte)
     plages = plages_exceptees(texte, EXCEPTIONS.get(nom, []))
     lignes_code = code.split("\n")
@@ -156,22 +171,24 @@ def defauts(nom: str, texte: str) -> list[str]:
     for k, texte_ligne in enumerate(lignes_code, start=1):
         if re.search(r"\bTIRET\b", texte_ligne):
             trouves.append(f"{nom}:{k} : le nom TIRET (une valeur inconnue est masquée, ADR-0045)")
-        if VALEUR_LUE.search(texte_ligne) and len(VALEUR_LUE.findall(texte_ligne)) != len(VALEUR_MASQUEE.findall(texte_ligne)):
+        if tuiles and VALEUR_LUE.search(texte_ligne) and len(VALEUR_LUE.findall(texte_ligne)) != len(VALEUR_MASQUEE.findall(texte_ligne)):
             trouves.append(f"{nom}:{k} : `.valeur` d'une tuile lue sans `t.connue ? t.valeur : \"\"` (inconnue, elle vaut « — »)")
     return trouves
 
 
-def fichiers() -> tuple[list[Path], list[str]]:
-    """Les fichiers de l'accueil (sans doublon, triés) et les motifs qui ne trouvent rien."""
+def fichiers(motifs: list[str] | None = None) -> tuple[list[Path], list[str]]:
+    """Les fichiers des `motifs` (par défaut ceux de l'accueil, avec les exceptions), sans doublon, triés, et les motifs qui ne
+    trouvent rien."""
     trouves: set[Path] = set()
     vides = []
-    for motif in MOTIFS:
+    for motif in MOTIFS if motifs is None else motifs:
         liste = [p for p in RACINE.glob(motif) if p.is_file()]
         if not liste:
             vides.append(motif)
         trouves.update(liste)
-    for nom in EXCEPTIONS:
-        trouves.add(RACINE / nom)
+    if motifs is None:
+        for nom in EXCEPTIONS:
+            trouves.add(RACINE / nom)
     return sorted(trouves), vides
 
 
@@ -191,9 +208,16 @@ def autotest() -> list[str]:
         ('snprintf(s, n, "\u22123\u00b0");', 0),  # le signe moins U+2212
         ('const char *r = R"(a\u2014b)";', 1),
     ]
+    # Hors de l'accueil (contrôle 3 éteint) : les tirets et le nom TIRET restent refusés, la police `polices.valeur` passe.
+    cas_autres = [
+        ('std::snprintf(s, n, "%s", t[0] ? t : "\u2014");', 1),
+        ('constexpr const char *kHeureAbsente = "-- h --";', 1),
+        ("copier(t.valeur, TIRET);", 1),
+        ("dz::texte(pc, polices.valeur, tu.valeur, x, y);", 0),
+    ]
     erreurs = []
-    for source, attendu in cas:
-        obtenu = len(defauts("autotest", source))
+    for (source, attendu), tuiles in [(c, True) for c in cas] + [(c, False) for c in cas_autres]:
+        obtenu = len(defauts("autotest", source, tuiles))
         if obtenu != attendu:
             erreurs.append(f"autotest : {source!r} donne {obtenu} défaut(s), {attendu} attendu(s)")
     return erreurs
@@ -208,10 +232,14 @@ def controle_tirets() -> int:
         print("  ECHEC   le contrôle lui-même :\n    " + "\n    ".join(erreurs))
         return 1
     liste, vides = fichiers()
-    if vides:
-        print("  ECHEC   motifs sans fichier (renommé ? à corriger dans MOTIFS) : " + ", ".join(vides))
+    autres, vides_autres = fichiers(AUTRES_PAGES)
+    if vides or vides_autres:
+        print("  ECHEC   motifs sans fichier (renommé ? à corriger dans MOTIFS ou AUTRES_PAGES) : " + ", ".join(vides + vides_autres))
         echecs += 1
     trouves = []
+    for p in autres:
+        if p not in liste:
+            trouves += defauts(p.relative_to(RACINE).as_posix(), p.read_text(encoding="utf-8"), tuiles=False)
     for p in liste:
         if not p.exists():
             trouves.append(f"{p.relative_to(RACINE).as_posix()} : fichier des exceptions introuvable")
@@ -223,11 +251,12 @@ def controle_tirets() -> int:
             if b < a:
                 trouves.append(f"{nom} : exception « {debut} » introuvable (à corriger dans EXCEPTIONS)")
     if trouves:
-        print(f"  ECHEC   {len(trouves)} tiret(s) à l'accueil (ADR-0045 : une valeur inconnue est masquée) :\n    "
+        print(f"  ECHEC   {len(trouves)} tiret(s) à l'écran (ADR-0045, ADR-0048 : une valeur inconnue est masquée) :\n    "
               + "\n    ".join(trouves))
         echecs += 1
     else:
-        print(f"  ok      aucun tiret dans {len(liste)} fichiers de l'accueil (autotest : 12 cas)")
+        print(f"  ok      aucun tiret dans {len(liste)} fichiers de l'accueil et {len(set(autres) - set(liste))} des autres pages "
+              f"(autotest : 16 cas)")
     return echecs
 
 

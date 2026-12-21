@@ -478,7 +478,6 @@ constexpr int textes_de_l_ecran_bonjour_traduits() {
         "Toucher : aucun",
         "Toucher : x = %d, y = %d",
         "Redémarrer",
-        "-- h --",
         "Heure du réseau en attente",
         "Wi-Fi : réglages absents du firmware",
         "Wi-Fi : coprocesseur absent",

@@ -457,7 +457,6 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Enregistrement impossible : réessayez.": "Speichern nicht möglich: Versuche es noch einmal."
 
 # --- Écran : diagnostic, Wi-Fi et heure (ex-main/textes_1b.h, 11/11/2026) ---
-"-- h --": "--:--"
 "Wi-Fi : réglages absents du firmware": "WLAN: keine Einstellungen in der Firmware"
 "Wi-Fi : coprocesseur absent": "WLAN: Koprozessor fehlt"
 "Wi-Fi : coprocesseur en démarrage": "WLAN: Koprozessor startet"

@@ -499,7 +499,7 @@ struct ContenuBandeau {
 
 // Ce que dit le bandeau. La pluie à gauche, l'alerte à droite : chacune garde sa place (rien ne se déplace quand l'autre apparaît).
 //   `meteo_connue` faux : pas de météo, donc ni pluie ni « rien à signaler » (on ne le sait pas) ; l'alerte officielle reste.
-//   `perimee` : la mention « Données de 07:52 » prend la place de la pluie.
+//   `perimee` : la mention « Données de 7 h 52 » prend la place de la pluie.
 //   « Rien à signaler » SEULEMENT quand la météo sait qu'il ne pleut pas (GenrePluie::AUCUNE) et qu'aucune alerte n'est là.
 constexpr ContenuBandeau composer_bandeau(bool meteo_connue, bool perimee, GenrePluie pluie, bool alerte_officielle,
                                           bool alerte_meteo) noexcept {

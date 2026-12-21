@@ -21,6 +21,8 @@
   passe après) ; rendus du banc PC (`tools\rendre.ps1`).
 - **Remplace en partie** : l'ADR-0008 (point 6, « ou remplacée par « — » ») et l'ADR-0032 (point 5, « ou s'écrit « — » ») pour
   l'accueil. La page « Détails » (ADR-0016, `ecran/grandeurs.hpp`) garde son « — » : elle n'est pas l'accueil.
+- **Amendée** : par l'[ADR-0048](0048-details-reglages-bonjour-sans-tiret-heures-du-soleil.md) le 21/12/2026 : la page « Détails », l'écran des réglages et l'écran
+  « Bonjour » suivent aussi la règle (plus de « — » ni de « -- h -- ») ; `controle_tirets.py` lit leurs fichiers.
 
 ## Contexte
 

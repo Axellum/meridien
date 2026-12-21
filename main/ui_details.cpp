@@ -14,7 +14,7 @@
 #include "ui_ressources.h"
 
 // Page « Détails » : sept tuiles (vent, pluie, humidité, pression, UV, soleil, lune) sur le verre et le ciel de l'accueil. Tout ce qui se
-// décide (valeurs, unités, « — » d'une grandeur inconnue, grisé d'une météo périmée, tailles, places) est dans le noyau pur
+// décide (valeurs, unités, grandeur inconnue masquée, grisé d'une météo périmée, tailles, places) est dans le noyau pur
 // ecran/grandeurs.hpp, testé sur le PC : ce fichier ne fait que poser des textes et des formes. Aucune couleur écrite ici (le thème de
 // l'accueil, visuel_themes.hpp), aucun texte écrit ici (la page composée les porte, en sept langues), aucune animation.
 //
@@ -256,7 +256,7 @@ void libelle(const Etat &E, const dz::Pinceau &pc, const ThemePrincipal &t, cons
                  LV_TEXT_ALIGN_LEFT, t.texte_2);
 }
 
-// La valeur en gros, suivie de son unité en plus petit sur la même ligne de base. Inconnue : « — » en texte discret, sans unité.
+// La valeur en gros, suivie de son unité en plus petit sur la même ligne de base. Inconnue : rien (masquée, ADR-0048), sans unité.
 void valeur(const Etat &E, const dz::Pinceau &pc, const ThemePrincipal &t, const Mise &m, const gr::Tuile &tu,
             std::uint32_t rgb) {
     const Police &fv = polices.valeur;
@@ -462,7 +462,7 @@ void sur_dessin_grille(lv_event_t *evenement) {
     }
 }
 
-// La barre : le titre et la ville à gauche ; à droite, l'état des données (« Exemple », « Données de 07:52 · périmées », « Météo
+// La barre : le titre et la ville à gauche ; à droite, l'état des données (« Exemple », « Données de 7 h 52 · périmées », « Météo
 // indisponible »). En portrait la place manque pour tout sur une ligne : le titre (et « Exemple ») en haut, l'état à la place de la ville dessous.
 void sur_dessin_barre(lv_event_t *evenement) {
     const Etat &E = *etat_de(evenement);
