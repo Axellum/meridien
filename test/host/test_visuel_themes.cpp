@@ -178,6 +178,32 @@ constexpr int les_chiffres_du_vent_et_de_la_pluie_se_lisent_sur_le_ciel() {
     for (std::uint32_t r : rafales) {
         VERIFIER(contraste(r, puce) >= TEXTE);
     }
+    for (std::uint32_t c : pal.chiffre_vent) {
+        VERIFIER(contraste(c, pal.verre_vent) >= TEXTE && contraste(c, puce) >= TEXTE);
+    }
+    for (int i = 0; i < 3; ++i) {
+        const std::uint32_t puce_ardoise = en_hex(
+            melanger(depuis_hex(pal.vent_force[i]), depuis_hex(pal.fond_rafale), pal.opa_fond_rafale * 1000 / 255));
+        VERIFIER(contraste(pal.chiffre_vent[0], pal.vent_force[i]) >= TEXTE);
+        for (std::uint32_t c : pal.chiffre_vent) {
+            VERIFIER(contraste(c, puce_ardoise) >= TEXTE);
+        }
+    }
+    for (int i = 3; i < 8; ++i) {
+        const std::uint32_t puce_chaude = en_hex(
+            melanger(depuis_hex(pal.vent_force[i]), depuis_hex(pal.fond_rafale), pal.opa_fond_rafale * 1000 / 255));
+        VERIFIER(contraste(couleur_rafale(kThemeCiel, 600, 0), puce_chaude) >= TEXTE &&
+                 contraste(couleur_rafale(kThemeCiel, 800, 0), puce_chaude) >= TEXTE);
+    }
+    for (std::uint32_t fv : pal.fond_vent) {
+        const std::uint32_t puce_fond =
+            en_hex(melanger(depuis_hex(fv), depuis_hex(pal.fond_rafale), pal.opa_fond_rafale * 1000 / 255));
+        VERIFIER(contraste(kThemeCiel.texte, fv) >= TEXTE && contraste(kThemeCiel.texte_2, fv) >= TEXTE &&
+                 contraste(kThemeCiel.texte, puce_fond) >= TEXTE && contraste(kThemeCiel.texte_2, puce_fond) >= TEXTE);
+        for (std::uint32_t c : pal.chiffre_vent) {
+            VERIFIER(contraste(c, fv) >= TEXTE && contraste(c, puce_fond) >= TEXTE);
+        }
+    }
     for (std::uint32_t q : pal.quantite) {
         VERIFIER(contraste(q, ecran::ciel72::kPalette.halo) >= TEXTE && contraste(q, pal.verre_vent) >= TEXTE);
     }
@@ -191,6 +217,8 @@ constexpr int le_texte_des_en_tetes_se_lit_sur_le_verre_et_sur_l_or() {
         VERIFIER(contraste(kThemeCiel.texte, ecran::entete_soleil::teinte(ecran::entete_soleil::kPalette, part)) >=
                  TEXTE);
     }
+    VERIFIER(contraste(kThemeCiel.officielle[1], ecran::entete_soleil::kPalette.verre) >= TEXTE &&
+             contraste(kThemeCiel.officielle[1], ecran::ciel72::kPalette.halo) >= TEXTE);
     return 0;
 }
 

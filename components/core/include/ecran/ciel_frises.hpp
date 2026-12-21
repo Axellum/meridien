@@ -74,10 +74,15 @@ struct Palette {
     // 4,5:1 sur ses bandes sombres (test_visuel_themes.cpp : sur le halo et sur le verre).
     std::uint32_t quantite[visuel::NB_PALIERS_RADAR] = {0xA6CEE3, 0x98C5FC, 0xA8C1F7, 0x59D486,
                                                         0xFACC15, 0xFBAB73, 0xF3B3B3, 0xDEB0E3};
+    // Les 5 fonds verre sombre du vent (20/12/2026, paliers HA `SCALES.wind`/`WIND_TONES` : <20, 20, 30, 40, 60 km/h).
+    std::uint32_t fond_vent[5] = {0x22304A, 0x1A384A, 0x1E2F54, 0x2F234E, 0x461E3B};
+    // Les chiffres de vent et rafales (20/12/2026, vigie-api#403, `SCALES.wind`/`SCALES.gust` et Android `StripTones.kt`, paliers
+    // `PALIERS_CHIFFRE_VENT_KMH` : 20, 30, 40, 60 km/h), éclaircis pour lire à >= 4,5:1 sur `verre_vent`, `fond_vent` et la puce sombre.
+    std::uint32_t chiffre_vent[4] = {0x80E6F2, 0x92B8F8, 0xC4A2F5, 0xF28EC2};
     std::uint32_t verre_vent = 0x22304A; // les pastilles de verre du vent (la carte : `SKY.glass`)
-    // La petite pastille de la rafale, après la vitesse, sans tiret (ADR-0045 ; la carte : `.gch`, noir à 32 %).
+    // La petite pastille de la rafale, après la vitesse, sans tiret (ADR-0045 ; la carte : `.gch`, noir à 50 % pour les chiffres colorés).
     std::uint32_t fond_rafale = 0x000000;
-    std::uint8_t opa_fond_rafale = 82;
+    std::uint8_t opa_fond_rafale = 128;
     // Les gouttes graduées sous le nuage (13/12/2026, la carte : `DROP_RIM`, `DRIZZLE`) : leur liseré sombre, leur reflet, la bruine.
     std::uint32_t goutte_bord = 0x0B1426;
     std::uint32_t goutte_reflet = 0xFFFFFF;
@@ -85,6 +90,47 @@ struct Palette {
 };
 
 inline constexpr int PALIERS_VENT_KMH[8] = {0, 10, 20, 30, 40, 50, 60, 80};
+inline constexpr int PALIERS_CHIFFRE_VENT_KMH[4] = {20, 30, 40, 60};
+
+// Teinte d'un chiffre de vent ou de rafale selon les paliers de la famille Vigie (20, 30, 40, 60 km/h) ; sous 20 km/h ou inconnu : `defaut`.
+constexpr std::uint32_t teinte_chiffre_vent(const Palette &pal, int vitesse_dix_kmh, std::uint32_t defaut) noexcept {
+    if (!visuel::connu(vitesse_dix_kmh) || vitesse_dix_kmh < 0) {
+        return defaut;
+    }
+    const int kmh = visuel::arrondi_dix(vitesse_dix_kmh);
+    int k = -1;
+    for (int i = 0; i < 4; ++i) {
+        if (kmh >= PALIERS_CHIFFRE_VENT_KMH[i]) {
+            k = i;
+        }
+    }
+    return k < 0 ? defaut : pal.chiffre_vent[k];
+}
+
+// Fond verre sombre de la bande de vent, aligné sur les 5 paliers HA (<20, 20, 30, 40, 60 km/h ; vent ou 60 % de la rafale).
+constexpr std::uint32_t teinte_fond_vent(const Palette &pal, int vent_dix_kmh, int rafales_dix_kmh) noexcept {
+    int v = visuel::connu(vent_dix_kmh) && vent_dix_kmh > 0 ? vent_dix_kmh : 0;
+    if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {
+        v = rafales_dix_kmh * 6 / 10;
+    }
+    const int kmh = visuel::arrondi_dix(v);
+    int k = 0;
+    for (int i = 0; i < 4; ++i) {
+        if (kmh >= PALIERS_CHIFFRE_VENT_KMH[i]) {
+            k = i + 1;
+        }
+    }
+    return pal.fond_vent[k];
+}
+
+// Vrai quand la bande de vent quitte les ardoises (0..29 km/h) pour les tons chauds (kaki, ocre, orange, rouge, cramoisi).
+constexpr bool bande_vent_chaude(int vent_dix_kmh, int rafales_dix_kmh) noexcept {
+    int v = visuel::connu(vent_dix_kmh) && vent_dix_kmh > 0 ? vent_dix_kmh : 0;
+    if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {
+        v = rafales_dix_kmh * 6 / 10;
+    }
+    return v >= PALIERS_VENT_KMH[3] * 10;
+}
 
 // La teinte de la bande du vent : la force du vent, ou de 60 % de sa rafale quand elle est plus forte (la carte) ; rien de connu : le
 // premier palier.

@@ -214,7 +214,7 @@ void dessiner_colonnes(const dz::Pinceau &pc, Etat &E) {
     const fu::GeoJours &g = E.geo;
     // Le voile sous la courbe unique (ADR-0036), cuit dans son image.
     if (fu::a_courbe_unique(g)) {
-        fu::voile_courbe_jours(pc, g, fu::RANGS_JOURS_PAGE, E.k_pm, E.palette, g.b.x, g.b.x + g.b.w,
+        fu::voile_courbe_jours(pc, g, fu::RANGS_JOURS_PAGE, E.k_pm, E.theme, g.b.x, g.b.x + g.b.w,
                                std::max(2, fu::u(4, E.k_pm)), E.voile_courbe);
     }
     // La bande entre les maximales et les minimales (un dégradé de l'une à l'autre, 35 % puis 12 %), cuite dans son image.
@@ -226,8 +226,12 @@ void dessiner_colonnes(const dz::Pinceau &pc, Etat &E) {
                         std::min(g.haut.p[g.haut.n - 1].x, g.bas.p[g.bas.n - 1].x), std::max(2, fu::u(4, E.k_pm)), d,
                         E.voile);
     }
+    bool dim[fr::COLONNES_JOURS_MAX] = {};
+    for (int i = 0; i < g.n && i < fr::COLONNES_JOURS_MAX; ++i) {
+        dim[i] = ecran::heure::jour_semaine_du_jour(E.jours[i].date_s, E.fuseau) == 0;
+    }
     fu::dessiner_jours(pc, g, E.jours, E.aujourdhui, E.nom, fu::RANGS_JOURS_PAGE, E.k_pm, E.theme, E.palette,
-                       polices(E));
+                       polices(E), fu::Parties::Tout, dim);
 }
 
 void dessiner_page(lv_event_t *evenement) {

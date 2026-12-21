@@ -346,12 +346,13 @@ void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool prem
 // chaque sommet et chaque creux (au-dessus, au-dessous), les étiquettes rangées sans se chevaucher.
 void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui,
                     const char (*nom)[16], const RangsJours &r, int k_pm, const visuel::ThemePrincipal &t,
-                    const PaletteFrises &p, const PolicesFrise &f, Parties parties = Parties::Tout);
+                    const PaletteFrises &p, const PolicesFrise &f, Parties parties = Parties::Tout,
+                    const bool *dimanche = nullptr);
 
-// Le voile sous la courbe unique de `g` (sa couleur, 26 % au haut de l'échelle, rien 26 unités sous son bas : la planche), de
-// `x_debut` à `x_fin` bornés à la courbe, en bandes de `pas` pixels ; cuit dans `v`. Rien sans courbe unique tracée.
-void voile_courbe_jours(const dz::Pinceau &pc, const GeoJours &g, const RangsJours &r, int k_pm, const PaletteFrises &p,
-                        int x_debut, int x_fin, int pas, VoileCuit &v);
+// Le voile sous la courbe unique de `g` (teinté selon les températures extrêmes de la courbe, 26 % au haut de l'échelle, rien
+// 26 unités sous son bas : la planche), de `x_debut` à `x_fin` bornés à la courbe, en bandes de `pas` pixels ; cuit dans `v`.
+void voile_courbe_jours(const dz::Pinceau &pc, const GeoJours &g, const RangsJours &r, int k_pm,
+                        const visuel::ThemePrincipal &t, int x_debut, int x_fin, int pas, VoileCuit &v);
 // La courbe unique est-elle tracée dans `g` ?
 inline bool a_courbe_unique(const GeoJours &g) {
     return g.serie != nullptr && g.trace != nullptr && g.trace->courbe.n >= 2;
@@ -459,7 +460,8 @@ void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeC
 void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
                           const ColonneHeure *c, const bool *nouveau_jour, const char (*etiquette)[16],
                           const char (*nom_jour)[16], const RangsCielHeures &r, int k_pm,
-                          const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f);
+                          const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f,
+                          const bool *dimanche = nullptr);
 // Les degrés de la hauteur réelle (15/12/2026, ADR-0044, la carte : `peaks`, `sun.marks`, le chiffre de la Lune) posés sur le ciel d'une
 // frise des heures ou de la case « maintenant » (colonnes [premiere, premiere + g.n) de l'axe `a`) : au sommet de l'arc de chaque jour la
 // hauteur maximale du soleil (dedans quand l'arc est haut), à côté du disque de chaque Lune sa hauteur au transit (si Vigie la donne),
@@ -482,7 +484,7 @@ void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCie
 // premiere + g.n) de l'axe `a`), le nom du jour dans l'en-tête, le cumul de pluie, le vent.
 void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const ColonneJour *c,
                          const char (*nom)[16], const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t,
-                         const PaletteFrises &p, const PolicesFrise &f);
+                         const PaletteFrises &p, const PolicesFrise &f, const bool *dimanche = nullptr);
 
 // Une longueur de l'esquisse (unités de la 7B) -> pixels.
 inline int u(float unites, int k_pm) {
