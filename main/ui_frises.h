@@ -22,6 +22,7 @@
 #include "ecran/courbe_jours.hpp"
 #include "ecran/frises_glisse.hpp"
 #include "ecran/heure_lieu.hpp"
+#include "ecran/vigie_bandeau.hpp"
 #include "ui_meteo_dessin.h"
 
 namespace ecran::frises_ui {
@@ -189,14 +190,9 @@ struct RangsHeures {
     float ico, ico_s, nua, t_haut, t_bas, t_s, lum_y, lum_h, pl_base, pl_zone, vent, heure;
     float nua_ep = 3.6F, nua_pas = 5.4F;
 };
-// L'accueil B depuis le 13/12/2026 (les cases de la carte Vigie de Home Assistant, ADR-0042) : l'heure dans l'en-tête de sa case
-// (ligne de base à 15), la courbe des températures posée sur le ciel, de 140 à 207 (la carte : yT, hT), le vent au pied du ciel (ligne
-// de base à 266) ; ni icône, ni traits de nuages, ni ligne de lumière (ico, ico_s, nua, lum_y, lum_h, pl_base, pl_zone inutilisés : la
-// lumière est sous la courbe du soleil, dans le ciel, ADR-0040).
-// 15/12/2026 (ADR-0044) : la bande du soleil passe de 34 à 62 unités (la carte : 62) pour lire la hauteur réelle de l'arc ; la courbe
-// des températures remonte de 28 (de 140 à 112 et de 207 à 179, elle garde sa hauteur) et laisse la bande sous elle, à 6 unités
-// comme sur la carte (`yT + hT + 6 + band`).
-inline constexpr RangsHeures RANGS_HEURES_ACCUEIL = {0, 0, 0, 112, 179, 18, 0, 0, 0, 0, 266, 15};
+// Accueil B plein écran (Variante A, ADR-0049) : heures 296 unités, soleil 112, pluie 80, températures 22 px avec halo.
+// La courbe des températures passe dans le haut-milieu du ciel (104 à 192), laissant la place au soleil et à la pluie en bas.
+inline constexpr RangsHeures RANGS_HEURES_ACCUEIL = {0, 0, 0, 104, 192, 22, 0, 0, 0, 0, 286, 15};
 
 // Les rangées de la frise des jours (l'esquisse : friseJours). Celles qui dépendent de la hauteur sont données depuis le BAS.
 struct RangsJours {
@@ -204,11 +200,9 @@ struct RangsJours {
     float t_bas_depuis_bas, lum_depuis_bas, lum_h, pl_base_depuis_bas, pl_zone, bas1_depuis_bas, bas2_depuis_bas;
     float t_s, bas_s;
 };
-// L'accueil B depuis le 13/12/2026 (les cases, ADR-0042) : la courbe des températures posée sur le ciel, de 128 unités du haut à 103 du
-// bas (la carte : yT, hT, à la 7B) ; en portrait, où les jours sont moins hauts (240 unités avec la deuxième rangée des pastilles), de
-// 112. Seules t_haut et t_bas_depuis_bas servent (l'échelle, la courbe, le voile) ; le reste de la frise suit RangsCielJours.
-inline constexpr RangsJours RANGS_JOURS_PAYSAGE = {19, 19, 0, 0, 0, 128, 103, 72, 30, 206, 15, 42, 17, 20, 15};
-inline constexpr RangsJours RANGS_JOURS_PORTRAIT = {19, 19, 0, 0, 0, 112, 103, 72, 30, 206, 15, 42, 17, 20, 15};
+// Accueil B plein écran (Variante A, ADR-0049) : jours 252 unités en paysage, courbe de 108 à 82 depuis le bas (dégagée des gouttes).
+inline constexpr RangsJours RANGS_JOURS_PAYSAGE = {19, 19, 0, 0, 0, 108, 82, 72, 30, 206, 15, 42, 17, 20, 15};
+inline constexpr RangsJours RANGS_JOURS_PORTRAIT = {19, 19, 0, 0, 0, 114, 96, 72, 30, 206, 15, 42, 17, 20, 15};
 // La page « 14 jours » (ADR-0034, esquisse D2) : quatorze colonnes pleine page, hautes de 538 unités ; les heures de soleil sous la
 // ligne de la lumière, le cumul et le vent en bas.
 inline constexpr RangsJours RANGS_JOURS_PAGE = {24, 15, 58, 42, 88, 160, 218, 166, 34, 68, 40, 40, 13, 19, 13};
@@ -375,23 +369,21 @@ inline bool a_courbe_unique(const GeoJours &g) {
 // la Lune sont posées sur le ciel. Toutes les positions depuis le haut de la frise, sauf celles marquées « depuis le bas ».
 struct RangsCielHeures {
     float marge = 2, rayon = 9;
-    float entete = 19, rayon_entete = 7,
+    float entete = 20, rayon_entete = 7,
           heure = 15; // l'en-tête et la ligne de base de l'heure (le nom du jour à minuit)
     float ciel = 22;
-    float horizon = 247;                  // la carte : la base de la course du soleil
-    float nappe_centre[3] = {29, 38, 49}; // hautes, moyennes, basses (la carte : 7, 16, 27 sous l'en-tête)
-    float nappe_ep[3] = {9, 12, 16};
-    float barre = 28; // le plein du rideau de pluie (la carte : la course du soleil moins 6)
-    // La courbe du soleil et la lumière dessous (ADR-0040) : longue et basse (une colonne par heure). 62 de haut depuis le 15/12/2026
-    // (ADR-0044, la carte : `SKY_SUN.hours`) : l'arc y est la hauteur réelle du soleil, il lui faut la place de se lire.
-    float soleil_h = 62, trait_soleil = 2.2F;
-    float vent = 266;    // la ligne de base du vent, dans le sol
-    float lumiere = 243; // la case « maintenant » : la ligne de base de sa lumière (W/m²), sur le ciel en bas à gauche
-    // Sous le nuage (ADR-0037) : ce qui tombe sous la nappe basse (57 au plus couvert : la carte, signs 37 à 48 sous l'en-tête) ;
-    // l'éclair un peu plus grand ; le brouillard posé sur l'horizon.
-    float signes = 59, signes_bas = 70;
-    float eclair = 57, eclair_bas = 73;
-    float brume = 18;
+    float horizon = 266;                  // Variante A (ADR-0049) : ciel agrandi (heures 296 unités)
+    float nappe_centre[3] = {30, 40, 52}; // hautes, moyennes, basses
+    float nappe_ep[3] = {10, 14, 18};
+    float barre = 80; // pluie bien visible de loin (80 unités max)
+    // La courbe du soleil et la lumière dessous (ADR-0040, ADR-0044, relevée à 112 unités par ADR-0049).
+    float soleil_h = 112, trait_soleil = 2.4F;
+    float vent = 286;    // la ligne de base du vent, dans le sol
+    float lumiere = 262; // non utilisé dans la case Maintenant plein écran
+    // Sous le nuage : gouttes/flocons agrandis pour une meilleure lecture à distance.
+    float signes = 62, signes_bas = 86;
+    float eclair = 58, eclair_bas = 80;
+    float brume = 20;
     int pas_signes_s = 900; // les signes au quart d'heure, là où AROME-PI le donne
 };
 inline constexpr RangsCielHeures RANGS_CIEL_HEURES = {};
@@ -399,20 +391,17 @@ inline constexpr RangsCielHeures RANGS_CIEL_HEURES = {};
 struct RangsCielJours {
     float marge = 2, rayon = 10;
     float entete = 22, rayon_entete = 8, nom = 17; // l'en-tête et la ligne de base du nom du jour
-    float ciel = 26;
-    // L'horizon, à `horizon_depuis_bas` du bas : `horizon` est celui d'une frise haute de 274 unités (la 7B) ; la frise posée le refait
-    // pour sa hauteur (avec_hauteur).
-    float horizon = 225, horizon_depuis_bas = 49;
-    float nappe_centre[3] = {34, 45, 58}; // la carte : 8, 19, 32 sous l'en-tête
-    float nappe_ep[3] = {11, 15, 20};
-    float barre = 30;
-    float soleil_h = 36, trait_soleil = 2.4F; // la course du soleil et la lumière dessous (ADR-0040)
-    float cumul_depuis_bas = 29, vent_depuis_bas = 9;
-    // Sous le nuage (ADR-0037) : ce qui tombe et l'éclair sous la nappe basse (68 au plus couvert : la carte, signs 44 à 57 sous
-    // l'en-tête) ; le brouillard posé sur l'horizon.
-    float signes = 70, signes_bas = 83;
-    float eclair = 68, eclair_bas = 86;
-    float brume = 18;
+    float ciel = 24;
+    // L'horizon, à `horizon_depuis_bas` du bas (frise de 252 unités à la 7B -> horizon à 206).
+    float horizon = 206, horizon_depuis_bas = 46;
+    float nappe_centre[3] = {32, 42, 54};
+    float nappe_ep[3] = {10, 14, 18};
+    float barre = 70;
+    float soleil_h = 84, trait_soleil = 2.4F;
+    float cumul_depuis_bas = 27, vent_depuis_bas = 8;
+    float signes = 52, signes_bas = 72;
+    float eclair = 50, eclair_bas = 70;
+    float brume = 20;
     int pas_signes_s = 3600; // les signes à l'heure : un quart d'heure n'y a qu'un pixel et demi
 };
 inline constexpr RangsCielJours RANGS_CIEL_JOURS = {};
@@ -442,6 +431,8 @@ struct AxeCiel {
     // alors pas posées.
     ciel_choix::Pluie pluie = ciel_choix::Pluie::Voile;
     ciel_choix::Vent vent = ciel_choix::Vent::Bande;
+    // Vigilances officielles Vigie affichées graphiquement dans la frise (rubans, badges, cadres O/R ; ADR-0049).
+    const vigie::AlertesFrises *alertes = nullptr;
 };
 
 // Les cases d'une frise sans ciel (pas de données, pas de lieu, ou la frise qui suit le doigt sans calque) : le verre de chaque case,
@@ -474,6 +465,10 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
 // la trame trace sur toute la bande. Rien sans hauteurs posées (`Frises::hauteurs`).
 void degres_du_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
                            const RangsCielHeures &r, int k_pm, const PolicesFrise &f, bool echelle);
+// Les signes sous le nuage (gouttes, bruine, flocons, grêle, éclair, brouillard) d'une seule colonne entre `x0` et `x1` (la case
+// « Maintenant » plein écran, ADR-0049).
+void signes_du_ciel_heures(const dz::Pinceau &pc, int x0, int x1, int y, const AxeCiel &a, const RangsCielHeures &r,
+                           int k_pm);
 // Les formes de la frise des jours : l'en-tête de chaque case (`soleil_pm` : la part de soleil de chaque jour) ; sur le ciel, les
 // barres de pluie sur l'horizon (selon le choix de la pluie) et le lever et le coucher de la Lune. `verre` : comme les heures.
 void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, const int *soleil_pm, bool verre,

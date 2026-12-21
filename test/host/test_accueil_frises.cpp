@@ -230,6 +230,35 @@ constexpr int les_quarts_et_la_neige() {
     return 0;
 }
 
+constexpr int la_prochaine_pluie_sur_24h() {
+    ColonneHeure h[6];
+    for (int i = 0; i < 6; ++i) {
+        h[i].instant_s = T(11 + i, 0);
+        h[i].pluie_cent_mm_h = 0;
+        h[i].code = 3;
+    }
+    VERIFIER(!prochaine_pluie_24h(h, 6, T(10, 30)).trouvee);
+    VERIFIER(!prochaine_pluie_24h(nullptr, 6, T(10, 30)).trouvee);
+    // Première heure pluvieuse dans 3 h 30 : trouvée.
+    h[3].pluie_cent_mm_h = 180;
+    const ProchainePluie p = prochaine_pluie_24h(h, 6, T(10, 30));
+    VERIFIER(p.trouvee && !p.neige && p.instant_s == T(14, 0) && p.cent_mm_h == 180);
+    // Si c'est de la neige, drapeau neige.
+    h[2].pluie_cent_mm_h = 90;
+    h[2].code = 73;
+    const ProchainePluie n = prochaine_pluie_24h(h, 6, T(10, 30));
+    VERIFIER(n.trouvee && n.neige && n.instant_s == T(13, 0) && n.cent_mm_h == 90);
+    // Au-delà de 24 h : ignorée.
+    ColonneHeure loin[1];
+    loin[0].instant_s = T(10, 30) + 24 * HEURE_S;
+    loin[0].pluie_cent_mm_h = 200;
+    VERIFIER(!prochaine_pluie_24h(loin, 1, T(10, 30)).trouvee);
+    // Sous le seuil visible : ignorée.
+    h[0].pluie_cent_mm_h = 5;
+    VERIFIER(prochaine_pluie_24h(h, 6, T(10, 30)).instant_s == T(13, 0));
+    return 0;
+}
+
 // ---- des prévisions aux colonnes -------------------------------------------------------------------------------------------
 
 constexpr Previsions previsions_d_exemple() {
@@ -549,6 +578,7 @@ constexpr int une_meteo_perimee_grise_la_palette() {
     X(sans_pas_ce_que_dit_l_appareil)                                                                                  \
     X(le_radar_mesure_le_pas_en_cours)                                                                                 \
     X(les_quarts_et_la_neige)                                                                                          \
+    X(la_prochaine_pluie_sur_24h)                                                                                      \
     X(la_frise_des_heures_commence_apres_l_heure_en_cours)                                                             \
     X(sans_etage_la_frise_des_heures_porte_la_couverture_totale)                                                       \
     X(avec_des_etages_la_frise_des_heures_ignore_la_couverture_totale)                                                 \

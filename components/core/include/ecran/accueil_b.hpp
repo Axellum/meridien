@@ -1,26 +1,24 @@
-// Noyau pur : la MISE EN PAGE de l'accueil B, « la colonne de gauche » (ADR-0032). C++17 standard, aucun include ESP-IDF ni LVGL,
-// évaluable à la compilation (test/host/test_accueil_b.cpp).
+// Noyau pur : la MISE EN PAGE de l'accueil B plein écran (Variante A, ADR-0049 ; remplace la colonne de gauche d'ADR-0032).
+// C++17 standard, aucun include ESP-IDF ni LVGL, évaluable à la compilation (test/host/test_accueil_b.cpp).
 //
-// L'esquisse validée par Axel le 09/12/2026 (brouillons/meridien-refonte/esquisses.js, esquisseB et esquisseBPortrait) est dessinée
-// en unités de la 7B : 1024 x 600 en paysage, 600 x 1024 en portrait. Un écran d'une autre taille la met à l'échelle par
-// k = min(largeur / 1024, hauteur / 600) (portrait : / 600 et / 1024) ; la place en plus va aux frises (plus de colonnes d'heures,
-// des jours plus larges ou plus hauts), jamais à des textes plus gros.
+// En unités de la 7B (1024 x 600 paysage, 600 x 1024 portrait ; marge de 12 unités, utile 1000 x 576). Un écran d'une autre taille
+// met à l'échelle par k = min(largeur / 1024, hauteur / 600) (portrait : / 600 et / 1024) ; la place en plus va aux frises (plus de
+// colonnes d'heures, jours plus larges ou plus hauts), jamais à des textes plus gros.
 //
 //   paysage                                       portrait
-//   +-- maintenant --+-- heures -------------+     +-- maintenant (lieu, alerte, heure, météo) --+
-//   | lieu    alerte | 10 h 40 | 11 h 12 h ..|     | vent      | pression                         |
-//   | 10:40  mercredi| (pluie  |             |     | humidité  | nuages                           |
-//   | 11°  Averse    | par 5 min)            |     | soleil (arc, lever, coucher, lune)           |
-//   | (pastilles)    +-----------------------+     | 10 h 40 | 11 h 12 h ...                      |
-//   +-- vent --+ pression +-- 7 jours -------+     | 7 jours                                     |
-//   | humidité | nuages   |                  |     +---------------------------------------------+
-//   +-- soleil ----------+                   |
+//   +-- Maintenant --+-- heures (7 h) ---------+  +-- Maintenant (plein écran) -----------------+
+//   | 13:29  Jeu 10  | 14 h | 15 h | 16 h ...  |  | 13:29  Jeu 10  14° Couvert  ress. 10°       |
+//   | 14°  Couvert   | (soleil 112, pluie 80,  |  | Pluie dans 16 min · barres 5 min · vent     |
+//   | Pluie 16 min   |  rubans alerte Vigie)   |  +---------------------------------------------+
+//   | [barres 5 min] +-------------------------+  +-- heures (5 h) -----------------------------+
+//   +-[vent]---------+-- ville / pastilles / --+  |                                             |
+//   +-- jours (6 j, pleine largeur) -----------+  +-- ville / pastilles / légende pluie --------+
+//   | (soleil 84, pluie 70, rubans Vigie)      |  +-- jours (5 j) ------------------------------+
+//   +------------------------------------------+  +---------------------------------------------+
 //
-// Paysage : la rangée des pastilles (mode automatique, « sur la normale », « Exemple », données périmées) agrandit la carte du moment
-// de 34 unités quand elle a quelque chose à dire, au détriment de la carte du soleil. Portrait : elles sont sur la ligne du lieu.
-// Quand elles ne tiennent pas sur une ligne, elles passent sur une deuxième rangée (choix d'Axel du 09/12/2026) : 32 unités de plus,
-// prises sur le soleil en paysage, sur les sept jours en portrait (la deuxième rangée y est sous la ligne du lieu, l'heure et la météo
-// descendent d'autant). `ranger` dit quelle pastille va sur quelle rangée.
+// Les champs `carte`, `tuiles`, `bloc_tuiles` et `soleil` restent dans la structure (vides) pour garder les symboles existants.
+// La barre centrale (`legende`) accueille la ville à gauche, les pastilles d'état éventuelles au milieu (une rangée au plus) et la
+// légende de la pluie à droite.
 #pragma once
 
 #include <cstdint>
@@ -44,18 +42,21 @@ inline constexpr int REF_COURT = 600;
 inline constexpr int RANGEE_PASTILLES = 34; // unités ajoutées à la carte du moment en paysage
 inline constexpr int PAS_RANGEE = 32;       // une rangée de plus : 26 unités de pastille et 6 d'écart
 inline constexpr int MAX_RANGEES = 2;
-// Les frises en cases (choix d'Axel du 13/12/2026, « A · 6 h, 5 jours » : les cases de la carte Vigie de Home Assistant, ADR-0042).
-// Largeur visée d'une colonne d'heure, en unités : à la 7B, huit colonnes de 86 unités, dont deux pour la case « maintenant » et six
-// heures (91 unités et une colonne « maintenant » de 128 avant).
-inline constexpr int COLONNE_HEURE = 84;
-// La case « maintenant » (de maintenant à + 1 h, avec la pluie par 5 min) : deux colonnes, comme la carte.
-inline constexpr int COLONNES_MAINTENANT = 2;
-// Les hauteurs : 276 unités d'heures ; un écart de 8, la légende de la pluie sur 18, puis les jours jusqu'en bas (274 unités à la 7B :
-// les deux frises à peu près aussi hautes ; 200 et 368 avant).
-inline constexpr int HAUTEUR_HEURES = 276;
-inline constexpr int ECART_LEGENDE = 8;
-inline constexpr int HAUTEUR_LEGENDE = 18;
-inline constexpr int NB_JOURS = 5; // cinq jours visibles, plus larges ; les autres (14 au plus) au glissé (ADR-0039)
+// Accueil B plein écran (Variante A, ADR-0049) : plus de colonne de gauche ; toute la largeur utile (1000 unités à la 7B) va aux
+// frises. Case « Maintenant » de 254 unités en paysage (remplace l'ancienne colonne de gauche), puis 7 colonnes d'heures d'environ
+// 106,5 unités (8 au Tab5), puis la barre centrale de 20 unités (ville, pastilles d'état, légende de la pluie), puis 6 jours.
+inline constexpr int LARGEUR_MAINTENANT = 254;
+inline constexpr int COLONNE_HEURE = 104;
+inline constexpr int COLONNES_MAINTENANT = 2; // conservé pour les contrôles génériques
+inline constexpr int HAUTEUR_MAINTENANT_PORTRAIT = 190;
+inline constexpr int HAUTEUR_HEURES = 296;
+inline constexpr int ECART_MAINTENANT_PORTRAIT = 4;
+inline constexpr int ECART_LEGENDE = 4;
+inline constexpr int HAUTEUR_LEGENDE = 20;
+inline constexpr int HAUTEUR_LEGENDE_PORTRAIT = 22;
+inline constexpr int ECART_JOURS = 4;
+inline constexpr int NB_JOURS = 6; // six jours visibles en paysage ; les autres (14 au plus) au glissé (ADR-0035)
+inline constexpr int NB_JOURS_PORTRAIT = 5;
 
 enum Tuile : int { T_VENT, T_PRESSION, T_HUMIDITE, T_NUAGES, T_NOMBRE };
 
@@ -133,8 +134,8 @@ constexpr void heures_et_jours(Disposition &d, std::int64_t x0, std::int64_t x1,
 
 } // namespace detail
 
-// La mise en page pour un écran de `largeur` x `hauteur` pixels. `rangees` : le nombre de rangées de pastilles (0 : rien à dire ; au
-// plus MAX_RANGEES). En portrait la première est sur la ligne du lieu et ne change rien ; la deuxième, sous elle, fait tout descendre.
+// La mise en page plein écran pour un écran de `largeur` x `hauteur` pixels. `rangees` : conservé pour compatibilité (0 : rien à dire,
+// sinon une rangée dans la barre centrale `legende`, sans jamais déplacer les frises).
 constexpr Disposition disposer(int largeur, int hauteur, int rangees) noexcept {
     using detail::bords;
     using detail::u;
@@ -142,7 +143,7 @@ constexpr Disposition disposer(int largeur, int hauteur, int rangees) noexcept {
     if (largeur <= 0 || hauteur <= 0) {
         return d;
     }
-    const int n = rangees < 0 ? 0 : (rangees > MAX_RANGEES ? MAX_RANGEES : rangees);
+    const int n = rangees < 0 ? 0 : (rangees > 1 ? 1 : rangees);
     d.rangees = n;
     d.portrait = hauteur > largeur;
     const int ref_l = d.portrait ? REF_COURT : REF_LONG;
@@ -161,42 +162,35 @@ constexpr Disposition disposer(int largeur, int hauteur, int rangees) noexcept {
     const std::int64_t B = hl - u(12);
 
     if (!d.portrait) {
-        const int extra = n > 0 ? RANGEE_PASTILLES + (n - 1) * PAS_RANGEE : 0;
-        d.carte = bords(u(12), u(12), u(312), u(208 + extra), k);
-        // Les rangées en bas de la carte, la dernière à 6 unités du bord.
-        for (int i = 0; i < n; ++i) {
-            const int bas = 208 + extra - 6 - (n - 1 - i) * PAS_RANGEE;
-            d.rangee[i] = bords(u(22), u(bas - 26), u(302), u(bas), k);
-        }
-        d.pastilles = n > 0 ? detail::reunion(d.rangee[0], d.rangee[n - 1]) : Rect{};
-        for (int i = 0; i < T_NOMBRE; ++i) {
-            const int c = i % 2;
-            const int r = i / 2;
-            d.tuiles[i] =
-                bords(u(12 + c * 154), u(216 + extra + r * 88), u(12 + c * 154 + 146), u(216 + extra + r * 88 + 80), k);
-        }
-        d.soleil = bords(u(12), u(392 + extra), u(312), B, k);
-        detail::heures_et_jours(d, u(324), R, 12, B, k);
+        const int bas_heures = 12 + HAUTEUR_HEURES;
+        const int haut_legende = bas_heures + ECART_LEGENDE;
+        const int haut_jours = haut_legende + HAUTEUR_LEGENDE + ECART_JOURS;
+        const std::int64_t xm = u(12 + LARGEUR_MAINTENANT);
+        d.heures = bords(u(12), u(12), R, u(bas_heures), k);
+        d.colonne = bords(u(12), u(12), xm, u(bas_heures), k);
+        d.frise = bords(xm, u(12), R, u(bas_heures), k);
+        d.n_heures = detail::colonnes(R - xm);
+        d.legende = bords(u(12), u(haut_legende), R, u(haut_legende + HAUTEUR_LEGENDE), k);
+        d.jours = bords(u(12), u(haut_jours), R, B, k);
+        d.n_jours = NB_JOURS;
     } else {
-        // La deuxième rangée est sous la ligne du lieu : tout ce qui suit descend de `dec` unités, les sept jours rétrécissent.
-        const int dec = n > 1 ? (n - 1) * PAS_RANGEE : 0;
-        d.carte = bords(u(12), u(12), R, u(152 + dec), k);
-        for (int i = 0; i < n; ++i) {
-            d.rangee[i] = bords(u(48), u(20 + i * PAS_RANGEE), R - u(10), u(46 + i * PAS_RANGEE), k);
-        }
-        d.pastilles = bords(u(48), u(20), R - u(10), u(46 + dec), k); // la ligne du lieu (et celle d'en dessous)
-        d.decalage = detail::en_px(u(dec), k);
-        const std::int64_t tw = (R - u(12) - u(8)) / 2;
-        for (int i = 0; i < T_NOMBRE; ++i) {
-            const int c = i % 2;
-            const int r = i / 2;
-            const std::int64_t x = u(12) + c * (tw + u(8));
-            d.tuiles[i] = bords(x, u(160 + dec + r * 80), x + tw, u(160 + dec + r * 80 + 72), k);
-        }
-        d.soleil = bords(u(12), u(320 + dec), R, u(430 + dec), k);
-        detail::heures_et_jours(d, u(12), R, 438 + dec, B, k);
+        const int bas_maintenant = 12 + HAUTEUR_MAINTENANT_PORTRAIT;
+        const int haut_frise = bas_maintenant + ECART_MAINTENANT_PORTRAIT;
+        const int bas_frise = haut_frise + HAUTEUR_HEURES;
+        const int haut_legende = bas_frise + ECART_LEGENDE;
+        const int haut_jours = haut_legende + HAUTEUR_LEGENDE_PORTRAIT + ECART_JOURS;
+        d.colonne = bords(u(12), u(12), R, u(bas_maintenant), k);
+        d.frise = bords(u(12), u(haut_frise), R, u(bas_frise), k);
+        d.heures = detail::reunion(d.colonne, d.frise);
+        d.n_heures = detail::colonnes(R - u(12));
+        d.legende = bords(u(12), u(haut_legende), R, u(haut_legende + HAUTEUR_LEGENDE_PORTRAIT), k);
+        d.jours = bords(u(12), u(haut_jours), R, B, k);
+        d.n_jours = NB_JOURS_PORTRAIT;
     }
-    d.bloc_tuiles = detail::reunion(d.tuiles[T_VENT], d.tuiles[T_NUAGES]);
+    if (n > 0) {
+        d.rangee[0] = d.legende;
+        d.pastilles = d.legende;
+    }
     return d;
 }
 

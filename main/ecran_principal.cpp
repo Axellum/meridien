@@ -517,6 +517,8 @@ void noter_pile_lvgl() {
         if (lecture.valide()) {
             const vigie::Vue vue = vigie::composer(lecture.alertes(), instant, lecture.recu_s(), alertes.niveau_min);
             entrees.bandeau = vigie::composer_bandeau(lecture.alertes(), vue, i18n::langue_courante());
+            entrees.alertes_frises =
+                vigie::composer_frises(lecture.alertes(), instant, lecture.recu_s(), alertes.niveau_min);
         }
     }
 

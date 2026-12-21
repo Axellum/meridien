@@ -329,6 +329,47 @@ int la_pastille_ne_depasse_jamais_son_tampon() {
     return 0;
 }
 
+int les_rubans_des_frises_incluent_les_alertes_a_venir() {
+    Alerte en_cours = alerte(Niveau::Jaune, Phenomene::Pluie, "Pluie");
+    en_cours.debut = 1000;
+    en_cours.fin = 8000;
+    Alerte future = alerte(Niveau::Orange, Phenomene::Vent, "Vent");
+    future.debut = 10000; // à venir (maintenant = 5000)
+    future.fin = 20000;
+    Alerte finie = alerte(Niveau::Rouge, Phenomene::Orage, "Orage");
+    finie.debut = 1000;
+    finie.fin = 5000; // fin exclue : terminée
+    Alerte verte = alerte(Niveau::Vert, Phenomene::Autre, "Vert");
+    Alerte annulee = alerte(Niveau::Rouge, Phenomene::Crue, "Crue");
+    annulee.etat = Etat::Annule;
+    a_la_main({en_cours, future, finie, verte, annulee});
+
+    const AlertesFrises f = composer_frises(g_a, 5000, 4990, NiveauMin::Jaune);
+    VERIFIER(f.nombre == 2);
+    // Triées par gravité : Orange (future) avant Jaune (en cours).
+    VERIFIER(f.alertes[0].niveau == Niveau::Orange && f.alertes[0].phenomene == Phenomene::Vent &&
+             f.alertes[0].debut_s == 10000 && f.alertes[0].fin_s == 20000);
+    VERIFIER(f.alertes[1].niveau == Niveau::Jaune && f.alertes[1].phenomene == Phenomene::Pluie &&
+             f.alertes[1].debut_s == 1000 && f.alertes[1].fin_s == 8000);
+    VERIFIER(f.empreinte != 0);
+    VERIFIER(niveau_max_sur(f, 5000, 6000) == Niveau::Jaune);
+    VERIFIER(niveau_max_sur(f, 8000, 10000) == Niveau::Inconnu); // trou entre les deux
+    VERIFIER(niveau_max_sur(f, 10000, 11000) == Niveau::Orange);
+    VERIFIER(niveau_max_sur(f, 20000, 21000) == Niveau::Inconnu);
+    // Réponse trop ancienne (> 6 h) : rien.
+    VERIFIER(composer_frises(g_a, 5000 + 7 * 3600, 5000, NiveauMin::Jaune).nombre == 0);
+    // Niveau minimal Orange : seule l'alerte orange reste.
+    const AlertesFrises fo = composer_frises(g_a, 5000, 4990, NiveauMin::Orange);
+    VERIFIER(fo.nombre == 1 && fo.alertes[0].niveau == Niveau::Orange);
+    VERIFIER(fo.empreinte != f.empreinte);
+    // Repli depuis Bandeau.
+    const Bandeau b = bandeau_de(Langue::Fr);
+    const AlertesFrises fb = depuis_bandeau(b);
+    VERIFIER(fb.nombre == 1 && fb.alertes[0].niveau == Niveau::Jaune && fb.alertes[0].debut_s == 1000 &&
+             fb.alertes[0].fin_s == 8000);
+    return 0;
+}
+
 } // namespace
 
 #define LISTE(X)                                                                                                       \
@@ -347,7 +388,8 @@ int la_pastille_ne_depasse_jamais_son_tampon() {
     X(la_copie_d_une_ligne_garde_la_place_du_zero_final)                                                               \
     X(la_fenetre_de_l_alerte_vient_de_son_debut_et_de_sa_fin_ou_de_leurs_reperes)                                      \
     X(l_empreinte_de_la_pastille_suit_la_fenetre_meme_quand_la_page_ne_la_voit_pas)                                    \
-    X(la_pastille_ne_depasse_jamais_son_tampon)
+    X(la_pastille_ne_depasse_jamais_son_tampon)                                                                        \
+    X(les_rubans_des_frises_incluent_les_alertes_a_venir)
 
 int main() {
     static const Cas cas[] = {LISTE(CAS)};

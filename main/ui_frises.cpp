@@ -10,6 +10,7 @@
 
 #include "ecran/entete_soleil.hpp"
 #include "ecran/i18n.hpp"
+#include "ecran/vigie_textes.hpp"
 #include "ecran/visuel_ciel72.hpp"
 #include "ecran/visuel_dates.hpp"
 #include "ecran/visuel_textes.hpp"
@@ -1374,7 +1375,7 @@ void pluie_en_formes(Formes &fs, const int *bord, const std::int64_t *inst, int 
         ruban_pluie(fs, bord, inst, n, *a.f, y_hor + uf(6, k_pm), k_pm); // sous la barre des tranches (la carte)
         break;
     case ciel_choix::Pluie::Colonnes:
-        barres_pluie(fs, bord, inst, n, *a.f, y_hor, barre * 0.6F, k_pm, ciel_frises::kPalette.pluie_ciel, 217);
+        barres_pluie(fs, bord, inst, n, *a.f, y_hor, barre * 0.9F, k_pm, ciel_frises::kPalette.pluie_ciel, 217);
         break;
     }
 }
@@ -1577,6 +1578,118 @@ void entetes_des_cases(Formes &fs, const int *bord, int n, float y, float h, flo
     }
 }
 
+void triangle_alerte_frise(const dz::Pinceau &pc, int x, int y, int cote, std::uint32_t fg, std::uint32_t bg) {
+    dz::triangle(pc, x + cote / 2, y, x + cote, y + cote * 92 / 100, x, y + cote * 92 / 100, fg);
+    const int tige = std::max(1, cote / 7);
+    dz::rect(pc, x + (cote - tige) / 2, y + cote * 28 / 100, tige, std::max(2, cote * 36 / 100), 0, bg);
+    dz::rect(pc, x + (cote - tige) / 2, y + cote * 72 / 100, tige, tige, 0, bg);
+}
+
+// Rubans continus des vigilances officielles Vigie (6 unités) en haut du ciel + cadres Orange/Rouge sur les cases touchées (ADR-0049).
+void formes_alertes_frise(Formes &fs, const int *bord, const std::int64_t *inst, int n, const AxeCiel &a, float y,
+                          float h, float ciel_u, float marge_u, float rayon_u, int k_pm,
+                          const visuel::ThemePrincipal &t) {
+    if (a.alertes == nullptr || a.alertes->nombre == 0 || n <= 0) {
+        return;
+    }
+    const vigie::AlertesFrises &af = *a.alertes;
+    const float marge = uf(marge_u, k_pm);
+    const float y_ruban = y + uf(ciel_u + 1.0F, k_pm);
+    const float h_ruban = uf(6.0F, k_pm);
+    const float r_ruban = uf(3.0F, k_pm);
+    // Dessiner de la moins grave à la plus grave pour que la plus grave l'emporte en cas de chevauchement.
+    for (int i = static_cast<int>(af.nombre) - 1; i >= 0; --i) {
+        const vigie::RubanAlerte &al = af.alertes[i];
+        const std::int64_t d = al.debut_s > 0 ? al.debut_s : inst[0];
+        const std::int64_t f = al.fin_s > 0 ? al.fin_s : inst[n];
+        if (f <= inst[0] || d >= inst[n]) {
+            continue;
+        }
+        const float xa = abscisse(bord, inst, n, d) + marge;
+        const float xb = abscisse(bord, inst, n, f) - marge;
+        if (xb - xa < uf(4.0F, k_pm)) {
+            continue;
+        }
+        rect(fs, xa, y_ruban, xb - xa, h_ruban, r_ruban, visuel::couleur_officielle(t, static_cast<int>(al.niveau)),
+             255);
+    }
+    // Cadre coloré autour de chaque case touchée par une vigilance Orange ou Rouge.
+    const float ep = std::max(1.0F, uf(2.0F, k_pm));
+    const float rayon = uf(rayon_u, k_pm);
+    for (int i = 0; i < n; ++i) {
+        const vigie::Niveau niv = vigie::niveau_max_sur(af, inst[i], inst[i + 1]);
+        if (niv < vigie::Niveau::Orange) {
+            continue;
+        }
+        const float x = static_cast<float>(bord[i]) + marge;
+        const float cw = static_cast<float>(bord[i + 1] - bord[i]) - 2 * marge;
+        if (cw > 0 && h > 0) {
+            cadre(fs, x, y, cw, h, rayon, ep, visuel::couleur_officielle(t, static_cast<int>(niv)), 235);
+        }
+    }
+}
+
+// Badges compacts des vigilances officielles Vigie juste sous le ruban (ADR-0049) : triangle + nom court du phénomène.
+void badges_alertes_frise(const dz::Pinceau &pc, const int *bord, const std::int64_t *inst, int n, const AxeCiel &a,
+                          int y, float ciel_u, int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p,
+                          const PolicesFrise &f) {
+    if (a.alertes == nullptr || a.alertes->nombre == 0 || n <= 0) {
+        return;
+    }
+    const vigie::AlertesFrises &af = *a.alertes;
+    const int y_badge = y + u(ciel_u + 9.0F, k_pm);
+    const int h_badge = u(17.0F, k_pm);
+    const int marge = u(4.0F, k_pm);
+    const int tri = std::max(8, u(10.0F, k_pm));
+    const dz::Police &pol = *f.unite;
+    const std::uint32_t encre = p.pilule_texte;
+    // Mémoriser les plages déjà étiquetées pour éviter deux badges empilés au même pixel.
+    int x_occupe_0[vigie::ALERTES_MAX] = {};
+    int x_occupe_1[vigie::ALERTES_MAX] = {};
+    int nb_occ = 0;
+    for (int i = 0; i < static_cast<int>(af.nombre); ++i) {
+        const vigie::RubanAlerte &al = af.alertes[i];
+        const std::int64_t d = al.debut_s > 0 ? al.debut_s : inst[0];
+        const std::int64_t fin = al.fin_s > 0 ? al.fin_s : inst[n];
+        if (fin <= inst[0] || d >= inst[n]) {
+            continue;
+        }
+        const int xa = static_cast<int>(abscisse(bord, inst, n, d)) + marge;
+        const int xb = static_cast<int>(abscisse(bord, inst, n, fin)) - marge;
+        const int dispo = xb - xa;
+        if (dispo < u(36.0F, k_pm)) {
+            continue;
+        }
+        const char *mot = vigie::mot_c(vigie::cle_phenomene(al.phenomene).data());
+        const int w_txt = dz::largeur_texte(pol, mot);
+        const int w_badge = std::min(dispo, u(6.0F, k_pm) + tri + u(4.0F, k_pm) + w_txt + u(6.0F, k_pm));
+        bool chevauche = false;
+        for (int j = 0; j < nb_occ; ++j) {
+            if (xa < x_occupe_1[j] && xa + w_badge > x_occupe_0[j]) {
+                chevauche = true;
+                break;
+            }
+        }
+        if (chevauche) {
+            continue;
+        }
+        if (nb_occ < static_cast<int>(vigie::ALERTES_MAX)) {
+            x_occupe_0[nb_occ] = xa;
+            x_occupe_1[nb_occ] = xa + w_badge;
+            ++nb_occ;
+        }
+        const std::uint32_t fond = visuel::couleur_officielle(t, static_cast<int>(al.niveau));
+        dz::rect(pc, xa, y_badge, w_badge, h_badge, u(5.0F, k_pm), fond);
+        triangle_alerte_frise(pc, xa + u(5.0F, k_pm), y_badge + (h_badge - tri) / 2, tri, encre, fond);
+        const int tx = xa + u(5.0F, k_pm) + tri + u(4.0F, k_pm);
+        const int tw = xa + w_badge - u(4.0F, k_pm) - tx;
+        if (tw > u(12.0F, k_pm)) {
+            dz::texte(pc, pol, mot, tx, y_badge + (h_badge - dz::hauteur_ligne(pol)) / 2, tw, LV_TEXT_ALIGN_LEFT,
+                      encre);
+        }
+    }
+}
+
 void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeCiel &a, const bool *nouveau_jour,
                         const int *soleil_pm, bool verre, const RangsCielHeures &r, int k_pm,
                         const visuel::ThemePrincipal &t, const PaletteFrises &p) {
@@ -1618,7 +1731,7 @@ void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeC
         }
     }
     points_lune(fs, g.bord, inst, g.n, f, y_hor, k_pm);
-    (void)t;
+    formes_alertes_frise(fs, g.bord, inst, g.n, a, y, h, r.ciel, r.marge, r.rayon, k_pm, t);
 }
 
 void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
@@ -1653,6 +1766,18 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
     // 13/12/2026, sur la carte Vigie de Home Assistant, vigie-api#285 ; ADR-0041). Les points sont dans `formes_ciel_heures`.
     // Les degrés de la hauteur réelle (ADR-0044) : le sommet de l'arc de chaque jour, la hauteur de chaque Lune.
     degres_du_ciel_heures(pc, g, premiere, a, r, k_pm, f, false);
+    if (sur_l_axe(a, premiere, g.n)) {
+        badges_alertes_frise(pc, g.bord, a.instants + premiere, g.n, a, y, r.ciel, k_pm, t, p, f);
+    }
+}
+
+void signes_du_ciel_heures(const dz::Pinceau &pc, int x0, int x1, int y, const AxeCiel &a, const RangsCielHeures &r,
+                           int k_pm) {
+    if (!sur_l_axe(a, 0, 1) || x1 <= x0) {
+        return;
+    }
+    const int bord[2] = {x0, x1};
+    signes_sous_nuage(pc, bord, a.instants, 1, *a.f, a.signes_depuis_s, zones_signes(r, y, k_pm), k_pm, false);
 }
 
 void degres_du_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
@@ -1728,8 +1853,8 @@ void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCie
     if (sur_l_axe(a, premiere, g.n)) {
         pluie_en_formes(fs, g.bord, a.instants + premiere, g.n, a, y + uf(r.horizon, k_pm), uf(r.barre, k_pm), k_pm);
         points_lune(fs, g.bord, a.instants + premiere, g.n, *a.f, y + uf(r.horizon, k_pm), k_pm);
+        formes_alertes_frise(fs, g.bord, a.instants + premiere, g.n, a, y, h, r.ciel, r.marge, r.rayon, k_pm, t);
     }
-    (void)t;
 }
 
 void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const ColonneJour *c,
@@ -1781,6 +1906,9 @@ void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere,
         v.unite = true;
         v.pastille = a.vent == ciel_choix::Vent::Pastilles;
         vent_en_bande(pc, g.bord[i] + marge, cw - 2 * marge, y + h - u(r.vent_depuis_bas, k_pm), v, k_pm, t, p, f);
+    }
+    if (sur_l_axe(a, premiere, g.n)) {
+        badges_alertes_frise(pc, g.bord, a.instants + premiere, g.n, a, y, r.ciel, k_pm, t, p, f);
     }
 }
 

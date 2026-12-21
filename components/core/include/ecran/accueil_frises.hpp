@@ -401,6 +401,42 @@ struct ColonneHeure {
 };
 static_assert(sizeof(ColonneHeure) == 56, "ColonneHeure : 56 octets, la couverture totale tient dans le remplissage");
 
+// ---- prochaine pluie sur 24 h (annotation discrète de la case « Maintenant », ADR-0049) ----------------------------------------
+
+struct ProchainePluie {
+    bool trouvee = false;
+    bool neige = false;
+    std::int64_t instant_s = 0;
+    int cent_mm_h = 0;
+};
+
+// Cherche la première heure pluvieuse (ou neigeuse) strictement après `maintenant_s` et avant `maintenant_s + 24 h`.
+// N'est appelée que lorsqu'il ne pleut ni maintenant ni dans l'heure : rien n'est retourné par temps sec.
+constexpr ProchainePluie prochaine_pluie_24h(const ColonneHeure *heures, int n, std::int64_t maintenant_s) noexcept {
+    ProchainePluie r;
+    if (heures == nullptr || n <= 0 || maintenant_s <= 0) {
+        return r;
+    }
+    const std::int64_t limite = maintenant_s + 24 * HEURE_S;
+    for (int i = 0; i < n; ++i) {
+        const ColonneHeure &h = heures[i];
+        if (h.instant_s <= maintenant_s) {
+            continue;
+        }
+        if (h.instant_s >= limite) {
+            break;
+        }
+        if (pluvieux(h.pluie_cent_mm_h)) {
+            r.trouvee = true;
+            r.neige = code_de_neige(h.code);
+            r.instant_s = h.instant_s;
+            r.cent_mm_h = h.pluie_cent_mm_h;
+            return r;
+        }
+    }
+    return r;
+}
+
 struct ColonneJour {
     std::int64_t date_s = 0;
     int code = INCONNU;

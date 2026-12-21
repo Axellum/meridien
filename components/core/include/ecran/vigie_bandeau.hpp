@@ -101,4 +101,104 @@ constexpr Bandeau composer_bandeau(const Alertes &a, const Vue &v, i18n::Langue 
     return b;
 }
 
+// ---- rubans de vigilances officielles dans les frises (ADR-0049) ---------------------------------------------------------------
+
+struct RubanAlerte {
+    Niveau niveau = Niveau::Inconnu;
+    Phenomene phenomene = Phenomene::Inconnu;
+    std::int64_t debut_s = 0; // 0 : inconnu (déjà commencée)
+    std::int64_t fin_s = 0;   // fin exclue ; 0 : inconnue
+};
+
+struct AlertesFrises {
+    std::uint8_t nombre = 0;
+    RubanAlerte alertes[ALERTES_MAX] = {};
+    std::uint32_t empreinte = 0;
+};
+
+namespace detail {
+
+constexpr std::uint32_t empreinte_frises(const AlertesFrises &f) noexcept {
+    std::uint32_t h = 2166136261u;
+    const auto octet = [&h](std::uint32_t o) { h = (h ^ (o & 0xFFu)) * 16777619u; };
+    const auto mot = [&octet](std::int64_t x) {
+        for (int i = 0; i < 8; ++i)
+            octet(static_cast<std::uint32_t>(static_cast<std::uint64_t>(x) >> (8 * i)));
+    };
+    octet(f.nombre);
+    for (std::size_t i = 0; i < f.nombre && i < ALERTES_MAX; ++i) {
+        octet(static_cast<std::uint32_t>(f.alertes[i].niveau));
+        octet(static_cast<std::uint32_t>(f.alertes[i].phenomene));
+        mot(f.alertes[i].debut_s);
+        mot(f.alertes[i].fin_s);
+    }
+    return h;
+}
+
+} // namespace detail
+
+// Toutes les alertes officielles non terminées à `maintenant_s` (y compris à venir), triées de la plus grave à la moins grave.
+constexpr AlertesFrises composer_frises(const Alertes &a, std::int64_t maintenant_s, std::int64_t recu_s,
+                                        NiveauMin minimum) noexcept {
+    AlertesFrises f;
+    if (a.statut != Statut::Ok || maintenant_s <= 0 || recu_s <= 0)
+        return f;
+    const std::int64_t age = maintenant_s - recu_s;
+    if (age < 0 || age > AGE_MAX_S)
+        return f;
+    for (std::size_t i = 0; i < a.nombre && i < ALERTES_MAX; ++i) {
+        const Alerte &x = a.alertes[i];
+        if (!niveau_suffisant(x.niveau, minimum) || x.etat == Etat::Annule || x.niveau == Niveau::Vert)
+            continue;
+        const std::optional<std::int64_t> fin_opt = x.fin ? x.fin : x.expire;
+        const std::int64_t fin_s = fin_opt ? fin_exclue_s(*fin_opt) : 0;
+        if (fin_s != 0 && fin_s <= maintenant_s)
+            continue; // déjà terminée
+        const std::optional<std::int64_t> deb_opt = x.debut ? x.debut : x.effectif;
+        const std::int64_t debut_s = deb_opt ? *deb_opt : 0;
+        RubanAlerte r{x.niveau, x.phenomene, debut_s, fin_s};
+        std::size_t place = f.nombre;
+        while (place > 0) {
+            const RubanAlerte &avant = f.alertes[place - 1];
+            const bool passe_devant =
+                r.niveau > avant.niveau || (r.niveau == avant.niveau && r.debut_s < avant.debut_s);
+            if (!passe_devant)
+                break;
+            f.alertes[place] = f.alertes[place - 1];
+            --place;
+        }
+        f.alertes[place] = r;
+        ++f.nombre;
+    }
+    f.empreinte = detail::empreinte_frises(f);
+    return f;
+}
+
+// Repli de compatibilité : quand l'appelant n'a rempli que `Bandeau`, construit un ruban unique.
+constexpr AlertesFrises depuis_bandeau(const Bandeau &b) noexcept {
+    AlertesFrises f;
+    if (!b.present)
+        return f;
+    f.nombre = 1;
+    f.alertes[0] = RubanAlerte{b.niveau, Phenomene::Autre, b.debut_s, b.fin_s > 0 ? fin_exclue_s(b.fin_s) : 0};
+    f.empreinte = detail::empreinte_frises(f);
+    return f;
+}
+
+// Niveau maximal des alertes de `f` dont la fenêtre recouvre [t0, t1).
+constexpr Niveau niveau_max_sur(const AlertesFrises &f, std::int64_t t0, std::int64_t t1) noexcept {
+    Niveau pire = Niveau::Inconnu;
+    if (t1 <= t0)
+        return pire;
+    for (std::size_t i = 0; i < f.nombre && i < ALERTES_MAX; ++i) {
+        const RubanAlerte &r = f.alertes[i];
+        const bool apres_debut = r.debut_s == 0 || r.debut_s < t1;
+        const bool avant_fin = r.fin_s == 0 || r.fin_s > t0;
+        if (apres_debut && avant_fin && r.niveau > pire) {
+            pire = r.niveau;
+        }
+    }
+    return pire;
+}
+
 } // namespace ecran::vigie
