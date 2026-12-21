@@ -241,6 +241,43 @@ constexpr int la_courbe_longue_est_la_courbe_des_frises() {
     return 0;
 }
 
+// La ligne du gel est à 0 °C sur l'échelle de la courbe, au pixel près (la revue de Fable de #91). Sur 3,1 puis 2,9 °C, les points
+// sont à 4 pixels l'un de l'autre, arrondis : prolonger leur droite, comme l'écran avant le 21/12/2026, posait la ligne à 162 au
+// lieu de 156, 6 pixels trop bas.
+constexpr int la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe() {
+    const Echelle e{-80, 31};
+    Heure h[6] = {};
+    const int t[6] = {31, 29, 10, -10, -50, -80};
+    remplir(h, t);
+    Pt p[6] = {};
+    for (int i = 0; i < 6; ++i)
+        p[i] = Pt{10 * i, ordonnee(e, h[i].temp_dix, 100, 300)};
+    VERIFIER(p[0].y == 100 && p[1].y == 104);
+    int y = -1;
+    VERIFIER(ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y) && y == 156 && y == ordonnee(e, 0, 100, 300));
+    // Seulement si la frise passe sous 0 et au-dessus : les heures hors de la frise ne comptent pas, ni les inconnues.
+    y = -1;
+    VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 25, e, 100, 300, y) && y == -1); // 3,1, 2,9 et 1 °C : tout au-dessus
+    VERIFIER(!ordonnee_du_gel(h, 6, p, 35, 240, e, 100, 300, y));          // -5 et -8 °C : tout dessous
+    const int touche[6] = {31, 0, 10, 0, X, X};                            // touche 0 sans passer dessous
+    remplir(h, touche);
+    VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y));
+    const int remonte[6] = {-31, 0, -10, X, X, X}; // remonte à 0 sans passer dessus
+    remplir(h, remonte);
+    VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y));
+    const int inconnues[6] = {31, X, X, X, X, -10};
+    remplir(h, inconnues);
+    VERIFIER(ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y) && y == 156);
+    VERIFIER(!ordonnee_du_gel(h, 5, p, 0, 240, e, 100, 300, y)); // `n` borne la lecture
+    // Au-delà de POINTS_MAX heures, seules les POINTS_MAX premières comptent (la place des tableaux de l'appelant).
+    Heure longue[POINTS_MAX + 1] = {};
+    Pt pl[POINTS_MAX + 1] = {};
+    for (int i = 0; i <= POINTS_MAX; ++i)
+        longue[i] = Heure{H(i), i < POINTS_MAX ? 31 : -10};
+    VERIFIER(!ordonnee_du_gel(longue, POINTS_MAX + 1, pl, 0, 240, e, 100, 300, y));
+    return 0;
+}
+
 // Les sept jours de Paris sur une frise de 7 colonnes de 98 pixels : la courbe passe par chaque heure et ne dépasse jamais l'intervalle
 // de deux heures voisines (ni bosse ni creux inventés entre deux heures), dans la hauteur donnée.
 constexpr int la_courbe_de_paris_passe_par_chaque_heure_sans_bosse() {
@@ -558,6 +595,7 @@ constexpr int le_plus_haut_et_le_plus_bas_de_chaque_jour() {
     X(le_maximum_est_en_haut_et_l_amplitude_au_moins_six_degres)                                                       \
     X(l_heure_est_placee_dans_sa_colonne_meme_un_jour_de_23_heures)                                                    \
     X(la_courbe_longue_est_la_courbe_des_frises)                                                                       \
+    X(la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe)                                                     \
     X(la_courbe_de_paris_passe_par_chaque_heure_sans_bosse)                                                            \
     X(la_nuit_va_du_coucher_au_lever)                                                                                  \
     X(une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre)                                                  \

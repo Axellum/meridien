@@ -1819,6 +1819,7 @@ constexpr int l_orage_d_arome_se_lit_heure_par_heure() {
         R"({"to_utc":1796826600,"lightning_per_100km2":9.0,"level":"strong"},)"  // pas une heure ronde : sautée
         R"({"to_utc":1796828400,"lightning_per_100km2":0.5,"level":"hail"},)"    // un autre mot : aucun
         R"({"to_utc":1796803200,"lightning_per_100km2":3.0,"level":"likely"},)"  // avant la première : sautée
+        R"({"to_utc":1796979600,"lightning_per_100km2":3.0,"level":"likely"},)"  // [T0 + 48 h, + 49 h) : la 49e, sautée
         R"({"to_utc":1796983200,"lightning_per_100km2":3.0,"level":"likely"}]})"; // au-delà de 48 heures : sautée
     const Resultat r = lire_mini(m);
     VERIFIER(r.lecture.ok() && r.prev.orage_debut_s == T0 && r.prev.nb_orage == 7);
@@ -1861,7 +1862,8 @@ constexpr int la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours() {
     const fr::PluieHeure il_pleut =
         fr::pluie_de_l_heure(r.prev.proche_cent_mm_h, r.prev.nb_proche, r.prev.proche_debut_s, r.prev.proche_pas_s,
                              RECU, fr::mesure_de(r.prev, RECU));
-    VERIFIER(il_pleut.genre == fr::Genre::EnCours && il_pleut.force == fr::Force::Faible); // « Il pleut »
+    VERIFIER(il_pleut.genre == fr::Genre::EnCours && il_pleut.force == fr::Force::Faible &&
+             il_pleut.force_connue); // « Il pleut »
     // Le radar voit un ciel sec : le pas en cours ne pleut pas, même si la prévision dit 2 mm/h.
     m.proche =
         R"({"interval_minutes":15,"horizon_minutes":60,"start_utc":1796806500,"mm_per_step":[0.5,0.0,0.0,0.0],)"

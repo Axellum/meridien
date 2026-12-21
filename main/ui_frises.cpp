@@ -769,9 +769,11 @@ GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const Rang
             for (int j = 0; j <= serie->n_colonnes; ++j) {
                 bords[j] = b.x - f.decalage + glisse::bord(bande, j);
             }
-            courbe_jours::construire_courbe(serie->heures, serie->n_heures, courbe_jours::Echelle{lo, hi},
-                                            arrondi(haut), arrondi(bas), serie->debut, bords, serie->n_colonnes,
-                                            trace->points, trace->courbe);
+            trace->echelle = courbe_jours::Echelle{lo, hi};
+            trace->haut = arrondi(haut);
+            trace->bas = arrondi(bas);
+            courbe_jours::construire_courbe(serie->heures, serie->n_heures, trace->echelle, trace->haut, trace->bas,
+                                            serie->debut, bords, serie->n_colonnes, trace->points, trace->courbe);
             g.trace = trace;
         }
     }
@@ -917,36 +919,17 @@ void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const
     }
 }
 
-// La ligne du gel sur la courbe unique des jours : les heures de la courbe dans la frise passent sous 0 et au-dessus. L'ordonnée
-// d'une température est affine (courbe_jours::ordonnee) : deux points de températures différentes donnent celle de 0 °C. Elle
-// s'interrompt sous les étiquettes posées.
+// La ligne du gel sur la courbe unique des jours : les heures de la courbe dans la frise passent sous 0 et au-dessus. Son ordonnée
+// est celle de 0 °C à l'échelle de la courbe (courbe_jours::ordonnee_du_gel). Elle s'interrompt sous les étiquettes posées.
 void ligne_gel_jours(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const visuel::ThemePrincipal &t,
                      const PolicesFrise &f) {
     const courbe_jours::Serie &se = *g.serie;
     const TraceJours &tr = *g.trace;
-    int temps[courbe_jours::POINTS_MAX];
-    int nt = 0;
-    int ia = -1;
-    int ib = -1;
-    for (int k = 0; k < se.n_heures && k < courbe_jours::POINTS_MAX; ++k) {
-        const int tk = se.heures[k].temp_dix;
-        if (!visuel::connu(tk) || tr.points[k].x < g.bord[0] || tr.points[k].x > g.bord[g.n]) {
-            continue;
-        }
-        temps[nt++] = tk;
-        if (ia < 0) {
-            ia = k;
-        } else if (ib < 0 && tk != se.heures[ia].temp_dix) {
-            ib = k;
-        }
-    }
-    if (!visuel::traverse_zero(temps, nt) || ia < 0 || ib < 0) {
+    int y0 = 0;
+    if (!courbe_jours::ordonnee_du_gel(se.heures, se.n_heures, tr.points, g.bord[0], g.bord[g.n], tr.echelle, tr.haut,
+                                       tr.bas, y0)) {
         return;
     }
-    const int ta = se.heures[ia].temp_dix;
-    const int tb = se.heures[ib].temp_dix;
-    const int y0 = tr.points[ia].y + static_cast<int>(static_cast<std::int64_t>(0 - ta) *
-                                                      (tr.points[ib].y - tr.points[ia].y) / (tb - ta));
     TrouLigne trous[courbe_jours::TOURNANTS_MAX];
     int n = 0;
     for (int m = 0; m < courbe_jours::TOURNANTS_MAX; ++m) {

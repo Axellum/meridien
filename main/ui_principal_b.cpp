@@ -1596,6 +1596,7 @@ void preparer_b(std::uint32_t *neuf) {
             const fr::PluieHeure &ph = ep->pluie;
             e.u(static_cast<std::uint32_t>(ph.genre));
             e.u(static_cast<std::uint32_t>(ph.force));
+            e.u(ph.force_connue ? 1U : 0U); // le débit du radar lu après coup : la force s'écrit
             e.u(static_cast<std::uint32_t>(ph.dans_min));
             e.i(ph.fin_s / 60);
             e.i(ph.debut_s / 60);

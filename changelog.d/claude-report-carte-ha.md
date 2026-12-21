@@ -15,4 +15,6 @@
     replaces the forecast of the current step; "Il neige" / "Neige dans 20 min" under snow (new texts in the six other
     languages); a day's total of 0.5 mm is written "0,5 mm".
 
-  Not tested on board (host tests and PC renders only).
+  Not tested on board (host tests and PC renders only). Known gap: the day alert pill "Pluie forte" does not look at what
+  falls, so under snow (Chamonix, code 73, 24.2 mm forecast) the screen can now show "Il neige" and "Pluie forte" together;
+  the snow rule will be decided on the board of the day alerts.
