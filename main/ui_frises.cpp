@@ -1635,7 +1635,31 @@ void badge_alerte_frise(const dz::Pinceau &pc, int x, int y, int w, int h, int r
     icones::piece(pc.couche, visuel::piece_pour_phenomene(phenomene), ico, x + (w - ico) / 2, y + (h - ico) / 2, encre);
 }
 
-// Rubans continus des vigilances officielles Vigie (6 unités) en haut du ciel + cadres Orange/Rouge sur les cases touchées (ADR-0049).
+namespace {
+
+struct GeoRubans {
+    float h_piste;
+    float gap;
+    float bas_rubans;
+};
+
+GeoRubans geo_rubans_alertes(std::uint8_t nb_pistes, float ciel_u) {
+    if (nb_pistes <= 1) {
+        return {8.0F, 0.0F, ciel_u + 9.0F};
+    }
+    if (nb_pistes == 2) {
+        return {5.5F, 2.0F, ciel_u + 14.0F};
+    }
+    return {4.5F, 1.5F, ciel_u + 17.5F};
+}
+
+vigie::Phenomene phenomene_cle(vigie::Phenomene p) {
+    return p == vigie::Phenomene::Inconnu ? vigie::Phenomene::Autre : p;
+}
+
+} // namespace
+
+// Rubans continus empilés par pistes (jusqu'à 3 pistes en cas de chevauchement) + cadres Orange/Rouge sur les cases touchées (ADR-0049).
 void formes_alertes_frise(Formes &fs, const int *bord, const std::int64_t *inst, int n, const AxeCiel &a, float y,
                           float h, float ciel_u, float marge_u, float rayon_u, int k_pm,
                           const visuel::ThemePrincipal &t) {
@@ -1643,23 +1667,29 @@ void formes_alertes_frise(Formes &fs, const int *bord, const std::int64_t *inst,
         return;
     }
     const vigie::AlertesFrises &af = *a.alertes;
+    const vigie::PistesAlertes pistes = vigie::pistes_alertes(af, inst[0], inst[n]);
+    if (pistes.nb_pistes == 0) {
+        return;
+    }
     const float marge = uf(marge_u, k_pm);
-    const float y_ruban = y + uf(ciel_u + 1.0F, k_pm);
-    const float h_ruban = uf(8.0F, k_pm);
-    const float r_ruban = uf(4.0F, k_pm);
-    // Dessiner de la moins grave à la plus grave pour que la plus grave l'emporte en cas de chevauchement.
+    const GeoRubans gr = geo_rubans_alertes(pistes.nb_pistes, ciel_u);
+    const float h_ruban = uf(gr.h_piste, k_pm);
+    const float r_ruban = h_ruban * 0.5F;
+    const float pas_piste = uf(gr.h_piste + gr.gap, k_pm);
+    // Dessiner de la moins grave à la plus grave pour que la plus grave l'emporte si 4+ alertes partagent la piste 2.
     for (int i = static_cast<int>(af.nombre) - 1; i >= 0; --i) {
+        if (!pistes.visible[i]) {
+            continue;
+        }
         const vigie::RubanAlerte &al = af.alertes[i];
         const std::int64_t d = al.debut_s > 0 ? al.debut_s : inst[0];
         const std::int64_t f = al.fin_s > 0 ? al.fin_s : inst[n];
-        if (f <= inst[0] || d >= inst[n]) {
-            continue;
-        }
         const float xa = abscisse(bord, inst, n, d) + marge;
         const float xb = abscisse(bord, inst, n, f) - marge;
         if (xb - xa < uf(4.0F, k_pm)) {
             continue;
         }
+        const float y_ruban = y + uf(ciel_u + 1.0F, k_pm) + static_cast<float>(pistes.piste[i]) * pas_piste;
         rect(fs, xa, y_ruban, xb - xa, h_ruban, r_ruban, visuel::couleur_officielle(t, static_cast<int>(al.niveau)),
              255);
     }
@@ -1679,7 +1709,7 @@ void formes_alertes_frise(Formes &fs, const int *bord, const std::int64_t *inst,
     }
 }
 
-// Gros badge icône de vigilance officielle Vigie (sans micro-texte) juste sous le ruban.
+// Badges icônes de vigilances officielles Vigie placés côte à côte sous les rubans empilés (sans masquer les alertes simultanées).
 void badges_alertes_frise(const dz::Pinceau &pc, const int *bord, const std::int64_t *inst, int n, const AxeCiel &a,
                           int y, float ciel_u, int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p,
                           const PolicesFrise &) {
@@ -1687,46 +1717,100 @@ void badges_alertes_frise(const dz::Pinceau &pc, const int *bord, const std::int
         return;
     }
     const vigie::AlertesFrises &af = *a.alertes;
-    const int y_badge = y + u(ciel_u + 11.0F, k_pm);
+    const vigie::PistesAlertes pistes = vigie::pistes_alertes(af, inst[0], inst[n]);
+    if (pistes.nb_pistes == 0) {
+        return;
+    }
+    const GeoRubans gr = geo_rubans_alertes(pistes.nb_pistes, ciel_u);
+    const int y_badge = y + u(gr.bas_rubans + 2.5F, k_pm);
     const int w_badge = std::max(30, u(32.0F, k_pm));
     const int h_badge = std::max(28, u(30.0F, k_pm));
     const int rayon = u(8.0F, k_pm);
     const int bordure = std::max(1, u(1.5F, k_pm));
     const int marge = u(4.0F, k_pm);
+    const int gap = std::max(3, u(4.0F, k_pm));
     const std::uint32_t encre = p.pilule_texte;
-    // Mémoriser les plages déjà marquées pour éviter deux icônes empilées au même pixel.
-    int x_occupe_0[vigie::ALERTES_MAX] = {};
-    int x_occupe_1[vigie::ALERTES_MAX] = {};
-    int nb_occ = 0;
-    for (int i = 0; i < static_cast<int>(af.nombre); ++i) {
+
+    struct Candidat {
+        int idx;
+        std::int64_t d_c;
+        std::int64_t f_c;
+        int xa;
+        vigie::Niveau niveau;
+        vigie::Phenomene cle;
+    };
+    Candidat retenus[vigie::ALERTES_MAX];
+    int nb_ret = 0;
+    // 1) Parcours du plus grave au moins grave : ignorer un doublon de même phénomène qui chevauche une alerte plus grave.
+    for (int i = 0; i < static_cast<int>(af.nombre) && i < static_cast<int>(vigie::ALERTES_MAX); ++i) {
+        if (!pistes.visible[i]) {
+            continue;
+        }
         const vigie::RubanAlerte &al = af.alertes[i];
         const std::int64_t d = al.debut_s > 0 ? al.debut_s : inst[0];
         const std::int64_t fin = al.fin_s > 0 ? al.fin_s : inst[n];
-        if (fin <= inst[0] || d >= inst[n]) {
-            continue;
-        }
         const int xa = static_cast<int>(abscisse(bord, inst, n, d)) + marge;
         const int xb = static_cast<int>(abscisse(bord, inst, n, fin)) - marge;
-        if (xb - xa < u(26.0F, k_pm)) {
+        if (xb - xa < u(6.0F, k_pm)) {
             continue;
         }
-        bool chevauche = false;
-        for (int j = 0; j < nb_occ; ++j) {
-            if (xa < x_occupe_1[j] && xa + w_badge > x_occupe_0[j]) {
-                chevauche = true;
+        const std::int64_t d_c = std::max(d, inst[0]);
+        const std::int64_t f_c = std::min(fin, inst[n]);
+        const vigie::Phenomene cle = phenomene_cle(al.phenomene);
+        bool doublon = false;
+        for (int j = 0; j < nb_ret; ++j) {
+            if (retenus[j].cle == cle && d_c < retenus[j].f_c && f_c > retenus[j].d_c) {
+                doublon = true;
                 break;
             }
         }
-        if (chevauche) {
+        if (doublon) {
             continue;
         }
-        if (nb_occ < static_cast<int>(vigie::ALERTES_MAX)) {
-            x_occupe_0[nb_occ] = xa;
-            x_occupe_1[nb_occ] = xa + w_badge;
-            ++nb_occ;
+        retenus[nb_ret++] = {i, d_c, f_c, xa, al.niveau, cle};
+    }
+    // 2) Tri chronologique (d_c croissant, niveau décroissant, indice croissant).
+    for (int i = 1; i < nb_ret; ++i) {
+        const Candidat cur = retenus[i];
+        int j = i - 1;
+        while (j >= 0) {
+            const Candidat &prev = retenus[j];
+            const bool apres = cur.d_c < prev.d_c || (cur.d_c == prev.d_c && cur.niveau > prev.niveau) ||
+                               (cur.d_c == prev.d_c && cur.niveau == prev.niveau && cur.idx < prev.idx);
+            if (!apres) {
+                break;
+            }
+            retenus[j + 1] = prev;
+            --j;
         }
+        retenus[j + 1] = cur;
+    }
+    // 3) Placement côte à côte sans abandonner les alertes simultanées tant qu'il reste de la place à droite.
+    int x_occupe_0[vigie::ALERTES_MAX] = {};
+    int x_occupe_1[vigie::ALERTES_MAX] = {};
+    int nb_occ = 0;
+    const int x_limite = bord[n] - marge;
+    for (int i = 0; i < nb_ret; ++i) {
+        int bx = retenus[i].xa;
+        bool deplace = true;
+        while (deplace) {
+            deplace = false;
+            for (int j = 0; j < nb_occ; ++j) {
+                if (bx < x_occupe_1[j] + gap && bx + w_badge > x_occupe_0[j] - gap) {
+                    bx = x_occupe_1[j] + gap;
+                    deplace = true;
+                }
+            }
+        }
+        if (bx + w_badge > x_limite) {
+            continue;
+        }
+        x_occupe_0[nb_occ] = bx;
+        x_occupe_1[nb_occ] = bx + w_badge;
+        ++nb_occ;
+        const vigie::RubanAlerte &al = af.alertes[retenus[i].idx];
         const std::uint32_t fond = visuel::couleur_officielle(t, static_cast<int>(al.niveau));
-        badge_alerte_frise(pc, xa, y_badge, w_badge, h_badge, rayon, bordure, fond, encre, al.phenomene);
+        badge_alerte_frise(pc, bx, y_badge, w_badge, h_badge, rayon, bordure, fond, encre, al.phenomene);
     }
 }
 

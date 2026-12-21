@@ -205,4 +205,89 @@ constexpr Niveau niveau_max_sur(const AlertesFrises &f, std::int64_t t0, std::in
     return pire;
 }
 
+inline constexpr std::uint8_t PISTES_ALERTES_MAX = 3;
+
+struct PistesAlertes {
+    std::uint8_t nb_pistes = 0;
+    std::uint8_t piste[ALERTES_MAX] = {};
+    bool visible[ALERTES_MAX] = {};
+};
+
+// Affecte chaque alerte de `f` (déjà triée par gravité décroissante puis début croissant) visible sur [t0, t1) à la plus
+// petite piste disponible parmi PISTES_ALERTES_MAX sans chevauchement strict. Au-delà de 3 alertes simultanées, la 4e et
+// suivantes partagent la piste PISTES_ALERTES_MAX - 1.
+constexpr PistesAlertes pistes_alertes(const AlertesFrises &f, std::int64_t t0, std::int64_t t1) noexcept {
+    PistesAlertes out;
+    if (t1 <= t0)
+        return out;
+    std::int64_t occ_d[PISTES_ALERTES_MAX][ALERTES_MAX] = {};
+    std::int64_t occ_f[PISTES_ALERTES_MAX][ALERTES_MAX] = {};
+    std::size_t occ_n[PISTES_ALERTES_MAX] = {};
+    for (std::size_t i = 0; i < f.nombre && i < ALERTES_MAX; ++i) {
+        const RubanAlerte &r = f.alertes[i];
+        if (r.niveau < Niveau::Jaune)
+            continue;
+        const std::int64_t d = r.debut_s > 0 ? r.debut_s : t0;
+        const std::int64_t fin = r.fin_s > 0 ? r.fin_s : t1;
+        if (fin <= t0 || d >= t1)
+            continue;
+        const std::int64_t dc = d > t0 ? d : t0;
+        const std::int64_t fc = fin < t1 ? fin : t1;
+        if (fc <= dc)
+            continue;
+        std::uint8_t choisie = static_cast<std::uint8_t>(PISTES_ALERTES_MAX - 1);
+        for (std::uint8_t k = 0; k < PISTES_ALERTES_MAX; ++k) {
+            bool libre = true;
+            for (std::size_t j = 0; j < occ_n[k]; ++j) {
+                if (dc < occ_f[k][j] && fc > occ_d[k][j]) {
+                    libre = false;
+                    break;
+                }
+            }
+            if (libre) {
+                choisie = k;
+                break;
+            }
+        }
+        out.visible[i] = true;
+        out.piste[i] = choisie;
+        if (occ_n[choisie] < ALERTES_MAX) {
+            occ_d[choisie][occ_n[choisie]] = dc;
+            occ_f[choisie][occ_n[choisie]] = fc;
+            ++occ_n[choisie];
+        }
+        if (choisie + 1 > out.nb_pistes) {
+            out.nb_pistes = static_cast<std::uint8_t>(choisie + 1);
+        }
+    }
+    return out;
+}
+
+// Collecte les indices des alertes de `f` (>= Jaune) recouvrant [t0, t1), dédoublonnées par phénomène (la plus grave est
+// conservée ; Inconnu et Autre partagent le même slot de dédoublonnage).
+constexpr std::size_t alertes_actives_sur(const AlertesFrises &f, std::int64_t t0, std::int64_t t1,
+                                          std::uint8_t *indices, std::size_t cap) noexcept {
+    if (indices == nullptr || cap == 0 || t1 <= t0)
+        return 0;
+    std::size_t n = 0;
+    bool vu[NOMBRE_PHENOMENES] = {};
+    for (std::size_t i = 0; i < f.nombre && i < ALERTES_MAX && n < cap; ++i) {
+        const RubanAlerte &r = f.alertes[i];
+        if (r.niveau < Niveau::Jaune)
+            continue;
+        const bool apres_debut = r.debut_s == 0 || r.debut_s < t1;
+        const bool avant_fin = r.fin_s == 0 || r.fin_s > t0;
+        if (!apres_debut || !avant_fin)
+            continue;
+        const Phenomene p = r.phenomene == Phenomene::Inconnu ? Phenomene::Autre : r.phenomene;
+        const std::size_t slot = static_cast<std::size_t>(p);
+        if (slot < NOMBRE_PHENOMENES && vu[slot])
+            continue;
+        if (slot < NOMBRE_PHENOMENES)
+            vu[slot] = true;
+        indices[n++] = static_cast<std::uint8_t>(i);
+    }
+    return n;
+}
+
 } // namespace ecran::vigie

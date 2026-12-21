@@ -371,6 +371,56 @@ int les_rubans_des_frises_incluent_les_alertes_a_venir() {
     return 0;
 }
 
+int les_pistes_et_alertes_actives_gerent_plusieurs_alertes() {
+    AlertesFrises f = {};
+    // 0 alerte.
+    VERIFIER(pistes_alertes(f, 0, 1000).nb_pistes == 0);
+    std::uint8_t act[ALERTES_MAX] = {};
+    VERIFIER(alertes_actives_sur(f, 0, 1000, act, ALERTES_MAX) == 0);
+
+    // 1 alerte.
+    f.nombre = 1;
+    f.alertes[0] = {Niveau::Jaune, Phenomene::Vent, 100, 300};
+    auto p = pistes_alertes(f, 0, 1000);
+    VERIFIER(p.nb_pistes == 1 && p.visible[0] && p.piste[0] == 0);
+
+    // 2 alertes séquentielles : partagent la piste 0.
+    f.nombre = 2;
+    f.alertes[1] = {Niveau::Jaune, Phenomene::Pluie, 300, 500};
+    p = pistes_alertes(f, 0, 1000);
+    VERIFIER(p.nb_pistes == 1 && p.piste[0] == 0 && p.piste[1] == 0);
+
+    // 2 puis 3 chevauchantes, puis 4e chevauchante (reste à 3 pistes, piste 2) + 1 future libre (réutilise piste 0).
+    f = {};
+    f.nombre = 5;
+    f.alertes[0] = {Niveau::Rouge, Phenomene::Pluie, 100, 400};
+    f.alertes[1] = {Niveau::Orange, Phenomene::Vent, 150, 450};
+    f.alertes[2] = {Niveau::Orange, Phenomene::Orage, 200, 500};
+    f.alertes[3] = {Niveau::Jaune, Phenomene::Cotier, 250, 350};
+    f.alertes[4] = {Niveau::Jaune, Phenomene::Brouillard, 600, 800};
+    p = pistes_alertes(f, 0, 1000);
+    VERIFIER(p.nb_pistes == 3);
+    VERIFIER(p.visible[0] && p.piste[0] == 0);
+    VERIFIER(p.visible[1] && p.piste[1] == 1);
+    VERIFIER(p.visible[2] && p.piste[2] == 2);
+    VERIFIER(p.visible[3] && p.piste[3] == 2);
+    VERIFIER(p.visible[4] && p.piste[4] == 0);
+
+    // alertes_actives_sur : plusieurs phénomènes par ordre de gravité, dédoublonnage par phénomène, hors fenêtre exclu.
+    f = {};
+    f.nombre = 5;
+    f.alertes[0] = {Niveau::Rouge, Phenomene::Pluie, 100, 400};
+    f.alertes[1] = {Niveau::Orange, Phenomene::Vent, 100, 400};
+    f.alertes[2] = {Niveau::Jaune, Phenomene::Pluie, 100, 400}; // doublon de phénomène (moins grave)
+    f.alertes[3] = {Niveau::Jaune, Phenomene::Inconnu, 100, 400};
+    f.alertes[4] = {Niveau::Jaune, Phenomene::Autre, 100, 400}; // doublon d'Inconnu/Autre
+    const std::size_t n = alertes_actives_sur(f, 200, 300, act, ALERTES_MAX);
+    VERIFIER(n == 3 && act[0] == 0 && act[1] == 1 && act[2] == 3);
+    VERIFIER(alertes_actives_sur(f, 400, 500, act, ALERTES_MAX) == 0);
+    VERIFIER(alertes_actives_sur(f, 0, 100, act, ALERTES_MAX) == 0);
+    return 0;
+}
+
 } // namespace
 
 #define LISTE(X)                                                                                                       \
@@ -390,7 +440,8 @@ int les_rubans_des_frises_incluent_les_alertes_a_venir() {
     X(la_fenetre_de_l_alerte_vient_de_son_debut_et_de_sa_fin_ou_de_leurs_reperes)                                      \
     X(l_empreinte_de_la_pastille_suit_la_fenetre_meme_quand_la_page_ne_la_voit_pas)                                    \
     X(la_pastille_ne_depasse_jamais_son_tampon)                                                                        \
-    X(les_rubans_des_frises_incluent_les_alertes_a_venir)
+    X(les_rubans_des_frises_incluent_les_alertes_a_venir)                                                              \
+    X(les_pistes_et_alertes_actives_gerent_plusieurs_alertes)
 
 int main() {
     static const Cas cas[] = {LISTE(CAS)};

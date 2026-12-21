@@ -198,17 +198,26 @@ void refonte_alertes(const banc::Contexte &c) {
     e.previsions = &s_previsions;
     e.bandeau = donnees_b::alerte(c.instant_utc_s);
     e.bandeau.niveau = ecran::vigie::Niveau::Orange;
-    e.bandeau.autres = 1;
-    // Vigilance Orange Vent en cours (-1 h à +4 h), Rouge Pluie (+3 h à +36 h) et Jaune Vagues-submersion (+48 h à +72 h).
+    e.bandeau.autres = 4;
+    // Multi-alertes en cours et futures (triées par gravité décroissante) :
+    // - Rouge Pluie : +3 h à +36 h (future sur heures, chevauche Orange Vent sur heures et Jeu 10)
+    // - Orange Vent : -1 h à +18 h (en cours sur Maintenant + heures, déborde sur Jeu 10)
+    // - Orange NeigeVerglas : +52 h à +80 h (future sur Ven 11–Sam 12, chevauche Jaune Cotier)
+    // - Jaune Orage : -1 h à +3 h (en cours sur Maintenant + début heures, chevauche Orange Vent)
+    // - Jaune Cotier : +48 h à +72 h (future sur Ven 11–Sam 12, chevauche Orange NeigeVerglas)
     ecran::vigie::AlertesFrises f = {};
-    f.nombre = 3;
+    f.nombre = 5;
     f.alertes[0] = {ecran::vigie::Niveau::Rouge, ecran::vigie::Phenomene::Pluie, c.instant_utc_s + 3 * 3600,
                     c.instant_utc_s + 36 * 3600};
     f.alertes[1] = {ecran::vigie::Niveau::Orange, ecran::vigie::Phenomene::Vent, c.instant_utc_s - 3600,
-                    c.instant_utc_s + 4 * 3600};
-    f.alertes[2] = {ecran::vigie::Niveau::Jaune, ecran::vigie::Phenomene::Cotier, c.instant_utc_s + 48 * 3600,
+                    c.instant_utc_s + 18 * 3600};
+    f.alertes[2] = {ecran::vigie::Niveau::Orange, ecran::vigie::Phenomene::NeigeVerglas, c.instant_utc_s + 52 * 3600,
+                    c.instant_utc_s + 80 * 3600};
+    f.alertes[3] = {ecran::vigie::Niveau::Jaune, ecran::vigie::Phenomene::Orage, c.instant_utc_s - 3600,
+                    c.instant_utc_s + 3 * 3600};
+    f.alertes[4] = {ecran::vigie::Niveau::Jaune, ecran::vigie::Phenomene::Cotier, c.instant_utc_s + 48 * 3600,
                     c.instant_utc_s + 72 * 3600};
-    f.empreinte = 0xA1E7E6u;
+    f.empreinte = 0xA1E7E7u;
     e.alertes_frises = f;
     afficher(c, e);
 }

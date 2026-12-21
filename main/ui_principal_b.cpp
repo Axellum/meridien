@@ -602,13 +602,13 @@ bool alerte_sous_b(int x, int y) {
     }
     const std::int64_t m = g.e.maintenant_s;
     const auto &col = g.b.colonne;
-    if (col.w > 0 && x >= col.x && x < col.x + col.w && y >= col.y && y < col.y + ub(46)) {
+    if (col.w > 0 && x >= col.x && x < col.x + col.w && y >= col.y && y < col.y + ub(60)) {
         if (vigie::niveau_max_sur(e->alertes, m, m + fr::HEURE_S) >= vigie::Niveau::Jaune) {
             return true;
         }
     }
     const auto &fr_r = g.b.frise;
-    if (fr_r.w > 0 && x >= fr_r.x && x < fr_r.x + fr_r.w && y >= fr_r.y + ub(20) && y < fr_r.y + ub(58)) {
+    if (fr_r.w > 0 && x >= fr_r.x && x < fr_r.x + fr_r.w && y >= fr_r.y + ub(20) && y < fr_r.y + ub(78)) {
         const gl::Bande b{fr_r.w, std::max(1, std::min(e->nh, g.b.n_heures)), e->nh};
         const int c = gl::colonne_sous(b, g.decalage_frise[0], x - fr_r.x);
         if (c >= 0 && c < e->nh) {
@@ -619,7 +619,7 @@ bool alerte_sous_b(int x, int y) {
         }
     }
     const auto &jr = g.b.jours;
-    if (jr.w > 0 && x >= jr.x && x < jr.x + jr.w && y >= jr.y + ub(22) && y < jr.y + ub(58)) {
+    if (jr.w > 0 && x >= jr.x && x < jr.x + jr.w && y >= jr.y + ub(22) && y < jr.y + ub(78)) {
         const gl::Bande b{jr.w, std::max(1, std::min(e->nj, g.b.n_jours)), e->nj};
         const int c = gl::colonne_sous(b, g.decalage_frise[1], x - jr.x);
         if (c >= 0 && c < e->nj) {
@@ -1453,13 +1453,24 @@ void preparer_formes(EtatB &e) {
             fu::verre_des_cases(fs, bord, 1, y, h, static_cast<float>(marge_case()),
                                 static_cast<float>(rayon_case(CIEL_MAINTENANT)), p.verre_frise);
         }
-        // Ruban (8 unités) et cadre (2,5 unités) de vigilance officielle si active sur l'heure en cours, sinon cadre d'accent.
-        const vigie::Niveau niv_now =
-            e.alertes.nombre > 0 ? vigie::niveau_max_sur(e.alertes, g.e.maintenant_s, g.e.maintenant_s + fr::HEURE_S)
-                                 : vigie::Niveau::Inconnu;
-        if (niv_now >= vigie::Niveau::Jaune) {
-            const std::uint32_t col_al = visuel::couleur_officielle(t, static_cast<int>(niv_now));
-            fu::rect(fs, x + 2 * kf, y + 1 * kf, w - 4 * kf, 8 * kf, 4 * kf, col_al, 255);
+        // Rubans empilés (jusqu'à 3 pistes) et cadre de vigilance officielle si active sur l'heure en cours, sinon cadre d'accent.
+        std::uint8_t actives[vigie::ALERTES_MAX] = {};
+        const std::size_t nb_act = e.alertes.nombre > 0 ? vigie::alertes_actives_sur(e.alertes, g.e.maintenant_s,
+                                                                                     g.e.maintenant_s + fr::HEURE_S,
+                                                                                     actives, vigie::ALERTES_MAX)
+                                                        : 0;
+        if (nb_act > 0) {
+            const std::size_t nb_rub = std::min<std::size_t>(nb_act, vigie::PISTES_ALERTES_MAX);
+            const float h_rub = nb_rub <= 1 ? 8.0F : (nb_rub == 2 ? 5.5F : 4.5F);
+            const float gap_rub = nb_rub <= 1 ? 0.0F : (nb_rub == 2 ? 2.0F : 1.5F);
+            for (std::size_t r = 0; r < nb_rub; ++r) {
+                const std::uint32_t col_rub =
+                    visuel::couleur_officielle(t, static_cast<int>(e.alertes.alertes[actives[r]].niveau));
+                fu::rect(fs, x + 2 * kf, y + (1.0F + static_cast<float>(r) * (h_rub + gap_rub)) * kf, w - 4 * kf,
+                         h_rub * kf, h_rub * 0.5F * kf, col_rub, 255);
+            }
+            const std::uint32_t col_al =
+                visuel::couleur_officielle(t, static_cast<int>(e.alertes.alertes[actives[0]].niveau));
             fu::cadre(fs, x, y, w, h, static_cast<float>(rayon_case(CIEL_MAINTENANT)), std::max(1.5F, 2.5F * kf),
                       col_al, 242);
         } else {
@@ -2584,11 +2595,13 @@ void dessiner_pluie(const Ctx &c) {
         fu::signes_du_ciel_heures(c.pc, xc, xc + w, c.y, axe_m, rc_m, g.b.k_pm);
     }
 
-    // Vigilance officielle active sur l'heure en cours : le ruban de 8 unités est déjà dans les formes.
-    const vigie::Niveau niv_now =
-        e->alertes.nombre > 0 ? vigie::niveau_max_sur(e->alertes, g.e.maintenant_s, g.e.maintenant_s + fr::HEURE_S)
-                              : vigie::Niveau::Inconnu;
-    const bool alerte_active = niv_now >= vigie::Niveau::Jaune;
+    // Vigilances officielles actives sur l'heure en cours : rubans empilés déjà dans les formes.
+    std::uint8_t actives[vigie::ALERTES_MAX] = {};
+    const std::size_t nb_act =
+        e->alertes.nombre > 0 ? vigie::alertes_actives_sur(e->alertes, g.e.maintenant_s, g.e.maintenant_s + fr::HEURE_S,
+                                                           actives, vigie::ALERTES_MAX)
+                              : 0;
+    const float bas_rub = nb_act == 0 ? 0.0F : (nb_act >= 3 ? 17.5F : (nb_act == 2 ? 14.0F : 9.0F));
 
     // 0b) Grisé prononcé sur le passé (y compris les signes passés) + barre verticale qui avance avec la minute.
     if (e->axe_m[0] > 0 && e->axe_m[1] > e->axe_m[0] && g.e.maintenant_s >= e->axe_m[0]) {
@@ -2598,7 +2611,7 @@ void dessiner_pluie(const Ctx &c) {
         if (x_now > xc) {
             dz::rect(c.pc, xc, c.y, x_now - xc, hor_y - c.y, 0, ciel_frises::kPalette.passe, 110);
         }
-        const int y_bar = c.y + ub(alerte_active ? 9 : 2);
+        const int y_bar = c.y + ub(nb_act > 0 ? bas_rub + 0.5F : 2.0F);
         const int ep_bar = std::max(2, ub(2.5F));
         dz::rect(c.pc, x_now - ep_bar / 2, y_bar, ep_bar, hor_y - y_bar, 0, 0xFFFFFF, 235);
         dz::disque(c.pc, x_now, hor_y, std::max(3, ub(4.5F)), palette().accent);
@@ -2666,33 +2679,25 @@ void dessiner_pluie(const Ctx &c) {
         std::snprintf(l_date, sizeof l_date, "%d %.*s", hl.jour, static_cast<int>(mois.size()), mois.data());
     }
 
-    const vigie::RubanAlerte *al_now = nullptr;
-    if (alerte_active) {
-        const std::int64_t deb_now = g.e.maintenant_s;
-        const std::int64_t fin_now = deb_now + fr::HEURE_S;
-        for (std::size_t i = 0; i < e->alertes.nombre && i < vigie::ALERTES_MAX; ++i) {
-            const vigie::RubanAlerte &al = e->alertes.alertes[i];
-            if (al.niveau < vigie::Niveau::Jaune) {
-                continue;
-            }
-            if ((al.debut_s == 0 || al.debut_s < fin_now) && (al.fin_s == 0 || al.fin_s > deb_now)) {
-                al_now = &al;
-                break;
-            }
-        }
-    }
-
-    const auto dessiner_badge_now = [&](int by) {
-        if (al_now == nullptr) {
+    const auto dessiner_badges_now = [&](int by) {
+        if (nb_act == 0) {
             return;
         }
         const int bw = std::max(32, ub(34));
         const int bh = std::max(30, ub(32));
         const int ray = ub(8);
         const int bordure = std::max(1, ub(1.5F));
-        const int bx = xc + w - ub(8) - bw;
-        const std::uint32_t fond = visuel::couleur_officielle(t, static_cast<int>(al_now->niveau));
-        fu::badge_alerte_frise(c.pc, bx, by, bw, bh, ray, bordure, fond, palette().pilule_texte, al_now->phenomene);
+        const int gap = std::max(4, ub(5));
+        const int max_badges = std::max(1, (w - ub(16) + gap) / (bw + gap));
+        const int nb_aff = std::min<int>(static_cast<int>(nb_act), max_badges);
+        const int total_w = nb_aff * bw + (nb_aff - 1) * gap;
+        const int x0 = xc + w - ub(8) - total_w;
+        for (int i = 0; i < nb_aff; ++i) {
+            const vigie::RubanAlerte &al = e->alertes.alertes[actives[i]];
+            const std::uint32_t fond = visuel::couleur_officielle(t, static_cast<int>(al.niveau));
+            fu::badge_alerte_frise(c.pc, x0 + i * (bw + gap), by, bw, bh, ray, bordure, fond, palette().pilule_texte,
+                                   al.phenomene);
+        }
     };
 
     // Température actuelle formatée au dixième (ex. 10,4° / -1,5°), sans arrondi.
@@ -2702,8 +2707,8 @@ void dessiner_pluie(const Ctx &c) {
         std::snprintf(buf, cap, "%s%d%c%d\xC2\xB0", dix < 0 ? "-" : "", a / 10, sep, a % 10);
     };
 
-    // Gros badge icône d'alerte officielle active tout en haut à droite, au-dessus des nuages (paysage et portrait).
-    dessiner_badge_now(c.y + ub(portrait ? 9 : 10));
+    // Rangée de badges icônes d'alertes officielles actives en haut à droite, juste sous les rubans (paysage et portrait).
+    dessiner_badges_now(c.y + ub(portrait ? bas_rub + 2.0F : bas_rub + 2.5F));
 
     if (!portrait) {
         // Paysage : date lisible à droite de l'heure, sous les nuages et les signes.
