@@ -1,8 +1,9 @@
 // Tests du noyau pur « Vigie, côté requête » : adresse de base (vigie_requete.hpp), cadence des requêtes (vigie_planning.hpp) et en-tête
 // gzip des réponses (gzip.hpp, celui du client commun main/http_commun.cpp, CRC-32 compris).
 //
-// Les adresses attendues viennent de capturer_vigie.py, qui a reçu les réponses de Vigie avec ELLES (donnees/attendu_vigie_urls.inc, relues
-// par controle_python_vigie.py : l'adresse construite par le script Python est celle que l'index des captures a enregistrée). Les flux gzip
+// Les adresses attendues viennent de capturer_vigie.py, et Vigie a répondu 200 à chacune (donnees/attendu_vigie_urls.inc, relues par
+// controle_python_vigie.py : l'adresse construite par le script Python est celle que l'index des captures a enregistrée ; depuis
+// ADR-0047, le nœud de 0,05 °, demandé le 21/12/2026 par `capturer_vigie.py --noeuds`, les réponses gardées étant d'avant). Les flux gzip
 // sont les octets REÇUS sur le fil (donnees/vigie_<lieu>.gz.inc) ; la longueur de leur en-tête et leur taille décompressée sont lues par
 // Python avec zlib, flux DEFLATE vérifié (donnees/attendu_vigie_<lieu>.gz.inc), et le texte décompressé est donnees/vigie_<lieu>.inc
 // (son CRC-32 doit être celui du pied). Les cas limites sont écrits à la main.
@@ -208,7 +209,7 @@ constexpr bool requete_refusee(sv adresse, std::int32_t lat, std::int32_t lon, s
     return construire_requete(adresse, lat, lon, langue, b, sizeof b) == 0;
 }
 
-constexpr int les_adresses_sont_celles_des_captures_reelles() {
+constexpr int les_adresses_sont_celles_que_vigie_a_acceptees() {
     for (const Lieu &l : LIEUX) {
         char b[TAILLE_REQUETE_MAX] = {};
         const std::size_t n = construire_requete(ADRESSE_PUBLIQUE, l.lat_e5, l.lon_e5, "fr", b, sizeof b);
@@ -219,34 +220,33 @@ constexpr int les_adresses_sont_celles_des_captures_reelles() {
     return 0;
 }
 
-constexpr int coordonnees_arrondies_au_millieme_la_moitie_loin_de_zero() {
+constexpr int coordonnees_au_noeud_de_vigie_la_moitie_loin_de_zero() {
+    // le nœud de 0,05 ° de la météo de Vigie (ADR-0047), sans `cell` : cette route ne le connaît pas
     const sv base = "https://v.fr";
     VERIFIER(requete_egale(base, 4574906, 484789, "fr",
-                           "https://v.fr/v1/vigilances?lat=45.749&lon=4.848&lang=fr,en")); // Lyon
+                           "https://v.fr/v1/vigilances?lat=45.75&lon=4.85&lang=fr,en")); // Lyon
     VERIFIER(requete_egale(base, -3386785, 15120732, "fr",
-                           "https://v.fr/v1/vigilances?lat=-33.868&lon=151.207&lang=fr,en")); // Sydney
+                           "https://v.fr/v1/vigilances?lat=-33.85&lon=151.20&lang=fr,en")); // Sydney
+    VERIFIER(requete_egale(base, 2500, 2499, "fr",
+                           "https://v.fr/v1/vigilances?lat=0.05&lon=0.00&lang=fr,en")); // la moitié monte
+    VERIFIER(requete_egale(base, -2500, -7500, "fr", "https://v.fr/v1/vigilances?lat=-0.05&lon=-0.10&lang=fr,en"));
+    VERIFIER(requete_egale(base, 7499, 12500, "fr", "https://v.fr/v1/vigilances?lat=0.05&lon=0.15&lang=fr,en"));
+    VERIFIER(requete_egale(base, 0, 0, "fr", "https://v.fr/v1/vigilances?lat=0.00&lon=0.00&lang=fr,en"));
+    VERIFIER(requete_egale(base, -2499, 2499, "fr",
+                           "https://v.fr/v1/vigilances?lat=0.00&lon=0.00&lang=fr,en")); // pas de « -0.00 »
     VERIFIER(
-        requete_egale(base, 12345, 12350, "fr",
-                      "https://v.fr/v1/vigilances?lat=0.123&lon=0.124&lang=fr,en")); // 123,45 -> 123 ; 123,5 -> 124
-    VERIFIER(requete_egale(base, -12345, -12350, "fr", "https://v.fr/v1/vigilances?lat=-0.123&lon=-0.124&lang=fr,en"));
-    VERIFIER(requete_egale(base, 12349, 12350, "fr", "https://v.fr/v1/vigilances?lat=0.123&lon=0.124&lang=fr,en"));
-    VERIFIER(requete_egale(base, 0, 0, "fr", "https://v.fr/v1/vigilances?lat=0.000&lon=0.000&lang=fr,en"));
-    VERIFIER(requete_egale(base, -40, 40, "fr",
-                           "https://v.fr/v1/vigilances?lat=0.000&lon=0.000&lang=fr,en")); // pas de « -0.000 »
-    VERIFIER(requete_egale(base, -49, -50, "fr", "https://v.fr/v1/vigilances?lat=0.000&lon=-0.001&lang=fr,en"));
+        requete_egale(base, 9000000, 18000000, "fr", "https://v.fr/v1/vigilances?lat=90.00&lon=180.00&lang=fr,en"));
     VERIFIER(
-        requete_egale(base, 9000000, 18000000, "fr", "https://v.fr/v1/vigilances?lat=90.000&lon=180.000&lang=fr,en"));
-    VERIFIER(requete_egale(base, -9000000, -18000000, "fr",
-                           "https://v.fr/v1/vigilances?lat=-90.000&lon=-180.000&lang=fr,en"));
+        requete_egale(base, -9000000, -18000000, "fr", "https://v.fr/v1/vigilances?lat=-90.00&lon=-180.00&lang=fr,en"));
     return 0;
 }
 
 constexpr int la_langue_de_l_ecran_puis_l_anglais() {
     const sv base = "https://v.fr";
-    VERIFIER(requete_egale(base, 100000, 200000, "de", "https://v.fr/v1/vigilances?lat=1.000&lon=2.000&lang=de,en"));
-    VERIFIER(requete_egale(base, 100000, 200000, "tr", "https://v.fr/v1/vigilances?lat=1.000&lon=2.000&lang=tr,en"));
+    VERIFIER(requete_egale(base, 100000, 200000, "de", "https://v.fr/v1/vigilances?lat=1.00&lon=2.00&lang=de,en"));
+    VERIFIER(requete_egale(base, 100000, 200000, "tr", "https://v.fr/v1/vigilances?lat=1.00&lon=2.00&lang=tr,en"));
     VERIFIER(requete_egale(base, 100000, 200000, "en",
-                           "https://v.fr/v1/vigilances?lat=1.000&lon=2.000&lang=en")); // pas « en,en »
+                           "https://v.fr/v1/vigilances?lat=1.00&lon=2.00&lang=en")); // pas « en,en »
     return 0;
 }
 
@@ -268,7 +268,7 @@ constexpr int coordonnees_ou_langue_invalides_sont_refusees() {
 
 constexpr int le_tampon_juste_suffit_et_un_octet_de_moins_refuse() {
     char b[TAILLE_REQUETE_MAX] = {};
-    const sv attendue = "https://v.fr/v1/vigilances?lat=1.000&lon=2.000&lang=fr,en";
+    const sv attendue = "https://v.fr/v1/vigilances?lat=1.00&lon=2.00&lang=fr,en";
     VERIFIER(construire_requete("https://v.fr", 100000, 200000, "fr", b, attendue.size() + 1) == attendue.size());
     VERIFIER(construire_requete("https://v.fr", 100000, 200000, "fr", b, attendue.size()) == 0);
     VERIFIER(construire_requete("https://v.fr", 100000, 200000, "fr", nullptr, sizeof b) == 0);
@@ -284,7 +284,7 @@ constexpr int la_plus_longue_requete_tient_dans_le_tampon_prevu() {
     const std::size_t n = construire_requete(sv(base, ADRESSE_MAX), -9000000, -18000000, "fr", b, sizeof b);
     VERIFIER(n > 0);
     VERIFIER(n + 1 ==
-             TAILLE_REQUETE_MAX); // « -90.000 » et « -180.000 » sont les plus longs : le tampon est exactement plein
+             TAILLE_REQUETE_MAX); // « -90.00 » et « -180.00 » sont les plus longs : le tampon est exactement plein
     VERIFIER(construire_requete(sv(base, ADRESSE_MAX + 1), 0, 0, "fr", b, sizeof b) == 0);
     VERIFIER(
         TAILLE_REQUETE_MAX <=
@@ -615,8 +615,8 @@ constexpr int une_reponse_reelle_alteree_d_un_octet_est_refusee() {
     X(adresses_valables_nettoyees)                                                                                     \
     X(adresses_refusees)                                                                                               \
     X(la_longueur_de_l_adresse_est_bornee)                                                                             \
-    X(les_adresses_sont_celles_des_captures_reelles)                                                                   \
-    X(coordonnees_arrondies_au_millieme_la_moitie_loin_de_zero)                                                        \
+    X(les_adresses_sont_celles_que_vigie_a_acceptees)                                                                  \
+    X(coordonnees_au_noeud_de_vigie_la_moitie_loin_de_zero)                                                            \
     X(la_langue_de_l_ecran_puis_l_anglais)                                                                             \
     X(coordonnees_ou_langue_invalides_sont_refusees)                                                                   \
     X(le_tampon_juste_suffit_et_un_octet_de_moins_refuse)                                                              \

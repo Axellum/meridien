@@ -83,7 +83,8 @@ How to read this file. **Read** = the licence file or the source headers of the 
   project's reading of the licences, **not legal advice**.
 - **MET Norway, rules of use that bind the device** (terms of service and Locationforecast documentation): an identifying
   `User-Agent` (a request without one, or with a generic library name, is answered 403), fewer than 20 requests per second, never
-  repeat a request before the `Expires` time, coordinates truncated to at most 4 decimals, no schedule on the hour. Ours names the
+  repeat a request before the `Expires` time, coordinates truncated to at most 4 decimals (the device sends 2, rounded:
+  [ADR-0047](docs/decisions/0047-la-position-envoyee-est-le-noeud.md)), no schedule on the hour. Ours names the
   application and the repository `github.com/Axellum/meridien`; **that repository has been public since 08/11/2026, so the contact is reachable
   (what MET Norway does with it was not tried)** ([docs/publication.md](docs/publication.md)). Anyone who redistributes a binary must put their own contact there.
 - **MET Norway, what the word-for-word reading of 2026-11-08 added** (terms of service, Locationforecast documentation): (a) identical
@@ -234,7 +235,8 @@ nommée à chaque ligne). **Non vérifié** = non lu : ne pas s'y fier. Les vers
   chaque licence. Que cela suffise est la lecture des licences faite par le projet, **pas un avis juridique**.
 - **MET Norway, règles d'usage qui lient l'appareil** (conditions d'utilisation et documentation de Locationforecast) : un
   `User-Agent` qui identifie (une requête sans lui, ou avec un nom de bibliothèque générique, reçoit 403), moins de 20 requêtes par
-  seconde, ne jamais répéter une requête avant l'heure d'`Expires`, coordonnées tronquées à 4 décimales au plus, aucune
+  seconde, ne jamais répéter une requête avant l'heure d'`Expires`, coordonnées tronquées à 4 décimales au plus (l'appareil en
+  envoie 2, arrondies : [ADR-0047](docs/decisions/0047-la-position-envoyee-est-le-noeud.md)), aucune
   planification à l'heure pile. Le nôtre nomme l'application et le dépôt `github.com/Axellum/meridien` ; **ce dépôt est public
   depuis le 08/11/2026, donc le contact est joignable (ce que MET Norway en fait n'a pas été essayé)** ([docs/publication.md](docs/publication.md)). Qui redistribue un binaire y met son propre contact.
 - **MET Norway, ce que la relecture mot pour mot du 08/11/2026 a ajouté** (conditions d'utilisation, documentation de Locationforecast) :

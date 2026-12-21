@@ -8,7 +8,8 @@
 
 Les adresses sont celles de l'appareil : les morceaux d'adresse et le User-Agent sont LUS dans
 components/core/include/ecran/meteo_requete_fournisseurs.hpp (jamais recopiés ici) ; les coordonnées partent en e5 comme dans
-le firmware et sont tronquées à quatre décimales (troncature vers zéro, comme `degres_e4`). En-têtes envoyés : ceux de
+le firmware et sont arrondies à deux décimales (position_envoyee.py, ADR-0047 ; les captures du 07/11/2026 ont été faites avant,
+tronquées à quatre décimales). En-têtes envoyés : ceux de
 main/http_commun.cpp (`Accept` du fournisseur, `Accept-Encoding: gzip`).
 
 Écrit, pour chaque appel : la réponse décompressée, octet pour octet (`metno_<lieu>.json`, `nws_<lieu>_points.json`,
@@ -29,6 +30,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from position_envoyee import centiemes
 
 ICI = Path(__file__).resolve().parent
 RACINE = ICI.parents[1]
@@ -79,14 +82,6 @@ def morceau(source: str, nom: str) -> str:
     return "".join(re.findall(r"\"((?:[^\"\\]|\\.)*)\"", m.group(1)))
 
 
-def degres_e4(v: int) -> str:
-    """e5 -> quatre décimales, la cinquième supprimée (troncature vers zéro), pas de signe devant un zéro."""
-    a = abs(v)
-    entier, frac = a // 100000, (a % 100000) // 10
-    signe = "-" if v < 0 and (entier or frac) else ""
-    return f"{signe}{entier}.{frac:04d}"
-
-
 class Constantes:
     def __init__(self) -> None:
         src = ENTETE.read_text(encoding="utf-8")
@@ -99,10 +94,10 @@ class Constantes:
         self.accept_nws = morceau(src, "NWS_ACCEPT")
 
     def url_metno(self, lat: int, lon: int) -> str:
-        return self.metno_debut + degres_e4(lat) + self.metno_milieu + degres_e4(lon)
+        return self.metno_debut + centiemes(lat) + self.metno_milieu + centiemes(lon)
 
     def url_points(self, lat: int, lon: int) -> str:
-        return self.nws_points + degres_e4(lat) + "," + degres_e4(lon)
+        return self.nws_points + centiemes(lat) + "," + centiemes(lon)
 
     def url_grille(self, bureau: str, x: int, y: int) -> str:
         return f"{self.nws_grille}{bureau}/{x},{y}"

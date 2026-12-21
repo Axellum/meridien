@@ -55,7 +55,7 @@ struct PositionE5 {
     }
 };
 
-// Zone courante et sa position exacte en e5 (centièmes de millième de degré), celle qui part dans la requête.
+// Zone courante et sa position exacte en e5 (centièmes de millième de degré) ; les requêtes en envoient une arrondie (ADR-0047).
 void zone_lire_e5(ZoneMeteo *zone, PositionE5 *position);
 
 // ---- client (meteo_client.cpp), appelé quand la zone enregistrée change de position --------------------------------

@@ -80,7 +80,7 @@ réponses d'Open-Meteo (par exemple le jour polaire, **non observé**). (3) Comp
 
 Sept vraies réponses d'Open-Meteo, captées le 07/11/2026 à 00 h 12 (heure de Paris) avec l'adresse EXACTE du firmware (lue dans
 `meteo_requete.hpp` par `test/host/capturer_meteo_riche.py`, jamais recopiée) : Lyon, Longyearbyen (nuit polaire), Seattle (pluie en
-cours), Singapour, Sydney (heure d'été), Katmandou (UTC+5:45) et Terre-Neuve (UTC-3:30). Chacune fait 4 427 à 4 575 octets.
+cours), Singapour, Sydney (heure d'été), Katmandou (UTC+5:45) et Terre-Neuve (UTC-3:30). Chacune fait 4 427 à 4 575 octets. L'adresse du firmware d'alors portait cinq décimales ; depuis ADR-0047 (21/12/2026) elle en porte deux, et une recapture le prendra.
 
 | Fichier | Contenu | Utilisé par |
 |---|---|---|
@@ -127,7 +127,7 @@ qui n'a jamais été exécutée (compilée seulement, aucune carte).
 Les vraies réponses des deux services **sans clé** que lit directement l'appareil (ADR-0014), captées le 07/11/2026 entre 13 h 56 et
 13 h 57 (heure de Paris, 12 h 56 à 12 h 57 UTC) par `test/host/capturer_fournisseurs_meteo.py`, avec les adresses et le `User-Agent` EXACTS
 du firmware (lus dans `meteo_requete_fournisseurs.hpp`, jamais recopiés) et les en-têtes de `main/http_commun.cpp` (`Accept` du service,
-`Accept-Encoding: gzip`). Les fichiers `.json` sont la réponse **décompressée, octet pour octet**.
+`Accept-Encoding: gzip`). Les fichiers `.json` sont la réponse **décompressée, octet pour octet**. Les adresses d'alors portaient quatre décimales, tronquées ; depuis ADR-0047 (21/12/2026) elles en portent deux, arrondies (le NWS y répond sans redirection : `/points/39.70,-105.00`, HTTP 200, relevé le 21/12/2026).
 
 | Fichier | Contenu | Sur le fil → décompressé |
 |---|---|---|

@@ -25,6 +25,10 @@ seule capture qui a la Lune (`moon.passes`, 16 passages, vigie-api#279), la dire
 `daily[].gust_max`, vigie-api#277) et le code de chaque heure (`code_hourly`) ; les cinq autres restent le cas d'une Vigie plus
 ancienne, sans ces champs.
 
+Ces captures ont été faites à l'adresse du firmware d'alors, au millième de degré. Depuis ADR-0047 (21/12/2026), le firmware et
+`capturer_vigie_point.py` demandent le nœud de 0,05 ° le plus proche avec `cell=0.05` : la prévision est la même (celle de la
+maille de 0,05 °), seuls le radar de l'heure, l'air et les dangers proches sont lus au nœud. Une recapture le prendra.
+
 `vigie_point_captures.json` garde, pour chaque lieu, l'adresse, l'instant du serveur (`server_utc`, que les tests prennent pour
 « maintenant »), le fuseau IANA donné au lecteur, les tailles, la durée et les en-têtes utiles (`Cache-Control: public, max-age=450,
 s-maxage=900`). Les `.inc` sont les mêmes octets en littéral brut C++ pour `#include` dans un test ; `attendu_vigie_point_*.inc` et

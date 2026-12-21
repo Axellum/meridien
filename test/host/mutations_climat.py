@@ -13,6 +13,10 @@ R = "climat_requete.hpp"
 P = "climat_planning.hpp"
 
 MUTATIONS_CLIMAT = [
+    # --- requête : la position part au nœud de Vigie (ADR-0047) ---
+    (R, "position_envoyee::ecrire_centiemes(s, position_envoyee::noeud_vigie_e5(longitude_e5));",
+     "position_envoyee::ecrire_centiemes(s, longitude_e5);",
+     REQ, "requete_lorient", "la longitude part à deux décimales, plus fine que le nœud de Vigie"),
     # --- lecture de la réponse ---
     (N, "if (!racine.champ(\"month\").en_entier(mois) || mois < 1 || mois > 12)", "if (!racine.champ(\"month\").en_entier(mois) || mois < 0 || mois > 12)",
      NOR, "illisible_incoherent", "le mois 0 est accepté : une réponse sans mois vaut « jamais le bon mois » sans le dire"),

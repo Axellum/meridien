@@ -1,6 +1,7 @@
 // Tests du noyau pur : la météo de Vigie, `GET /v1/point?…&compact=false` (vigie_point.hpp, vigie_point_requete.hpp, ADR-0031).
 //
-// Cinq RÉPONSES RÉELLES, capturées le 09/12/2026 à 16:40 UTC avec l'adresse exacte du firmware (test/host/capturer_vigie_point.py),
+// Cinq RÉPONSES RÉELLES, capturées le 09/12/2026 à 16:40 UTC avec l'adresse du firmware d'alors, au millième de degré (le firmware
+// envoie le nœud de 0,05 ° depuis ADR-0047 ; test/host/capturer_vigie_point.py),
 // chaque heure datée par son début (ADR 0080 de vigie_api) : Lorient et Strasbourg (Météo-France AROME et ARPEGE, pluie proche du
 // radar PIAF), Oslo et Adélaïde (Open-Meteo, pluie proche du modèle ; Adélaïde a un décalage d'une demi-heure), Fort-de-France
 // (AROME Outre-mer : 39 heures dont la dernière sans valeurs de l'heure, nuages par étage, UV, lumière et `is_day` inconnus,
@@ -1307,11 +1308,11 @@ constexpr int un_nom_relaye_trop_long_est_coupe_sur_un_caractere() {
 constexpr int requete_lorient() {
     char s[vp::TAILLE_REQUETE_MAX] = {};
     const std::size_t n = vp::construire_requete("https://vigie.auxfilsdesidees.fr", 4774800, -336600, s, sizeof s);
-    constexpr sv ATTENDU = "https://vigie.auxfilsdesidees.fr/v1/point?lat=47.748&lon=-3.366&compact=false";
+    constexpr sv ATTENDU = "https://vigie.auxfilsdesidees.fr/v1/point?lat=47.75&lon=-3.35&cell=0.05&compact=false";
     VERIFIER(n == ATTENDU.size() && egal(s, ATTENDU));
-    // la position part au millième de degré, jamais plus fine (vie privée)
+    // la position part au nœud de 0,05 ° de la prévision, avec `cell` (ADR-0047)
     VERIFIER(vp::construire_requete("https://v.fr", -3492850, 13860070, s, sizeof s) > 0);
-    VERIFIER(egal(s, "https://v.fr/v1/point?lat=-34.929&lon=138.601&compact=false"));
+    VERIFIER(egal(s, "https://v.fr/v1/point?lat=-34.95&lon=138.60&cell=0.05&compact=false"));
     return 0;
 }
 

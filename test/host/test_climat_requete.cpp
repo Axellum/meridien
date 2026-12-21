@@ -24,8 +24,9 @@ constexpr int requete_lorient() {
     char s[TAILLE_REQUETE_MAX] = {};
     const std::size_t n = construire_requete("https://vigie.auxfilsdesidees.fr", 4774800, -336600, s, sizeof s);
     VERIFIER(n > 0);
-    VERIFIER(egal(s, "https://vigie.auxfilsdesidees.fr/v1/climate/normals?lat=47.748&lon=-3.366"));
-    VERIFIER(n == sv("https://vigie.auxfilsdesidees.fr/v1/climate/normals?lat=47.748&lon=-3.366").size());
+    // le nœud de 0,05 ° de la météo (ADR-0047), sans `cell` : cette route ne le connaît pas
+    VERIFIER(egal(s, "https://vigie.auxfilsdesidees.fr/v1/climate/normals?lat=47.75&lon=-3.35"));
+    VERIFIER(n == sv("https://vigie.auxfilsdesidees.fr/v1/climate/normals?lat=47.75&lon=-3.35").size());
     return 0;
 }
 

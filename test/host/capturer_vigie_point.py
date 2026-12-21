@@ -6,8 +6,9 @@
     python test/host/capturer_vigie_point.py --a-cote CHEMIN          # écrit ailleurs (pour comparer sans toucher aux fixtures)
 
 L'adresse est celle de l'appareil : l'adresse publique est LUE dans components/core/include/ecran/vigie_requete.hpp
-(ADRESSE_PUBLIQUE) et les morceaux du chemin dans vigie_point_requete.hpp (REQUETE_DEBUT, REQUETE_MILIEU, REQUETE_FIN), jamais
-recopiés ici. Les coordonnées sont arrondies comme le fait le firmware (e5 -> millièmes, la moitié loin de zéro). Comme le firmware,
+(ADRESSE_PUBLIQUE) et les morceaux du chemin dans vigie_point_requete.hpp (REQUETE_DEBUT, REQUETE_MILIEU, REQUETE_CELLULE,
+REQUETE_FIN), jamais recopiés ici. Les coordonnées partent au nœud de 0,05 ° le plus proche avec `cell=0.05`, comme le fait le
+firmware (position_envoyee.py, ADR-0047) ; les captures de LISEZMOI_vigie_point.md ont été faites avant, à trois décimales. Comme le firmware,
 le script demande « Accept-Encoding: gzip ».
 
 Pour chaque lieu : `vigie_point_<nom>.json` = le corps tel que l'API l'a rendu (décompressé, octet pour octet) et une ligne dans
@@ -26,6 +27,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from position_envoyee import cellule_vigie, noeud_vigie
 
 ICI = Path(__file__).resolve().parent
 RACINE = ICI.parents[1]
@@ -58,21 +61,12 @@ def morceaux(source: str, nom: str, fichier: Path) -> str:
     return "".join(re.findall(r"\"((?:[^\"\\]|\\.)*)\"", m.group(1)))
 
 
-def e5_vers_e3(v: int) -> int:
-    r = (abs(v) + 50) // 100
-    return -r if v < 0 else r
-
-
-def degres_e3(v: int) -> str:
-    return f"{'-' if v < 0 else ''}{abs(v) // 1000}.{abs(v) % 1000:03d}"
-
-
 def adresse(lat_e5: int, lon_e5: int) -> str:
     vigie = VIGIE_HPP.read_text(encoding="utf-8")
     point = POINT_HPP.read_text(encoding="utf-8")
     return (morceaux(vigie, "ADRESSE_PUBLIQUE", VIGIE_HPP) + morceaux(point, "REQUETE_DEBUT", POINT_HPP)
-            + degres_e3(e5_vers_e3(lat_e5)) + morceaux(point, "REQUETE_MILIEU", POINT_HPP)
-            + degres_e3(e5_vers_e3(lon_e5)) + morceaux(point, "REQUETE_FIN", POINT_HPP))
+            + noeud_vigie(lat_e5) + morceaux(point, "REQUETE_MILIEU", POINT_HPP) + noeud_vigie(lon_e5)
+            + morceaux(point, "REQUETE_CELLULE", POINT_HPP) + cellule_vigie() + morceaux(point, "REQUETE_FIN", POINT_HPP))
 
 
 def resume(donnees: dict) -> dict:

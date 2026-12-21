@@ -169,4 +169,5 @@ Prouvé sur le PC (détail et nombres exacts : [ADR-0014](../decisions/0014-met-
 | NWS : la page de l'API dit « données ouvertes, libres pour tout usage » ; « domaine public » est la formule de la mise en garde, pour les pages web | L'écran et la page disent « données ouvertes » |
 | NWS : en cas d'indisponibilité, ne pas réessayer plus d'une fois par minute | Respecté : après un échec, le service direct est mis en pause pour son plancher complet (`main/meteo_client.cpp`, `g_natif_pas_avant_s`). Un écart « réessais à 15 s » annoncé le 08/11 avait été **écrit à tort** (lecture de commentaire, pas du code) et a été retiré |
 
-Respecté, vérifié au texte : forme du `User-Agent`, coordonnées tronquées à 4 décimales, `Expires` respecté, pas d'appel à l'heure ronde, gzip et redirections, HTTPS seul, aucun logo ni nom Yr, NRK ou NWS, pause de 10 min après un HTTP 429, mention de la source avec « données adaptées ».
+Respecté, vérifié au texte : forme du `User-Agent`, coordonnées tronquées à 4 décimales (arrondies à 2 depuis le 21/12/2026,
+[ADR-0047](../decisions/0047-la-position-envoyee-est-le-noeud.md)), `Expires` respecté, pas d'appel à l'heure ronde, gzip et redirections, HTTPS seul, aucun logo ni nom Yr, NRK ou NWS, pause de 10 min après un HTTP 429, mention de la source avec « données adaptées ».

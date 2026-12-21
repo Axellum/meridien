@@ -1,6 +1,7 @@
 // Noyau pur : adresse (URL) de la requête des alertes officielles à Vigie. C++17 standard, aucun include ESP-IDF, pas de flottant :
-// les coordonnées arrivent en CENTAINES DE MILLIÈMES de degré (« e5 », comme celles de la météo) et partent arrondies à TROIS
-// décimales (≈ 110 m : les zones d'alerte font des kilomètres, et l'instance publique n'a pas à connaître la position au mètre).
+// les coordonnées arrivent en CENTAINES DE MILLIÈMES de degré (« e5 », comme celles de la météo) et partent au NŒUD de 0,05 ° le
+// plus proche, celui de la météo (ADR-0047, position_envoyee.hpp) : les zones d'alerte font des kilomètres, et Vigie n'a pas à
+// connaître la position mieux que sa grille. Cette route ne connaît pas `cell`.
 //
 // Route : GET <adresse>/v1/vigilances?lat=…&lon=…&lang=<langue de l'écran>,en (ADR-0009). `lang` est un paramètre de Vigie
 // (« lang=fr,en garde seulement ces langues », lu dans vigie_api/app/main.py le 07/11/2026) : sans lui un avertissement
@@ -14,6 +15,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+
+#include "ecran/position_envoyee.hpp"
 
 namespace ecran::vigie {
 
@@ -49,36 +52,7 @@ struct Sortie {
         for (const char c : t)
             car(c);
     }
-    // Millièmes de degré -> « -33.868 » (signe, partie entière, point, trois chiffres).
-    constexpr void degres_e3(std::int32_t v) noexcept {
-        std::int64_t a = v;
-        if (a < 0) {
-            car('-');
-            a = -a;
-        }
-        std::int64_t entier = a / 1000;
-        char chiffres[12] = {};
-        int nb = 0;
-        do {
-            chiffres[nb++] = static_cast<char>('0' + entier % 10);
-            entier /= 10;
-        } while (entier > 0);
-        while (nb > 0)
-            car(chiffres[--nb]);
-        car('.');
-        const std::int64_t frac = a % 1000;
-        car(static_cast<char>('0' + frac / 100));
-        car(static_cast<char>('0' + (frac / 10) % 10));
-        car(static_cast<char>('0' + frac % 10));
-    }
 };
-
-// e5 -> e3, arrondi à la valeur la plus proche, la moitié loin de zéro (comme `en_fixe` de json_mini.hpp).
-constexpr std::int32_t e5_vers_e3(std::int32_t v) noexcept {
-    const std::int64_t a = v < 0 ? -static_cast<std::int64_t>(v) : v;
-    const std::int64_t r = (a + 50) / 100;
-    return static_cast<std::int32_t>(v < 0 ? -r : r);
-}
 
 constexpr bool est_minuscule(char c) noexcept { return c >= 'a' && c <= 'z'; }
 constexpr char en_minuscule(char c) noexcept { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c; }
@@ -88,10 +62,11 @@ constexpr bool est_alnum_ascii(char c) noexcept {
 
 } // namespace detail
 
-// Plus grand tampon nécessaire, zéro final compris : adresse de base + chemin + « -90.000 » + « &lon= » + « -180.000 » + « &lang=xx,en ».
-inline constexpr std::size_t TAILLE_REQUETE_MAX = ADRESSE_MAX + detail::REQUETE_DEBUT.size() + 7 +
-                                                  detail::REQUETE_MILIEU.size() + 8 + detail::REQUETE_LANGUE.size() +
-                                                  2 + 1 + detail::LANGUE_DE_SECOURS.size() + 1;
+// Plus grand tampon nécessaire, zéro final compris : adresse de base + chemin + « -90.00 » + « &lon= » + « -180.00 » + « &lang=xx,en ».
+inline constexpr std::size_t TAILLE_REQUETE_MAX =
+    ADRESSE_MAX + detail::REQUETE_DEBUT.size() + position_envoyee::LATITUDE_TEXTE_MAX + detail::REQUETE_MILIEU.size() +
+    position_envoyee::LONGITUDE_TEXTE_MAX + detail::REQUETE_LANGUE.size() + 2 + 1 + detail::LANGUE_DE_SECOURS.size() +
+    1;
 
 // Nettoie l'adresse de base saisie dans les réglages et l'écrit dans `sortie` (zéro final compris). Rend sa longueur (sans le zéro),
 // ou 0 sans rien garantir sur `sortie` si l'adresse est refusée :
@@ -147,9 +122,9 @@ constexpr std::size_t construire_requete(std::string_view adresse, std::int32_t 
     detail::Sortie s{sortie, capacite};
     s.texte(adresse);
     s.texte(detail::REQUETE_DEBUT);
-    s.degres_e3(detail::e5_vers_e3(latitude_e5));
+    position_envoyee::ecrire_centiemes(s, position_envoyee::noeud_vigie_e5(latitude_e5));
     s.texte(detail::REQUETE_MILIEU);
-    s.degres_e3(detail::e5_vers_e3(longitude_e5));
+    position_envoyee::ecrire_centiemes(s, position_envoyee::noeud_vigie_e5(longitude_e5));
     s.texte(detail::REQUETE_LANGUE);
     s.texte(langue);
     if (langue != detail::LANGUE_DE_SECOURS) { // « fr,en » ; pour l'anglais, « en » tout court

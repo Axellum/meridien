@@ -297,8 +297,9 @@ def inc_gz(gz: bytes) -> str:
 
 
 def urls_attendues():
-    """[(nom, latitude e5, longitude e5, adresse demandée à la capture)] pour les lieux de capturer_vigie.py ; échoue si l'adresse que le
-    script construit n'est pas celle qu'il a enregistrée (l'index dit avec quelle adresse chaque réponse a été reçue)."""
+    """[(nom, latitude e5, longitude e5, adresse demandée à Vigie)] pour les lieux de capturer_vigie.py ; échoue si l'adresse que le
+    script construit n'est pas une adresse à laquelle Vigie a répondu 200. L'index le dit : « noeud » (capturer_vigie.py --noeuds,
+    l'adresse d'aujourd'hui, ADR-0047) s'il existe, sinon l'adresse avec laquelle la réponse enregistrée a été reçue."""
     sys.path.insert(0, str(ICI))
     import capturer_vigie  # noqa: PLC0415  (le script appelle le réseau seulement dans main())
 
@@ -306,7 +307,9 @@ def urls_attendues():
     sortie = []
     for nom, lat, lon, _ in capturer_vigie.LIEUX:
         voulue = capturer_vigie.adresse(lat, lon, "fr")
-        assert index[nom]["url"] == voulue, f"{nom}: l'index dit {index[nom]['url']}, le script construit {voulue}"
+        recue = index[nom].get("noeud") or index[nom]
+        assert recue["url"] == voulue, f"{nom}: l'index dit {recue['url']}, le script construit {voulue}"
+        assert recue["http"] == 200, f"{nom}: Vigie a répondu {recue['http']} à {recue['url']}"
         sortie.append((nom, lat, lon, voulue))
     return sortie
 

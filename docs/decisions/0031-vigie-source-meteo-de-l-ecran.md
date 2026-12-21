@@ -12,6 +12,7 @@
 > 7B and the Tab5, never flashed or run on a board.
 
 - **Statut** : **proposée**, écrite le 09/12/2026 à la demande de la session qui coordonne le nouvel accueil (pour Axel).
+- **Amendée** : par l'[ADR-0047](0047-la-position-envoyee-est-le-noeud.md) le 21/12/2026 : la position part au nœud de 0,05 ° le plus proche avec `cell=0.05` (ADR 0092 de vigie-api), et plus au millième de degré ; Open-Meteo, en repli, la reçoit à deux décimales.
 - **Vu sur** : tests du noyau sur le PC (cinq réponses réelles du 09/12/2026, recapturées à 16:40 UTC après le correctif de datation
   de Vigie, contrôle indépendant en Python), compilation pour la 7B
   et le Tab5 ; **jamais flashée ni lancée sur une carte**. Mesures : [docs/mesures/vigie-meteo.md](../mesures/vigie-meteo.md).
@@ -40,7 +41,8 @@ Relevé le 09/12/2026 sur l'instance publique (cinq lieux, deux fois, détail da
 ## Décision
 
 1. **« Automatique » = Vigie d'abord.** Pour la source « Automatique » (le défaut), l'appareil demande
-   `GET <adresse>/v1/point?lat=…&lon=…&compact=false`, position au millième de degré, `User-Agent: Meridien/ESP32-P4 (meteo)`, à
+   `GET <adresse>/v1/point?lat=…&lon=…&compact=false`, position au millième de degré (depuis l'[ADR-0047](0047-la-position-envoyee-est-le-noeud.md) : le
+   nœud de 0,05 ° le plus proche, avec `&cell=0.05`), `User-Agent: Meridien/ESP32-P4 (meteo)`, à
    l'adresse de Vigie des réglages des alertes (l'instance publique si elle est vide), avec le client HTTPS commun (gzip, tampons en
    PSRAM, borne de 160 Ko). Les choix explicites (un modèle national d'Open-Meteo, MET Norway, le NWS : [ADR-0014](0014-met-norway-et-nws-comme-sources.md))
    ne changent pas : celui qui choisit un service l'obtient. Vigie ne dépend pas de l'interrupteur « Alertes officielles » : il ne

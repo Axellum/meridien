@@ -1,6 +1,7 @@
 // Tests du noyau pur : les adresses des requêtes MET Norway et NWS (meteo_requete_fournisseurs.hpp).
 //
-// Quatre décimales au plus, par TRONCATURE vers zéro (jamais d'arrondi) : MET Norway l'exige pour son cache, le NWS redirige sinon.
+// Deux décimales (environ 1 km), arrondies, la moitié loin de zéro, comme vers tout tiers (ADR-0047) : MET Norway en accepte quatre au
+// plus, le NWS répond sans redirection.
 // Le bureau du NWS entre dans l'adresse : trois lettres capitales, rien d'autre.
 #include <cstddef>
 #include <cstdint>
@@ -35,27 +36,29 @@ constexpr bool metno(std::int32_t lat, std::int32_t lon, sv suite) {
     return metno_donne(lat, lon, sv(attendu, n), tampon);
 }
 
-constexpr int metno_quatre_decimales() {
-    VERIFIER(metno(5991273, 1074609, "59.9127&lon=10.7460"));     // Oslo : 59,91273 ; 10,74609 -> pas 10,7461
-    VERIFIER(metno(-3386780, 15120730, "-33.8678&lon=151.2073")); // Sydney
-    VERIFIER(metno(0, 0, "0.0000&lon=0.0000"));
-    VERIFIER(metno(9000000, 18000000, "90.0000&lon=180.0000"));
-    VERIFIER(metno(-9000000, -18000000, "-90.0000&lon=-180.0000"));
-    VERIFIER(metno(4574906, 484780, "45.7490&lon=4.8478")); // Lyon
+constexpr int metno_deux_decimales() {
+    VERIFIER(metno(5991273, 1074609, "59.91&lon=10.75"));     // Oslo : 59,91273 ; 10,74609
+    VERIFIER(metno(-3386780, 15120730, "-33.87&lon=151.21")); // Sydney
+    VERIFIER(metno(0, 0, "0.00&lon=0.00"));
+    VERIFIER(metno(9000000, 18000000, "90.00&lon=180.00"));
+    VERIFIER(metno(-9000000, -18000000, "-90.00&lon=-180.00"));
+    VERIFIER(metno(4574906, 484780, "45.75&lon=4.85")); // Lyon
     return 0;
 }
 
-constexpr int la_cinquieme_decimale_est_supprimee_vers_zero() {
-    VERIFIER(metno(-3386789, 15120739, "-33.8678&lon=151.2073")); // négatif : -33,86789 -> -33,8678 (pas -33,8679)
-    VERIFIER(metno(5999999, 9999, "59.9999&lon=0.0999"));
-    VERIFIER(metno(-5999999, -9999, "-59.9999&lon=-0.0999"));
-    VERIFIER(metno(10, 10, "0.0001&lon=0.0001"));
+constexpr int arrondi_au_centieme_la_moitie_loin_de_zero() {
+    VERIFIER(metno(-3386789, 15120739, "-33.87&lon=151.21")); // négatif : -33,86789 -> -33,87 (plus de troncature)
+    VERIFIER(metno(5999999, 9999, "60.00&lon=0.10"));         // la retenue passe à l'entier
+    VERIFIER(metno(-5999999, -9999, "-60.00&lon=-0.10"));
+    VERIFIER(metno(500, 499, "0.01&lon=0.00")); // la moitié monte, un cent-millième de moins descend
+    VERIFIER(metno(-500, -1500, "-0.01&lon=-0.02"));
+    VERIFIER(metno(1500, 2500, "0.02&lon=0.03")); // loin de zéro, jamais au pair
     return 0;
 }
 
 constexpr int jamais_de_signe_devant_un_zero() {
-    VERIFIER(metno(-1, -9, "0.0000&lon=0.0000")); // -0,00001 et -0,00009 se tronquent à zéro
-    VERIFIER(metno(-10, -10, "-0.0001&lon=-0.0001"));
+    VERIFIER(metno(-1, -499, "0.00&lon=0.00")); // -0,00001 et -0,00499 s'arrondissent à zéro
+    VERIFIER(metno(-500, -1000, "-0.01&lon=-0.01"));
     return 0;
 }
 
@@ -102,11 +105,10 @@ constexpr bool points_donne(std::int32_t lat, std::int32_t lon, sv attendu) {
 }
 
 constexpr int nws_points() {
-    VERIFIER(points_donne(4760620, -12233210, "https://api.weather.gov/points/47.6062,-122.3321")); // Seattle
-    VERIFIER(points_donne(2130690, -15785830, "https://api.weather.gov/points/21.3069,-157.8583")); // Honolulu
-    VERIFIER(
-        points_donne(4071289, -7400609, "https://api.weather.gov/points/40.7128,-74.0060")); // troncature vers zéro
-    VERIFIER(points_donne(0, 0, "https://api.weather.gov/points/0.0000,0.0000"));
+    VERIFIER(points_donne(4760620, -12233210, "https://api.weather.gov/points/47.61,-122.33")); // Seattle
+    VERIFIER(points_donne(2130690, -15785830, "https://api.weather.gov/points/21.31,-157.86")); // Honolulu
+    VERIFIER(points_donne(4071289, -7400609, "https://api.weather.gov/points/40.71,-74.01"));   // arrondi : -74,00609
+    VERIFIER(points_donne(0, 0, "https://api.weather.gov/points/0.00,0.00"));
     return 0;
 }
 
@@ -180,8 +182,8 @@ constexpr int les_bornes_de_reponse_ont_de_la_marge_sur_les_reponses_reelles() {
 } // namespace
 
 #define LISTE(X)                                                                                                       \
-    X(metno_quatre_decimales)                                                                                          \
-    X(la_cinquieme_decimale_est_supprimee_vers_zero)                                                                   \
+    X(metno_deux_decimales)                                                                                            \
+    X(arrondi_au_centieme_la_moitie_loin_de_zero)                                                                      \
     X(jamais_de_signe_devant_un_zero)                                                                                  \
     X(hors_du_globe_rien_n_est_construit)                                                                              \
     X(le_tampon_est_exactement_assez_grand_ou_rien_n_est_ecrit)                                                        \

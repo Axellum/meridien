@@ -2,8 +2,8 @@
 // « meteo », clé « zone »). Les règles de validité (UTF-8 du nom, bornes des coordonnées, caractères du fuseau) sont dans le noyau
 // pur (ecran/meteo_zone_regles.hpp, testé sur le PC) : rien d'invraisemblable ne part vers Open-Meteo ni vers la NVS.
 //
-// Les coordonnées sont gardées en e5 (centièmes de millième de degré) : c'est la valeur exacte de la requête, sans aller-retour
-// par un flottant. Un changement de POSITION (pas de simple nom) efface la météo de l'ancien lieu et relance une requête.
+// Les coordonnées sont gardées en e5 (centièmes de millième de degré), sans aller-retour par un flottant ; la requête en envoie une
+// valeur arrondie (position_envoyee.hpp, ADR-0047). Un changement de POSITION (pas de simple nom) efface la météo de l'ancien lieu et relance une requête.
 #include "meteo_zone.h"
 
 #include <cstring>

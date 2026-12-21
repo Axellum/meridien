@@ -13,7 +13,7 @@ Captures de `GET /v1/vigilances` faites sur l'instance publique `https://vigie.a
 | `vigie_<lieu>.inc`, `vigie_<lieu>.gz.inc` | les mêmes octets en littéral C++ pour `#include` dans un test |
 | `attendu_vigie_<lieu>.inc` | ce que le noyau doit lire de la réponse et montrer à chaque instant d'essai, calculé **à part** par `test/host/controle_python_vigie.py` (une seconde lecture en Python seul, sans une ligne du noyau) |
 | `vigie_<lieu>_toutes_langues.json` | une réponse de l'ébauche, **sans** filtre `lang` (tous les textes de l'émetteur), captée à la main le 2026-11-07 vers 08:41 UTC ; conservée telle quelle, elle ne se recapture pas à l'identique |
-| `vigie_captures.json` | provenance : adresse demandée, instant du serveur, tailles sur le fil et décompressée, en-têtes utiles |
+| `vigie_captures.json` | provenance : adresse demandée, instant du serveur, tailles sur le fil et décompressée, en-têtes utiles ; `noeud` : l'adresse d'aujourd'hui (ADR-0047), demandée le 21/12/2026, et ce que Vigie y a répondu |
 
 ## Lieux choisis
 
@@ -22,6 +22,7 @@ Chaque lieu apporte un cas que le noyau doit tenir : plusieurs avertissements d'
 ## Régénérer
 
 - `python test/host/capturer_vigie.py` refait les captures : **réseau requis**, une dizaine de requêtes espacées de deux secondes (l'instance publique est limitée par adresse et n'est pas faite pour bâtir un service dessus).
+- `python test/host/capturer_vigie.py --noeuds` demande seulement l'adresse d'aujourd'hui de chaque lieu et note la réponse dans `noeud` (statut, instant, nombre d'alertes), sans remplacer les réponses gardées. Les réponses de ce dossier ont été capturées à l'adresse d'avant ADR-0047 (trois décimales) ; le 21/12/2026, Vigie a répondu 200 aux dix adresses au nœud de 0,05 °.
 - `python test/host/controle_python_vigie.py` réécrit les `.inc` ; avec `--verifier` il ne modifie rien et échoue si un `.inc` n'est plus à jour.
 
 Les alertes changent d'une heure à l'autre : une capture n'est valable qu'à son instant (`serveur_utc`), et les tests prennent cet instant pour « maintenant ». Une recapture change donc les attendus : à relire avant de commiter.

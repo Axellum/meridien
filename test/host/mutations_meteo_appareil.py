@@ -19,20 +19,27 @@ MUTATIONS_METEO_APPAREIL = [
     # --- meteo_requete.hpp ---
     ("meteo_requete.hpp", "if (n + 1 >= capacite) { // garder la place du zéro final", "if (n + 1 > capacite) {",
      APPAREIL, "requete_refuse_une_place_insuffisante_sans_deborder", "l'écriture déborde d'un octet (plus de place pour le zéro final)"),
+    # `degres_e5` (cinq décimales) ne sert plus qu'au spot de surf (surf_requete.hpp) : ses mutations sont vues par test_surf_requete.cpp
     ("meteo_requete.hpp", "            car('-');\n            a = -a;\n", "            a = -a;\n",
-     APPAREIL, "requete_coordonnees_negatives_et_chiffres_de_remplissage", "le signe moins d'une coordonnée est perdu"),
+     "test_surf_requete.cpp", "les_degres_ont_cinq_decimales_et_un_signe", "le signe moins d'une coordonnée du spot est perdu"),
     ("meteo_requete.hpp", "for (std::int64_t pas = 10000; pas > 0; pas /= 10) {", "for (std::int64_t pas = 1000; pas > 0; pas /= 10) {",
-     APPAREIL, "requete_de_lyon_exacte", "la fraction n'a plus que quatre chiffres"),
-    ("meteo_requete.hpp", "s.degres_e5(latitude_e5);\n    s.texte(detail::REQUETE_MILIEU);\n    s.degres_e5(longitude_e5);",
-     "s.degres_e5(longitude_e5);\n    s.texte(detail::REQUETE_MILIEU);\n    s.degres_e5(latitude_e5);",
+     "test_surf_requete.cpp", "les_degres_ont_cinq_decimales_et_un_signe", "la fraction du spot n'a plus que quatre chiffres"),
+    ("meteo_requete.hpp", "position_envoyee::ecrire_centiemes(s, latitude_e5);\n    s.texte(detail::REQUETE_MILIEU);\n"
+     "    position_envoyee::ecrire_centiemes(s, longitude_e5);",
+     "position_envoyee::ecrire_centiemes(s, longitude_e5);\n    s.texte(detail::REQUETE_MILIEU);\n"
+     "    position_envoyee::ecrire_centiemes(s, latitude_e5);",
      APPAREIL, "requete_de_lyon_exacte", "latitude et longitude échangées"),
+    ("meteo_requete.hpp", "    position_envoyee::ecrire_centiemes(s, latitude_e5);\n    s.texte(detail::REQUETE_MILIEU);",
+     "    s.degres_e5(latitude_e5);\n    s.texte(detail::REQUETE_MILIEU);",
+     APPAREIL, "requete_de_lyon_exacte", "la position exacte (cinq décimales) part chez Open-Meteo (ADR-0047)"),
     ("meteo_requete.hpp", "latitude_e5 > LATITUDE_E5_MAX)\n        return 0;", "latitude_e5 > LATITUDE_E5_MAX + 1)\n        return 0;",
      APPAREIL, "requete_aux_bornes_et_refus_hors_bornes", "90,00001 ° de latitude est accepté"),
     ("meteo_requete.hpp", "if (longitude_e5 < -LONGITUDE_E5_MAX || longitude_e5 > LONGITUDE_E5_MAX)", "if (longitude_e5 > LONGITUDE_E5_MAX)",
      APPAREIL, "requete_aux_bornes_et_refus_hors_bornes", "-180,00001 ° de longitude est accepté"),
     ("meteo_requete.hpp", '"&forecast_days=7&timezone=auto&timeformat=unixtime"', '"&forecast_days=3&timezone=auto&timeformat=unixtime"',
      APPAREIL, "requete_de_lyon_exacte", "trois jours de prévision au lieu de sept"),
-    ("meteo_requete.hpp", "detail::REQUETE_DEBUT.size() + 9 +", "detail::REQUETE_DEBUT.size() + 8 +",
+    ("meteo_requete.hpp", "detail::REQUETE_DEBUT.size() + position_envoyee::LATITUDE_TEXTE_MAX +",
+     "detail::REQUETE_DEBUT.size() + position_envoyee::LATITUDE_TEXTE_MAX - 1 +",
      APPAREIL, "requete_aux_bornes_et_refus_hors_bornes", "tampon maximal trop petit d'un octet"),
     # --- meteo_requete.hpp : paramètre models= (source météo choisie) ---
     ("meteo_requete.hpp", "if (modeles.size() > MODELES_MAX)\n        return false;", "if (modeles.size() >= MODELES_MAX)\n        return false;",
