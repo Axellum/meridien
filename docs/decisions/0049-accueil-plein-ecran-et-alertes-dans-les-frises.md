@@ -60,6 +60,16 @@ Sur la Waveshare 7B (`1024 × 600`), la colonne de gauche de l'accueil B (`300 p
    - Un appui court sur la zone de ruban/badge ouvre la page des alertes.
 5. **Barre centrale** (`dessiner_legende`) : icône épingle + nom de ville à gauche, pastilles d'état compactes (`normale`, `périmées`, `Exemple`, `Auto en pause`) au centre, légende pluie (`0,1 · 1 · 4 · 16 · 32+ mm/h`) à droite.
 
+## Révision v2 (lisibilité et alertes multi-phénomènes, 21/12/2026)
+
+Après validation de la Variante A sur la Waveshare 7B (`7c0996f`), une passe de lisibilité et d'alertes multi-phénomènes a été ajoutée (`75d7954`, `179c2be`, `782a605`) :
+
+- **Épuration et précision** : suppression des micro-écritures (mm sur heures et jours, degrés d'arc `21°`/`28°`, légende pluie `12 px`), retrait du libellé météo et du « ressenti » sur la case « Maintenant », température courante affichée au dixième (`58 px`, colorée selon la rampe), prochaine pluie agrandie (`18 px`), ville en `15 px`.
+- **Case « Maintenant » alignée sur l'heure entière** `[HH:00, HH+1:00)` : grisé renforcé sur le passé (`opa_passe = 148` dans `ciel_frises::Supplement` + voile additionnel), barre verticale blanche avançant avec la minute (point d'accent sur l'horizon), vague de pluie lisse remplaçant les bâtonnets rectangulaires.
+- **Frises** : courbes de température colorées segment par segment selon la rampe, températures horaires répétées masquées (`24 px` avec halo), rafales colorées sur la bande de vent (`≥ 60` jaune, `≥ 80` orange).
+- **Icônes de phénomène et multi-alertes** : ajout de 5 pièces `INFO` (`eclair_info`, `montagne`, `vagues`, `flamme`, `brume_info` ; `58` pièces / `184` images dans `icones_meteo.bin`), correspondance exhaustive `visuel::piece_pour_phenomene`, propagation de `Phenomene` dans `vigie::Bandeau`, rubans empilés jusqu'à **3 pistes sans chevauchement** (`vigie::pistes_alertes`) et badges icônes côte à côte sur « Maintenant », les heures et les jours (`vigie::alertes_actives_sur`), avec zones tactiles élargies.
+- **Vu sur** : `2 424` tests du noyau ASan/UBSan (`0` échec), rendus PC LVGL `1024 × 600` et `600 × 1024` (`0` débordement, `0` `ICONE_ABSENTE`), et **Waveshare 7B (`782a605`, 21/12/2026)** : `0` redémarrage, `0` panique, `0` `ICONE_ABSENTE`, Vigie `/v1/point` `66 967 o` en `699 ms`, alertes Vigie `3 660 o` JSON en `620 ms` (2 alertes jaunes reçues : `Pluie-inondation` et `Orages`), interne libre `287 571 o` (plus grand bloc `225 280 o`, min `274 300 o`), PSRAM `18 595 712 o` après tampons alertes (`+0 o` sur la requête) ; écran non vu par moi (en attente du retour d'Axel).
+
 ## Ce qui n'est pas retiré ni vérifié
 
 - Les fonctions de dessin de l'ancienne colonne gauche dans `main/ui_principal_b.cpp` (`dessiner_lieu`, `dessiner_horloge_b`, `dessiner_maintenant_b`, `dessiner_tuiles`, `dessiner_soleil`) ne sont plus appelées par les zones mais restent compilées jusqu'à validation physique sur dalle.
