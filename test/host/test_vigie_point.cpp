@@ -662,6 +662,8 @@ constexpr int une_reponse_minimale_se_lit_en_entier() {
     VERIFIER(r.meteo.riche.precip_courante_dixiemes == 2 && r.meteo.riche.nuages_pct == 50);
     VERIFIER(c.proba_precip_pct == 0); // la probabilité de l'heure en cours, à sa propre étiquette (rang 0)
     VERIFIER(r.prev.aqi_eu == 20 && r.prev.nuages_bas_pct == 10 && r.prev.nuages_total_pct == 50);
+    // Ni `storms` ni `wet_now` (une Vigie plus ancienne) : aucune heure d'orage (il vient du code), aucune pluie mesurée.
+    VERIFIER(r.prev.nb_orage == 0 && r.prev.orage_niveau[0] == -1 && r.prev.pluie_mesuree == -1);
     // -0.0 °C se lit 0
     Morceaux z;
     z.k = 0;
@@ -1824,13 +1826,21 @@ constexpr int l_orage_d_arome_se_lit_heure_par_heure() {
         VERIFIER(r.prev.orage_niveau[i] == attendu[i]);
     }
     VERIFIER(r.prev.orage_niveau[7] == -1 && r.prev.orage_niveau[vis::PREV_ORAGE_MAX - 1] == -1);
-    // Sans `storms`, ou d'une autre forme : aucune heure (l'orage vient alors du code), et la lecture n'échoue pas.
-    VERIFIER(lire_mini(Morceaux{}).prev.nb_orage == 0);
-    for (sv autre : {sv(R"({"hours":{}})"), sv(R"([])"), sv(R"({"hours":[{"level":"strong"}]})"), sv("null")}) {
-        Morceaux x;
-        x.orage = autre;
-        const Resultat rx = lire_mini(x);
-        VERIFIER(rx.lecture.ok() && rx.prev.nb_orage == 0 && rx.prev.orage_niveau[0] == -1);
+    // D'une autre forme : aucune heure (l'orage vient alors du code), et la lecture de la réponse n'échoue pas.
+    Morceaux faux;
+    faux.orage = R"({"hours":{}})";
+    const Resultat rf = lire_mini(faux);
+    VERIFIER(rf.lecture.ok() && rf.prev.nb_orage == 0 && rf.prev.orage_niveau[0] == -1);
+    // Les autres formes, sur la seule section (une lecture complète par forme coûte une demi-minute de compilation en CI) ;
+    // les prévisions gardent le reste d'une lecture précédente, que la section doit effacer. Sans `storms` : `une_reponse_minimale`.
+    for (sv autre : {sv(R"({"storms":[]})"), sv(R"({"storms":{"hours":[{"level":"strong"}]}})"),
+                     sv(R"({"storms":null})"), sv("{}")}) {
+        vis::Previsions p{};
+        p.nb_orage = 3;
+        p.orage_debut_s = T0;
+        p.orage_niveau[0] = 2;
+        vp::detail::lire_orage(json::lire(autre).valeur, p);
+        VERIFIER(p.nb_orage == 0 && p.orage_debut_s == 0 && p.orage_niveau[0] == -1);
     }
     return 0;
 }
@@ -1860,20 +1870,35 @@ constexpr int la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours() {
     const fr::PluieHeure sec = fr::pluie_de_l_heure(s.prev.proche_cent_mm_h, s.prev.nb_proche, s.prev.proche_debut_s,
                                                     s.prev.proche_pas_s, RECU, fr::mesure_de(s.prev, RECU));
     VERIFIER(sec.genre == fr::Genre::Rien);
-    // Pas de mesure : une autre source, une forme fausse, une image sans heure, ou rien (une Vigie plus ancienne).
-    VERIFIER(lire_mini(Morceaux{}).prev.pluie_mesuree == -1);
-    for (sv autre : {sv(R"("wet_now":true,"wet_now_source":"model","radar_utc":1796806500})"),
-                     sv(R"("wet_now":"yes","wet_now_source":"radar","radar_utc":1796806500})"),
-                     sv(R"("wet_now":true,"wet_now_source":"radar"})"),
-                     sv(R"("wet_now":true,"wet_now_source":"radar","radar_utc":"1796806500"})")}) {
-        Texte<320> proche;
-        proche +=
-            R"({"interval_minutes":15,"start_utc":1796806500,"mm_per_step":[0.0,0.0,0.0,0.0],"rate_5m_mm_h":null,)";
-        proche += autre;
-        Morceaux x;
-        x.proche = proche.vue();
-        const Resultat rx = lire_mini(x);
-        VERIFIER(rx.lecture.ok() && rx.prev.pluie_mesuree == -1 && rx.prev.radar_cent_mm_h == vis::INCONNU_DIX);
+    // Pas de mesure : une autre source, une forme fausse, une image sans heure, ou rien (une Vigie plus ancienne :
+    // `une_reponse_minimale`). Une autre source dans une réponse entière : la lecture n'échoue pas.
+    constexpr sv PROCHE_SANS_MESURE =
+        R"({"interval_minutes":15,"start_utc":1796806500,"mm_per_step":[0.0,0.0,0.0,0.0],"rate_5m_mm_h":null,)";
+    Texte<320> modele;
+    modele += PROCHE_SANS_MESURE;
+    modele += R"("wet_now":true,"wet_now_source":"model","radar_utc":1796806500,"radar_mm_h":1.0})";
+    Morceaux x;
+    x.proche = modele.vue();
+    const Resultat rx = lire_mini(x);
+    VERIFIER(rx.lecture.ok() && rx.prev.pluie_mesuree == -1 && rx.prev.radar_cent_mm_h == vis::INCONNU_DIX);
+    // Toutes les formes, sur la seule section (une lecture complète par forme coûte une demi-minute de compilation en CI) ; les
+    // prévisions gardent la mesure d'une lecture précédente, que la section doit effacer.
+    for (sv autre :
+         {sv(R"("wet_now":true,"wet_now_source":"model","radar_utc":1796806500})"),
+          sv(R"("wet_now":"yes","wet_now_source":"radar","radar_utc":1796806500})"),
+          sv(R"("wet_now":true,"wet_now_source":"radar"})"),
+          sv(R"("wet_now":true,"wet_now_source":"radar","radar_utc":"1796806500"})"), sv(R"("horizon":60})")}) {
+        Texte<320> doc;
+        doc += R"({"rain_nowcast":)";
+        doc += PROCHE_SANS_MESURE;
+        doc += autre;
+        doc += "}";
+        vis::Previsions p{};
+        p.pluie_mesuree = 1;
+        p.radar_s = 1796806500;
+        p.radar_cent_mm_h = 120;
+        vp::detail::lire_mesure(json::lire(doc.vue()).valeur, p);
+        VERIFIER(p.pluie_mesuree == -1 && p.radar_s == 0 && p.radar_cent_mm_h == vis::INCONNU_DIX);
     }
     return 0;
 }
