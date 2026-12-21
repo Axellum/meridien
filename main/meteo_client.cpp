@@ -337,7 +337,7 @@ Essai aller_retour(const char *url, const char *user_agent, const char *accept, 
 }
 
 // Open-Meteo. `modeles` : la valeur de `models=` de la source choisie (vide pour « Automatique » : l'adresse est alors celle d'avant
-// ce réglage, à l'octet près ; c'est aussi l'adresse du repli). La première ligne de la requête fait 885 octets au plus avec le plus
+// ce réglage, à l'octet près ; c'est aussi l'adresse du repli). La première ligne de la requête fait 879 octets au plus avec le plus
 // long modèle de la table (test_meteo_appareil.cpp) ; esp_http_client envoie les en-têtes par morceaux, seule cette ligne et le
 // premier en-tête doivent tenir dans `buffer_size_tx` (1024 octets, `Requete::taille_envoi`, http_commun.h).
 Essai interroger(const PositionE5 &position, std::string_view modeles, meteo::Meteo &sortie) {
@@ -439,7 +439,7 @@ Essai interroger_nws(const PositionE5 &position, meteo::Meteo &sortie) {
 
 // Vigie, `GET /v1/point?lat=…&lon=…&compact=false` (ADR-0031), à l'adresse des réglages des alertes (l'instance publique si elle est
 // vide). La réponse pèse 31 à 63 Ko décompressée, 5,5 à 11,4 Ko en gzip sur le fil (relevé du 09/12/2026) : borne de 160 Ko, deux
-// tampons en PSRAM le temps de la requête (http_commun.h). La position part au millième de degré.
+// tampons en PSRAM le temps de la requête (http_commun.h). La position part au nœud de 0,05 ° avec `cell=0.05` (ADR-0047).
 Essai interroger_vigie(const PositionE5 &position, const char *fuseau, meteo::Meteo &sortie, VigieTravail &v) {
     char adresse[vigie::ADRESSE_MAX + 1] = {};
     reglages::adresse_utilisee(reglages_alertes(), adresse, sizeof adresse);

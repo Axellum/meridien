@@ -5,17 +5,21 @@
     python test/host/capturer_vigie.py --seulement la_palma,oslo
     python test/host/capturer_vigie.py --a-cote CHEMIN          # écrit ailleurs (pour comparer sans toucher aux fixtures)
     python test/host/capturer_vigie.py --langue en              # langue de l'écran simulée (défaut : fr, comme l'appareil par défaut)
+    python test/host/capturer_vigie.py --noeuds                 # demande l'adresse d'aujourd'hui de chaque lieu, sans toucher aux réponses
 
 L'adresse est celle de l'appareil : l'adresse publique et les morceaux du chemin sont LUS dans
 components/core/include/ecran/vigie_requete.hpp (ADRESSE_PUBLIQUE, REQUETE_DEBUT, REQUETE_MILIEU, REQUETE_LANGUE, LANGUE_DE_SECOURS),
-jamais recopiés ici. Les coordonnées sont arrondies comme le fait le firmware (centaines de millièmes e5 -> millièmes, la moitié loin
-de zéro). Comme le firmware, le script demande « Accept-Encoding: gzip » : Vigie ne compresse que les corps d'au moins ≈ 500 octets.
+jamais recopiés ici. Les coordonnées partent au nœud de 0,05 ° le plus proche, comme le fait le firmware (position_envoyee.py,
+ADR-0047). Comme le firmware, le script demande « Accept-Encoding: gzip » : Vigie ne compresse que les corps d'au moins ≈ 500 octets.
 
 Pour chaque lieu : `vigie_<nom>.json` = le corps tel que l'API l'a rendu (décompressé, octet pour octet), `vigie_<nom>.gz` = les octets
 reçus sur le fil quand ils étaient compressés (sert à tester l'en-tête gzip), et une ligne dans `vigie_captures.json` (adresse, instant
 du serveur, tailles, en-têtes utiles). Ce script appelle le réseau : à lancer à la main, pas dans le contrôle. Les alertes changent d'une
 heure à l'autre : une fixture n'est valable qu'à l'instant de sa capture (`server_utc`) ; c'est cet instant que les tests prennent
-pour « maintenant ». L'instance publique est limitée par adresse et « pas faite pour bâtir un service dessus » : ce script fait une
+pour « maintenant ». Les réponses ont été capturées à l'adresse d'avant ADR-0047 (trois décimales, champ « url ») ; `--noeuds` demande
+l'adresse d'aujourd'hui de chaque lieu et écrit seulement ce que Vigie en a dit (champ « noeud » : adresse, statut, instant, nombre
+d'alertes), que controle_python_vigie.py compare à l'adresse construite ; une nouvelle capture complète l'efface (« url » est alors
+l'adresse d'aujourd'hui). L'instance publique est limitée par adresse et « pas faite pour bâtir un service dessus » : ce script fait une
 douzaine d'appels espacés de deux secondes.
 """
 import argparse
@@ -27,6 +31,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from position_envoyee import noeud_vigie
 
 ICI = Path(__file__).resolve().parent
 RACINE = ICI.parents[1]
@@ -56,22 +62,13 @@ def morceaux(source: str, nom: str) -> str:
     return "".join(re.findall(r"\"((?:[^\"\\]|\\.)*)\"", m.group(1)))
 
 
-def e5_vers_e3(v: int) -> int:
-    r = (abs(v) + 50) // 100
-    return -r if v < 0 else r
-
-
-def degres_e3(v: int) -> str:
-    return f"{'-' if v < 0 else ''}{abs(v) // 1000}.{abs(v) % 1000:03d}"
-
-
 def adresse(lat_e5: int, lon_e5: int, langue: str) -> str:
     src = REQUETE_HPP.read_text(encoding="utf-8")
     base = morceaux(src, "ADRESSE_PUBLIQUE")
     secours = morceaux(src, "LANGUE_DE_SECOURS")
     langues = langue if langue == secours else f"{langue},{secours}"
-    return (base + morceaux(src, "REQUETE_DEBUT") + degres_e3(e5_vers_e3(lat_e5)) + morceaux(src, "REQUETE_MILIEU")
-            + degres_e3(e5_vers_e3(lon_e5)) + morceaux(src, "REQUETE_LANGUE") + langues)
+    return (base + morceaux(src, "REQUETE_DEBUT") + noeud_vigie(lat_e5) + morceaux(src, "REQUETE_MILIEU")
+            + noeud_vigie(lon_e5) + morceaux(src, "REQUETE_LANGUE") + langues)
 
 
 def main() -> int:
@@ -79,6 +76,7 @@ def main() -> int:
     ap.add_argument("--seulement", help="noms de lieux séparés par des virgules")
     ap.add_argument("--a-cote", help="dossier de sortie (par défaut test/host/donnees)")
     ap.add_argument("--langue", default="fr", help="code de la langue de l'écran (défaut fr)")
+    ap.add_argument("--noeuds", action="store_true", help="vérifie l'adresse d'aujourd'hui sans remplacer les réponses")
     a = ap.parse_args()
     sortie = Path(a.a_cote) if a.a_cote else DONNEES
     sortie.mkdir(parents=True, exist_ok=True)
@@ -109,6 +107,12 @@ def main() -> int:
             echecs += 1
             continue
         donnees = json.loads(corps)
+        if a.noeuds:
+            index.setdefault(nom, {})["noeud"] = {"url": url, "http": code, "serveur_utc": donnees["server_utc"],
+                                                  "alertes": len(donnees["vigilances"])}
+            print(f"  ok      {nom}: HTTP {code} au nœud, {len(donnees['vigilances'])} alerte(s)")
+            time.sleep(2)
+            continue
         (sortie / f"vigie_{nom}.json").write_bytes(corps)
         fichier_gz = sortie / f"vigie_{nom}.gz"
         if compresse:

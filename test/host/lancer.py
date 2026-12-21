@@ -326,6 +326,7 @@ from mutations_ciel72 import MUTATIONS_CIEL72  # noqa: E402  (page « 72 heures 
 from mutations_climat import MUTATIONS_CLIMAT  # noqa: E402  (normales climatiques : lecture, jugement, requête, planning)
 from mutations_credits import MUTATIONS_CREDITS  # noqa: E402  (page Sources : quelles mentions de source, créditées à qui)
 from mutations_vigie_point import MUTATIONS_VIGIE_POINT  # noqa: E402  (météo de Vigie : lecture de /v1/point, heures lues à leur étiquette, requête, rythme)
+from mutations_position_envoyee import MUTATIONS_POSITION_ENVOYEE  # noqa: E402  (la position qui quitte l'écran : nœud de Vigie, deux décimales, ADR-0047)
 from mutations_visuel_sous_nuage import MUTATIONS_VISUEL_SOUS_NUAGE  # noqa: E402  (frises sans icônes : ce qu'on dessine sous le nuage, genre, intensité, semis)
 from mutations_courbe_jours import MUTATIONS_COURBE_JOURS  # noqa: E402  (courbe unique des jours : heures, trous, zigzag, échelle, colonnes, nuits, étiquettes)
 from mutations_visuel_jour import MUTATIONS_VISUEL_JOUR  # noqa: E402  (fenêtre d'un jour : colonne touchée, heures, grain, blocs de pluie, tuiles, échelles)
@@ -366,6 +367,7 @@ MUTATIONS += MUTATIONS_CIEL72
 MUTATIONS += MUTATIONS_CLIMAT
 MUTATIONS += MUTATIONS_CREDITS
 MUTATIONS += MUTATIONS_VIGIE_POINT
+MUTATIONS += MUTATIONS_POSITION_ENVOYEE
 MUTATIONS += MUTATIONS_VISUEL_SOUS_NUAGE
 MUTATIONS += MUTATIONS_COURBE_JOURS
 MUTATIONS += MUTATIONS_VISUEL_JOUR

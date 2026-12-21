@@ -333,7 +333,7 @@ Written on 07/11/2026 with [ADR-0009](decisions/0009-alertes-officielles-par-vig
 | `periode_min` | whole minutes **from 10 to 180**, default 15. `15.5` is refused, not rounded. The public instance is rate-limited and "not meant to build a service on": the device sends **one request per period**, never a burst at start-up, and backs off after an error. |
 | `niveau_min` | `yellow` (default), `orange` or `red`: the lowest level shown on the screen. |
 
-What is sent to the Vigie address: the chosen city's position rounded to three decimals (about 110 m) and the screen language (`GET <adresse>/v1/vigilances?lat=…&lon=…&lang=<screen language>,en`). Nothing else, no key, no device identifier.
+What is sent to the Vigie address: the node of Vigie's 0.05° grid nearest to the chosen city (about 5 km, [ADR-0047](decisions/0047-la-position-envoyee-est-le-noeud.md)) and the screen language (`GET <adresse>/v1/vigilances?lat=…&lon=…&lang=<screen language>,en`). Nothing else, no key, no device identifier.
 
 `422` errors (field in `champ`): `actives_invalide` ("Alerts must be switched on or off."), `adresse_invalide` ("The Vigie address must start with https://."), `periode_invalide` ("The period must be a whole number of minutes, from 10 to 180."), `niveau_inconnu` ("This alert level doesn't exist.").
 
@@ -693,7 +693,7 @@ Sept langues (ADR-0006), dans cet ordre figé et avec ces **indices qui ne chang
 | `periode_min` | minutes entières **de 10 à 180**, 15 par défaut. `15.5` est refusé, pas arrondi. L'instance publique est limitée et « n'est pas faite pour bâtir un service dessus » : l'appareil envoie **une requête par période**, jamais de rafale au démarrage, et s'éloigne après une erreur. |
 | `niveau_min` | `yellow` (défaut), `orange` ou `red` : le niveau le plus bas montré à l'écran. |
 
-Ce qui part vers l'adresse de Vigie : la position de la ville choisie arrondie à trois décimales (environ 110 m) et la langue de l'écran (`GET <adresse>/v1/vigilances?lat=…&lon=…&lang=<langue de l'écran>,en`). Rien d'autre, aucune clé, aucun identifiant de l'appareil.
+Ce qui part vers l'adresse de Vigie : le nœud de la grille de 0,05 ° de Vigie le plus proche de la ville choisie (environ 5 km, [ADR-0047](decisions/0047-la-position-envoyee-est-le-noeud.md)) et la langue de l'écran (`GET <adresse>/v1/vigilances?lat=…&lon=…&lang=<langue de l'écran>,en`). Rien d'autre, aucune clé, aucun identifiant de l'appareil.
 
 Erreurs `422` (champ dans `champ`) : `actives_invalide` (« Les alertes doivent être activées ou désactivées. »), `adresse_invalide` (« L’adresse de Vigie doit commencer par https://. »), `periode_invalide` (« La période doit être un nombre entier de minutes, de 10 à 180. »), `niveau_inconnu` (« Ce niveau d’alerte n’existe pas. »).
 

@@ -383,8 +383,8 @@ int64_t pas_vigie(bool) {
 
     // ---- un essai ----
     v.dernier_essai_s = maintenant_s();
-    ESP_LOGI(TAG, "requête Vigie %s (lat %ld e5, lon %ld e5, langue %s ; %d échec(s) de suite jusqu'ici)", r.adresse,
-             static_cast<long>(r.latitude_e5), static_cast<long>(r.longitude_e5), r.langue, v.echecs);
+    // Aucune coordonnée dans le journal (ADR-0047) : il se copie dans un rapport de bogue.
+    ESP_LOGI(TAG, "requête Vigie %s (langue %s ; %d échec(s) de suite jusqu'ici)", r.adresse, r.langue, v.echecs);
     vigie::Alertes *travail = vigie_etat_travail();
     const Essai e = travail != nullptr ? interroger(r, *travail) : Essai{Issue::Memoire};
     tache_donnees_journaliser_pile(TAG);

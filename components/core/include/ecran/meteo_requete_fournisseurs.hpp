@@ -1,10 +1,11 @@
 // Noyau pur : adresses (URL) des requêtes MET Norway (Locationforecast) et NWS (api.weather.gov). C++17 standard, aucun include
 // ESP-IDF, pas de flottant : les coordonnées arrivent en e5 (45,74906 ° = 4574906), comme pour Open-Meteo (meteo_requete.hpp).
 //
-// QUATRE DÉCIMALES AU PLUS. MET Norway l'exige (https://api.met.no/doc/TermsOfService : « truncate the results to max 4 decimals to
-// facilitate caching ») ; le NWS répond par une redirection (HTTP 301) vers l'adresse tronquée à quatre décimales quand on en
-// donne davantage (lu sur api.weather.gov/points le 07/11/2026, docs/mesures/fournisseurs-meteo.md). Les deux sont donc
-// demandés à quatre décimales, en TRONQUANT vers zéro (jamais d'arrondi : 11 m au plus d'écart).
+// DEUX DÉCIMALES (environ 1 km), arrondies, comme vers tout tiers (ADR-0047, position_envoyee.hpp). MET Norway en accepte quatre au
+// plus (https://api.met.no/doc/TermsOfService : « truncate the results to max 4 decimals to facilitate caching ») ; le NWS
+// redirige (HTTP 301) une adresse qui en a plus de quatre (lu sur api.weather.gov/points le 07/11/2026,
+// docs/mesures/fournisseurs-meteo.md) et répond sans redirection à deux, zéros finaux compris (`/points/39.70,-105.00` : HTTP 200,
+// relevé le 21/12/2026).
 //
 // DEUX ÉTAPES POUR LE NWS. 1) `/points/{lat},{lon}` donne la maille (bureau, x, y) et le fuseau, ou HTTP 404 hors de la
 // couverture ; 2) `/gridpoints/{bureau}/{x},{y}` donne les données. L'adresse de la seconde est RECONSTRUITE ici à partir de trois
@@ -20,6 +21,7 @@
 #include <string_view>
 
 #include "ecran/meteo_requete.hpp"
+#include "ecran/position_envoyee.hpp"
 
 namespace ecran::meteo::fournisseurs {
 
@@ -36,34 +38,6 @@ inline constexpr std::string_view NWS_GRILLE_DEBUT = "https://api.weather.gov/gr
 // `Accept` demandé : la documentation des deux services donne ces types (GeoJSON pour le NWS).
 inline constexpr std::string_view METNO_ACCEPT = "application/json";
 inline constexpr std::string_view NWS_ACCEPT = "application/geo+json";
-
-// Degrés en e5 -> « -33.8678 » : quatre décimales, la cinquième est supprimée (troncature vers zéro). Pas de signe devant un zéro.
-constexpr void degres_e4(ecran::meteo::detail::Sortie &s, std::int32_t v) noexcept {
-    std::int64_t a = v;
-    const bool negatif = a < 0;
-    if (negatif)
-        a = -a;
-    const std::int64_t entier = a / 100000;
-    const std::int64_t frac = (a % 100000) / 10; // quatre chiffres
-    if (negatif && (entier != 0 || frac != 0))
-        s.car('-');
-    char chiffres[12] = {};
-    int nb = 0;
-    std::int64_t reste = entier;
-    do {
-        chiffres[nb++] = static_cast<char>('0' + reste % 10);
-        reste /= 10;
-    } while (reste > 0);
-    while (nb > 0)
-        s.car(chiffres[--nb]);
-    s.car('.');
-    std::int64_t pas = 1000;
-    std::int64_t f = frac;
-    for (; pas > 0; pas /= 10) {
-        s.car(static_cast<char>('0' + f / pas));
-        f %= pas;
-    }
-}
 
 constexpr bool coordonnees_valides(std::int32_t latitude_e5, std::int32_t longitude_e5) noexcept {
     return latitude_e5 >= -LATITUDE_E5_MAX && latitude_e5 <= LATITUDE_E5_MAX && longitude_e5 >= -LONGITUDE_E5_MAX &&
@@ -83,10 +57,13 @@ constexpr void entier(ecran::meteo::detail::Sortie &s, std::int64_t v) noexcept 
 
 } // namespace detail
 
-// Plus grand tampon nécessaire, zéro final compris (« -90.0000 » et « -180.0000 »).
+// Plus grand tampon nécessaire, zéro final compris (« -90.00 » et « -180.00 »).
 inline constexpr std::size_t TAILLE_REQUETE_METNO_MAX =
-    detail::METNO_DEBUT.size() + 8 + detail::METNO_MILIEU.size() + 9 + 1;
-inline constexpr std::size_t TAILLE_REQUETE_NWS_POINTS_MAX = detail::NWS_POINTS_DEBUT.size() + 8 + 1 + 9 + 1;
+    detail::METNO_DEBUT.size() + position_envoyee::LATITUDE_TEXTE_MAX + detail::METNO_MILIEU.size() +
+    position_envoyee::LONGITUDE_TEXTE_MAX + 1;
+inline constexpr std::size_t TAILLE_REQUETE_NWS_POINTS_MAX = detail::NWS_POINTS_DEBUT.size() +
+                                                             position_envoyee::LATITUDE_TEXTE_MAX + 1 +
+                                                             position_envoyee::LONGITUDE_TEXTE_MAX + 1;
 // x et y : 4 chiffres au plus, bureau : 3 lettres.
 inline constexpr std::size_t TAILLE_REQUETE_NWS_GRILLE_MAX = detail::NWS_GRILLE_DEBUT.size() + 3 + 1 + 4 + 1 + 4 + 1;
 // Les mêmes valeurs en texte terminé par un zéro, pour le client réseau (main/http_commun.h).
@@ -112,9 +89,9 @@ constexpr std::size_t construire_requete_metno(std::int32_t latitude_e5, std::in
         return 0;
     ecran::meteo::detail::Sortie s{sortie, capacite};
     s.texte(detail::METNO_DEBUT);
-    detail::degres_e4(s, latitude_e5);
+    position_envoyee::ecrire_centiemes(s, latitude_e5);
     s.texte(detail::METNO_MILIEU);
-    detail::degres_e4(s, longitude_e5);
+    position_envoyee::ecrire_centiemes(s, longitude_e5);
     if (s.trop)
         return 0;
     sortie[s.n] = '\0';
@@ -128,9 +105,9 @@ constexpr std::size_t construire_requete_nws_points(std::int32_t latitude_e5, st
         return 0;
     ecran::meteo::detail::Sortie s{sortie, capacite};
     s.texte(detail::NWS_POINTS_DEBUT);
-    detail::degres_e4(s, latitude_e5);
+    position_envoyee::ecrire_centiemes(s, latitude_e5);
     s.car(',');
-    detail::degres_e4(s, longitude_e5);
+    position_envoyee::ecrire_centiemes(s, longitude_e5);
     if (s.trop)
         return 0;
     sortie[s.n] = '\0';

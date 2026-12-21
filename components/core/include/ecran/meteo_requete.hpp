@@ -1,6 +1,6 @@
 // Noyau pur : adresse (URL) de la requête Open-Meteo pour une position. C++17 standard, aucun include ESP-IDF, pas de flottant :
-// les coordonnées arrivent en CENTAINES DE MILLIÈMES de degré (« e5 » : 45,74906 ° = 4574906), ce qui donne 5 décimales,
-// soit environ un mètre.
+// les coordonnées arrivent en CENTAINES DE MILLIÈMES de degré (« e5 » : 45,74906 ° = 4574906) et partent à DEUX décimales
+// (environ 1 km), comme vers tout tiers (ADR-0047, position_envoyee.hpp).
 //
 // Paramètres : ceux dont `analyser_riche()` (meteo_riche.hpp) lit la réponse — `current` (courant complet), `hourly` (24 heures,
 // +1 étiquette : voir ci-dessous), `daily` sur 7 jours, `minutely_15` (pluie par quarts d'heure), fuseau automatique, instants
@@ -16,10 +16,10 @@
 // la personne (elle vient de la table), mais elle est quand même contrôlée ici : lettres minuscules, chiffres et « _ », 26
 // caractères au plus, sinon l'adresse n'est pas construite.
 //
-// Attention côté appareil : l'adresse fait 863 octets au plus SANS modèle, 897 avec le plus long (`&models=italia_meteo_arpae_icon_2i`,
-// 34 caractères de plus). `esp_http_client` écrit la LIGNE de requête (« GET /chemin?… HTTP/1.1 », 851 octets sans modèle,
-// 885 avec le plus long) en une fois dans son tampon d'envoi, qui fait 512 octets par défaut : on demande `buffer_size_tx` = 1024
-// (marge de 139 octets avec le plus long modèle). Les en-têtes (Host, User-Agent…) partent ensuite par tranches du même tampon
+// Attention côté appareil : l'adresse fait 857 octets au plus SANS modèle, 891 avec le plus long (`&models=italia_meteo_arpae_icon_2i`,
+// 34 caractères de plus). `esp_http_client` écrit la LIGNE de requête (« GET /chemin?… HTTP/1.1 », 845 octets sans modèle,
+// 879 avec le plus long) en une fois dans son tampon d'envoi, qui fait 512 octets par défaut : on demande `buffer_size_tx` = 1024
+// (marge de 145 octets avec le plus long modèle). Les en-têtes (Host, User-Agent…) partent ensuite par tranches du même tampon
 // (lu dans esp_http_client.c d'ESP-IDF 5.5.5, `esp_http_client_request_send`) : seule la première ligne doit y tenir (voir le
 // test de ce fichier). Réponse mesurée : voir docs/mesures/meteo.md (4 427 à 4 575 octets non compressée) et
 // docs/mesures/meteo-modeles.md (jusqu'à 4 874 octets selon le modèle).
@@ -28,6 +28,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+
+#include "ecran/position_envoyee.hpp"
 
 namespace ecran::meteo {
 
@@ -72,7 +74,7 @@ struct Sortie {
         for (const char c : t)
             car(c);
     }
-    // Degrés en e5 -> « -33.86785 » (signe, partie entière, point, cinq chiffres).
+    // Degrés en e5 -> « -33.86785 » (signe, partie entière, point, cinq chiffres) : la plage du spot de surf (surf_requete.hpp).
     constexpr void degres_e5(std::int32_t v) noexcept {
         std::int64_t a = v;
         if (a < 0) {
@@ -99,15 +101,16 @@ struct Sortie {
 
 } // namespace detail
 
-// Taille du plus grand tampon nécessaire SANS modèle, zéro final compris (latitude et longitude au plus long : « -90.00000 »,
-// « -180.00000 »). C'est l'adresse « Automatique » : 863.
+// Taille du plus grand tampon nécessaire SANS modèle, zéro final compris (latitude et longitude au plus long : « -90.00 »,
+// « -180.00 »). C'est l'adresse « Automatique » : 857.
 inline constexpr std::size_t TAILLE_REQUETE_SANS_MODELE_MAX =
-    detail::REQUETE_DEBUT.size() + 9 + detail::REQUETE_MILIEU.size() + 10 + detail::REQUETE_FIN.size() + 1;
+    detail::REQUETE_DEBUT.size() + position_envoyee::LATITUDE_TEXTE_MAX + detail::REQUETE_MILIEU.size() +
+    position_envoyee::LONGITUDE_TEXTE_MAX + detail::REQUETE_FIN.size() + 1;
 
 // Ce que `&models=` ajoute au plus : « &models= » (8 caractères) et la plus longue valeur.
 inline constexpr std::size_t MODELES_PARAMETRE_MAX = detail::REQUETE_MODELES.size() + MODELES_MAX;
 
-// Taille du plus grand tampon nécessaire AVEC le plus long modèle, zéro final compris : 897. C'est la taille à donner à `url[]`.
+// Taille du plus grand tampon nécessaire AVEC le plus long modèle, zéro final compris : 891. C'est la taille à donner à `url[]`.
 inline constexpr std::size_t TAILLE_REQUETE_MAX = TAILLE_REQUETE_SANS_MODELE_MAX + MODELES_PARAMETRE_MAX;
 
 // Une valeur de `models=` est-elle acceptable ? Vide (« Automatique ») : oui, rien ne sera ajouté. Sinon 1 à MODELES_MAX
@@ -139,9 +142,9 @@ constexpr std::size_t construire_requete(std::int32_t latitude_e5, std::int32_t 
         return 0;
     detail::Sortie s{sortie, capacite};
     s.texte(detail::REQUETE_DEBUT);
-    s.degres_e5(latitude_e5);
+    position_envoyee::ecrire_centiemes(s, latitude_e5);
     s.texte(detail::REQUETE_MILIEU);
-    s.degres_e5(longitude_e5);
+    position_envoyee::ecrire_centiemes(s, longitude_e5);
     s.texte(detail::REQUETE_FIN);
     if (!modeles.empty()) {
         s.texte(detail::REQUETE_MODELES);

@@ -33,6 +33,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from position_envoyee import centiemes
+
 ICI = Path(__file__).resolve().parent
 RACINE = ICI.parents[1]
 REQUETE_HPP = RACINE / "components/core/include/ecran/meteo_requete.hpp"
@@ -113,15 +115,9 @@ def morceaux(source: str, nom: str) -> str:
     return "".join(re.findall(r"\"((?:[^\"\\]|\\.)*)\"", m.group(1)))
 
 
-def degres_e5(v: int) -> str:
-    signe = "-" if v < 0 else ""
-    a = abs(v)
-    return f"{signe}{a // 100000}.{a % 100000:05d}"
-
-
 def adresse(lat_e5: int, lon_e5: int, modele) -> str:
     src = REQUETE_HPP.read_text(encoding="utf-8")
-    url = (morceaux(src, "REQUETE_DEBUT") + degres_e5(lat_e5) + morceaux(src, "REQUETE_MILIEU") + degres_e5(lon_e5)
+    url = (morceaux(src, "REQUETE_DEBUT") + centiemes(lat_e5) + morceaux(src, "REQUETE_MILIEU") + centiemes(lon_e5)
            + morceaux(src, "REQUETE_FIN"))
     return url + (f"&models={modele}" if modele else "")
 

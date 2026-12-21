@@ -1,11 +1,12 @@
 // Noyau pur : la requête de la MÉTÉO à Vigie (`GET /v1/point`) et son rythme. C++17 standard, aucun include ESP-IDF, pas de flottant,
 // aucune horloge ni aléa (l'appelant injecte l'heure et un octet aléatoire). Décision et mesures : ADR-0031, docs/mesures/vigie-meteo.md.
 //
-// Route : GET <adresse>/v1/point?lat=…&lon=…&compact=false, la même que l'appli Android de Vigie pour son accueil
+// Route : GET <adresse>/v1/point?lat=…&lon=…&cell=0.05&compact=false, la même que l'appli Android de Vigie pour son accueil
 // (vigie_web/android, VigieRepository.loadProgressive). `compact=false` ajoute les 72 heures (`hourly`), les séries de 14 jours
 // (`rain_hourly`, `sky_hourly`) et la qualité de l'air heure par heure ; sans lui la réponse tient sous 16 Ko mais n'a pas d'heures.
-// Les coordonnées partent arrondies à TROIS décimales (≈ 110 m), comme pour les alertes et les normales : les modèles de Météo-France
-// ont une maille de 1,3 km au mieux, l'instance publique n'a pas à connaître la position au mètre (l'appli en envoie quatre).
+// Les coordonnées partent au NŒUD de 0,05 ° le plus proche, avec `cell=0.05`, comme pour les alertes et les normales (ADR-0047,
+// position_envoyee.hpp ; ADR 0092 de vigie-api : avec `cell`, l'API refuse une position qui n'est pas un nœud). La prévision de Vigie
+// est celle de cette maille de toute façon ; le radar de l'heure, le court terme, l'air et les dangers sont alors ceux du nœud.
 // Aucun autre paramètre : `device_type` ne change que le nombre de dangers lointains listés (vigie_api, aggregator.py), `lang`
 // n'existe pas sur cette route.
 //
@@ -31,11 +32,15 @@ namespace ecran::vigie_point {
 
 inline constexpr std::string_view REQUETE_DEBUT = "/v1/point?lat=";
 inline constexpr std::string_view REQUETE_MILIEU = "&lon=";
+inline constexpr std::string_view REQUETE_CELLULE = "&cell=";
 inline constexpr std::string_view REQUETE_FIN = "&compact=false";
 
-// Plus grand tampon nécessaire, zéro final compris : adresse de base + chemin + « -90.000 » + « &lon= » + « -180.000 » + la fin.
-inline constexpr std::size_t TAILLE_REQUETE_MAX =
-    vigie::ADRESSE_MAX + REQUETE_DEBUT.size() + 7 + REQUETE_MILIEU.size() + 8 + REQUETE_FIN.size() + 1;
+// Plus grand tampon nécessaire, zéro final compris : adresse de base + chemin + « -90.00 » + « &lon= » + « -180.00 » + « &cell=0.05 »
+// + la fin.
+inline constexpr std::size_t TAILLE_REQUETE_MAX = vigie::ADRESSE_MAX + REQUETE_DEBUT.size() +
+                                                  position_envoyee::LATITUDE_TEXTE_MAX + REQUETE_MILIEU.size() +
+                                                  position_envoyee::LONGITUDE_TEXTE_MAX + REQUETE_CELLULE.size() +
+                                                  position_envoyee::CELLULE_VIGIE.size() + REQUETE_FIN.size() + 1;
 
 // Plus grande réponse acceptée (sur le fil comme décompressée), deux tampons en PSRAM le temps de la requête. Les réponses réelles du
 // 09/12/2026 font 30,8 Ko (Fort-de-France, 35 heures) à 62,8 Ko (Lorient) décompressées, 5,5 à 11,4 Ko en gzip sur le fil
@@ -58,9 +63,11 @@ constexpr std::size_t construire_requete(std::string_view adresse, std::int32_t 
     vigie::detail::Sortie s{sortie, capacite};
     s.texte(adresse);
     s.texte(REQUETE_DEBUT);
-    s.degres_e3(vigie::detail::e5_vers_e3(latitude_e5));
+    position_envoyee::ecrire_centiemes(s, position_envoyee::noeud_vigie_e5(latitude_e5));
     s.texte(REQUETE_MILIEU);
-    s.degres_e3(vigie::detail::e5_vers_e3(longitude_e5));
+    position_envoyee::ecrire_centiemes(s, position_envoyee::noeud_vigie_e5(longitude_e5));
+    s.texte(REQUETE_CELLULE);
+    s.texte(position_envoyee::CELLULE_VIGIE);
     s.texte(REQUETE_FIN);
     if (s.trop)
         return 0;

@@ -93,10 +93,12 @@ MUTATIONS_FOURNISSEURS_NATIFS = [
     (R, "return obtenue_s > 0 && age >= 0 && age < DUREE_MAILLE_NWS_S;", "return obtenue_s > 0 && age < DUREE_MAILLE_NWS_S;",
      RYTHME, "la_maille_du_nws_vaut_vingt_quatre_heures", "une horloge revenue en arrière garde la maille"),
     # ====================================================================== meteo_requete_fournisseurs.hpp
-    (Q, "const std::int64_t frac = (a % 100000) / 10; // quatre chiffres", "const std::int64_t frac = (a % 100000) / 100; // quatre chiffres",
-     REQUETE, "metno_quatre_decimales", "les décimales de la position sont tronquées à deux chiffres"),
-    (Q, "if (negatif && (entier != 0 || frac != 0))", "if (negatif)",
-     REQUETE, "jamais_de_signe_devant_un_zero", "un « -0.0000 » part dans l'adresse"),
+    # l'arrondi et l'écriture des coordonnées sont dans position_envoyee.hpp (mutations_position_envoyee.py) ; ici, qu'il soit appelé
+    (Q, "    position_envoyee::ecrire_centiemes(s, latitude_e5);\n    s.texte(detail::METNO_MILIEU);",
+     "    s.degres_e5(latitude_e5);\n    s.texte(detail::METNO_MILIEU);",
+     REQUETE, "metno_deux_decimales", "la position exacte (cinq décimales) part chez MET Norway (ADR-0047)"),
+    (Q, "    s.car(',');\n    position_envoyee::ecrire_centiemes(s, longitude_e5);", "    s.car(',');\n    s.degres_e5(longitude_e5);",
+     REQUETE, "nws_points", "la position exacte (cinq décimales) part chez le NWS (ADR-0047)"),
     (Q, "longitude_e5 <= LONGITUDE_E5_MAX;", "longitude_e5 <= LONGITUDE_E5_MAX + 1;",
      REQUETE, "hors_du_globe_rien_n_est_construit", "une longitude un peu au-delà de 180° est acceptée"),
     (Q, "if (bureau.size() != 3)", "if (bureau.size() < 3)",

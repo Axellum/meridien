@@ -7,7 +7,7 @@
 
 L'adresse est celle de l'appareil : elle est LUE dans components/core/include/ecran/meteo_requete.hpp (REQUETE_DEBUT,
 REQUETE_MILIEU, REQUETE_FIN), jamais recopiée ici, pour que la capture et le firmware demandent exactement la même chose.
-Les coordonnées sont écrites comme le fait le firmware (5 décimales, « e5 »).
+Les coordonnées sont écrites comme le fait le firmware (deux décimales, position_envoyee.py, ADR-0047).
 
 Ce script appelle le réseau : à lancer à la main, pas dans le contrôle. Les fixtures ne changent que si on le relance ; les
 valeurs attendues sont ensuite recalculées par test/host/controle_python_riche.py.
@@ -22,6 +22,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+from position_envoyee import centiemes
 
 ICI = Path(__file__).resolve().parent
 RACINE = ICI.parents[1]
@@ -48,15 +50,9 @@ def morceaux(source: str, nom: str) -> str:
     return "".join(re.findall(r"\"((?:[^\"\\]|\\.)*)\"", m.group(1)))
 
 
-def degres_e5(v: int) -> str:
-    signe = "-" if v < 0 else ""
-    a = abs(v)
-    return f"{signe}{a // 100000}.{a % 100000:05d}"
-
-
 def adresse(lat_e5: int, lon_e5: int) -> str:
     src = REQUETE_HPP.read_text(encoding="utf-8")
-    return (morceaux(src, "REQUETE_DEBUT") + degres_e5(lat_e5) + morceaux(src, "REQUETE_MILIEU") + degres_e5(lon_e5)
+    return (morceaux(src, "REQUETE_DEBUT") + centiemes(lat_e5) + morceaux(src, "REQUETE_MILIEU") + centiemes(lon_e5)
             + morceaux(src, "REQUETE_FIN"))
 
 
