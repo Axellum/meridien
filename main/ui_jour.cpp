@@ -500,11 +500,8 @@ void dessiner_reperes(const dz::Pinceau &pc, const Etat &E) {
         dz::disque(pc, x, E.y_hor, std::max(2, E.U(5)), cl::kPalette.soleil_or);
         char texte[16] = {};
         const heure::HeureLocale hl = heure::en_heure_locale(instant, E.fuseau);
-        if (francais) {
-            heure::formater_heure(hl, texte, sizeof texte); // « 8 h 53 », comme l'esquisse
-        } else {
-            heure::formater_hhmm(hl, texte, sizeof texte);
-        }
+        // « 8 h 53 », « 8 h » en français, « 08:53 » ailleurs : comme l'accueil et la carte Vigie (ADR-0048)
+        accueil::formater_heure_phrase(hl, francais, texte, sizeof texte);
         // le lever écrit son heure à gauche du point, le coucher à droite ; au bord du ciel l'heure passe de l'autre côté
         const int y = E.y_hor - E.Y(12);
         const int l = dz::largeur_texte(E.p15, texte);

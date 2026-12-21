@@ -221,7 +221,7 @@ enum Pastille : int { P_MODE, P_PAUSE, P_NORMALE, P_PERIMEE, P_EXEMPLE, P_NOMBRE
 
 struct Mesures {
     int w[P_NOMBRE] =
-        {}; // largeurs en pixels, 0 : absente ; P_PERIMEE : la forme longue (« Données de 09:47 · périmées »)
+        {}; // largeurs en pixels, 0 : absente ; P_PERIMEE : la forme longue (« Données de 9 h 47 · périmées »)
     int perimee_courte = 0; // la forme courte (« Données périmées ») ; 0 : aucune
 };
 

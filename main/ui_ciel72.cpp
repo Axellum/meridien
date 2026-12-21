@@ -14,6 +14,7 @@
 #include <cstring>
 #include <new>
 
+#include "ecran/accueil.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ecran/i18n.hpp"
 #include "ecran/visuel_ciel72.hpp"
@@ -432,8 +433,10 @@ void dessiner_reperes(const dz::Pinceau &pc, const Etat &E) {
             }
             const int x = abscisse(E, instant);
             dz::disque(pc, x, E.y_hor, std::max(2, E.U(4.5F)), cl::kPalette.soleil_or);
-            char hhmm[8] = {};
-            heure::formater_hhmm(heure::en_heure_locale(instant, E.fuseau), hhmm, sizeof hhmm);
+            char hhmm[12] =
+                {}; // « 7 h 12 » en français, « 07:12 » ailleurs : comme l'accueil et la carte Vigie (ADR-0048)
+            accueil::formater_heure_phrase(heure::en_heure_locale(instant, E.fuseau),
+                                           i18n::langue_courante() == i18n::Langue::Fr, hhmm, sizeof hhmm);
             const int y = E.y_hor - E.Y(11);
             // le coucher écrit son heure à droite du point, le lever à gauche ; au bord de la carte l'heure passe de l'autre côté
             const int l = dz::largeur_texte(E.p15, hhmm);

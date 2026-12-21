@@ -6,20 +6,21 @@
 // Contenu :
 //   1. les textes de la page (« Détails », « Fermer ») dans les sept langues, puis ceux de l'écran principal déjà traduits ;
 //   2. la valeur de chaque grandeur : ce qui s'écrit en gros, son unité, ses lignes de détail, la flèche, la jauge, les segments ;
-//   3. l'ÉTAT MANQUANT : une grandeur inconnue s'écrit « — », sans unité ni détail (jamais 0, jamais une valeur inventée) ;
+//   3. l'ÉTAT MANQUANT : une grandeur inconnue est masquée, sans unité ni détail (jamais 0, jamais une valeur inventée, jamais un
+//      tiret : ADR-0045, étendu à cette page par l'ADR-0048) ;
 //   4. la page entière (`composer`), son empreinte (pour ne redessiner que si quelque chose a changé) ;
 //   5. la mise en page, en pixels de référence (1280 x 720 ; 1024 x 600 = 1280 x 750 réduit à 80 % ; 720 x 1280 en portrait).
 //
 // Les règles de valeur sont celles des sept tuiles de l'ancien accueil (main/ui_principal.cpp avant le commit ca84569, retirées par
 // ADR-0016) : mêmes seuils (rafales : au moins 5 km/h au-dessus du vent ; tendance de pression : 1 hPa sur 3 h ; UV : échelle de l'OMS),
-// mêmes mots. Ce qui change : une grandeur INCONNUE n'a plus de détail (« Sec 2 h » sous un « — » aurait été une valeur inventée), la
+// mêmes mots. Ce qui change : une grandeur INCONNUE n'a plus de détail (« Sec 2 h » sous une valeur absente serait une valeur inventée), la
 // tendance de la pression n'est dite que si la pression est connue, et le lever et le coucher du soleil ne sont montrés que s'ils
 // sont ceux du jour LOCAL (une réponse d'hier n'est pas celle d'aujourd'hui).
 //
 // Une météo périmée n'est PAS une grandeur manquante : comme l'accueil (ADR-0016), la page garde la dernière valeur, la dessine avec
-// le thème grisé et dit « Données de 07:52 · périmées » (`Page::mention`). La lune se calcule sur l'appareil : elle n'est jamais
+// le thème grisé et dit « Données de 7 h 52 · périmées » (`Page::mention`). La lune se calcule sur l'appareil : elle n'est jamais
 // grisée. Seule une valeur que la source ne donne pas, ou que l'adaptateur a jugée trop vieille (pluie des quarts d'heure, tendance
-// de la pression), est « — ».
+// de la pression), est masquée.
 #pragma once
 
 #include <cstddef>
@@ -60,16 +61,13 @@ inline constexpr std::size_t CAP_LIBELLE = 24;
 inline constexpr std::size_t CAP_LIGNE = 40;
 inline constexpr std::size_t CAP_MENTION = 72;
 
-// Ce qu'écrit une tuile pour une grandeur inconnue.
-inline constexpr std::string_view TIRET = "—";
-
 // Écart de rafales qui vaut d'être dit : 5 km/h (en dixièmes) au-dessus du vent moyen. En dessous, c'est le même vent.
 inline constexpr int SEUIL_RAFALES_DIX = 50;
 // Le soleil : le lever et le coucher d'un autre jour que « aujourd'hui » ne sont pas montrés.
 
 struct Tuile {
     Metrique grandeur = Metrique::VENT;
-    bool connue = false; // la grandeur principale est connue ; faux : `valeur` est « — », sans unité ni détail
+    bool connue = false; // la grandeur principale est connue ; faux : `valeur` est vide, sans unité ni détail
     bool grisee = false; // vient d'une météo périmée : dessinée avec le thème grisé
     char libelle[CAP_LIBELLE] = {}; // « Vent »
     char valeur[CAP_VALEUR] = {};   // « 14 » ; soleil : l'heure du lever ; lune : l'éclairement
@@ -140,20 +138,21 @@ constexpr void dixieme(Tampon &t, int dix, char separateur) noexcept {
 
 constexpr char separateur_decimal(Langue langue) noexcept { return langue == Langue::En ? '.' : ','; }
 
-// « 07:12 » de l'instant, à l'heure du lieu ; vide si l'instant est inconnu ou si la place manque.
+// L'heure de l'instant, à l'heure du lieu, comme à l'accueil et sur la carte Vigie : « 7 h 12 », « 8 h » en français, « 07:12 »
+// ailleurs (`accueil::formater_heure_phrase`, ADR-0048) ; vide si l'instant est inconnu ou si la place manque.
 template <std::size_t N>
-constexpr void heure_du_lieu(char (&dest)[N], std::int64_t instant_s, const heure::Fuseau &fuseau) noexcept {
+constexpr void heure_du_lieu(char (&dest)[N], std::int64_t instant_s, const heure::Fuseau &fuseau,
+                             Langue langue) noexcept {
     dest[0] = '\0';
     if (instant_s > 0)
-        heure::formater_hhmm(heure::en_heure_locale(instant_s, fuseau), dest, N);
+        accueil::formater_heure_phrase(heure::en_heure_locale(instant_s, fuseau), langue == Langue::Fr, dest, N);
 }
 
-// Une grandeur à son état de départ : son nom, « — » pour valeur, rien d'autre.
+// Une grandeur à son état de départ : son nom, rien d'autre (une valeur inconnue est masquée, ADR-0048).
 constexpr Tuile nouvelle(Metrique grandeur, std::string_view libelle_fr, Langue langue) noexcept {
     Tuile t{};
     t.grandeur = grandeur;
     copier(t.libelle, texte(libelle_fr, langue));
-    copier(t.valeur, TIRET);
     return t;
 }
 
@@ -304,11 +303,10 @@ constexpr Tuile tuile_uv(const VueMeteo &m, Langue langue) noexcept {
 
 // Le lever, le coucher (heure du lieu) et la place du soleil sur son arc. Il faut un lever et un coucher dans l'ordre ; quand l'heure de
 // l'appareil est sûre (`maintenant_s` > 0) ce doivent être ceux d'AUJOURD'HUI, au jour local du lieu : une réponse restée de la veille
-// donnerait des heures fausses, on écrit alors « — ».
+// donnerait des heures fausses, elles sont alors masquées.
 constexpr Tuile tuile_soleil(const VueMeteo &m, std::int64_t maintenant_s, const heure::Fuseau &fuseau,
                              Langue langue) noexcept {
     Tuile t = detail::nouvelle(Metrique::SOLEIL, "Soleil", langue);
-    detail::copier(t.valeur2, TIRET);
     bool sur = m.lever_s > 0 && m.coucher_s > m.lever_s;
     if (sur && maintenant_s > 0) {
         sur = heure::numero_jour_local(m.lever_s, fuseau) == heure::numero_jour_local(maintenant_s, fuseau);
@@ -316,8 +314,8 @@ constexpr Tuile tuile_soleil(const VueMeteo &m, std::int64_t maintenant_s, const
     if (!sur)
         return t;
     t.connue = true;
-    detail::heure_du_lieu(t.valeur, m.lever_s, fuseau);
-    detail::heure_du_lieu(t.valeur2, m.coucher_s, fuseau);
+    detail::heure_du_lieu(t.valeur, m.lever_s, fuseau, langue);
+    detail::heure_du_lieu(t.valeur2, m.coucher_s, fuseau, langue);
     detail::copier(t.ligne1, texte("Lever", langue));
     detail::copier(t.ligne2, texte("Coucher", langue));
     if (maintenant_s > 0) {
@@ -329,7 +327,7 @@ constexpr Tuile tuile_soleil(const VueMeteo &m, std::int64_t maintenant_s, const
 // ---- lune ------------------------------------------------------------------------------------------------------------------
 
 // La phase du jour, calculée sur l'appareil (elle ne dépend ni du réseau ni de la météo) : l'image, l'éclairement en pour cent, le nom.
-// Sans heure sûre (`maintenant_s` <= 0), « — » : une phase calculée sur 1970 serait fausse.
+// Sans heure sûre (`maintenant_s` <= 0), masquée : une phase calculée sur 1970 serait fausse.
 constexpr Tuile tuile_lune(std::int64_t maintenant_s, Langue langue) noexcept {
     Tuile t = detail::nouvelle(Metrique::LUNE, "Lune", langue);
     if (maintenant_s <= 0)
@@ -370,9 +368,10 @@ struct Page {
     Tuile tuile[NB_TUILES] = {}; // dans l'ordre de visuel::Metrique : vent, pluie, humidité, pression, UV, soleil, lune
     bool meteo_connue = false;
     bool perimee = false;
-    char titre[CAP_LIBELLE] = {};   // « Détails »
-    char fermer[CAP_LIBELLE] = {};  // « Fermer »
-    char mention[CAP_MENTION] = {}; // « Données de 07:52 · périmées », « Météo indisponible » ; vide quand tout va bien
+    char titre[CAP_LIBELLE] = {};  // « Détails »
+    char fermer[CAP_LIBELLE] = {}; // « Fermer »
+    char mention[CAP_MENTION] =
+        {}; // « Données de 7 h 52 · périmées », « Météo indisponible » ; vide quand tout va bien
     char exemple[CAP_LIBELLE] = {}; // « Exemple » quand les valeurs viennent du bouchon du contrat ; vide sinon
     char ville[visuel::VUE_VILLE_MAX] = {};
     Ciel ciel = {};
@@ -393,10 +392,10 @@ constexpr Page composer(const VueMeteo &m, std::int64_t maintenant_s, const heur
     if (!m.connue) {
         detail::copier(p.mention, texte("Météo indisponible", langue));
     } else if (m.perimee) {
-        char hhmm[CAP_VALEUR] = {};
-        detail::heure_du_lieu(hhmm, m.instant_s, fuseau);
-        if (hhmm[0] != '\0') {
-            detail::remplir(p.mention, texte("Données de %s · périmées", langue), 0, std::string_view(hhmm));
+        char heure[CAP_VALEUR] = {};
+        detail::heure_du_lieu(heure, m.instant_s, fuseau, langue);
+        if (heure[0] != '\0') {
+            detail::remplir(p.mention, texte("Données de %s · périmées", langue), 0, std::string_view(heure));
         } else {
             detail::copier(p.mention, texte("Données périmées", langue));
         }

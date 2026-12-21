@@ -354,11 +354,11 @@ void textes_pastilles(TextesPastilles *t) {
         t->normale[0] = '\0';
     }
     if (m.perimee) {
-        char hhmm[16];
-        fmt_hhmm(hhmm, sizeof hhmm, m.instant_s);
+        char heure[16];
+        fmt_heure(heure, sizeof heure, m.instant_s);
         t->courte = texte_principal::t(texte_principal::kPerimee);
-        if (hhmm[0] != '\0') {
-            std::snprintf(t->perimee, sizeof t->perimee, texte_principal::t("Données de %s · périmées"), hhmm);
+        if (heure[0] != '\0') {
+            std::snprintf(t->perimee, sizeof t->perimee, texte_principal::t("Données de %s · périmées"), heure);
         } else { // l'heure de la réponse est inconnue : la phrase courte, sans trou (ADR-0045)
             std::snprintf(t->perimee, sizeof t->perimee, "%s", t->courte);
         }

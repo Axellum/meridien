@@ -46,7 +46,6 @@ constexpr const char *kToucherAucun = "Toucher : aucun";
 constexpr const char *kToucher = "Toucher : x = %d, y = %d";
 constexpr const char *kRedemarrer = "Redémarrer";
 // Heure, date et réseau (ex-main/textes_1b.h, ramenés dans la table le 11/11/2026).
-constexpr const char *kHeureAbsente = "-- h --";
 constexpr const char *kDateAbsente = "Heure du réseau en attente";
 constexpr const char *kWifiReglagesAbsents = "Wi-Fi : réglages absents du firmware";
 constexpr const char *kWifiCoprocesseurAbsent = "Wi-Fi : coprocesseur absent";
@@ -224,7 +223,8 @@ void rafraichir(lv_timer_t *) {
         if (horloge_date_localisee(instant, ecran::i18n::langue_courante(), date_langue, sizeof date_langue))
             date_affichee = date_langue;
     }
-    changer_texte(g_libelle_heure, heure_connue ? heure_affichee : T(texte::kHeureAbsente));
+    changer_texte(g_libelle_heure,
+                  heure_connue ? heure_affichee : ""); // sans heure : rien, la ligne du dessous dit l'attente
     changer_texte(g_libelle_date, heure_connue ? date_affichee : T(texte::kDateAbsente));
     changer_texte(g_libelle_wifi, texte_wifi(etat));
     changer_texte(g_libelle_source, T(etat.heure_synchronisee ? texte::kHeureRecue : texte::kHeureEnAttente));
@@ -277,7 +277,7 @@ void ui_bonjour_creer(const BootInfo &boot) {
     // Phase 1b : l'heure et la date locales (reçues du réseau), puis l'état du Wi-Fi. Rafraîchis par le minuteur de fin de fonction.
     g_libelle_heure = creer_libelle(colonne_gauche, police_heure, kCouleurs.accent);
     lv_obj_set_style_pad_top(g_libelle_heure, 20, 0);
-    lv_label_set_text(g_libelle_heure, T(texte::kHeureAbsente));
+    lv_label_set_text(g_libelle_heure, "");
     g_libelle_date = creer_libelle(colonne_gauche, police_date, kCouleurs.texte);
     lv_label_set_text(g_libelle_date, T(texte::kDateAbsente));
     g_libelle_wifi = creer_libelle(colonne_gauche, police_petite, kCouleurs.texte_discret);

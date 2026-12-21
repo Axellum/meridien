@@ -86,7 +86,7 @@ void glyphes_en_psram() {
 
 // Ce que la page montre maintenant : la météo (riche d'abord, relevé v1 en repli, comme l'accueil), l'heure (vraie seulement si le
 // réseau l'a donnée ou que celle du système est plausible), le fuseau et le lieu choisis, la langue de l'écran. Une grandeur que la
-// météo ne donne pas reste « — » (ecran/grandeurs.hpp), jamais inventée.
+// météo ne donne pas reste masquée (ecran/grandeurs.hpp), jamais inventée.
 grandeurs::Page composer_page() {
     const EtatReseau etat = reseau_etat();
     const int64_t instant = static_cast<int64_t>(std::time(nullptr));

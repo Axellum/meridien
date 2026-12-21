@@ -457,7 +457,6 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Enregistrement impossible : réessayez.": "No se pudo guardar: inténtalo de nuevo."
 
 # --- Écran : diagnostic, Wi-Fi et heure (ex-main/textes_1b.h, 11/11/2026) ---
-"-- h --": "--:--"
 "Wi-Fi : réglages absents du firmware": "Wi-Fi: sin ajustes en el firmware"
 "Wi-Fi : coprocesseur absent": "Wi-Fi: falta el coprocesador"
 "Wi-Fi : coprocesseur en démarrage": "Wi-Fi: coprocesador iniciándose"

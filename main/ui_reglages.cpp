@@ -363,9 +363,7 @@ void resume_reglage(const registre::Reglage &r, char *sortie, std::size_t capaci
         const int32_t i = hote().nombre(r.id);
         if (i >= 0 && static_cast<std::size_t>(i) < r.nb_options) {
             std::snprintf(sortie, capacite, "%s", libelle_option(r.options[i]));
-        } else {
-            std::snprintf(sortie, capacite, "%s", "—");
-        }
+        } // sinon rien : un choix inconnu est masqué, comme toute valeur inconnue (ADR-0048)
         break;
     }
     case registre::Type::Nombre:
@@ -373,7 +371,7 @@ void resume_reglage(const registre::Reglage &r, char *sortie, std::size_t capaci
                       r.unite.data());
         break;
     case registre::Type::Secret:
-        std::snprintf(sortie, capacite, "%s", hote().secret_defini(r.id) ? "••••••••" : "—");
+        std::snprintf(sortie, capacite, "%s", hote().secret_defini(r.id) ? "••••••••" : ""); // non défini : rien
         break;
     case registre::Type::Texte:
     case registre::Type::Lieu: {
@@ -389,7 +387,7 @@ void resume_reglage(const registre::Reglage &r, char *sortie, std::size_t capaci
             const std::string_view publique = vigie::ADRESSE_PUBLIQUE.substr(std::string_view("https://").size());
             std::snprintf(t, sizeof t, "%.*s", static_cast<int>(publique.size()), publique.data());
         }
-        std::snprintf(sortie, capacite, "%s", t[0] != '\0' ? t : "—");
+        std::snprintf(sortie, capacite, "%s", t); // vide : rien (ADR-0048)
         break;
     }
     }
