@@ -15,6 +15,7 @@
 #include <cstdint>
 
 #include "ecran/meteo_wmo.hpp"
+#include "ecran/vigie_alertes.hpp"
 
 namespace ecran::visuel {
 
@@ -41,6 +42,38 @@ inline constexpr Famille FAMILLES_PIECES[] = {
 };
 
 constexpr Famille famille(Piece piece) noexcept { return FAMILLES_PIECES[static_cast<std::size_t>(piece)]; }
+
+// Icône d'information associée à un phénomène d'alerte officielle Vigie (alignée sur la carte HA/Vigie).
+constexpr Piece piece_pour_phenomene(vigie::Phenomene p) noexcept {
+    switch (p) {
+    case vigie::Phenomene::Vent:
+        return Piece::vent;
+    case vigie::Phenomene::Pluie:
+        return Piece::parapluie;
+    case vigie::Phenomene::Orage:
+        return Piece::eclair_info;
+    case vigie::Phenomene::NeigeVerglas:
+        return Piece::gel;
+    case vigie::Phenomene::Chaleur:
+        return Piece::chaleur;
+    case vigie::Phenomene::Froid:
+        return Piece::thermometre;
+    case vigie::Phenomene::Crue:
+        return Piece::humidite;
+    case vigie::Phenomene::Avalanche:
+        return Piece::montagne;
+    case vigie::Phenomene::Cotier:
+        return Piece::vagues;
+    case vigie::Phenomene::Incendie:
+        return Piece::flamme;
+    case vigie::Phenomene::Brouillard:
+        return Piece::brume_info;
+    case vigie::Phenomene::Inconnu:
+    case vigie::Phenomene::Autre:
+        return Piece::alerte;
+    }
+    return Piece::alerte;
+}
 
 // Les 8 phases de lune sont des pièces consécutives (phase_00 = nouvelle lune ... phase_04 = pleine lune).
 constexpr Piece piece_phase_lune(int indice) noexcept {

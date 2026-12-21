@@ -364,9 +364,10 @@ int les_rubans_des_frises_incluent_les_alertes_a_venir() {
     VERIFIER(fo.empreinte != f.empreinte);
     // Repli depuis Bandeau.
     const Bandeau b = bandeau_de(Langue::Fr);
+    VERIFIER(b.phenomene == Phenomene::Pluie);
     const AlertesFrises fb = depuis_bandeau(b);
-    VERIFIER(fb.nombre == 1 && fb.alertes[0].niveau == Niveau::Jaune && fb.alertes[0].debut_s == 1000 &&
-             fb.alertes[0].fin_s == 8000);
+    VERIFIER(fb.nombre == 1 && fb.alertes[0].niveau == Niveau::Jaune && fb.alertes[0].phenomene == Phenomene::Pluie &&
+             fb.alertes[0].debut_s == 1000 && fb.alertes[0].fin_s == 8000);
     return 0;
 }
 

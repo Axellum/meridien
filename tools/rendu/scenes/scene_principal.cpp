@@ -199,14 +199,16 @@ void refonte_alertes(const banc::Contexte &c) {
     e.bandeau = donnees_b::alerte(c.instant_utc_s);
     e.bandeau.niveau = ecran::vigie::Niveau::Orange;
     e.bandeau.autres = 1;
-    // Vigilance Orange Vent en cours (couvre maintenant + 4 h) et vigilance Rouge Pluie/Inondation à venir (de +3 h à +36 h).
+    // Vigilance Orange Vent en cours (-1 h à +4 h), Rouge Pluie (+3 h à +36 h) et Jaune Vagues-submersion (+48 h à +72 h).
     ecran::vigie::AlertesFrises f = {};
-    f.nombre = 2;
+    f.nombre = 3;
     f.alertes[0] = {ecran::vigie::Niveau::Rouge, ecran::vigie::Phenomene::Pluie, c.instant_utc_s + 3 * 3600,
                     c.instant_utc_s + 36 * 3600};
     f.alertes[1] = {ecran::vigie::Niveau::Orange, ecran::vigie::Phenomene::Vent, c.instant_utc_s - 3600,
                     c.instant_utc_s + 4 * 3600};
-    f.empreinte = 0xA1E7E5u;
+    f.alertes[2] = {ecran::vigie::Niveau::Jaune, ecran::vigie::Phenomene::Cotier, c.instant_utc_s + 48 * 3600,
+                    c.instant_utc_s + 72 * 3600};
+    f.empreinte = 0xA1E7E6u;
     e.alertes_frises = f;
     afficher(c, e);
 }
@@ -226,6 +228,7 @@ void refonte_orage(const banc::Contexte &c) {
     e.previsions = &s_previsions;
     e.bandeau = donnees_b::alerte(c.instant_utc_s);
     e.bandeau.niveau = ecran::vigie::Niveau::Orange;
+    e.bandeau.phenomene = ecran::vigie::Phenomene::Orage;
     afficher(c, e);
 }
 void refonte_sans_previsions(const banc::Contexte &c) {

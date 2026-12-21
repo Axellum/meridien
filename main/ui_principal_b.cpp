@@ -2686,17 +2686,13 @@ void dessiner_pluie(const Ctx &c) {
         if (al_now == nullptr) {
             return;
         }
-        const int bw = ub(32);
-        const int bh = ub(28);
-        const int ray = ub(7);
+        const int bw = std::max(32, ub(34));
+        const int bh = std::max(30, ub(32));
+        const int ray = ub(8);
         const int bordure = std::max(1, ub(1.5F));
-        const int tri = std::max(14, ub(20));
         const int bx = xc + w - ub(8) - bw;
         const std::uint32_t fond = visuel::couleur_officielle(t, static_cast<int>(al_now->niveau));
-        dz::rect(c.pc, bx - bordure, by - bordure, bw + 2 * bordure, bh + 2 * bordure, ray + bordure, 0x0B1426);
-        dz::rect(c.pc, bx, by, bw, bh, ray, fond);
-        fu::triangle_alerte_frise(c.pc, bx + (bw - tri) / 2, by + (bh - tri) / 2 + 1, tri, palette().pilule_texte,
-                                  fond);
+        fu::badge_alerte_frise(c.pc, bx, by, bw, bh, ray, bordure, fond, palette().pilule_texte, al_now->phenomene);
     };
 
     // Température actuelle formatée au dixième (ex. 10,4° / -1,5°), sans arrondi.

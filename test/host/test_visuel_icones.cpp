@@ -198,6 +198,33 @@ constexpr int chaque_code_a_un_libelle_dans_les_sept_langues() {
     return 0;
 }
 
+constexpr int chaque_phenomene_a_une_piece_info() {
+    using ecran::vigie::Phenomene;
+    for (std::size_t i = 0; i < ecran::vigie::NOMBRE_PHENOMENES; ++i) {
+        const Phenomene p = static_cast<Phenomene>(i);
+        const Piece pi = piece_pour_phenomene(p);
+        VERIFIER(pi != Piece::AUCUNE);
+        VERIFIER(famille(pi) == Famille::INFO);
+        if (p == Phenomene::Inconnu || p == Phenomene::Autre) {
+            VERIFIER(pi == Piece::alerte);
+        } else {
+            VERIFIER(pi != Piece::alerte);
+        }
+    }
+    VERIFIER(piece_pour_phenomene(Phenomene::Vent) == Piece::vent);
+    VERIFIER(piece_pour_phenomene(Phenomene::Pluie) == Piece::parapluie);
+    VERIFIER(piece_pour_phenomene(Phenomene::Orage) == Piece::eclair_info);
+    VERIFIER(piece_pour_phenomene(Phenomene::NeigeVerglas) == Piece::gel);
+    VERIFIER(piece_pour_phenomene(Phenomene::Chaleur) == Piece::chaleur);
+    VERIFIER(piece_pour_phenomene(Phenomene::Froid) == Piece::thermometre);
+    VERIFIER(piece_pour_phenomene(Phenomene::Crue) == Piece::humidite);
+    VERIFIER(piece_pour_phenomene(Phenomene::Avalanche) == Piece::montagne);
+    VERIFIER(piece_pour_phenomene(Phenomene::Cotier) == Piece::vagues);
+    VERIFIER(piece_pour_phenomene(Phenomene::Incendie) == Piece::flamme);
+    VERIFIER(piece_pour_phenomene(Phenomene::Brouillard) == Piece::brume_info);
+    return 0;
+}
+
 } // namespace
 
 #define LISTE(X)                                                                                                       \
@@ -210,7 +237,8 @@ constexpr int chaque_code_a_un_libelle_dans_les_sept_langues() {
     X(la_taille_choisie_ne_depasse_jamais_la_place)                                                                    \
     X(les_tailles_generees_sont_croissantes)                                                                           \
     X(une_taille_absente_du_binaire_est_une_erreur_et_jamais_une_autre_taille)                                         \
-    X(chaque_code_a_un_libelle_dans_les_sept_langues)
+    X(chaque_code_a_un_libelle_dans_les_sept_langues)                                                                  \
+    X(chaque_phenomene_a_une_piece_info)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

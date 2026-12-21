@@ -325,6 +325,7 @@ inline ecran::visuel::VueMeteo vue(int64_t maintenant_s) {
 // L'alerte de l'esquisse : « Vent », jaune.
 inline ecran::vigie::Bandeau alerte(int64_t maintenant_s) {
     ecran::vigie::Bandeau b = donnees::alerte_vent(maintenant_s);
+    b.phenomene = ecran::vigie::Phenomene::Vent;
     std::snprintf(b.texte, sizeof b.texte, "Vent");
     b.debut_s = 0;
     b.fin_s = 0;

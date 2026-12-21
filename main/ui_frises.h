@@ -471,8 +471,9 @@ void degres_du_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premie
 // « Maintenant » plein écran, ADR-0049).
 void signes_du_ciel_heures(const dz::Pinceau &pc, int x0, int x1, int y, const AxeCiel &a, const RangsCielHeures &r,
                            int k_pm);
-// Triangle d'avertissement (« ⚠ ») rempli `fg` avec point d'exclamation `bg`, côté `cote`.
-void triangle_alerte_frise(const dz::Pinceau &pc, int x, int y, int cote, std::uint32_t fg, std::uint32_t bg);
+// Badge icône d'une vigilance officielle Vigie (fond `fond`, contour sombre `bordure`, icône du phénomène teintée `encre`).
+void badge_alerte_frise(const dz::Pinceau &pc, int x, int y, int w, int h, int rayon, int bordure, std::uint32_t fond,
+                        std::uint32_t encre, vigie::Phenomene phenomene);
 // Les formes de la frise des jours : l'en-tête de chaque case (`soleil_pm` : la part de soleil de chaque jour) ; sur le ciel, les
 // barres de pluie sur l'horizon (selon le choix de la pluie) et le lever et le coucher de la Lune. `verre` : comme les heures.
 void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, const int *soleil_pm, bool verre,

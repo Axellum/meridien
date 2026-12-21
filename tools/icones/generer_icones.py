@@ -136,8 +136,10 @@ def nuage(t: Toile, cx, cy, s=1.0, grossir=0.0, v=255):
     t.disque(cx + 31 * s, cy + 11 * s, 17 * s + g, v)
 
 
-def soleil_forme(t: Toile, cx, cy, r, rayon_debut, rayon_fin, epaisseur, v=255, rayons=range(8)):
+def soleil_forme(t: Toile, cx, cy, r, rayon_debut, rayon_fin, epaisseur, v=255, rayons=None):
     """Disque et rayons (i * 45 degrés, 0 = vers la droite, sens horaire à l'écran) ; `rayons` : ceux à dessiner."""
+    if rayons is None:
+        rayons = range(8)
     t.disque(cx, cy, r, v)
     for i in rayons:
         a = math.radians(i * 45)
@@ -527,11 +529,54 @@ def i_degre(t):
     pass
 
 
+def i_eclair(t):
+    """Éclair centré plein cadre (vigilance orages)."""
+    eclair(t, 64, 64, s=1.75)
+
+
+def i_montagne(t):
+    """Silhouette de montagne à deux sommets (vigilance avalanches)."""
+    t.polygone_rond([(14, 102), (48, 26), (70, 66), (86, 44), (114, 102)], 3.0)
+
+
+def i_vagues(t):
+    """Trois vagues sinusoïdales empilées (vigilance vagues-submersion)."""
+    for y0 in (34, 64, 94):
+        pts = [
+            (x, y0 - 9.5 * math.sin((x - 16) / 96 * 4 * math.pi))
+            for x in range(16, 113, 4)
+        ]
+        for (x0, ya), (x1, yb) in zip(pts, pts[1:]):
+            t.capsule(x0, ya, x1, yb, 11)
+
+
+def i_flamme(t):
+    """Flamme asymétrique à deux langues avec creux intérieur (vigilance feux de forêt)."""
+    # Base ronde + corps principal penché légèrement à gauche puis pointe courbée à droite
+    t.disque(64, 82, 34)
+    t.polygone_rond(
+        [(30, 80), (34, 54), (48, 34), (62, 14), (72, 30), (68, 48), (82, 36), (96, 56), (98, 82)],
+        4.0,
+    )
+    t.disque(64, 82, 34)
+    # Creux intérieur en flamme plus claire
+    t.disque(64, 92, 13, 0)
+    t.polygone_rond([(52, 90), (58, 70), (67, 56), (76, 74), (76, 90)], 2.0, 0)
+
+
+def i_brume_info(t):
+    """Trois traits horizontaux épais (vigilance brouillard)."""
+    t.capsule(20, 36, 108, 36, 13)
+    t.capsule(12, 64, 116, 64, 13)
+    t.capsule(26, 92, 102, 92, 13)
+
+
 PIECES_INFO = {
     "thermometre": i_thermometre, "ressenti": i_ressenti, "humidite": i_humidite, "parapluie": i_parapluie,
     "pluie_mm": i_pluie_mm, "vent": i_vent, "pression": i_pression, "uv": i_uv, "lever": i_lever, "coucher": i_coucher,
     "lune_info": i_lune_info, "epingle": i_epingle, "alerte": i_alerte, "gel": i_gel, "chaleur": i_chaleur,
     "hors_ligne": i_hors_ligne, "reglages": i_reglages, "horloge": i_horloge, "nuage_info": i_nuage_info,
+    "eclair_info": i_eclair, "montagne": i_montagne, "vagues": i_vagues, "flamme": i_flamme, "brume_info": i_brume_info,
 }
 
 

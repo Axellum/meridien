@@ -28,9 +28,10 @@ inline constexpr std::size_t BANDEAU_TEXTE_CAP = TITRE_CAP; // octets, zéro fin
 
 struct Bandeau {
     bool present = false;
-    Niveau niveau = Niveau::Inconnu;    // couleur de la pastille (couleur_officielle du thème)
-    std::uint8_t autres = 0;            // alertes en vigueur en plus de celle qui est montrée
-    char texte[BANDEAU_TEXTE_CAP] = {}; // une ligne, UTF-8
+    Niveau niveau = Niveau::Inconnu;          // couleur de la pastille (couleur_officielle du thème)
+    Phenomene phenomene = Phenomene::Inconnu; // type d'alerte (icône du badge sur les frises et « Maintenant »)
+    std::uint8_t autres = 0;                  // alertes en vigueur en plus de celle qui est montrée
+    char texte[BANDEAU_TEXTE_CAP] = {};       // une ligne, UTF-8
     // Quand l'alerte commence et finit (instants UNIX UTC ; 0 : inconnu). Début : `debut` (onset), à défaut `effectif` ; fin : `fin` (ends), à
     // défaut `expire` (fin de validité du message). L'accueil en tire « 14–22 h » quand les deux tombent le même jour local.
     std::int64_t debut_s = 0;
@@ -73,6 +74,7 @@ constexpr Bandeau composer_bandeau(const Alertes &a, const Vue &v, i18n::Langue 
     const Alerte &x = a.alertes[v.indices[0]];
     b.present = true;
     b.niveau = x.niveau;
+    b.phenomene = x.phenomene;
     b.autres = static_cast<std::uint8_t>(v.nombre - 1);
     b.debut_s = x.debut ? *x.debut : (x.effectif ? *x.effectif : 0);
     b.fin_s = x.fin ? *x.fin : (x.expire ? *x.expire : 0);
@@ -92,6 +94,7 @@ constexpr Bandeau composer_bandeau(const Alertes &a, const Vue &v, i18n::Langue 
     for (std::size_t i = 0; b.texte[i] != '\0' && i < sizeof b.texte; ++i)
         octet(static_cast<unsigned char>(b.texte[i]));
     octet(0);
+    octet(static_cast<std::uint32_t>(b.phenomene));
     // la page ignore `effectif` (début de repli) : la pastille, elle, l'écrit
     for (const std::int64_t t : {b.debut_s, b.fin_s}) {
         for (int i = 0; i < 8; ++i)
@@ -180,7 +183,8 @@ constexpr AlertesFrises depuis_bandeau(const Bandeau &b) noexcept {
     if (!b.present)
         return f;
     f.nombre = 1;
-    f.alertes[0] = RubanAlerte{b.niveau, Phenomene::Autre, b.debut_s, b.fin_s > 0 ? fin_exclue_s(b.fin_s) : 0};
+    f.alertes[0] = RubanAlerte{b.niveau, b.phenomene != Phenomene::Inconnu ? b.phenomene : Phenomene::Autre, b.debut_s,
+                               b.fin_s > 0 ? fin_exclue_s(b.fin_s) : 0};
     f.empreinte = detail::empreinte_frises(f);
     return f;
 }

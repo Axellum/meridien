@@ -1626,11 +1626,13 @@ void entetes_des_cases(Formes &fs, const int *bord, int n, float y, float h, flo
     }
 }
 
-void triangle_alerte_frise(const dz::Pinceau &pc, int x, int y, int cote, std::uint32_t fg, std::uint32_t bg) {
-    dz::triangle(pc, x + cote / 2, y, x + cote, y + cote * 92 / 100, x, y + cote * 92 / 100, fg);
-    const int tige = std::max(1, cote / 7);
-    dz::rect(pc, x + (cote - tige) / 2, y + cote * 28 / 100, tige, std::max(2, cote * 36 / 100), 0, bg);
-    dz::rect(pc, x + (cote - tige) / 2, y + cote * 72 / 100, tige, tige, 0, bg);
+void badge_alerte_frise(const dz::Pinceau &pc, int x, int y, int w, int h, int rayon, int bordure, std::uint32_t fond,
+                        std::uint32_t encre, vigie::Phenomene phenomene) {
+    dz::rect(pc, x - bordure, y - bordure, w + 2 * bordure, h + 2 * bordure, rayon + bordure, 0x0B1426);
+    dz::rect(pc, x, y, w, h, rayon, fond);
+    const int cote_min = std::min(w, h);
+    const int ico = std::max(20, cote_min - std::max(2, (cote_min + 8) / 14));
+    icones::piece(pc.couche, visuel::piece_pour_phenomene(phenomene), ico, x + (w - ico) / 2, y + (h - ico) / 2, encre);
 }
 
 // Rubans continus des vigilances officielles Vigie (6 unités) en haut du ciel + cadres Orange/Rouge sur les cases touchées (ADR-0049).
@@ -1686,12 +1688,11 @@ void badges_alertes_frise(const dz::Pinceau &pc, const int *bord, const std::int
     }
     const vigie::AlertesFrises &af = *a.alertes;
     const int y_badge = y + u(ciel_u + 11.0F, k_pm);
-    const int w_badge = u(30.0F, k_pm);
-    const int h_badge = u(26.0F, k_pm);
-    const int rayon = u(7.0F, k_pm);
+    const int w_badge = std::max(30, u(32.0F, k_pm));
+    const int h_badge = std::max(28, u(30.0F, k_pm));
+    const int rayon = u(8.0F, k_pm);
     const int bordure = std::max(1, u(1.5F, k_pm));
     const int marge = u(4.0F, k_pm);
-    const int tri = std::max(14, u(18.0F, k_pm));
     const std::uint32_t encre = p.pilule_texte;
     // Mémoriser les plages déjà marquées pour éviter deux icônes empilées au même pixel.
     int x_occupe_0[vigie::ALERTES_MAX] = {};
@@ -1725,10 +1726,7 @@ void badges_alertes_frise(const dz::Pinceau &pc, const int *bord, const std::int
             ++nb_occ;
         }
         const std::uint32_t fond = visuel::couleur_officielle(t, static_cast<int>(al.niveau));
-        dz::rect(pc, xa - bordure, y_badge - bordure, w_badge + 2 * bordure, h_badge + 2 * bordure, rayon + bordure,
-                 0x0B1426);
-        dz::rect(pc, xa, y_badge, w_badge, h_badge, rayon, fond);
-        triangle_alerte_frise(pc, xa + (w_badge - tri) / 2, y_badge + (h_badge - tri) / 2 + 1, tri, encre, fond);
+        badge_alerte_frise(pc, xa, y_badge, w_badge, h_badge, rayon, bordure, fond, encre, al.phenomene);
     }
 }
 
