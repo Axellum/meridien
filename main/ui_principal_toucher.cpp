@@ -81,7 +81,9 @@ void sur_toucher(lv_event_t *evenement) {
             !glisse_appui_court()) {
             break;
         }
-        if (g.toucher_heures != nullptr && dans_les_heures_b(p.x, p.y)) {
+        if (g.ouvrir_alertes != nullptr && g.e.bandeau.present && alerte_sous_b(p.x, p.y)) {
+            g.ouvrir_alertes();
+        } else if (g.toucher_heures != nullptr && dans_les_heures_b(p.x, p.y)) {
             g.toucher_heures(g.e.previsions);
         } else if (g.toucher_jours != nullptr && dans_les_jours_b(p.x, p.y)) {
             g.toucher_jours(g.e.previsions, jour_sous(p.x, p.y));

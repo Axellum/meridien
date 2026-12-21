@@ -293,11 +293,11 @@ void ouverte(const banc::Contexte &c) {
     const ecran::accueil_b::Disposition d = disposition(c);
     exiger(d.frise.w > 0 && d.frise.h > 0, "pas de frise des heures dans la disposition");
 
-    // Ce qui ne doit RIEN ouvrir : un appui sur la tuile du vent, un glissé sur la frise.
-    const lv_point_t tuile = centre(d.tuiles[ecran::accueil_b::T_VENT]);
-    toucher(tuile.x, tuile.y);
+    // Ce qui ne doit RIEN ouvrir : un appui sur la barre centrale (ville/légende), un glissé sur la frise.
+    const lv_point_t barre = centre(d.legende);
+    toucher(barre.x, barre.y);
     exiger(g_ouvertures == 0 && lv_screen_active() == g_accueil,
-           "un appui sur une tuile a ouvert la page « 72 heures »");
+           "un appui sur la barre centrale a ouvert la page « 72 heures »");
     const lv_point_t f = centre(d.frise);
     glisser(f.x - d.frise.w / 4, f.y, d.frise.w / 2);
     exiger(g_ouvertures == 0 && lv_screen_active() == g_accueil,
@@ -322,11 +322,11 @@ void jours_ouverte(const banc::Contexte &c) {
     const ecran::accueil_b::Disposition d = disposition(c);
     exiger(d.jours.w > 0 && d.jours.h > 0, "pas de frise des jours dans la disposition");
 
-    // Ce qui ne doit RIEN ouvrir : un appui sur la tuile du vent, un glissé sur la frise des jours.
-    const lv_point_t tuile = centre(d.tuiles[ecran::accueil_b::T_VENT]);
-    toucher(tuile.x, tuile.y);
+    // Ce qui ne doit RIEN ouvrir : un appui sur la barre centrale, un glissé sur la frise des jours.
+    const lv_point_t legende = centre(d.legende);
+    toucher(legende.x, legende.y);
     exiger(g_ouvertures_jours == 0 && lv_screen_active() == g_accueil,
-           "un appui sur une tuile a ouvert la fenêtre d'un jour");
+           "un appui sur la barre centrale a ouvert la fenêtre d'un jour");
     const lv_point_t j = centre(d.jours);
     glisser(j.x - d.jours.w / 4, j.y, d.jours.w / 2);
     exiger(g_ouvertures_jours == 0 && g_ouvertures == 0 && lv_screen_active() == g_accueil,

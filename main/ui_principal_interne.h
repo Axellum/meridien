@@ -271,6 +271,7 @@ bool cuire_formes_b();                         // peint les formes dans l'image 
 PlaceOfficielle placer_pastille_b();
 bool dans_les_heures_b(int x, int y); // le point (pixels de l'écran) est sur la carte de la frise des heures
 bool dans_les_jours_b(int x, int y);  // le point (pixels de l'écran) est sur la frise des jours
+bool alerte_sous_b(int x, int y); // le point est sur un ruban/badge d'alerte officielle Vigie (ouvre la page alertes)
 // Le glissé des frises (ADR-0035), appelé par sur_toucher : le doigt se pose, bouge, se lève (ou l'appui est perdu).
 void glisse_poser(int x, int y);
 void glisse_bouger(int x, int y);

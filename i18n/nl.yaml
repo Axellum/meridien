@@ -484,6 +484,8 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Il pleut": "Het regent"
 "Il neige": "Het sneeuwt"
 "Neige": "Sneeuw"
+"Pluie vers %s": "Regen rond %s"
+"Neige vers %s": "Sneeuw rond %s"
 "Sec 2 h": "Droog 2 u"
 "En hausse": "Stijgend"
 "En baisse": "Dalend"

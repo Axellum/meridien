@@ -66,6 +66,8 @@ struct EntreesPrincipal {
     // teintée. Ajouté en fin de structure.
     ciel_choix::Pluie pluie_ciel;
     ciel_choix::Vent vent_ciel;
+    // Vigilances officielles non terminées (en cours et à venir), dessinées en ruban dans les frises (ADR-0049).
+    vigie::AlertesFrises alertes_frises;
 };
 
 // Données du jeu d'icônes et de la police : octets embarqués, qui doivent vivre aussi longtemps que l'écran.

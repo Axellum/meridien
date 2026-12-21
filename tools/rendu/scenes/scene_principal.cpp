@@ -192,6 +192,24 @@ void refonte(const banc::Contexte &c) {
     e.bandeau = donnees_b::alerte(c.instant_utc_s);
     afficher(c, e);
 }
+void refonte_alertes(const banc::Contexte &c) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.previsions = &s_previsions;
+    e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    e.bandeau.niveau = ecran::vigie::Niveau::Orange;
+    e.bandeau.autres = 1;
+    // Vigilance Orange Vent en cours (couvre maintenant + 4 h) et vigilance Rouge Pluie/Inondation à venir (de +3 h à +36 h).
+    ecran::vigie::AlertesFrises f = {};
+    f.nombre = 2;
+    f.alertes[0] = {ecran::vigie::Niveau::Rouge, ecran::vigie::Phenomene::Pluie, c.instant_utc_s + 3 * 3600,
+                    c.instant_utc_s + 36 * 3600};
+    f.alertes[1] = {ecran::vigie::Niveau::Orange, ecran::vigie::Phenomene::Vent, c.instant_utc_s - 3600,
+                    c.instant_utc_s + 4 * 3600};
+    f.empreinte = 0xA1E7E5u;
+    e.alertes_frises = f;
+    afficher(c, e);
+}
 void refonte_sans_previsions(const banc::Contexte &c) {
     ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
     e.bandeau = donnees_b::alerte(c.instant_utc_s);
@@ -272,6 +290,8 @@ const Scene kScenes[] = {
     {"normale-pires-cas", "Normales : ville longue, mode épinglé, « Exemple » et record battu", normale_pires_cas},
     {"normale-pires-cas-ecart", "Normales : ville longue et -14,2° sous la normale", normale_pires_cas_ecart},
     {"refonte", "Accueil B, esquisse : Lorient, mercredi 10 h 40 (-Instant 2026-12-09T09:40:00Z)", refonte},
+    {"refonte-alertes", "Accueil B, alertes officielles Orange en cours + Rouge à venir dans les frises",
+     refonte_alertes},
     {"refonte-sans-previsions", "Accueil B, esquisse sans prévisions riches (24 h, 7 jours)", refonte_sans_previsions},
     {"refonte-pastilles", "Accueil B, pastilles : « Auto · Météo » et la normale", refonte_pastilles},
     {"refonte-pastilles-pires", "Accueil B, pastilles : mode en pause, normale, « Exemple », données périmées",

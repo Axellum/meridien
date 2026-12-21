@@ -507,11 +507,11 @@ void gestes(const banc::Contexte &c, std::size_t i) {
     glisser(h.x, h.y, 0, 60, true);
     exiger(ecran::ui_principal_decalage_frise(0) == 0 && g_ouvertures == 0,
            "un glissé vertical a fait défiler la frise ou ouvert la page");
-    const lv_point_t t = centre_de(d.tuiles[ecran::accueil_b::T_VENT]);
+    const lv_point_t t = centre_de(d.legende);
     glisser(t.x, t.y, -120, 0, true);
     exiger(ecran::ui_principal_decalage_frise(0) == 0 && ecran::ui_principal_decalage_frise(1) == 0 &&
                g_ouvertures == 0,
-           "un glissé sur une tuile a fait défiler une frise ou ouvert une page");
+           "un glissé sur la barre centrale a fait défiler une frise ou ouvert une page");
     poser(h.x, h.y, true);
     for (int k = 1; k <= 10; ++k) {
         poser(h.x - 6 * k, h.y, true);
