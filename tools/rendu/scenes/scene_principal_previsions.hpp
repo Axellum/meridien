@@ -234,6 +234,9 @@ inline void previsions(int64_t maintenant_s, ecran::visuel::Previsions &p) {
         const int j = k / 24;
         const int h = k % 24;
         const Etages s = ciel(j, h);
+        const double frac = 0.5 - 0.5 * std::cos(PI * static_cast<double>((h + 18) % 24) / 12.0);
+        p.serie_temp_dix[k] =
+            static_cast<std::int16_t>(arrondi((JOURS[j].tn + (JOURS[j].tx - JOURS[j].tn) * frac) * 10.0));
         p.serie_pluie_cent_mm[k] = static_cast<std::int16_t>(arrondi(JOURS[j].p[h] * 100));
         p.serie_nuages_bas_pct[k] = static_cast<std::uint8_t>(arrondi(s.b));
         p.serie_nuages_moyens_pct[k] = static_cast<std::uint8_t>(arrondi(s.m));
