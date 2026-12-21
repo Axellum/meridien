@@ -117,8 +117,8 @@ inline constexpr int SEUIL_RAFALES_FORTES_DIX = 600;
 // La hauteur et la couleur d'un bâtonnet sont celles de visuel_frises.hpp (hauteur_pluie_px, couleur_pluie) ; seuil : pluie_visible.
 
 // La force d'une pluie : faible sous 2 mm/h, modérée sous 8 mm/h, forte au-delà (ADR-0046 : les bornes de l'API Vigie, ADR 0101 de
-// vigie-api, le choix d'Axel du 20/12/2026 « C : 2 et 8 mm/h »). Aujourd'hui, la carte de Home Assistant est encore à 1 et 3 ;
-// elle passe à 2 et 8 avec le lot de vigie-api en cours.
+// vigie-api, le choix d'Axel du 20/12/2026 « C : 2 et 8 mm/h »), alignée sur la carte de Home Assistant depuis le 21/12/2026
+// (vigie-api `ea68025`, site `ee8bdec`).
 enum class Force : std::uint8_t { Faible, Moderee, Forte };
 
 inline constexpr int PLUIE_MODEREE_DES_CENT = 200; // 2 mm/h

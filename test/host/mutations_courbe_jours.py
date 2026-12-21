@@ -102,6 +102,12 @@ MUTATIONS_COURBE_JOURS = [
      "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "une courbe qui touche 0 °C sans passer dessous a sa ligne du gel"),
     (C, "points[i].x < x_min || points[i].x > x_max) {", "points[i].x < x_min) {", T,
      "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "une heure après la frise décide de sa ligne du gel"),
+    (C, "        dessous = dessous || t < 0;\n        dessus = dessus || t > 0;",
+     "        dessous = dessous || t < 0;\n        dessus = dessus || t >= 0;", T,
+     "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "une courbe qui remonte à 0 °C sans passer dessus a sa ligne du gel"),
+    (C, "    bool dessus = false;\n    const int k = n < POINTS_MAX ? n : POINTS_MAX;",
+     "    bool dessus = false;\n    const int k = n;", T,
+     "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "la ligne du gel lit au-delà des POINTS_MAX heures"),
     # --- le plus haut et le plus bas de chaque jour (ADR-0041) ---
     (C, "haut = haut < 0 || h.temp_dix > s.heures[haut].temp_dix ? i : haut;",
      "haut = haut < 0 || h.temp_dix >= s.heures[haut].temp_dix ? i : haut;", T, "le_plus_haut_et_le_plus_bas_de_chaque_jour",

@@ -262,10 +262,19 @@ constexpr int la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe() {
     const int touche[6] = {31, 0, 10, 0, X, X};                            // touche 0 sans passer dessous
     remplir(h, touche);
     VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y));
+    const int remonte[6] = {-31, 0, -10, X, X, X}; // remonte à 0 sans passer dessus
+    remplir(h, remonte);
+    VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y));
     const int inconnues[6] = {31, X, X, X, X, -10};
     remplir(h, inconnues);
     VERIFIER(ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y) && y == 156);
     VERIFIER(!ordonnee_du_gel(h, 5, p, 0, 240, e, 100, 300, y)); // `n` borne la lecture
+    // Au-delà de POINTS_MAX heures, seules les POINTS_MAX premières comptent (la place des tableaux de l'appelant).
+    Heure longue[POINTS_MAX + 1] = {};
+    Pt pl[POINTS_MAX + 1] = {};
+    for (int i = 0; i <= POINTS_MAX; ++i)
+        longue[i] = Heure{H(i), i < POINTS_MAX ? 31 : -10};
+    VERIFIER(!ordonnee_du_gel(longue, POINTS_MAX + 1, pl, 0, 240, e, 100, 300, y));
     return 0;
 }
 

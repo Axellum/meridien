@@ -19,7 +19,8 @@
 > Amends ADR-0043 (the measured "now" was not ported). Status: **accepted** (the owner's choices);
 > seen on host tests and PC renders, not flashed when written. **Amended on 21/12/2026** after Fable's review of #91: the
 > days' 0 °C line on the curve's own scale, half a degree rounded up like the card, no "light" rain without a measured rate,
-> no radar image from the future, the card still at 1 and 3 mm/h today, the "Pluie forte" pill that can sit under "Il neige".
+> no radar image from the future, the card aligned on 2 and 8 mm/h since 21/12/2026 (vigie-api `ea68025`, site `ee8bdec`), the
+> "Pluie forte" pill that can sit under "Il neige".
 
 - **Statut** : **acceptée**, choix du propriétaire du projet le 20/12/2026, relayés mot pour mot par la session pilote :
   - à 17 h 21 (heure de Paris), pour les bornes de la pluie : « C : 2 et 8 mm/h (Recommandé) » (vigie-api#410, ADR 0101 de
@@ -45,7 +46,7 @@
 Le 20/12/2026, la carte Vigie de Home Assistant a reçu le froid en couleurs, l'orage dans ses trois styles, les chiffres colorés
 par palier, des en-têtes plus lisibles, « il pleut » mesuré par le radar et l'intensité de la pluie lue au radar. L'audit des
 écarts du même jour a relevé ce que Méridien disait autrement : la force de la pluie à 1 et 3 mm/h (l'API est à 2 et 8 ;
-aujourd'hui, la carte est encore à 1 et 3 ; elle passe à 2 et 8 avec le lot de vigie-api en cours), `wet_now` jamais lu, ni « Il neige » ni « 0,5 mm », la rafale sans orange, « UV » écrit dans la couleur des rafales. Axel a demandé de reporter ces améliorations sur Méridien.
+la carte était encore à 1 et 3 ce jour-là, alignée sur 2 et 8 depuis le 21/12/2026 : vigie-api `ea68025`, site `ee8bdec`), `wet_now` jamais lu, ni « Il neige » ni « 0,5 mm », la rafale sans orange, « UV » écrit dans la couleur des rafales. Axel a demandé de reporter ces améliorations sur Méridien.
 
 ## Décision
 
@@ -113,18 +114,19 @@ tranchés par la session pilote ; ils changent ceci :
 
 1. **La ligne du gel des jours** est à 0 °C sur l'échelle de la courbe unique (`courbe_jours::ordonnee_du_gel`, qui reprend
    `ordonnee`), au pixel près. Avant, l'écran prolongeait la droite de deux heures voisines dont les points étaient arrondis au
-   pixel : jusqu'à 10 pixels d'écart quand leurs températures étaient proches (3,1 puis 2,9 °C).
+   pixel : 6 pixels d'écart dans l'exemple mesuré par le test, 3,1 puis 2,9 °C (162 au lieu de 156).
 2. **L'arrondi au degré** (`visuel::arrondi_dix`) va vers le haut à la moitié, comme `Math.round` sur la carte et le site :
    -0,5 °C s'écrit « 0° » (avant : « -1° »), -1,5 °C « -1° », 0,5 °C « 1° ». La couleur du gel suit le degré écrit.
 3. **Le radar mouillé sans débit lu** fait dire « Il pleut », sans force. Avant, le plancher de 0,1 mm/h faisait dire « faible »
    sans mesure. La barre garde ses 0,1 mm/h ; un débit lu, même nul, garde sa force. Le site fait pareil depuis vigie-web #425
-   (`w.rainSomeNoRate`) ; la carte de Home Assistant doit recevoir la même correction (décision de la session pilote).
+   (`w.rainSomeNoRate`), et la carte de Home Assistant depuis le 21/12/2026 (vigie-api#418, `ea68025` : un pas mouillé sans
+   débit est dessiné en pointillé et dit « Il pleut » sans force ; copiée dans le site à `ee8bdec`).
 4. **Une image du radar datée après l'horloge de l'appareil** n'est prise que jusqu'à 5 minutes d'avance
    (`MESURE_AVANCE_MAX_S`, un pas du radar, pour une horloge un peu en retard) ; au-delà, pas de mesure. Avant, seule la borne
    des 20 minutes existait.
-5. **Les bornes de la force** restent à 2 et 8 mm/h. La phrase « l'API et la carte sont à 2 et 8 » était fausse : aujourd'hui,
-   la carte est encore à 1 et 3 ; elle passe à 2 et 8 avec le lot de vigie-api en cours. Entre 1 et 2, puis entre 3 et 8 mm/h,
-   la carte et Méridien ne disent pas la même force tant que ce lot n'est pas en service.
+5. **Les bornes de la force** restent à 2 et 8 mm/h. La phrase « l'API et la carte sont à 2 et 8 » était fausse le 20/12 : la
+   carte était encore à 1 et 3. Elle est alignée sur 2 et 8 depuis le 21/12/2026 (vigie-api#418, `ea68025`, fusionnée à
+   5 h 00 ; copiée dans le site à `ee8bdec`) : la carte et Méridien disent la même force.
 6. **La barre de pluie des jours** (choix d'Axel : « C, jours mouillés seulement (Recommandé) », tranché pour le site, la carte
    n'en a pas). Méridien l'a déjà : l'accueil B n'a pas de barre par jour, il écrit le cumul (« 0,5 mm », « 4 mm », « sec ») ; les
    autres dispositions ne dessinent la gélule de pluie que les jours mouillés. Un jour sec y garde son petit trait pâle (il n'y a
