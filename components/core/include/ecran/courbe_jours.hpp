@@ -192,26 +192,34 @@ constexpr int abscisse(std::int64_t t, const std::int64_t *debuts, const int *bo
     return bords[n];
 }
 
-// Les points de la courbe (abscisse de l'heure, ordonnée de sa température), rangés par x croissant, puis la courbe, sur place.
-// `points` et `c` : POINTS_MAX places au moins (état de l'appelant en PSRAM). Rend le nombre de points.
-constexpr int construire_courbe(const Heure *h, int n, const Echelle &e, int haut, int bas, const std::int64_t *debuts,
-                                const int *bords, int nb_jours, accueil::Pt *points, Courbe &c) noexcept {
+// Le cadre de la courbe unique : son échelle et ses bords haut et bas (pixels). La courbe et la ligne du gel le reçoivent d'un seul
+// tenant : l'écran ne peut pas leur donner des bords différents, ni inverser le haut et le bas de l'une (la revue de Fable de #95).
+struct Cadre {
+    Echelle echelle;
+    int haut = 0;
+    int bas = 0;
+};
+
+// Les points de la courbe (abscisse de l'heure, ordonnée de sa température dans `cadre`), rangés par x croissant, puis la courbe,
+// sur place. `points` et `c` : POINTS_MAX places au moins (état de l'appelant en PSRAM). Rend le nombre de points.
+constexpr int construire_courbe(const Heure *h, int n, const Cadre &cadre, const std::int64_t *debuts, const int *bords,
+                                int nb_jours, accueil::Pt *points, Courbe &c) noexcept {
     const int k = n < POINTS_MAX ? n : POINTS_MAX;
     for (int i = 0; i < k; ++i) {
-        points[i] =
-            accueil::Pt{abscisse(h[i].instant_s, debuts, bords, nb_jours), ordonnee(e, h[i].temp_dix, haut, bas)};
+        points[i] = accueil::Pt{abscisse(h[i].instant_s, debuts, bords, nb_jours),
+                                ordonnee(cadre.echelle, h[i].temp_dix, cadre.haut, cadre.bas)};
     }
     accueil::construire_courbe(c, points, k);
     return k;
 }
 
-// La ligne du gel sur la courbe unique : l'ordonnée de 0 °C à la même échelle et entre les mêmes bords que les points de la courbe
-// (`ordonnee`, au pixel près). Seulement si les heures connues dont le point est entre `x_min` et `x_max` (la frise) passent sous
+// La ligne du gel sur la courbe unique : l'ordonnée de 0 °C dans le même `cadre` que les points de la courbe (`ordonnee`, au pixel
+// près). Seulement si les heures connues dont le point est entre `x_min` et `x_max` (la frise) passent sous
 // 0 °C et au-dessus, la règle de visuel::traverse_zero (la carte : `crosses0`), lue sans copier les températures ; sinon faux.
 // Avant le 21/12/2026, l'écran prolongeait la droite de deux points voisins arrondis au pixel : 6 pixels d'écart dans l'exemple
 // mesuré par le test, 3,1 puis 2,9 °C (162 au lieu de 156 ; la revue de Fable de #91).
-constexpr bool ordonnee_du_gel(const Heure *h, int n, const accueil::Pt *points, int x_min, int x_max, const Echelle &e,
-                               int haut, int bas, int &y) noexcept {
+constexpr bool ordonnee_du_gel(const Heure *h, int n, const accueil::Pt *points, int x_min, int x_max,
+                               const Cadre &cadre, int &y) noexcept {
     bool dessous = false;
     bool dessus = false;
     const int k = n < POINTS_MAX ? n : POINTS_MAX;
@@ -226,7 +234,7 @@ constexpr bool ordonnee_du_gel(const Heure *h, int n, const accueil::Pt *points,
     if (!dessous || !dessus) {
         return false;
     }
-    y = ordonnee(e, 0, haut, bas);
+    y = ordonnee(cadre.echelle, 0, cadre.haut, cadre.bas);
     return true;
 }
 
