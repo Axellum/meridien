@@ -246,6 +246,7 @@ constexpr int la_courbe_longue_est_la_courbe_des_frises() {
 // lieu de 156, 6 pixels trop bas.
 constexpr int la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe() {
     const Echelle e{-80, 31};
+    const Cadre cadre{e, 100, 300};
     Heure h[6] = {};
     const int t[6] = {31, 29, 10, -10, -50, -80};
     remplir(h, t);
@@ -254,27 +255,45 @@ constexpr int la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe() {
         p[i] = Pt{10 * i, ordonnee(e, h[i].temp_dix, 100, 300)};
     VERIFIER(p[0].y == 100 && p[1].y == 104);
     int y = -1;
-    VERIFIER(ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y) && y == 156 && y == ordonnee(e, 0, 100, 300));
+    VERIFIER(ordonnee_du_gel(h, 6, p, 0, 240, cadre, y) && y == 156 && y == ordonnee(e, 0, 100, 300));
     // Seulement si la frise passe sous 0 et au-dessus : les heures hors de la frise ne comptent pas, ni les inconnues.
     y = -1;
-    VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 25, e, 100, 300, y) && y == -1); // 3,1, 2,9 et 1 °C : tout au-dessus
-    VERIFIER(!ordonnee_du_gel(h, 6, p, 35, 240, e, 100, 300, y));          // -5 et -8 °C : tout dessous
-    const int touche[6] = {31, 0, 10, 0, X, X};                            // touche 0 sans passer dessous
+    VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 25, cadre, y) && y == -1); // 3,1, 2,9 et 1 °C : tout au-dessus
+    VERIFIER(!ordonnee_du_gel(h, 6, p, 35, 240, cadre, y));          // -5 et -8 °C : tout dessous
+    const int touche[6] = {31, 0, 10, 0, X, X};                      // touche 0 sans passer dessous
     remplir(h, touche);
-    VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y));
+    VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 240, cadre, y));
     const int remonte[6] = {-31, 0, -10, X, X, X}; // remonte à 0 sans passer dessus
     remplir(h, remonte);
-    VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y));
+    VERIFIER(!ordonnee_du_gel(h, 6, p, 0, 240, cadre, y));
     const int inconnues[6] = {31, X, X, X, X, -10};
     remplir(h, inconnues);
-    VERIFIER(ordonnee_du_gel(h, 6, p, 0, 240, e, 100, 300, y) && y == 156);
-    VERIFIER(!ordonnee_du_gel(h, 5, p, 0, 240, e, 100, 300, y)); // `n` borne la lecture
+    VERIFIER(ordonnee_du_gel(h, 6, p, 0, 240, cadre, y) && y == 156);
+    VERIFIER(!ordonnee_du_gel(h, 5, p, 0, 240, cadre, y)); // `n` borne la lecture
     // Au-delà de POINTS_MAX heures, seules les POINTS_MAX premières comptent (la place des tableaux de l'appelant).
     Heure longue[POINTS_MAX + 1] = {};
     Pt pl[POINTS_MAX + 1] = {};
     for (int i = 0; i <= POINTS_MAX; ++i)
         longue[i] = Heure{H(i), i < POINTS_MAX ? 31 : -10};
-    VERIFIER(!ordonnee_du_gel(longue, POINTS_MAX + 1, pl, 0, 240, e, 100, 300, y));
+    VERIFIER(!ordonnee_du_gel(longue, POINTS_MAX + 1, pl, 0, 240, cadre, y));
+    return 0;
+}
+
+// La courbe et la ligne du gel reçoivent le même cadre : la ligne coupe la courbe là où elle vaut 0 °C. L'écran leur passe un
+// seul `Cadre` (TraceJours::cadre) : il ne peut pas leur donner des bords différents, ni inverser le haut et le bas de l'une.
+constexpr int la_ligne_du_gel_coupe_la_courbe_a_zero_degre() {
+    Heure h[5] = {};
+    const int t[5] = {40, 15, 0, -25, -60};
+    remplir(h, t);
+    const std::int64_t debuts[2] = {H(0), H(24)};
+    const int bords[2] = {10, 250};
+    const Cadre cadre{echelle_de(h, 5), 120, 260};
+    Pt points[POINTS_MAX] = {};
+    Courbe c;
+    VERIFIER(construire_courbe(h, 5, cadre, debuts, bords, 1, points, c) == 5);
+    VERIFIER(points[0].y == 120 && points[4].y == 260); // 4 °C en haut, -6 °C en bas
+    int y = -1;
+    VERIFIER(ordonnee_du_gel(h, 5, points, 10, 250, cadre, y) && y == points[2].y && y == 176);
     return 0;
 }
 
@@ -295,7 +314,7 @@ constexpr int la_courbe_de_paris_passe_par_chaque_heure_sans_bosse() {
     const Echelle e = echelle_de(h, DANS_LA_FRISE);
     Pt points[POINTS_MAX] = {};
     Courbe c;
-    const int n = construire_courbe(h, DANS_LA_FRISE, e, 156, 218, debuts, bords, 7, points, c);
+    const int n = construire_courbe(h, DANS_LA_FRISE, Cadre{e, 156, 218}, debuts, bords, 7, points, c);
     VERIFIER(n == DANS_LA_FRISE && c.n == DANS_LA_FRISE);
     VERIFIER(points[0].x == 6 + 41 && points[0].y == 160); // 10 h : 98 × 10 / 24 = 40,8 ; 11,2 °C : 8 × 62 / 111 = 4,5
     VERIFIER(points[7].y == 156 && points[46].y == 218);   // le sommet en haut, le creux en bas
@@ -596,6 +615,7 @@ constexpr int le_plus_haut_et_le_plus_bas_de_chaque_jour() {
     X(l_heure_est_placee_dans_sa_colonne_meme_un_jour_de_23_heures)                                                    \
     X(la_courbe_longue_est_la_courbe_des_frises)                                                                       \
     X(la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe)                                                     \
+    X(la_ligne_du_gel_coupe_la_courbe_a_zero_degre)                                                                    \
     X(la_courbe_de_paris_passe_par_chaque_heure_sans_bosse)                                                            \
     X(la_nuit_va_du_coucher_au_lever)                                                                                  \
     X(une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre)                                                  \
