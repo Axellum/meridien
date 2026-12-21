@@ -366,6 +366,13 @@ constexpr int le_passe_est_eteint() {
     VERIFIER(canal_rouge(eteint.px[10 * 133 + 10]) < canal_rouge(nue.px[10 * 133 + 10]) ||
              canal_bleu(eteint.px[10 * 133 + 10]) < canal_bleu(nue.px[10 * 133 + 10]));
     VERIFIER(eteint.px[10 * 133 + 100] == nue.px[10 * 133 + 100]);
+    // Un grisé du passé plus fort (opa_passe = 178) assombrit davantage le passé sans toucher le futur.
+    Image fort;
+    passe.opa_passe = 178;
+    ciel72::dessiner(b.f.ciel, trame_frise(&ax.a, 0, 133), fort.px, 133, ciel72::kPalette, w, passe);
+    VERIFIER(canal_rouge(fort.px[10 * 133 + 10]) < canal_rouge(eteint.px[10 * 133 + 10]) ||
+             canal_bleu(fort.px[10 * 133 + 10]) < canal_bleu(eteint.px[10 * 133 + 10]));
+    VERIFIER(fort.px[10 * 133 + 100] == nue.px[10 * 133 + 100]);
     return 0;
 }
 

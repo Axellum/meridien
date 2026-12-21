@@ -200,9 +200,9 @@ struct RangsJours {
     float t_bas_depuis_bas, lum_depuis_bas, lum_h, pl_base_depuis_bas, pl_zone, bas1_depuis_bas, bas2_depuis_bas;
     float t_s, bas_s;
 };
-// Accueil B plein écran (Variante A, ADR-0049) : jours 252 unités en paysage, courbe de 108 à 82 depuis le bas (dégagée des gouttes).
-inline constexpr RangsJours RANGS_JOURS_PAYSAGE = {19, 19, 0, 0, 0, 108, 82, 72, 30, 206, 15, 42, 17, 20, 15};
-inline constexpr RangsJours RANGS_JOURS_PORTRAIT = {19, 19, 0, 0, 0, 114, 96, 72, 30, 206, 15, 42, 17, 20, 15};
+// Accueil B plein écran (Variante A, ADR-0049) : jours 252 unités en paysage, courbe de 108 à 68 depuis le bas (sans cumul mm).
+inline constexpr RangsJours RANGS_JOURS_PAYSAGE = {19, 19, 0, 0, 0, 108, 68, 72, 30, 206, 15, 42, 17, 20, 15};
+inline constexpr RangsJours RANGS_JOURS_PORTRAIT = {19, 19, 0, 0, 0, 114, 82, 72, 30, 206, 15, 42, 17, 20, 15};
 // La page « 14 jours » (ADR-0034, esquisse D2) : quatorze colonnes pleine page, hautes de 538 unités ; les heures de soleil sous la
 // ligne de la lumière, le cumul et le vent en bas.
 inline constexpr RangsJours RANGS_JOURS_PAGE = {24, 15, 58, 42, 88, 160, 218, 166, 34, 68, 40, 40, 13, 19, 13};
@@ -225,6 +225,7 @@ struct GeoHeures {
     int bord[frises::COLONNES_HEURES_MAX + 1] = {};
     int y_temp[frises::COLONNES_HEURES_MAX] = {}; // INT32_MIN : température inconnue
     int y_avant = 0; // l'ordonnée des points d'avant (Fenetre::avant_temp_dix), INT32_MIN : aucun
+    int tmin_dix = 0, amp_dix = 40, y_haut = 0, y_bas = 1; // échelle pour colorer la courbe selon la température
     accueil::CourbeMonotone courbe;
     int ancre = SANS_ANCRE; // la grille des traits de la courbe (trace_courbe) ; posée par le calque du glissé
     // La ligne du gel (la carte Vigie de Home Assistant, vigie-api#401, `freezeLine`) : un pointillé à 0 °C quand les températures de
@@ -306,7 +307,8 @@ struct GeoJours {
     int bord[frises::COLONNES_JOURS_MAX + 1] = {};
     int y_max[frises::COLONNES_JOURS_MAX] = {}; // INT32_MIN : inconnue
     int y_min[frises::COLONNES_JOURS_MAX] = {};
-    accueil::CourbeMonotone haut, bas; // vides si une seule valeur connue
+    int tmin_dix = 0, amp_dix = 60, y_haut = 0, y_bas = 1; // échelle de repli pour colorer les courbes
+    accueil::CourbeMonotone haut, bas;                     // vides si une seule valeur connue
     int ancre = SANS_ANCRE; // la grille des traits des courbes (trace_courbe) ; posée par le calque du glissé
     // La courbe unique (ADR-0036) : la série de la frise (ses heures, ses nuits) quand elle a une courbe, sinon nulle (les deux
     // courbes d'avant, au pixel) ; sa trace si cette géométrie la dessine. `haut` et `bas` ne passent alors que par les jours
@@ -392,12 +394,12 @@ struct RangsCielJours {
     float marge = 2, rayon = 10;
     float entete = 22, rayon_entete = 8, nom = 17; // l'en-tête et la ligne de base du nom du jour
     float ciel = 24;
-    // L'horizon, à `horizon_depuis_bas` du bas (frise de 252 unités à la 7B -> horizon à 206).
-    float horizon = 206, horizon_depuis_bas = 46;
+    // L'horizon, à `horizon_depuis_bas` du bas (frise de 252 unités à la 7B -> horizon à 224 sans cumul mm).
+    float horizon = 224, horizon_depuis_bas = 28;
     float nappe_centre[3] = {32, 42, 54};
     float nappe_ep[3] = {10, 14, 18};
-    float barre = 70;
-    float soleil_h = 84, trait_soleil = 2.4F;
+    float barre = 84;
+    float soleil_h = 96, trait_soleil = 2.4F;
     float cumul_depuis_bas = 27, vent_depuis_bas = 8;
     float signes = 52, signes_bas = 72;
     float eclair = 50, eclair_bas = 70;
@@ -469,6 +471,8 @@ void degres_du_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premie
 // « Maintenant » plein écran, ADR-0049).
 void signes_du_ciel_heures(const dz::Pinceau &pc, int x0, int x1, int y, const AxeCiel &a, const RangsCielHeures &r,
                            int k_pm);
+// Triangle d'avertissement (« ⚠ ») rempli `fg` avec point d'exclamation `bg`, côté `cote`.
+void triangle_alerte_frise(const dz::Pinceau &pc, int x, int y, int cote, std::uint32_t fg, std::uint32_t bg);
 // Les formes de la frise des jours : l'en-tête de chaque case (`soleil_pm` : la part de soleil de chaque jour) ; sur le ciel, les
 // barres de pluie sur l'horizon (selon le choix de la pluie) et le lever et le coucher de la Lune. `verre` : comme les heures.
 void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, const int *soleil_pm, bool verre,

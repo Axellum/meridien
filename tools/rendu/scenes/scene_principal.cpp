@@ -210,6 +210,24 @@ void refonte_alertes(const banc::Contexte &c) {
     e.alertes_frises = f;
     afficher(c, e);
 }
+void refonte_orage(const banc::Contexte &c) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    const std::int64_t h0 = c.instant_utc_s - (c.instant_utc_s % 3600);
+    s_previsions.orage_debut_s = h0;
+    s_previsions.nb_orage = 48;
+    for (int i = 0; i < 48; ++i) {
+        s_previsions.orage_niveau[i] = 0;
+    }
+    s_previsions.orage_niveau[0] = 3;  // heure en cours : fort (orange)
+    s_previsions.orage_niveau[1] = 2;  // +1 h : probable (jaune)
+    s_previsions.orage_niveau[3] = 1;  // +3 h : possible (pâle)
+    s_previsions.orage_niveau[28] = 3; // demain après-midi : fort (orange)
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.previsions = &s_previsions;
+    e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    e.bandeau.niveau = ecran::vigie::Niveau::Orange;
+    afficher(c, e);
+}
 void refonte_sans_previsions(const banc::Contexte &c) {
     ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
     e.bandeau = donnees_b::alerte(c.instant_utc_s);
@@ -292,6 +310,7 @@ const Scene kScenes[] = {
     {"refonte", "Accueil B, esquisse : Lorient, mercredi 10 h 40 (-Instant 2026-12-09T09:40:00Z)", refonte},
     {"refonte-alertes", "Accueil B, alertes officielles Orange en cours + Rouge à venir dans les frises",
      refonte_alertes},
+    {"refonte-orage", "Accueil B, éclairs AROME sur Maintenant, les heures et les jours", refonte_orage},
     {"refonte-sans-previsions", "Accueil B, esquisse sans prévisions riches (24 h, 7 jours)", refonte_sans_previsions},
     {"refonte-pastilles", "Accueil B, pastilles : « Auto · Météo » et la normale", refonte_pastilles},
     {"refonte-pastilles-pires", "Accueil B, pastilles : mode en pause, normale, « Exemple », données périmées",

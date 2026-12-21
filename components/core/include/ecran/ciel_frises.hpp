@@ -1032,6 +1032,7 @@ struct Supplement {
     int voile_haut = -1; // la ligne où commence le voile de la pluie (le milieu de la nappe basse) ; < 0 : pas de voile
     bool horizon = true; // le trait de l'horizon (sur la première ligne sous le ciel)
     std::int64_t passe_avant_s = 0; // le passé, éteint, avant cet instant (0 : rien)
+    std::uint8_t opa_passe = 108;   // opacité du voile du passé (0..255 ; défaut 42 %)
     int rideau_plein =
         0; // la pluie au pied du ciel en voile (`rideau_a`), haute d'autant de pixels au plus ; 0 : pas de voile
 
@@ -1105,11 +1106,11 @@ struct Supplement {
         if (horizon && h_ciel < h_tout) {
             poser(cr, cv, cb, h_ciel, rvb(pal.horizon), 115);
         }
-        // Le passé du jour : éteint (42 %).
+        // Le passé du jour : éteint (opa_passe, 42 % par défaut).
         if (passe_avant_s != 0 && t < passe_avant_s) {
             const Rvb c = rvb(pal.passe);
             for (int y = 0; y < h_tout; ++y) {
-                poser(cr, cv, cb, y, c, 108);
+                poser(cr, cv, cb, y, c, opa_passe);
             }
         }
     }
