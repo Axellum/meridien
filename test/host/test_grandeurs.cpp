@@ -151,8 +151,13 @@ constexpr int sans_vitesse_pas_de_rafales_ni_d_unite() {
     VERIFIER(egal(t.valeur, ""));
     VERIFIER(egal(t.unite, ""));
     VERIFIER(egal(t.ligne2, ""));
-    m.vent_dix_kmh = -30; // une vitesse négative n'existe pas : inconnue
-    VERIFIER(egal(tuile_vent(m, Langue::Fr).valeur, ""));
+    // Une vitesse négative n'existe pas : inconnue, sans unité. La valeur seule ne le prouve plus depuis qu'une valeur
+    // inconnue s'écrit vide (ADR-0048) : un nombre négatif s'écrit vide lui aussi.
+    m.vent_dix_kmh = -30;
+    const Tuile n = tuile_vent(m, Langue::Fr);
+    VERIFIER(!n.connue);
+    VERIFIER(egal(n.valeur, ""));
+    VERIFIER(egal(n.unite, ""));
     return 0;
 }
 
