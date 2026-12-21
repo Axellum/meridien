@@ -303,6 +303,9 @@ struct TraceJours {
     bool gardee[courbe_jours::TOURNANTS_MAX] = {};
     char texte[courbe_jours::TOURNANTS_MAX][16] = {}; // 16 comme les autres étiquettes (GCC voit un int)
     int rang[courbe_jours::TOURNANTS_MAX] = {};       // le sommet ou le creux (Serie::tournant) de chaque étiquette
+    courbe_jours::Echelle echelle; // l'échelle et les bords de `points` (la ligne du gel les reprend)
+    int haut = 0;
+    int bas = 0;
 };
 
 struct GeoJours {

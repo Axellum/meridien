@@ -282,8 +282,10 @@ constexpr int le_gel_a_ses_couleurs_et_sa_cassure_a_zero() {
     VERIFIER(couleur_temperature(4, r) == GEL_SOMBRE[30]);             // « 0,4 » s'écrit « 0° » : du gel
     VERIFIER(couleur_temperature(5, r) != GEL_SOMBRE[30]);             // « 0,5 » s'écrit « 1° »
     VERIFIER(couleur_temperature(5, r) == couleur_temperature(10, r)); // et prend la couleur de 1 °C
-    VERIFIER(couleur_temperature(-50, r) == GEL_SOMBRE[25]);           // -5 °C
-    VERIFIER(couleur_temperature(-100, r) == GEL_SOMBRE[20]);          // -10 °C
+    VERIFIER(couleur_temperature(-5, r) == GEL_SOMBRE[30]);   // « -0,5 » s'écrit « 0° » (la moitié vers le haut)
+    VERIFIER(couleur_temperature(-15, r) == GEL_SOMBRE[29]);  // « -1,5 » s'écrit « -1° »
+    VERIFIER(couleur_temperature(-50, r) == GEL_SOMBRE[25]);  // -5 °C
+    VERIFIER(couleur_temperature(-100, r) == GEL_SOMBRE[20]); // -10 °C
     VERIFIER(couleur_temperature(-100, r) == 0xAA83FF);
     VERIFIER(couleur_temperature(-300, r) == GEL_SOMBRE[0]);
     VERIFIER(couleur_temperature(-300, r) == 0xFF6FB8);
@@ -342,7 +344,15 @@ constexpr int l_heure_et_le_jour_locaux_suivent_le_decalage() {
 constexpr int les_formats_de_nombres_utilisent_le_vrai_signe_moins() {
     char t[16] = {};
     VERIFIER(formater_temperature(124, t, sizeof t) == 2 && texte_egal(t, "12"));
-    VERIFIER(formater_temperature(125, t, sizeof t) == 2 && texte_egal(t, "13")); // moitié loin de zéro
+    VERIFIER(formater_temperature(125, t, sizeof t) == 2 && texte_egal(t, "13")); // la moitié vers le haut
+    // Comme `Math.round` sur la carte et le site (ADR-0046) : la moitié va vers le haut, aussi sous zéro.
+    VERIFIER(formater_temperature(5, t, sizeof t) == 1 && texte_egal(t, "1"));  // 0,5 -> 1
+    VERIFIER(formater_temperature(-5, t, sizeof t) == 1 && texte_egal(t, "0")); // -0,5 -> 0, pas « −1 »
+    VERIFIER(formater_temperature(-15, t, sizeof t) == 4 && texte_egal(t, "\xE2\x88\x92"
+                                                                          "1")); // -1,5 -> −1
+    VERIFIER(formater_temperature(-16, t, sizeof t) == 4 && texte_egal(t, "\xE2\x88\x92"
+                                                                          "2")); // -1,6 -> −2
+    VERIFIER(arrondi_dix(-14) == -1 && arrondi_dix(-25) == -2 && arrondi_dix(-6) == -1 && arrondi_dix(4) == 0);
     VERIFIER(formater_temperature(0, t, sizeof t) == 1 && texte_egal(t, "0"));
     VERIFIER(formater_temperature(-26, t, sizeof t) == 4 && texte_egal(t, "\xE2\x88\x92"
                                                                           "3")); // −3

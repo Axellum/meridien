@@ -7,7 +7,8 @@ main sur les règles de la courbe : les heures connues de l'heure en cours à la
 inconnues de suite, le zigzag de la planche (seuil de 1,5 °C, jamais le premier point, à égalité le premier atteint), le maximum
 en haut sur 6 °C au moins, l'heure placée dans sa colonne même un jour de 23 heures, les nuits du coucher au lever, les
 étiquettes dans la frise sans chevauchement, la série d'une frise (fin au minuit suivant, jours entiers traversés,
-nuits de chaque jour au lieu, extrêmes par colonne) ; et la recherche de l'intervalle de la courbe monotone devenue générique.
+nuits de chaque jour au lieu, extrêmes par colonne), la ligne du gel à 0 °C sur son échelle ; et la recherche de
+l'intervalle de la courbe monotone devenue générique.
 """
 
 T = "test_courbe_jours.cpp"
@@ -93,6 +94,20 @@ MUTATIONS_COURBE_JOURS = [
     (A, "int j = n - 2;", "int j = n - 3;",
      "test_accueil.cpp", "la_courbe_entiere_suit_la_reference_en_flottants_a_un_pixel_pres",
      "la recherche de l'intervalle ne voit plus le dernier : la courbe s'envole à la fin"),
+    # --- la ligne du gel (la revue de Fable de #91) ---
+    (C, "    y = ordonnee(e, 0, haut, bas);\n    return true;", "    y = ordonnee(e, 1, haut, bas);\n    return true;", T,
+     "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "la ligne du gel est posée à 0,1 °C"),
+    (C, "        dessous = dessous || t < 0;\n        dessus = dessus || t > 0;",
+     "        dessous = dessous || t <= 0;\n        dessus = dessus || t > 0;", T,
+     "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "une courbe qui touche 0 °C sans passer dessous a sa ligne du gel"),
+    (C, "points[i].x < x_min || points[i].x > x_max) {", "points[i].x < x_min) {", T,
+     "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "une heure après la frise décide de sa ligne du gel"),
+    (C, "        dessous = dessous || t < 0;\n        dessus = dessus || t > 0;",
+     "        dessous = dessous || t < 0;\n        dessus = dessus || t >= 0;", T,
+     "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "une courbe qui remonte à 0 °C sans passer dessus a sa ligne du gel"),
+    (C, "    bool dessus = false;\n    const int k = n < POINTS_MAX ? n : POINTS_MAX;",
+     "    bool dessus = false;\n    const int k = n;", T,
+     "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "la ligne du gel lit au-delà des POINTS_MAX heures"),
     # --- le plus haut et le plus bas de chaque jour (ADR-0041) ---
     (C, "haut = haut < 0 || h.temp_dix > s.heures[haut].temp_dix ? i : haut;",
      "haut = haut < 0 || h.temp_dix >= s.heures[haut].temp_dix ? i : haut;", T, "le_plus_haut_et_le_plus_bas_de_chaque_jour",
