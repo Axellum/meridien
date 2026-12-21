@@ -452,7 +452,7 @@ void vent_en_bande(const dz::Pinceau &pc, int x, int w, int base, const VentCase
     // carte : `gustColour`, ADR-0046).
     const std::uint32_t c_fleche = v.pastille ? t.texte_3 : pal.texte_vent;
     const std::uint32_t c_val = v.pastille ? t.texte_2 : pal.texte_vent;
-    const std::uint32_t c_raf = v.pastille ? visuel::couleur_rafale(t, v.rafales_dix_kmh, t.texte_3) : pal.texte_vent;
+    const std::uint32_t c_raf = visuel::couleur_rafale(t, v.rafales_dix_kmh, v.pastille ? t.texte_3 : pal.texte_vent);
     (void)p;
     int xx = x0 + (wb - total()) / 2;
     if (fleche) {
@@ -491,6 +491,28 @@ void tracer(const dz::Pinceau &pc, const C &c, std::uint32_t rgb, int epaisseur,
         const int xb = std::min(c.p[c.n - 1].x, suivant);
         if (xb >= x_debut) {
             dz::trait(pc, xa, c.y_en(xa), xb, c.y_en(xb), epaisseur, rgb);
+        }
+        xa = xb;
+    }
+}
+
+// Courbe colorée segment par segment selon la rampe température de la carte Vigie / Home Assistant.
+template <typename C>
+void tracer_temp(const dz::Pinceau &pc, const C &c, const visuel::Rampe &rampe, int tmin_dix, int amp_dix, int y_haut,
+                 int y_bas, int epaisseur, int pas, int ancre, int x_debut, int x_fin) {
+    if (c.n < 2 || pas <= 0) {
+        return;
+    }
+    const int dy = std::max(1, y_bas - y_haut);
+    for (int xa = c.p[0].x; xa < c.p[c.n - 1].x && xa <= x_fin;) {
+        const int suivant = ancre == SANS_ANCRE || xa < ancre ? xa + pas : ancre + ((xa - ancre) / pas + 1) * pas;
+        const int xb = std::min(c.p[c.n - 1].x, suivant);
+        if (xb >= x_debut) {
+            const int ya = c.y_en(xa);
+            const int yb = c.y_en(xb);
+            const int ym = (ya + yb) / 2;
+            const int temp_dix = tmin_dix + amp_dix - (ym - y_haut) * amp_dix / dy;
+            dz::trait(pc, xa, ya, xb, yb, epaisseur, visuel::couleur_temperature(temp_dix, rampe));
         }
         xa = xb;
     }
@@ -550,6 +572,10 @@ GeoHeures geometrie_heures(const Boite &b, const ColonneHeure *c, int n, const R
     const int amp = std::max(40, f.echelle.haut - f.echelle.bas); // au moins 4 degrés : une journée plate reste plate
     const float haut = static_cast<float>(b.y) + uf(r.t_haut, k_pm);
     const float bas = static_cast<float>(b.y) + uf(r.t_bas, k_pm);
+    g.tmin_dix = tmin;
+    g.amp_dix = amp;
+    g.y_haut = arrondi(haut);
+    g.y_bas = arrondi(bas);
     accueil::Pt pts[frises::COLONNES_HEURES_MAX + 2];
     int k = 0;
     g.y_avant = INCONNUE;
@@ -639,13 +665,26 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
     const bool echelle = parties != Parties::SansEchelle; // la courbe et les températures
     const bool reste = parties != Parties::Echelle;       // icônes, vent, heures
     char s[24];
+    bool afficher[frises::COLONNES_HEURES_MAX] = {};
     if (echelle) {
-        trace_courbe(pc, g.courbe, p.courbe_max, std::max(2, u(3, k_pm)), std::max(3, u(6, k_pm)), g.ancre);
+        int dernier_deg = visuel::INCONNU_DIX;
+        for (int i = 0; i < g.n; ++i) {
+            if (g.y_temp[i] == INCONNUE) {
+                continue;
+            }
+            const int deg = visuel::arrondi_dix(c[i].temp_dix);
+            if (dernier_deg == visuel::INCONNU_DIX || deg != dernier_deg) {
+                afficher[i] = true;
+                dernier_deg = deg;
+            }
+        }
+        tracer_temp(pc, g.courbe, t.rampe, g.tmin_dix, g.amp_dix, g.y_haut, g.y_bas, std::max(2, u(3.2F, k_pm)),
+                    std::max(3, u(6, k_pm)), g.ancre, INT_MIN, INT_MAX);
         if (g.gel && g.y_zero != INCONNUE) {
             TrouLigne trous[frises::COLONNES_HEURES_MAX];
             int nt = 0;
             for (int i = 0; i < g.n; ++i) {
-                if (g.y_temp[i] == INCONNUE) {
+                if (!afficher[i]) {
                     continue;
                 }
                 texte_temperature(s, sizeof s, c[i].temp_dix, au_dixieme);
@@ -666,10 +705,11 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
             icones::meteo(pc.couche, visuel::icone_pour_code(c[i].code, c[i].jour), cote, cx - cote / 2,
                           y + u(r.ico, k_pm) - cote / 2, t);
         }
-        if (echelle && g.y_temp[i] != INCONNUE) {
+        if (echelle && afficher[i]) {
             texte_temperature(s, sizeof s, c[i].temp_dix, au_dixieme); // au dixième : la case « maintenant » (la carte)
-            texte_centre(pc, *f.temp, s, cx, g.y_temp[i] - u(9, k_pm), cw + u(8, k_pm),
-                         visuel::couleur_temperature(c[i].temp_dix, t.rampe, au_dixieme));
+            texte_halo(pc, *f.temp, s, cx - (cw + u(8, k_pm)) / 2, g.y_temp[i] - u(9, k_pm), cw + u(8, k_pm),
+                       LV_TEXT_ALIGN_CENTER, visuel::couleur_temperature(c[i].temp_dix, t.rampe, au_dixieme),
+                       std::max(1, u(1.2F, k_pm)));
         }
         if (!reste) {
             continue;
@@ -777,6 +817,10 @@ GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const Rang
         }
     }
     const int amp = std::max(60, hi - lo); // au moins 6 degrés
+    g.tmin_dix = lo;
+    g.amp_dix = amp;
+    g.y_haut = arrondi(haut);
+    g.y_bas = arrondi(bas);
     accueil::Pt ph[frises::COLONNES_JOURS_MAX];
     accueil::Pt pb[frises::COLONNES_JOURS_MAX];
     int nh = 0;
@@ -994,15 +1038,19 @@ void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour 
     const bool echelle = parties != Parties::SansEchelle; // les courbes, les points et les températures
     const bool reste = parties != Parties::Echelle;       // nom, icône, soleil, cumul, vent
     if (echelle && a_courbe_unique(g)) {
-        // La planche : un trait de 3,2 ; posé entre les bords de la fenêtre (au repos, la frise ; en mouvement, ses voisines).
-        trace_courbe(pc, g.trace->courbe, p.courbe_max, std::max(2, u(3.2F, k_pm)), std::max(3, u(8, k_pm)), g.ancre,
-                     g.bord[0], g.bord[g.n]);
+        // Courbe colorée selon la rampe température HA/Vigie (au lieu d'une couleur plate).
+        const auto &cad = g.trace->cadre;
+        const int amp_c = std::max(1, cad.echelle.hi_dix - cad.echelle.lo_dix);
+        tracer_temp(pc, g.trace->courbe, t.rampe, cad.echelle.lo_dix, amp_c, cad.haut, cad.bas,
+                    std::max(2, u(3.4F, k_pm)), std::max(3, u(8, k_pm)), g.ancre, g.bord[0], g.bord[g.n]);
         etiquettes_courbe(pc, g, k_pm, t, p, f);
         ligne_gel_jours(pc, g, k_pm, t, f);
     }
     if (echelle) { // les deux courbes : sans courbe unique, ou sur les jours qu'elle ne traverse pas
-        trace_courbe(pc, g.haut, p.courbe_max, std::max(2, u(3, k_pm)), std::max(3, u(8, k_pm)), g.ancre);
-        trace_courbe(pc, g.bas, p.courbe_min, std::max(2, u(3, k_pm)), std::max(3, u(8, k_pm)), g.ancre);
+        tracer_temp(pc, g.haut, t.rampe, g.tmin_dix, g.amp_dix, g.y_haut, g.y_bas, std::max(2, u(3.2F, k_pm)),
+                    std::max(3, u(8, k_pm)), g.ancre, INT_MIN, INT_MAX);
+        tracer_temp(pc, g.bas, t.rampe, g.tmin_dix, g.amp_dix, g.y_haut, g.y_bas, std::max(2, u(3.0F, k_pm)),
+                    std::max(3, u(8, k_pm)), g.ancre, INT_MIN, INT_MAX);
     }
     char s[24];
     for (int i = 0; i < g.n; ++i) {
@@ -1578,14 +1626,40 @@ void entetes_des_cases(Formes &fs, const int *bord, int n, float y, float h, flo
     }
 }
 
-void triangle_alerte_frise(const dz::Pinceau &pc, int x, int y, int cote, std::uint32_t fg, std::uint32_t bg) {
-    dz::triangle(pc, x + cote / 2, y, x + cote, y + cote * 92 / 100, x, y + cote * 92 / 100, fg);
-    const int tige = std::max(1, cote / 7);
-    dz::rect(pc, x + (cote - tige) / 2, y + cote * 28 / 100, tige, std::max(2, cote * 36 / 100), 0, bg);
-    dz::rect(pc, x + (cote - tige) / 2, y + cote * 72 / 100, tige, tige, 0, bg);
+void badge_alerte_frise(const dz::Pinceau &pc, int x, int y, int w, int h, int rayon, int bordure, std::uint32_t fond,
+                        std::uint32_t encre, vigie::Phenomene phenomene) {
+    dz::rect(pc, x - bordure, y - bordure, w + 2 * bordure, h + 2 * bordure, rayon + bordure, 0x0B1426);
+    dz::rect(pc, x, y, w, h, rayon, fond);
+    const int cote_min = std::min(w, h);
+    const int ico = std::max(20, cote_min - std::max(2, (cote_min + 8) / 14));
+    icones::piece(pc.couche, visuel::piece_pour_phenomene(phenomene), ico, x + (w - ico) / 2, y + (h - ico) / 2, encre);
 }
 
-// Rubans continus des vigilances officielles Vigie (6 unités) en haut du ciel + cadres Orange/Rouge sur les cases touchées (ADR-0049).
+namespace {
+
+struct GeoRubans {
+    float h_piste;
+    float gap;
+    float bas_rubans;
+};
+
+GeoRubans geo_rubans_alertes(std::uint8_t nb_pistes, float ciel_u) {
+    if (nb_pistes <= 1) {
+        return {8.0F, 0.0F, ciel_u + 9.0F};
+    }
+    if (nb_pistes == 2) {
+        return {5.5F, 2.0F, ciel_u + 14.0F};
+    }
+    return {4.5F, 1.5F, ciel_u + 17.5F};
+}
+
+vigie::Phenomene phenomene_cle(vigie::Phenomene p) {
+    return p == vigie::Phenomene::Inconnu ? vigie::Phenomene::Autre : p;
+}
+
+} // namespace
+
+// Rubans continus empilés par pistes (jusqu'à 3 pistes en cas de chevauchement) + cadres Orange/Rouge sur les cases touchées (ADR-0049).
 void formes_alertes_frise(Formes &fs, const int *bord, const std::int64_t *inst, int n, const AxeCiel &a, float y,
                           float h, float ciel_u, float marge_u, float rayon_u, int k_pm,
                           const visuel::ThemePrincipal &t) {
@@ -1593,28 +1667,34 @@ void formes_alertes_frise(Formes &fs, const int *bord, const std::int64_t *inst,
         return;
     }
     const vigie::AlertesFrises &af = *a.alertes;
+    const vigie::PistesAlertes pistes = vigie::pistes_alertes(af, inst[0], inst[n]);
+    if (pistes.nb_pistes == 0) {
+        return;
+    }
     const float marge = uf(marge_u, k_pm);
-    const float y_ruban = y + uf(ciel_u + 1.0F, k_pm);
-    const float h_ruban = uf(6.0F, k_pm);
-    const float r_ruban = uf(3.0F, k_pm);
-    // Dessiner de la moins grave à la plus grave pour que la plus grave l'emporte en cas de chevauchement.
+    const GeoRubans gr = geo_rubans_alertes(pistes.nb_pistes, ciel_u);
+    const float h_ruban = uf(gr.h_piste, k_pm);
+    const float r_ruban = h_ruban * 0.5F;
+    const float pas_piste = uf(gr.h_piste + gr.gap, k_pm);
+    // Dessiner de la moins grave à la plus grave pour que la plus grave l'emporte si 4+ alertes partagent la piste 2.
     for (int i = static_cast<int>(af.nombre) - 1; i >= 0; --i) {
+        if (!pistes.visible[i]) {
+            continue;
+        }
         const vigie::RubanAlerte &al = af.alertes[i];
         const std::int64_t d = al.debut_s > 0 ? al.debut_s : inst[0];
         const std::int64_t f = al.fin_s > 0 ? al.fin_s : inst[n];
-        if (f <= inst[0] || d >= inst[n]) {
-            continue;
-        }
         const float xa = abscisse(bord, inst, n, d) + marge;
         const float xb = abscisse(bord, inst, n, f) - marge;
         if (xb - xa < uf(4.0F, k_pm)) {
             continue;
         }
+        const float y_ruban = y + uf(ciel_u + 1.0F, k_pm) + static_cast<float>(pistes.piste[i]) * pas_piste;
         rect(fs, xa, y_ruban, xb - xa, h_ruban, r_ruban, visuel::couleur_officielle(t, static_cast<int>(al.niveau)),
              255);
     }
     // Cadre coloré autour de chaque case touchée par une vigilance Orange ou Rouge.
-    const float ep = std::max(1.0F, uf(2.0F, k_pm));
+    const float ep = std::max(1.5F, uf(2.5F, k_pm));
     const float rayon = uf(rayon_u, k_pm);
     for (int i = 0; i < n; ++i) {
         const vigie::Niveau niv = vigie::niveau_max_sur(af, inst[i], inst[i + 1]);
@@ -1629,64 +1709,108 @@ void formes_alertes_frise(Formes &fs, const int *bord, const std::int64_t *inst,
     }
 }
 
-// Badges compacts des vigilances officielles Vigie juste sous le ruban (ADR-0049) : triangle + nom court du phénomène.
+// Badges icônes de vigilances officielles Vigie placés côte à côte sous les rubans empilés (sans masquer les alertes simultanées).
 void badges_alertes_frise(const dz::Pinceau &pc, const int *bord, const std::int64_t *inst, int n, const AxeCiel &a,
                           int y, float ciel_u, int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p,
-                          const PolicesFrise &f) {
+                          const PolicesFrise &) {
     if (a.alertes == nullptr || a.alertes->nombre == 0 || n <= 0) {
         return;
     }
     const vigie::AlertesFrises &af = *a.alertes;
-    const int y_badge = y + u(ciel_u + 9.0F, k_pm);
-    const int h_badge = u(17.0F, k_pm);
+    const vigie::PistesAlertes pistes = vigie::pistes_alertes(af, inst[0], inst[n]);
+    if (pistes.nb_pistes == 0) {
+        return;
+    }
+    const GeoRubans gr = geo_rubans_alertes(pistes.nb_pistes, ciel_u);
+    const int y_badge = y + u(gr.bas_rubans + 2.5F, k_pm);
+    const int w_badge = std::max(30, u(32.0F, k_pm));
+    const int h_badge = std::max(28, u(30.0F, k_pm));
+    const int rayon = u(8.0F, k_pm);
+    const int bordure = std::max(1, u(1.5F, k_pm));
     const int marge = u(4.0F, k_pm);
-    const int tri = std::max(8, u(10.0F, k_pm));
-    const dz::Police &pol = *f.unite;
+    const int gap = std::max(3, u(4.0F, k_pm));
     const std::uint32_t encre = p.pilule_texte;
-    // Mémoriser les plages déjà étiquetées pour éviter deux badges empilés au même pixel.
-    int x_occupe_0[vigie::ALERTES_MAX] = {};
-    int x_occupe_1[vigie::ALERTES_MAX] = {};
-    int nb_occ = 0;
-    for (int i = 0; i < static_cast<int>(af.nombre); ++i) {
+
+    struct Candidat {
+        int idx;
+        std::int64_t d_c;
+        std::int64_t f_c;
+        int xa;
+        vigie::Niveau niveau;
+        vigie::Phenomene cle;
+    };
+    Candidat retenus[vigie::ALERTES_MAX];
+    int nb_ret = 0;
+    // 1) Parcours du plus grave au moins grave : ignorer un doublon de même phénomène qui chevauche une alerte plus grave.
+    for (int i = 0; i < static_cast<int>(af.nombre) && i < static_cast<int>(vigie::ALERTES_MAX); ++i) {
+        if (!pistes.visible[i]) {
+            continue;
+        }
         const vigie::RubanAlerte &al = af.alertes[i];
         const std::int64_t d = al.debut_s > 0 ? al.debut_s : inst[0];
         const std::int64_t fin = al.fin_s > 0 ? al.fin_s : inst[n];
-        if (fin <= inst[0] || d >= inst[n]) {
-            continue;
-        }
         const int xa = static_cast<int>(abscisse(bord, inst, n, d)) + marge;
         const int xb = static_cast<int>(abscisse(bord, inst, n, fin)) - marge;
-        const int dispo = xb - xa;
-        if (dispo < u(36.0F, k_pm)) {
+        if (xb - xa < u(6.0F, k_pm)) {
             continue;
         }
-        const char *mot = vigie::mot_c(vigie::cle_phenomene(al.phenomene).data());
-        const int w_txt = dz::largeur_texte(pol, mot);
-        const int w_badge = std::min(dispo, u(6.0F, k_pm) + tri + u(4.0F, k_pm) + w_txt + u(6.0F, k_pm));
-        bool chevauche = false;
-        for (int j = 0; j < nb_occ; ++j) {
-            if (xa < x_occupe_1[j] && xa + w_badge > x_occupe_0[j]) {
-                chevauche = true;
+        const std::int64_t d_c = std::max(d, inst[0]);
+        const std::int64_t f_c = std::min(fin, inst[n]);
+        const vigie::Phenomene cle = phenomene_cle(al.phenomene);
+        bool doublon = false;
+        for (int j = 0; j < nb_ret; ++j) {
+            if (retenus[j].cle == cle && d_c < retenus[j].f_c && f_c > retenus[j].d_c) {
+                doublon = true;
                 break;
             }
         }
-        if (chevauche) {
+        if (doublon) {
             continue;
         }
-        if (nb_occ < static_cast<int>(vigie::ALERTES_MAX)) {
-            x_occupe_0[nb_occ] = xa;
-            x_occupe_1[nb_occ] = xa + w_badge;
-            ++nb_occ;
+        retenus[nb_ret++] = {i, d_c, f_c, xa, al.niveau, cle};
+    }
+    // 2) Tri chronologique (d_c croissant, niveau décroissant, indice croissant).
+    for (int i = 1; i < nb_ret; ++i) {
+        const Candidat cur = retenus[i];
+        int j = i - 1;
+        while (j >= 0) {
+            const Candidat &prev = retenus[j];
+            const bool apres = cur.d_c < prev.d_c || (cur.d_c == prev.d_c && cur.niveau > prev.niveau) ||
+                               (cur.d_c == prev.d_c && cur.niveau == prev.niveau && cur.idx < prev.idx);
+            if (!apres) {
+                break;
+            }
+            retenus[j + 1] = prev;
+            --j;
         }
+        retenus[j + 1] = cur;
+    }
+    // 3) Placement côte à côte sans abandonner les alertes simultanées tant qu'il reste de la place à droite.
+    int x_occupe_0[vigie::ALERTES_MAX] = {};
+    int x_occupe_1[vigie::ALERTES_MAX] = {};
+    int nb_occ = 0;
+    const int x_limite = bord[n] - marge;
+    for (int i = 0; i < nb_ret; ++i) {
+        int bx = retenus[i].xa;
+        bool deplace = true;
+        while (deplace) {
+            deplace = false;
+            for (int j = 0; j < nb_occ; ++j) {
+                if (bx < x_occupe_1[j] + gap && bx + w_badge > x_occupe_0[j] - gap) {
+                    bx = x_occupe_1[j] + gap;
+                    deplace = true;
+                }
+            }
+        }
+        if (bx + w_badge > x_limite) {
+            continue;
+        }
+        x_occupe_0[nb_occ] = bx;
+        x_occupe_1[nb_occ] = bx + w_badge;
+        ++nb_occ;
+        const vigie::RubanAlerte &al = af.alertes[retenus[i].idx];
         const std::uint32_t fond = visuel::couleur_officielle(t, static_cast<int>(al.niveau));
-        dz::rect(pc, xa, y_badge, w_badge, h_badge, u(5.0F, k_pm), fond);
-        triangle_alerte_frise(pc, xa + u(5.0F, k_pm), y_badge + (h_badge - tri) / 2, tri, encre, fond);
-        const int tx = xa + u(5.0F, k_pm) + tri + u(4.0F, k_pm);
-        const int tw = xa + w_badge - u(4.0F, k_pm) - tx;
-        if (tw > u(12.0F, k_pm)) {
-            dz::texte(pc, pol, mot, tx, y_badge + (h_badge - dz::hauteur_ligne(pol)) / 2, tw, LV_TEXT_ALIGN_LEFT,
-                      encre);
-        }
+        badge_alerte_frise(pc, bx, y_badge, w_badge, h_badge, rayon, bordure, fond, encre, al.phenomene);
     }
 }
 
@@ -1743,8 +1867,6 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
     if (sur_l_axe(a, premiere, g.n)) {
         signes_sous_nuage(pc, g.bord, a.instants + premiere, g.n, *a.f, a.signes_depuis_s, zones_signes(r, y, k_pm),
                           k_pm, false);
-        quantites_heures(pc, g.bord, a.instants + premiere, g.n, *a.f, a.maintenant_s, y + u(r.horizon - 3, k_pm), k_pm,
-                         *f.petit);
     }
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
@@ -1764,8 +1886,7 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
     }
     // Le lever et le coucher du soleil et de la Lune : leur point seul, sans leur heure, pour une frise moins chargée (Axel, le
     // 13/12/2026, sur la carte Vigie de Home Assistant, vigie-api#285 ; ADR-0041). Les points sont dans `formes_ciel_heures`.
-    // Les degrés de la hauteur réelle (ADR-0044) : le sommet de l'arc de chaque jour, la hauteur de chaque Lune.
-    degres_du_ciel_heures(pc, g, premiere, a, r, k_pm, f, false);
+    // Les degrés de la hauteur réelle (21°, 28°) et les mm de pluie sont masqués pour privilégier la lisibilité à distance.
     if (sur_l_axe(a, premiere, g.n)) {
         badges_alertes_frise(pc, g.bord, a.instants + premiere, g.n, a, y, r.ciel, k_pm, t, p, f);
     }
@@ -1889,16 +2010,7 @@ void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere,
         } else {
             texte_centre(pc, *f.petit, nom[i], cx, y + u(r.nom, k_pm), cw - 2 * marge, t.texte);
         }
-        // Le cumul dans la classe du radar de son heure la plus pluvieuse (la carte : `dayRainTone`, ADR-0046).
-        std::uint32_t rgb_mm = 0;
-        if (sur_l_axe(a, premiere, g.n)) {
-            int pic = 0;
-            for (std::int64_t t0 = a.instants[premiere + i]; t0 < a.instants[premiere + i + 1]; t0 += 3600) {
-                pic = std::max(pic, ciel_frises::quantite_milli_mm(*a.f, t0, t0 + 3600));
-            }
-            rgb_mm = ciel_frises::teinte_quantite(ciel_frises::kPalette, pic);
-        }
-        cumul_jour(pc, c[i], cx, y + h - u(r.cumul_depuis_bas, k_pm), cw - 2 * marge, t, f, rgb_mm);
+        // Cumuls de pluie en mm retirés (représentés graphiquement par la vague de pluie).
         VentCase v;
         v.vent_dix_kmh = c[i].vent_dix_kmh;
         v.rafales_dix_kmh = c[i].rafales_dix_kmh;

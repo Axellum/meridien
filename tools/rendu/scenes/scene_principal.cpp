@@ -198,16 +198,46 @@ void refonte_alertes(const banc::Contexte &c) {
     e.previsions = &s_previsions;
     e.bandeau = donnees_b::alerte(c.instant_utc_s);
     e.bandeau.niveau = ecran::vigie::Niveau::Orange;
-    e.bandeau.autres = 1;
-    // Vigilance Orange Vent en cours (couvre maintenant + 4 h) et vigilance Rouge Pluie/Inondation à venir (de +3 h à +36 h).
+    e.bandeau.autres = 4;
+    // Multi-alertes en cours et futures (triées par gravité décroissante) :
+    // - Rouge Pluie : +3 h à +36 h (future sur heures, chevauche Orange Vent sur heures et Jeu 10)
+    // - Orange Vent : -1 h à +18 h (en cours sur Maintenant + heures, déborde sur Jeu 10)
+    // - Orange NeigeVerglas : +52 h à +80 h (future sur Ven 11–Sam 12, chevauche Jaune Cotier)
+    // - Jaune Orage : -1 h à +3 h (en cours sur Maintenant + début heures, chevauche Orange Vent)
+    // - Jaune Cotier : +48 h à +72 h (future sur Ven 11–Sam 12, chevauche Orange NeigeVerglas)
     ecran::vigie::AlertesFrises f = {};
-    f.nombre = 2;
+    f.nombre = 5;
     f.alertes[0] = {ecran::vigie::Niveau::Rouge, ecran::vigie::Phenomene::Pluie, c.instant_utc_s + 3 * 3600,
                     c.instant_utc_s + 36 * 3600};
     f.alertes[1] = {ecran::vigie::Niveau::Orange, ecran::vigie::Phenomene::Vent, c.instant_utc_s - 3600,
-                    c.instant_utc_s + 4 * 3600};
-    f.empreinte = 0xA1E7E5u;
+                    c.instant_utc_s + 18 * 3600};
+    f.alertes[2] = {ecran::vigie::Niveau::Orange, ecran::vigie::Phenomene::NeigeVerglas, c.instant_utc_s + 52 * 3600,
+                    c.instant_utc_s + 80 * 3600};
+    f.alertes[3] = {ecran::vigie::Niveau::Jaune, ecran::vigie::Phenomene::Orage, c.instant_utc_s - 3600,
+                    c.instant_utc_s + 3 * 3600};
+    f.alertes[4] = {ecran::vigie::Niveau::Jaune, ecran::vigie::Phenomene::Cotier, c.instant_utc_s + 48 * 3600,
+                    c.instant_utc_s + 72 * 3600};
+    f.empreinte = 0xA1E7E7u;
     e.alertes_frises = f;
+    afficher(c, e);
+}
+void refonte_orage(const banc::Contexte &c) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    const std::int64_t h0 = c.instant_utc_s - (c.instant_utc_s % 3600);
+    s_previsions.orage_debut_s = h0;
+    s_previsions.nb_orage = 48;
+    for (int i = 0; i < 48; ++i) {
+        s_previsions.orage_niveau[i] = 0;
+    }
+    s_previsions.orage_niveau[0] = 3;  // heure en cours : fort (orange)
+    s_previsions.orage_niveau[1] = 2;  // +1 h : probable (jaune)
+    s_previsions.orage_niveau[3] = 1;  // +3 h : possible (pâle)
+    s_previsions.orage_niveau[28] = 3; // demain après-midi : fort (orange)
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.previsions = &s_previsions;
+    e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    e.bandeau.niveau = ecran::vigie::Niveau::Orange;
+    e.bandeau.phenomene = ecran::vigie::Phenomene::Orage;
     afficher(c, e);
 }
 void refonte_sans_previsions(const banc::Contexte &c) {
@@ -292,6 +322,7 @@ const Scene kScenes[] = {
     {"refonte", "Accueil B, esquisse : Lorient, mercredi 10 h 40 (-Instant 2026-12-09T09:40:00Z)", refonte},
     {"refonte-alertes", "Accueil B, alertes officielles Orange en cours + Rouge à venir dans les frises",
      refonte_alertes},
+    {"refonte-orage", "Accueil B, éclairs AROME sur Maintenant, les heures et les jours", refonte_orage},
     {"refonte-sans-previsions", "Accueil B, esquisse sans prévisions riches (24 h, 7 jours)", refonte_sans_previsions},
     {"refonte-pastilles", "Accueil B, pastilles : « Auto · Météo » et la normale", refonte_pastilles},
     {"refonte-pastilles-pires", "Accueil B, pastilles : mode en pause, normale, « Exemple », données périmées",

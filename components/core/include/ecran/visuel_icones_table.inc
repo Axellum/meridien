@@ -49,6 +49,11 @@
     X(reglages, INFO) \
     X(horloge, INFO) \
     X(nuage_info, INFO) \
+    X(eclair_info, INFO) \
+    X(montagne, INFO) \
+    X(vagues, INFO) \
+    X(flamme, INFO) \
+    X(brume_info, INFO) \
     X(phase_00, LUNE) \
     X(phase_01, LUNE) \
     X(phase_02, LUNE) \
