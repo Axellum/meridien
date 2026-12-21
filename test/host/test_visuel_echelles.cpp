@@ -248,7 +248,7 @@ constexpr int les_barres_de_pluie_se_voient_des_5_pour_cent() {
 }
 
 constexpr int la_couleur_d_une_temperature_suit_la_rampe() {
-    const Rampe r{{0x0000FF, 0x00FFFF, 0x00FF00, 0xFFFF00, 0xFF0000}};
+    const Rampe r{{0x0000FF, 0x00FFFF, 0x00FF00, 0xFFFF00, 0xFF0000}, nullptr}; // la rampe seule, sans table du gel
     VERIFIER(couleur_temperature(-100, r) == 0x0000FF);
     VERIFIER(couleur_temperature(-500, r) == 0x0000FF); // plus froid que le premier repère
     VERIFIER(couleur_temperature(0, r) == 0x00FFFF);
@@ -268,6 +268,59 @@ constexpr int la_couleur_d_une_temperature_suit_la_rampe() {
         VERIFIER(rouge >= rouge_precedent);
         rouge_precedent = rouge;
     }
+    return 0;
+}
+
+// Le gel (la carte Vigie de Home Assistant, vigie-api#401) : ce qui s'écrit « 0° » ou en dessous prend la couleur du gel de son degré,
+// ce qui s'écrit « 1° » la rampe ; la cassure est à 0 °C, pas au milieu d'un degré.
+constexpr int le_gel_a_ses_couleurs_et_sa_cassure_a_zero() {
+    const Rampe r{{0x0000FF, 0x00FFFF, 0x00FF00, 0xFFFF00, 0xFF0000}};
+    VERIFIER(r.gel == GEL_SOMBRE); // par défaut
+    VERIFIER(couleur_temperature(0, r) == GEL_SOMBRE[30]);
+    VERIFIER(couleur_temperature(0, r) == 0xD4C6FF);                   // la carte, thème sombre, 0 °C
+    VERIFIER(couleur_temperature(-4, r) == GEL_SOMBRE[30]);            // « -0° » s'écrit « 0° »
+    VERIFIER(couleur_temperature(4, r) == GEL_SOMBRE[30]);             // « 0,4 » s'écrit « 0° » : du gel
+    VERIFIER(couleur_temperature(5, r) != GEL_SOMBRE[30]);             // « 0,5 » s'écrit « 1° »
+    VERIFIER(couleur_temperature(5, r) == couleur_temperature(10, r)); // et prend la couleur de 1 °C
+    VERIFIER(couleur_temperature(-50, r) == GEL_SOMBRE[25]);           // -5 °C
+    VERIFIER(couleur_temperature(-100, r) == GEL_SOMBRE[20]);          // -10 °C
+    VERIFIER(couleur_temperature(-100, r) == 0xAA83FF);
+    VERIFIER(couleur_temperature(-300, r) == GEL_SOMBRE[0]);
+    VERIFIER(couleur_temperature(-300, r) == 0xFF6FB8);
+    VERIFIER(couleur_temperature(-450, r) == GEL_SOMBRE[0]); // plus froid que -30 °C
+    // au dixième (« 0,4° », la case « maintenant ») : écrit au-dessus de 0, ce n'est pas du gel ; « 0,0° » et « -0,4° » le sont
+    VERIFIER(couleur_temperature(4, r, true) == couleur_temperature(10, r));
+    VERIFIER(couleur_temperature(1, r, true) != GEL_SOMBRE[30]);
+    VERIFIER(couleur_temperature(0, r, true) == GEL_SOMBRE[30]);
+    VERIFIER(couleur_temperature(-4, r, true) == GEL_SOMBRE[30]);
+    VERIFIER(couleur_temperature(-6, r, true) == GEL_SOMBRE[29]); // « -0,6° » : le degré de -1 °C
+    // au-dessus de 1 °C, la rampe sans changement
+    VERIFIER(couleur_temperature(120, r) == 0x00FF00);
+    VERIFIER(couleur_temperature(INCONNU_DIX, r) == 0x00FF00);
+    // le thème clair a sa table
+    const Rampe c{{0x0000FF, 0x00FFFF, 0x00FF00, 0xFFFF00, 0xFF0000}, GEL_CLAIR};
+    VERIFIER(couleur_temperature(0, c) == 0x6D4FD1);
+    VERIFIER(couleur_temperature(-300, c) == 0xB5176F);
+    // deux degrés voisins du gel n'ont jamais la même couleur
+    for (int d = -29; d <= 0; ++d) {
+        VERIFIER(GEL_SOMBRE[d + 29] != GEL_SOMBRE[d + 30]);
+    }
+    return 0;
+}
+
+constexpr int la_ligne_du_gel_quand_les_temperatures_passent_par_zero() {
+    const int traverse[] = {12, 3, -4};
+    VERIFIER(traverse_zero(traverse, 3));
+    const int dessus[] = {12, 3, 0};
+    VERIFIER(!traverse_zero(dessus, 3)); // touche 0 sans passer dessous
+    const int dessous[] = {-12, -3, 0};
+    VERIFIER(!traverse_zero(dessous, 3));
+    const int avec_inconnu[] = {INCONNU_DIX, -1, INCONNU_DIX, 1};
+    VERIFIER(traverse_zero(avec_inconnu, 4));
+    const int seulement_inconnu[] = {INCONNU_DIX, INCONNU_DIX};
+    VERIFIER(!traverse_zero(seulement_inconnu, 2));
+    VERIFIER(!traverse_zero(traverse, 2)); // n borne la lecture
+    VERIFIER(!traverse_zero(traverse, 0));
     return 0;
 }
 
@@ -320,6 +373,8 @@ constexpr int les_formats_de_nombres_utilisent_le_vrai_signe_moins() {
     X(une_valeur_est_placee_sur_l_echelle_et_bornee)                                                                   \
     X(les_barres_de_pluie_se_voient_des_5_pour_cent)                                                                   \
     X(la_couleur_d_une_temperature_suit_la_rampe)                                                                      \
+    X(le_gel_a_ses_couleurs_et_sa_cassure_a_zero)                                                                      \
+    X(la_ligne_du_gel_quand_les_temperatures_passent_par_zero)                                                         \
     X(l_heure_et_le_jour_locaux_suivent_le_decalage)                                                                   \
     X(les_formats_de_nombres_utilisent_le_vrai_signe_moins)
 

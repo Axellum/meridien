@@ -71,9 +71,16 @@ constexpr void vider_previsions(visuel::Previsions &p) noexcept {
     p.proche_source = visuel::SourcePluieProche::Aucune;
     for (std::int16_t &v : p.proche_cent_mm_h)
         v = static_cast<std::int16_t>(visuel::INCONNU_DIX);
+    p.pluie_mesuree = -1;
+    p.radar_s = 0;
+    p.radar_cent_mm_h = visuel::INCONNU_DIX;
     p.nb_lune = 0;
     for (visuel::PassageLune &l : p.lune)
         l = visuel::PassageLune{};
+    p.nb_orage = 0;
+    p.orage_debut_s = 0;
+    for (std::int8_t &n : p.orage_niveau)
+        n = -1;
 }
 
 constexpr visuel::SourcePrevisions source_previsions(fournisseurs::Famille f) noexcept {

@@ -116,11 +116,16 @@ inline constexpr int SEUIL_RAFALES_FORTES_DIX = 600;
 //
 // La hauteur et la couleur d'un bâtonnet sont celles de visuel_frises.hpp (hauteur_pluie_px, couleur_pluie) ; seuil : pluie_visible.
 
-// La force d'une pluie : faible sous 1 mm/h, modérée sous 3 mm/h, forte au-delà (l'appli).
+// La force d'une pluie : faible sous 2 mm/h, modérée sous 8 mm/h, forte au-delà (ADR-0046 : les bornes de l'API Vigie, ADR 0101 de
+// vigie-api, le choix d'Axel du 20/12/2026 « C : 2 et 8 mm/h », reprises par la carte de Home Assistant et l'appli).
 enum class Force : std::uint8_t { Faible, Moderee, Forte };
 
+inline constexpr int PLUIE_MODEREE_DES_CENT = 200; // 2 mm/h
+inline constexpr int PLUIE_FORTE_DES_CENT = 800;   // 8 mm/h
+
 constexpr Force force_pluie(int cent_mm_h) noexcept {
-    return cent_mm_h >= 300 ? Force::Forte : (cent_mm_h >= 100 ? Force::Moderee : Force::Faible);
+    return cent_mm_h >= PLUIE_FORTE_DES_CENT ? Force::Forte
+                                             : (cent_mm_h >= PLUIE_MODEREE_DES_CENT ? Force::Moderee : Force::Faible);
 }
 
 // Clé de traduction du mot de la force (i18n/*.yaml, « pluie|… »).
@@ -205,6 +210,8 @@ enum class Genre : std::uint8_t { Inconnu, Rien, Bientot, EnCours };
 
 struct PluieHeure {
     Genre genre = Genre::Inconnu;
+    bool neige =
+        false; // ce qui tombe est de la neige : « Il neige », « Neige dans 20 min » (posé par l'écran : sous_nuage::neige_a)
     Force force = Force::Faible;        // du pas en cours (EnCours) ou du premier pas pluvieux (Bientot)
     bool force_connue = false;          // faux : la force n'est pas sue (pas d'intensité), elle n'est pas dite
     int dans_min = 0;                   // Bientot : minutes avant le premier pas pluvieux (arrondi au-dessus)
@@ -217,8 +224,42 @@ struct PluieHeure {
 
 constexpr bool pluvieux(int cent_mm_h) noexcept { return visuel::connu(cent_mm_h) && visuel::pluie_visible(cent_mm_h); }
 
+// « Il pleut » mesuré (ADR-0046 ; la carte Vigie de Home Assistant : `measuredNow`, `nowcastBars`, ADR 0100 de vigie-api) : ce que
+// le radar a mesuré au lieu, tant que son image a 20 minutes au plus. Le pas en cours est alors le sien : mouillé, il pleut à son
+// débit (au moins 0,1 mm/h, au moins celui du pas) ; sec, le pas en cours ne pleut pas, quoi que la prévision en dise, et la pluie à
+// venir commence après lui. Sans mesure (etat -1), les pas seuls.
+inline constexpr int MESURE_VALABLE_S = 1200;
+
+struct Mesure {
+    int etat = -1;               // -1 pas de mesure, 0 sec, 1 il pleut
+    int cent_mm_h = INCONNU_DIX; // le débit mesuré, mm/h × 100 (INCONNU_DIX : pas lu)
+};
+
+constexpr Mesure mesure_de(const visuel::Previsions &p, std::int64_t maintenant_s) noexcept {
+    Mesure m;
+    if ((p.pluie_mesuree == 0 || p.pluie_mesuree == 1) && p.radar_s > 0 &&
+        maintenant_s - p.radar_s <= MESURE_VALABLE_S) {
+        m.etat = p.pluie_mesuree;
+        m.cent_mm_h = p.radar_cent_mm_h;
+    }
+    return m;
+}
+
+// Le pas en cours selon la mesure : `v` (la prévision du pas, INCONNU_DIX inconnue) remplacée par ce que le radar a mesuré.
+constexpr int pas_mesure(int v, Mesure m) noexcept {
+    if (m.etat == 0) {
+        return 0;
+    }
+    if (m.etat != 1) {
+        return v;
+    }
+    int r = visuel::connu(m.cent_mm_h) && m.cent_mm_h > visuel::PLUIE_VISIBLE_CENT ? m.cent_mm_h
+                                                                                   : visuel::PLUIE_VISIBLE_CENT;
+    return visuel::connu(v) && v > r ? v : r;
+}
+
 constexpr PluieHeure pluie_de_l_heure(const std::int16_t *cent_mm_h, int nb, std::int64_t debut_s, int pas_s,
-                                      std::int64_t maintenant_s) noexcept {
+                                      std::int64_t maintenant_s, Mesure mesure = {}) noexcept {
     PluieHeure r;
     if (cent_mm_h == nullptr || nb <= 0 || pas_s <= 0 || maintenant_s < debut_s) {
         return r;
@@ -243,7 +284,8 @@ constexpr PluieHeure pluie_de_l_heure(const std::int16_t *cent_mm_h, int nb, std
     int premier_pluvieux = -1;
     for (int i = 0; i < fenetre; ++i) {
         const int k = courant + i;
-        const int v = k < nb_utile ? cent_mm_h[k] : INCONNU_DIX;
+        const int v0 = k < nb_utile ? cent_mm_h[k] : INCONNU_DIX;
+        const int v = i == 0 ? pas_mesure(v0, mesure) : v0;
         r.cent_mm_h[i] = v;
         if (visuel::connu(v)) {
             connu_un = true;
@@ -286,8 +328,18 @@ constexpr PluieHeure pluie_de_l_heure(const std::int16_t *cent_mm_h, int nb, std
 // 0 il pleut, -1 rien dans 2 h, -2 inconnu, sinon les minutes avant la pluie) et l'intensité de l'heure en cours (mm/h × 100,
 // INCONNU_DIX si inconnue) pour la force, dite seulement si l'heure est pluvieuse. Sans bâtonnets (n = 0). Une pluie dans plus
 // d'une heure : rien dans l'heure.
-constexpr PluieHeure pluie_sans_pas(int dans_min, int cent_mm_h_heure) noexcept {
+// Une mesure du radar (ADR-0046) passe devant : mouillée, il pleut (à son débit) ; sèche, on ne dit pas qu'il pleut (rien n'est dit).
+constexpr PluieHeure pluie_sans_pas(int dans_min, int cent_mm_h_heure, Mesure mesure = {}) noexcept {
     PluieHeure r;
+    if (mesure.etat == 1) {
+        r.genre = Genre::EnCours;
+        r.force = force_pluie(pas_mesure(cent_mm_h_heure, mesure));
+        r.force_connue = true;
+        return r;
+    }
+    if (mesure.etat == 0 && dans_min == 0) {
+        return r;
+    }
     if (dans_min == -1 || dans_min > HEURE_S / 60) {
         r.genre = Genre::Rien;
         return r;
@@ -568,7 +620,8 @@ constexpr int colonnes_jours(const visuel::Previsions *p, const visuel::VueMeteo
     return n;
 }
 
-// Le cumul de pluie d'un jour à dire : « 4 mm » à partir de 0,5 mm (arrondi au mm), « sec » en dessous ; inconnu : rien.
+// Le cumul de pluie d'un jour à dire : « 0,5 mm » à partir de 0,5 mm (une décimale sous 1 mm, puis arrondi au mm : « 4 mm » ;
+// `ecrire_cumul`), « sec » en dessous ; inconnu : rien.
 enum class Cumul : std::uint8_t { Inconnu, Sec, Millimetres };
 
 constexpr Cumul cumul_du_jour(int pluie_dix_mm) noexcept {
@@ -579,5 +632,37 @@ constexpr Cumul cumul_du_jour(int pluie_dix_mm) noexcept {
 }
 
 constexpr int millimetres_arrondis(int pluie_dix_mm) noexcept { return (pluie_dix_mm + 5) / 10; }
+
+// Le cumul d'un jour écrit dans `s` (`taille` octets, 12 au moins) : « 0,5 mm » sous 1 mm, avec une décimale, « 4 mm » au-delà,
+// arrondi au mm (ADR-0046 ; la carte Vigie de Home Assistant écrit ainsi la pluie d'un jour). `sep` : le séparateur décimal de la
+// langue. Une chaîne vide si le cumul n'est pas à dire en millimètres (`cumul_du_jour`).
+constexpr void ecrire_cumul(char *s, int taille, int pluie_dix_mm, char sep) noexcept {
+    if (s == nullptr || taille < 12) {
+        return;
+    }
+    s[0] = '\0';
+    if (cumul_du_jour(pluie_dix_mm) != Cumul::Millimetres) {
+        return;
+    }
+    char chiffres[12] = {};
+    int n = 0;
+    int v = pluie_dix_mm < 10 ? pluie_dix_mm : millimetres_arrondis(pluie_dix_mm);
+    do {
+        chiffres[n++] = static_cast<char>('0' + v % 10);
+        v /= 10;
+    } while (v > 0 && n < 8);
+    int k = 0;
+    if (pluie_dix_mm < 10) {
+        s[k++] = '0';
+        s[k++] = sep;
+    }
+    while (n > 0) {
+        s[k++] = chiffres[--n];
+    }
+    s[k++] = ' ';
+    s[k++] = 'm';
+    s[k++] = 'm';
+    s[k] = '\0';
+}
 
 } // namespace ecran::frises

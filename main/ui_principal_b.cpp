@@ -655,12 +655,15 @@ bool lever_coucher_du_jour(std::int64_t *lever_s, std::int64_t *coucher_s) {
 
 // La pluie de l'heure : la pluie proche des prévisions (radar par 5 min ou modèle par 15 min), sinon les quarts d'heure de la météo
 // (un cumul de 15 min fois 4 : la même intensité). Rien de connu : genre Inconnu.
-fr::PluieHeure pluie_de_l_heure() {
+fr::PluieHeure pluie_de_l_heure_sans_neige() {
     const visuel::Previsions *p = g.e.previsions;
     const VueMeteo &m = g.e.meteo;
     const std::int64_t maintenant = g.e.maintenant_s;
+    // Ce que le radar a mesuré au lieu (`wet_now`, ADR-0046) passe devant la prévision du pas en cours.
+    const fr::Mesure mesure = p != nullptr ? fr::mesure_de(*p, maintenant) : fr::Mesure{};
     if (p != nullptr && p->nb_proche > 0 && p->proche_pas_s > 0) {
-        return fr::pluie_de_l_heure(p->proche_cent_mm_h, p->nb_proche, p->proche_debut_s, p->proche_pas_s, maintenant);
+        return fr::pluie_de_l_heure(p->proche_cent_mm_h, p->nb_proche, p->proche_debut_s, p->proche_pas_s, maintenant,
+                                    mesure);
     }
     if (m.connue && !m.perimee && m.nb_quarts > 0) {
         std::int16_t v[visuel::VUE_QUARTS_MAX];
@@ -668,7 +671,7 @@ fr::PluieHeure pluie_de_l_heure() {
         for (int i = 0; i < n; ++i) {
             v[i] = static_cast<std::int16_t>(fr::quart_en_cent_mm_h(m.quarts_dix_mm[i]));
         }
-        const fr::PluieHeure r = fr::pluie_de_l_heure(v, n, m.quarts_debut_s, 900, maintenant);
+        const fr::PluieHeure r = fr::pluie_de_l_heure(v, n, m.quarts_debut_s, 900, maintenant, mesure);
         if (r.genre != fr::Genre::Inconnu) {
             return r;
         }
@@ -684,9 +687,24 @@ fr::PluieHeure pluie_de_l_heure() {
                 break;
             }
         }
-        return fr::pluie_sans_pas(m.pluie_dans_min, heure);
+        return fr::pluie_sans_pas(m.pluie_dans_min, heure, mesure);
+    }
+    if (mesure.etat == 1) {
+        return fr::pluie_sans_pas(-2, INCONNU_DIX, mesure);
     }
     return {};
+}
+
+// La pluie de l'heure, et si ce qui tombe est de la neige (« Il neige », « Neige dans 20 min » ; la carte : `kindAt`).
+fr::PluieHeure pluie_de_l_heure() {
+    fr::PluieHeure r = pluie_de_l_heure_sans_neige();
+    const visuel::Previsions *p = g.e.previsions;
+    if (p != nullptr && (r.genre == fr::Genre::EnCours || r.genre == fr::Genre::Bientot)) {
+        const std::int64_t quand =
+            g.e.maintenant_s + (r.genre == fr::Genre::Bientot ? static_cast<std::int64_t>(r.dans_min) * 60 : 0);
+        r.neige = ecran::sous_nuage::neige_a(*p, quand, g.e.meteo.connue ? g.e.meteo.code : INCONNU);
+    }
+    return r;
 }
 
 // ---- le glissé : la bande de chaque frise ----
@@ -2116,9 +2134,27 @@ void dessiner_maintenant_b(const Ctx &c) {
             if (connu(m.ressenti_dix)) {
                 char ressenti[24], mention[48];
                 fmt_temp(ressenti, sizeof ressenti, m.ressenti_dix);
-                std::snprintf(mention, sizeof mention, texte_principal::t("ressenti %s"), ressenti);
+                const char *motif = texte_principal::t("ressenti %s");
+                std::snprintf(mention, sizeof mention, motif, ressenti);
                 const Ajuste r = ajuster({&g.petit, &g.micro}, mention, w);
-                texte_base(c.pc, *r.police, r.texte, x_t, b_ressenti, w + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_3);
+                // La valeur dans la couleur de sa température, le mot autour en discret (la carte Vigie de Home Assistant,
+                // vigie-api#401) ; une mention abrégée pour tenir reste d'une seule couleur.
+                const char *ou = std::strstr(motif, "%s");
+                if (ou != nullptr && std::strcmp(r.texte, mention) == 0) {
+                    char avant[48] = {};
+                    std::snprintf(avant, sizeof avant, "%.*s", static_cast<int>(ou - motif), motif);
+                    int x = x_t;
+                    const auto morceau = [&](const char *s, std::uint32_t rgb) {
+                        const int l = dz::largeur_texte(*r.police, s);
+                        texte_base(c.pc, *r.police, s, x, b_ressenti, l + ub(4), LV_TEXT_ALIGN_LEFT, rgb);
+                        x += l;
+                    };
+                    morceau(avant, t.texte_3);
+                    morceau(ressenti, couleur_temperature(m.ressenti_dix, t.rampe));
+                    morceau(ou + 2, t.texte_3);
+                } else {
+                    texte_base(c.pc, *r.police, r.texte, x_t, b_ressenti, w + ub(4), LV_TEXT_ALIGN_LEFT, t.texte_3);
+                }
             }
         }
     }
@@ -2414,11 +2450,13 @@ void dessiner_soleil(const Ctx &c) {
             texte_centre(c.pc, g.micro, s, X(static_cast<float>(hh)), y_h + ub(46), ub(50), t.texte_4);
         }
     }
-    // L'indice UV en haut à droite de l'arc.
+    // L'indice UV en haut à droite de l'arc, dans la couleur de son niveau (celui de la valeur écrite : « UV 3 » est modéré).
     const VueMeteo &m = g.e.meteo;
     if (m.connue && connu(m.uv_dix) && m.uv_dix >= 0) {
-        std::snprintf(s, sizeof s, "UV %d", visuel::arrondi_dix(m.uv_dix));
-        texte_droite(c.pc, g.petit, s, ax + aw - ub(2), y + ub(22), ub(60), p.rafales);
+        const int uv = visuel::arrondi_dix(m.uv_dix);
+        std::snprintf(s, sizeof s, "UV %d", uv);
+        texte_droite(c.pc, g.petit, s, ax + aw - ub(2), y + ub(22), ub(60),
+                     visuel::couleur_uv(t, visuel::categorie_uv(uv * 10)));
     }
     // La lune, à droite d'un filet.
     const int xf = x + w - lw;
@@ -2478,7 +2516,7 @@ void dessiner_pluie(const Ctx &c) {
     char sous[48] = {};
     switch (ph.genre) {
     case fr::Genre::EnCours:
-        std::snprintf(titre, sizeof titre, "%s", texte_principal::t("Il pleut"));
+        std::snprintf(titre, sizeof titre, "%s", texte_principal::t(ph.neige ? "Il neige" : "Il pleut"));
         if (ph.fin_s > 0) {
             char fin[16];
             heure_phrase(fin, sizeof fin, ph.fin_s);
@@ -2488,7 +2526,7 @@ void dessiner_pluie(const Ctx &c) {
         }
         break;
     case fr::Genre::Bientot:
-        std::snprintf(titre, sizeof titre, "%s", texte_principal::t("Pluie"));
+        std::snprintf(titre, sizeof titre, "%s", texte_principal::t(ph.neige ? "Neige" : "Pluie"));
         std::snprintf(sous, sizeof sous, texte_principal::t("dans %d min"), ph.dans_min);
         break;
     case fr::Genre::Rien:
@@ -2508,6 +2546,10 @@ void dessiner_pluie(const Ctx &c) {
     // cadre, pour ne pas faire croire que sa courbe continue dans la frise.
     s_colonne_en_palier = g.decalage_frise[0] != 0;
     geo.courbe = s_colonne_en_palier ? e->palier_maintenant : e->courbe_maintenant;
+    // La ligne du gel commence ici, « 0° » à son bout gauche, et continue dans la frise (même échelle) ; pas sur un palier.
+    geo.gel = e->geo_h0.gel && !s_colonne_en_palier;
+    geo.y_zero = e->geo_h0.y_zero;
+    geo.etiquette_zero = true;
     fr::ColonneHeure &m = e->maintenant_sans_icone;
     m = e->maintenant;
     m.code = visuel::INCONNU_DIX; // plus d'icône : le ciel de l'heure la remplace (ADR-0039)
@@ -2516,9 +2558,12 @@ void dessiner_pluie(const Ctx &c) {
     heure_phrase(etiquette[0], sizeof etiquette[0], g.e.maintenant_s);
     fu::PolicesFrise f = polices_frise();
     f.petit = &g.petit;
-    // L'heure exacte dans l'en-tête, la température au dixième, le vent et sa rafale (la carte : la première case).
+    // L'heure exacte dans l'en-tête, la température au dixième, le vent et sa rafale (la carte : la première case). L'heure en blanc
+    // comme les autres en-têtes (la carte, version C des en-têtes, vigie-api#404) : l'anneau de la case suffit à la signaler.
+    fr::PaletteFrises pm = palette();
+    pm.accent = t.texte;
     fu::dessiner_heures(
-        c.pc, geo, &m, accent, etiquette, r, g.b.k_pm, t, palette(), f, fu::Parties::Tout,
+        c.pc, geo, &m, accent, etiquette, r, g.b.k_pm, t, pm, f, fu::Parties::Tout,
         g.e.vent_ciel == ciel_choix::Vent::Pastilles ? fu::VentMaintenant::Pastille : fu::VentMaintenant::Bande, true);
     const int halo = std::max(1, ub(1.4F));
     // Les degrés de la hauteur réelle (ADR-0044) : « 30° » et « 60° » au bord de la case (la première de la carte porte l'échelle),

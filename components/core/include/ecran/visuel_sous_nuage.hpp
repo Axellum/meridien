@@ -20,7 +20,8 @@
 // L'INTENSITÉ (1 à 3) est celle du code (faible, modérée, forte) ou, si elle est plus forte, celle de la quantité : trois tiers de
 // l'échelle logarithmique du radar de l'écran (0,05 à 32 mm/h : visuel_frises.hpp), soit 0,1 à 0,43, 0,43 à 3,7 et plus de 3,7 mm/h.
 // Une GRÊLE (diagnostic d'AROME à 8 kg/m² ou plus : le seuil de « petite grêle » de Météo-France, repris par vigie-api) l'emporte sur
-// le genre ; l'ORAGE vient du code (95 à 99) seulement : les éclairs de `storms.hours` de Vigie ne sont pas lus par l'appareil.
+// le genre. L'ORAGE suit la règle de la carte Vigie de Home Assistant (`niveau_orage`, vigie-api#401) : sur les heures qu'AROME couvre
+// (`storms.hours` de Vigie, France), son niveau ; au-delà, le code de l'heure (95 à 99 : probable) ; `classer` seul ne voit que le code.
 // Le BROUILLARD vient du code (45, 48) ou d'une visibilité de moins de 1 000 m (« visibilité réduite » de vigie-api), de moins de
 // 200 m pour le niveau 2 (« très réduite ») ; mais la visibilité ne dit « brouillard » que si rien ne tombe : une forte pluie la réduit
 // aussi (vigie-api le dit : « brume ou forte précipitation »), et un signe de brouillard sur une averse serait inventé.
@@ -29,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "ecran/entete_soleil.hpp"
 #include "ecran/visuel_echelles.hpp"
 #include "ecran/visuel_frises.hpp"
 #include "ecran/visuel_previsions.hpp"
@@ -48,18 +50,21 @@ struct Signe {
     std::uint8_t intensite = 0; // 0 à 3 ; 0 si `precip` est Rien (faible, modérée, forte)
     std::uint8_t brouillard =
         0; // 0 : pas de brouillard ; 1 : visibilité réduite (code 45 ou 48, ou moins de 1 000 m) ; 2 : très réduite (moins de 200 m)
-    bool orage = false; // code 95 à 99 : l'éclair
+    bool orage = false; // l'éclair : le code 95 à 99, ou l'orage d'AROME (`niveau_orage`)
     // Les gouttes graduées de la pluie (13/12/2026, la carte Vigie de Home Assistant, vigie-api#276) : leur niveau, 1 sous 1 mm/h, 2 sous
     // 4, 3 sous 16, 4 au-delà (au moins celui du code, 3 au plus) ; 0 hors de la pluie. Leur couleur : le palier du radar
     // (visuel::indice_radar) de la pluie, ou du bas de leur niveau s'il est plus haut.
     std::uint8_t goutte = 0;
     std::uint8_t palier = 0;
+    // Le niveau de l'orage, la couleur de l'éclair (`teintes_eclair`) : 1 possible, 2 probable, 3 fort ; 0 sans orage.
+    std::uint8_t niveau_orage = 0;
     constexpr bool vide() const noexcept { return precip == Precip::Rien && brouillard == 0 && !orage; }
 };
 // L'égalité dit la NATURE du signe : ce qui tombe, sa force, le brouillard, l'orage. `meme_dessin` y ajoute le niveau et la teinte des
 // gouttes graduées : deux pas voisins ne font une suite (ciel_frises::pour_chaque_suite) que s'ils se dessinent pareil.
 constexpr bool operator==(const Signe &a, const Signe &b) noexcept {
-    return a.precip == b.precip && a.intensite == b.intensite && a.brouillard == b.brouillard && a.orage == b.orage;
+    return a.precip == b.precip && a.intensite == b.intensite && a.brouillard == b.brouillard && a.orage == b.orage &&
+           a.niveau_orage == b.niveau_orage;
 }
 constexpr bool operator!=(const Signe &a, const Signe &b) noexcept { return !(a == b); }
 constexpr bool meme_dessin(const Signe &a, const Signe &b) noexcept {
@@ -170,6 +175,7 @@ constexpr Signe par_code(int code) noexcept {
     default:
         break;
     }
+    s.niveau_orage = s.orage ? 2 : 0; // le code dit l'orage probable (la carte : `stormByHour`)
     return s;
 }
 
@@ -211,6 +217,7 @@ constexpr Signe classer(const Creneau &e) noexcept {
     const int niveau_mm = niveau_pluie(e.pluie_cent_mm_h);
     Signe s;
     s.orage = c.orage;
+    s.niveau_orage = c.niveau_orage;
 
     // 1) ce qui tombe
     Precip p = Precip::Rien;
@@ -288,6 +295,57 @@ constexpr int code_heure(const visuel::Previsions &p, std::int64_t t) noexcept {
     return code_ou_inconnu(p.serie_code[i]); // CODE_INCONNU (255) : INCONNU
 }
 
+// Le niveau d'orage de l'heure UTC qui contient `t` : une seule règle pour les heures et les jours de toutes les frises (la carte Vigie
+// de Home Assistant, `stormByHour`, vigie-api#401 ; Axel, le 20/12/2026 : « sur une frise je vois les orages, sur l'autre non »). Sur
+// les heures qu'AROME couvre (`storms`, France), son niveau : 0 aucun, 1 possible, 2 probable, 3 fort ; au-delà, ou sans `storms`, le
+// code de l'heure (`code_heure`) : 95 à 99, probable (2). Jamais un éclair que les sources ne donnent pas.
+constexpr int niveau_orage(const visuel::Previsions &p, std::int64_t t) noexcept {
+    const std::int64_t h = t - ((t % 3600) + 3600) % 3600;
+    const int nb = p.nb_orage < visuel::PREV_ORAGE_MAX ? p.nb_orage : visuel::PREV_ORAGE_MAX;
+    if (nb > 0 && h >= p.orage_debut_s && (h - p.orage_debut_s) % 3600 == 0 && (h - p.orage_debut_s) / 3600 < nb) {
+        const int n = p.orage_niveau[(h - p.orage_debut_s) / 3600];
+        if (n >= 0) {
+            return n > 3 ? 3 : n;
+        }
+    }
+    const int code = code_heure(p, h);
+    return code >= 95 && code <= 99 ? 2 : 0;
+}
+
+// Le plus fort niveau d'orage des heures qui touchent [debut, fin) (la carte : `stormLevel`) ; 0 aucun.
+constexpr int niveau_orage_entre(const visuel::Previsions &p, std::int64_t debut, std::int64_t fin) noexcept {
+    int r = 0;
+    for (std::int64_t t = debut - ((debut % 3600) + 3600) % 3600; t < fin; t += 3600) {
+        const int n = niveau_orage(p, t);
+        r = n > r ? n : r;
+    }
+    return r;
+}
+
+// Ce qui tombe à `t` est de la neige (« Il neige », ADR-0046 ; la carte Vigie de Home Assistant : `kindAt`, `SNOWY`) : le genre du
+// pas d'AROME-PI qui contient `t` s'il précipite (neige, neige mouillée, neige roulée), sinon le code de l'heure (`code_heure` : 71 à
+// 77, 85, 86), sinon `code_maintenant`, le temps qu'il fait.
+constexpr bool neige_a(const visuel::Previsions &p, std::int64_t t, int code_maintenant) noexcept {
+    const int nq = p.nb_aromepi < visuel::PREV_AROMEPI_MAX ? p.nb_aromepi : visuel::PREV_AROMEPI_MAX;
+    if (nq > 0 && p.aromepi_pas_s > 0 && t >= p.aromepi_debut_s && (t - p.aromepi_debut_s) / p.aromepi_pas_s < nq) {
+        const visuel::GenreAromePi g = p.aromepi[(t - p.aromepi_debut_s) / p.aromepi_pas_s].genre;
+        if (g != visuel::GenreAromePi::Inconnu && g != visuel::GenreAromePi::Aucun) {
+            return g == visuel::GenreAromePi::Neige || g == visuel::GenreAromePi::NeigeFondue ||
+                   g == visuel::GenreAromePi::NeigeRoulee;
+        }
+    }
+    const int heure = code_heure(p, t);
+    const int c = heure != INCONNU ? heure : code_maintenant;
+    return (c >= 71 && c <= 77) || c == 85 || c == 86;
+}
+
+// Le signe `s` avec l'orage de la règle (`niveau_orage_entre`) à la place de celui de son code.
+constexpr Signe avec_orage(Signe s, int niveau) noexcept {
+    s.orage = niveau > 0;
+    s.niveau_orage = static_cast<std::uint8_t>(niveau > 0 ? niveau : 0);
+    return s;
+}
+
 // Une heure de `Previsions::heures` (le code de l'heure et sa pluie).
 constexpr Creneau creneau_de_heure(const visuel::HeureFrise &h) noexcept {
     Creneau c;
@@ -350,6 +408,23 @@ constexpr Couleurs couleurs(const visuel::ThemePrincipal &t) noexcept {
     c.brume = brume;
     c.brume_trait = visuel::en_hex(visuel::melanger(visuel::depuis_hex(brume), visuel::depuis_hex(t.texte), 500));
     return c;
+}
+
+// La couleur d'un éclair par le niveau de son orage (la carte : `skyBoltColour`, vigie-api#401) : possible plus pâle (le jaune de
+// l'éclair mêlé à 45 % au verre des cases du ciel), probable dans ce jaune, fort dans l'orange des alertes officielles ; un autre
+// niveau : le jaune. Son bord : la même assombrie à 60 % (la carte : `mix(col, '#000000', 0.6)`).
+struct TeintesEclair {
+    std::uint32_t fond;
+    std::uint32_t bord;
+};
+constexpr TeintesEclair teintes_eclair(const visuel::ThemePrincipal &t, int niveau) noexcept {
+    const std::uint32_t jaune = t.role[static_cast<std::size_t>(visuel::Role::eclair)];
+    const std::uint32_t fond =
+        niveau == 1   ? visuel::en_hex(visuel::melanger(visuel::depuis_hex(jaune),
+                                                        visuel::depuis_hex(entete_soleil::kPalette.verre), 450))
+        : niveau >= 3 ? t.officielle[3]
+                      : jaune;
+    return {fond, visuel::en_hex(visuel::melanger(visuel::depuis_hex(fond), visuel::Rgb{0, 0, 0}, 600))};
 }
 
 // ---- le semis : où poser les symboles ----------------------------------------------------------------------------------------

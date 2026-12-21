@@ -23,12 +23,14 @@ inline constexpr int PAS_PAR_HEURE = 6;  // six pas dans une heure
 inline constexpr int RIEN_SOUS_PM = 300; // la lumière d'un ciel couvert : pas de soleil
 inline constexpr int PLEIN_DES_PM = 800; // au-delà, un plein soleil
 
-// Les deux verres des en-têtes (la carte : SKY.glass et SKY.sunGlass). L'en-tête est opaque : posé sur le ciel, il reste lisible.
+// Les deux verres des en-têtes (la carte : SKY.glass et SKY.sunGlass). L'en-tête est opaque : posé sur le ciel, il reste lisible. L'or
+// de la version C des en-têtes (la carte Vigie de Home Assistant, vigie-api#404) : plus foncé qu'avant (0xA27A12), pour que le texte
+// blanc s'y lise à 4,5:1 (test_visuel_themes.cpp).
 struct Palette {
     std::uint32_t verre;        // sans soleil
     std::uint32_t verre_soleil; // au plein soleil
 };
-inline constexpr Palette kPalette = {0x22304A, 0xA27A12};
+inline constexpr Palette kPalette = {0x22304A, 0x8A680F};
 
 // Le soleil que dit une lumière rapportée à celle d'un ciel clair (millièmes) : 0 sous 30 %, 1000 dès 80 %, droit entre les deux.
 // INCONNUE pour une lumière inconnue (négative).

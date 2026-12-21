@@ -309,6 +309,7 @@ constexpr void ranger_blocs(Jour &j) noexcept {
 constexpr void poser_tranche(Jour &j, std::int64_t debut_s, std::int64_t fin_s, sous_nuage::Signe s,
                              bool quart) noexcept {
     s.orage = false;
+    s.niveau_orage = 0;
     if (fin_s <= debut_s || s.vide() || j.nb_tranches >= TRANCHES_MAX) {
         return;
     }
@@ -325,8 +326,11 @@ constexpr void poser_tranche(Jour &j, std::int64_t debut_s, std::int64_t fin_s, 
 constexpr void ranger_tranches(const visuel::Previsions &p, Jour &j) noexcept {
     for (int k = 0; k < j.nb_blocs; ++k) {
         Bloc &b = j.blocs[k];
-        b.signe = signe_du_pas(sous_nuage::code_heure(p, j.debut_s + static_cast<std::int64_t>(b.debut) * HEURE_S),
-                               b.pluie_cent);
+        const std::int64_t debut = j.debut_s + static_cast<std::int64_t>(b.debut) * HEURE_S;
+        b.signe = signe_du_pas(sous_nuage::code_heure(p, debut), b.pluie_cent);
+        // L'éclair suit la règle des frises (la carte Vigie de Home Assistant, vigie-api#401) : le plus fort orage des heures du pas.
+        b.signe = sous_nuage::avec_orage(
+            b.signe, sous_nuage::niveau_orage_entre(p, debut, j.debut_s + static_cast<std::int64_t>(b.fin) * HEURE_S));
     }
     j.nb_tranches = 0;
     j.nb_quarts = 0;

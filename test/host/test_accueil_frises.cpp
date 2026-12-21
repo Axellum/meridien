@@ -7,6 +7,7 @@
 // valeurs sont écrites à la main. Les nombres attendus des formules (Haurwitz) ont été calculés à la main et
 // sont rappelés en commentaire. Chaque test est évalué à la compilation ET à l'exécution.
 #include <cstdint>
+#include <string_view>
 
 #include "ecran/accueil_frises.hpp"
 #include "mini.hpp"
@@ -30,10 +31,15 @@ constexpr int X = INCONNU_DIX;
 constexpr int la_force_d_une_pluie() {
     VERIFIER(!pluvieux(9) && !pluvieux(5) && pluvieux(10)); // le seuil du bâtonnet : 0,1 mm/h
     VERIFIER(!pluvieux(X) && !pluvieux(INCONNU));
-    VERIFIER(force_pluie(99) == Force::Faible);
-    VERIFIER(force_pluie(100) == Force::Moderee);
-    VERIFIER(force_pluie(299) == Force::Moderee);
-    VERIFIER(force_pluie(300) == Force::Forte);
+    // Les bornes de l'API Vigie, 2 et 8 mm/h (ADR-0046) : leurs valeurs limites.
+    VERIFIER(force_pluie(190) == Force::Faible); // 1,9 mm/h
+    VERIFIER(force_pluie(199) == Force::Faible);
+    VERIFIER(force_pluie(200) == Force::Moderee); // 2,0 mm/h
+    VERIFIER(force_pluie(790) == Force::Moderee); // 7,9 mm/h
+    VERIFIER(force_pluie(799) == Force::Moderee);
+    VERIFIER(force_pluie(800) == Force::Forte); // 8,0 mm/h
+    VERIFIER(force_pluie(100) == Force::Faible &&
+             force_pluie(300) == Force::Moderee);  // les bornes de 1 et 3 mm/h ne comptent plus
     VERIFIER(mot_force(Force::Moderee)[6] == 'm'); // « pluie|modérée »
     VERIFIER(mot_force(Force::Forte)[6] == 'f');
     VERIFIER(mot_force(Force::Faible)[7] == 'a');
@@ -106,7 +112,7 @@ constexpr int la_fenetre_avance_avec_le_pas_en_cours() {
     VERIFIER(r.cent_mm_h[9] == 0);
     VERIFIER(r.cent_mm_h[10] == X && r.cent_mm_h[11] == X); // au-delà de la série : inconnu, jamais 0
     VERIFIER(r.genre == Genre::EnCours);
-    VERIFIER(r.force == Force::Forte);
+    VERIFIER(r.force == Force::Moderee); // 3,4 mm/h : modérée, de 2 à 8 mm/h (ADR-0046)
     return 0;
 }
 
@@ -153,8 +159,9 @@ constexpr int sans_pas_ce_que_dit_l_appareil() {
     const PluieHeure dans_une_heure = pluie_sans_pas(60, X);
     VERIFIER(dans_une_heure.genre == Genre::Bientot && dans_une_heure.dans_min == 60);
     VERIFIER(!dans_une_heure.force_connue);
-    const PluieHeure maintenant = pluie_sans_pas(0, 350);
+    const PluieHeure maintenant = pluie_sans_pas(0, 850);
     VERIFIER(maintenant.genre == Genre::EnCours && maintenant.force_connue && maintenant.force == Force::Forte);
+    VERIFIER(pluie_sans_pas(0, 350).force == Force::Moderee);
     VERIFIER(maintenant.n == 0 && maintenant.fin_s == 0); // pas de bâtonnets, pas de fin inventée
     VERIFIER(!pluie_sans_pas(0, 5).force_connue);         // l'heure n'est pas pluvieuse : la force n'est pas dite
     VERIFIER(!pluie_sans_pas(0, X).force_connue);
@@ -162,6 +169,45 @@ constexpr int sans_pas_ce_que_dit_l_appareil() {
     VERIFIER(pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(10, 40)).force_connue);
     constexpr std::int16_t v[12] = {0, 0, 0, 0, 120};
     VERIFIER(pluie_de_l_heure(v, 12, T(10, 40), 300, T(10, 40)).force_connue);
+    return 0;
+}
+
+// Ce que le radar a mesuré au lieu (`wet_now`, ADR-0046 ; la carte : `measuredNow`) passe devant la prévision du pas en cours.
+constexpr int le_radar_mesure_le_pas_en_cours() {
+    constexpr std::int16_t sec[12] = {};
+    // Mouillé : il pleut, même si la prévision du pas est sèche ; au moins 0,1 mm/h, au moins le débit du radar.
+    const PluieHeure a = pluie_de_l_heure(sec, 12, T(10, 40), 300, T(10, 42), Mesure{1, X});
+    VERIFIER(a.genre == Genre::EnCours && a.cent_mm_h[0] == 10 && a.force == Force::Faible && a.fin_s == T(10, 45));
+    const PluieHeure b = pluie_de_l_heure(sec, 12, T(10, 40), 300, T(10, 42), Mesure{1, 450});
+    VERIFIER(b.genre == Genre::EnCours && b.cent_mm_h[0] == 450 && b.force == Force::Moderee);
+    VERIFIER(pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(10, 40), Mesure{1, 50}).cent_mm_h[0] ==
+             210); // le plus fort
+    VERIFIER(pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(10, 40), Mesure{1, 50}).cent_mm_h[1] ==
+             280); // les suivants : la prévision
+    // Sec : le pas en cours ne pleut pas, quoi que la prévision en dise ; la pluie à venir commence après lui.
+    constexpr std::int16_t v[12] = {300, 0, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    const PluieHeure c = pluie_de_l_heure(v, 12, T(10, 40), 300, T(10, 42), Mesure{0, X});
+    VERIFIER(c.genre == Genre::Bientot && c.cent_mm_h[0] == 0 && c.dans_min == 8);
+    VERIFIER(pluie_de_l_heure(v, 12, T(10, 40), 300, T(10, 42), Mesure{}).genre ==
+             Genre::EnCours); // sans mesure : la prévision
+    // Sans pas : la mesure passe devant ce que dit l'appareil.
+    VERIFIER(pluie_sans_pas(-1, X, Mesure{1, 900}).genre == Genre::EnCours);
+    VERIFIER(pluie_sans_pas(-1, X, Mesure{1, 900}).force == Force::Forte);
+    VERIFIER(pluie_sans_pas(-2, X, Mesure{1, X}).force == Force::Faible);
+    VERIFIER(pluie_sans_pas(0, 350, Mesure{0, X}).genre == Genre::Inconnu);
+    VERIFIER(pluie_sans_pas(20, X, Mesure{0, X}).genre == Genre::Bientot);
+    // La mesure vaut 20 minutes, et seulement si le radar l'a donnée.
+    Previsions p{};
+    VERIFIER(mesure_de(p, T(10, 31)).etat == -1);
+    p.pluie_mesuree = 1;
+    p.radar_s = T(10, 30);
+    p.radar_cent_mm_h = 120;
+    VERIFIER(mesure_de(p, T(10, 50)).etat == 1 && mesure_de(p, T(10, 50)).cent_mm_h == 120); // 20 minutes pile
+    VERIFIER(mesure_de(p, T(10, 50, 1)).etat == -1);
+    p.pluie_mesuree = 0;
+    VERIFIER(mesure_de(p, T(10, 31)).etat == 0);
+    p.radar_s = 0;
+    VERIFIER(mesure_de(p, T(10, 31)).etat == -1);
     return 0;
 }
 
@@ -434,6 +480,25 @@ constexpr int le_cumul_d_un_jour() {
     VERIFIER(millimetres_arrondis(5) == 1);
     VERIFIER(millimetres_arrondis(44) == 4);
     VERIFIER(millimetres_arrondis(45) == 5);
+    // Écrit comme la carte : une décimale sous 1 mm (« 0,5 mm », jamais « 1 mm » pour 0,5), puis arrondi au mm.
+    const auto ecrit = [](int dix, char sep) {
+        struct S {
+            char t[16] = {};
+        } s;
+        ecrire_cumul(s.t, 16, dix, sep);
+        return s;
+    };
+    VERIFIER(std::string_view(ecrit(5, ',').t) == "0,5 mm");
+    VERIFIER(std::string_view(ecrit(9, ',').t) == "0,9 mm");
+    VERIFIER(std::string_view(ecrit(10, ',').t) == "1 mm");
+    VERIFIER(std::string_view(ecrit(44, ',').t) == "4 mm");
+    VERIFIER(std::string_view(ecrit(45, ',').t) == "5 mm");
+    VERIFIER(std::string_view(ecrit(1234, ',').t) == "123 mm");
+    VERIFIER(std::string_view(ecrit(7, '.').t) == "0.7 mm");
+    VERIFIER(ecrit(4, ',').t[0] == '\0' && ecrit(X, ',').t[0] == '\0' && ecrit(-3, ',').t[0] == '\0'); // sec, inconnu
+    char court[8] = {'z'};
+    ecrire_cumul(court, 8, 5, ','); // trop court : rien n'est écrit
+    VERIFIER(court[0] == 'z');
     return 0;
 }
 
@@ -473,6 +538,7 @@ constexpr int une_meteo_perimee_grise_la_palette() {
     X(une_heure_seche_ou_inconnue)                                                                                     \
     X(un_trou_ne_dit_pas_que_la_pluie_finit)                                                                           \
     X(sans_pas_ce_que_dit_l_appareil)                                                                                  \
+    X(le_radar_mesure_le_pas_en_cours)                                                                                 \
     X(les_quarts_et_la_neige)                                                                                          \
     X(la_frise_des_heures_commence_apres_l_heure_en_cours)                                                             \
     X(sans_etage_la_frise_des_heures_porte_la_couverture_totale)                                                       \

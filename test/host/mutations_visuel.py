@@ -127,6 +127,10 @@ MUTATIONS_VISUEL = [
      "le bas du ciel de nuit est clair : l'heure blanche ne s'y lit plus"),
     ("visuel_themes.hpp", "t.niveau_uv[static_cast<int>(c) - 1]", "t.niveau_uv[static_cast<int>(c)]", THEMES_T,
      "les_accesseurs_par_role_lisent_le_bon_tableau", "la couleur d'un indice UV est celle du niveau suivant"),
+    ("visuel_themes.hpp", "const int ecrite = arrondi_dix(rafales_dix_kmh);", "const int ecrite = rafales_dix_kmh / 10;", THEMES_T,
+     "les_accesseurs_par_role_lisent_le_bon_tableau", "une rafale écrite « 60 » (59,5 km/h) reste sans couleur"),
+    ("visuel_themes.hpp", "ecrite >= RAFALE_ORANGE_KMH ? t.officielle[3]", "ecrite >= RAFALE_ORANGE_KMH ? t.officielle[2]", THEMES_T,
+     "les_accesseurs_par_role_lisent_le_bon_tableau", "une rafale de 80 km/h reste jaune"),
     # --- visuel_vue.hpp ---
     ("visuel_vue.hpp", "v.lever_s = j.sans_soleil() ? 0 : j.lever_s;", "v.lever_s = j.lever_s;", VUE,
      "la_nuit_polaire_n_a_pas_de_lever_ni_de_coucher", "une nuit polaire affiche un lever de soleil"),

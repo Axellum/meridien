@@ -118,4 +118,17 @@ MUTATIONS_VISUEL_SOUS_NUAGE = [
     (H, "const int sx = detail::echelle(bruine ? 60 : GOUTTE_PAS_10[niveau], k_pm);",
      "const int sx = detail::echelle(bruine ? 60 : GOUTTE_PAS_10[1], k_pm);", T, "les_gouttes_se_serrent_avec_la_pluie",
      "les gouttes d'une forte pluie ne se serrent plus"),
+    # --- l'orage : la règle de la carte (`stormByHour`) et la couleur de son niveau ---
+    (H, "        if (n >= 0) {\n            return n > 3 ? 3 : n;", "        if (n > 0) {\n            return n > 3 ? 3 : n;",
+     T, "l_orage_suit_la_regle_de_la_carte", "une heure qu'AROME dit sans orage reprend l'éclair du code de l'heure"),
+    (H, "return code >= 95 && code <= 99 ? 2 : 0;", "return code >= 95 && code <= 99 ? 3 : 0;",
+     T, "l_orage_suit_la_regle_de_la_carte", "un orage annoncé par le seul code de l'heure est dit fort"),
+    (H, "        : niveau >= 3 ? t.officielle[3]", "        : niveau >= 3 ? jaune",
+     T, "l_eclair_a_la_couleur_de_son_niveau", "l'éclair d'un orage fort reste jaune"),
+    # --- « Il neige » (la carte : `kindAt`) ---
+    (H, "        if (g != visuel::GenreAromePi::Inconnu && g != visuel::GenreAromePi::Aucun) {",
+     "        if (g != visuel::GenreAromePi::Inconnu) {", T, "la_neige_suit_aromepi_puis_le_code_de_l_heure",
+     "un pas d'AROME-PI sans précipitation cache la neige du code de l'heure"),
+    (H, "    const int c = heure != INCONNU ? heure : code_maintenant;", "    const int c = code_maintenant;", T,
+     "la_neige_suit_aromepi_puis_le_code_de_l_heure", "« Il neige » suit le temps qu'il fait, pas celui de l'heure de la pluie"),
 ]

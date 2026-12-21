@@ -30,6 +30,8 @@
     les quantités « 0,2 mm » et « 0,1 mm » sous les cases qui pleuvent, et les gouttes sur les seules tranches mouillées ;
     0 texte qui déborde. Les mêmes rendus après la fusion avec les cases (ADR-0042), plus Strasbourg en ruban et glissée de trois
     heures : la barre est entre l'horizon et le vent, la quantité au-dessus de l'horizon, sur le voile, lisible par son halo.
+- **Amendée** : par l'[ADR-0046](0046-report-de-la-carte-du-20-decembre.md) le 20/12/2026 : le « maintenant » mesuré du radar
+  (`wet_now`) est reporté ; la force de la phrase passe à 2 et 8 mm/h ; « Il neige » et « 0,5 mm ».
 
 ## Contexte
 

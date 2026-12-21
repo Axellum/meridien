@@ -423,6 +423,7 @@ constexpr sn::Signe signe(sn::Precip p, int intensite, int brouillard = 0, bool 
     s.intensite = static_cast<std::uint8_t>(intensite);
     s.brouillard = static_cast<std::uint8_t>(brouillard);
     s.orage = orage;
+    s.niveau_orage = orage ? 2 : 0; // un orage du code est probable (sous_nuage::niveau_orage)
     return s;
 }
 
@@ -439,6 +440,32 @@ constexpr void poser_codes(visuel::Previsions &p, int code, visuel::SourceSerieC
     for (std::uint8_t &c : p.serie_code) {
         c = static_cast<std::uint8_t>(code);
     }
+}
+
+// L'éclair d'un pas suit la règle des frises (sous_nuage::niveau_orage, la carte Vigie de Home Assistant) : AROME l'emporte sur le code.
+constexpr int l_eclair_d_un_pas_suit_la_regle_des_frises() {
+    constexpr std::int64_t MINUIT = MINUIT_10_PARIS + 86400; // heure par heure
+    Fausses f(MINUIT, MINUIT);
+    poser_codes(f.p, 3, visuel::SourceSerieCode::CodeHourly, 72);
+    f.p.serie_code[11] = 95; // orage avec pluie, mais AROME n'en voit pas
+    f.p.serie_pluie_cent_mm[11] = 50;
+    f.p.serie_code[12] = 95; // AROME ne couvre pas l'heure : le code
+    f.p.orage_debut_s = MINUIT + 11 * 3600;
+    f.p.nb_orage = 4;
+    const std::int8_t arome[4] = {0, -1, 1, 3};
+    for (int i = 0; i < 4; ++i) {
+        f.p.orage_niveau[i] = arome[i];
+    }
+    const Jour j = composer_faux(f.p, PARIS);
+    VERIFIER(j.blocs[11].signe == signe(sn::Precip::Pluie, 2));
+    VERIFIER(j.blocs[12].signe.orage && j.blocs[12].signe.niveau_orage == 2);
+    VERIFIER(j.blocs[13].signe.orage && j.blocs[13].signe.niveau_orage == 1 &&
+             j.blocs[13].signe.precip == sn::Precip::Rien);
+    VERIFIER(j.blocs[14].signe.niveau_orage == 3 && !j.blocs[10].signe.orage);
+    for (int k = 0; k < j.nb_tranches; ++k) {
+        VERIFIER(!j.tranches[k].signe.orage && j.tranches[k].signe.niveau_orage == 0); // l'éclair est celui du pas
+    }
+    return 0;
 }
 
 constexpr int un_signe_par_pas_d_apres_le_code_de_l_heure_et_sa_pluie() {
@@ -703,6 +730,7 @@ constexpr int le_passe_d_aujourd_hui_est_estompe_dans_le_tampon_du_ciel() {
     X(la_pluie_seche_dit_pas_de_pluie_ou_moins_d_un_demi_millimetre)                                                   \
     X(une_journee_plate_garde_cinq_degres_d_echelle)                                                                   \
     X(un_signe_par_pas_d_apres_le_code_de_l_heure_et_sa_pluie)                                                         \
+    X(l_eclair_d_un_pas_suit_la_regle_des_frises)                                                                      \
     X(le_code_d_un_jour_n_est_jamais_lu)                                                                               \
     X(les_quarts_d_heure_d_arome_pi_remplacent_l_heure)                                                                \
     X(strasbourg_aujourd_hui_au_quart_d_heure)                                                                         \

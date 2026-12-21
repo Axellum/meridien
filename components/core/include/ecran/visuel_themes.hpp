@@ -83,7 +83,7 @@ inline constexpr ThemePrincipal kThemeCiel = {
     {0x7FE0A8, 0xFFD25C, 0xFFA24D, 0xFF6B5E, 0xD79BFF},
     {0, 0x8FD6FF, 0xFF9E73, 0xFFD25C, 0x66B8FF, 0xD79BFF},
     {0xB4C2D2, 0x7FE0A8, 0xFFD25C, 0xFFA24D, 0xFF9A90},
-    {{0x8FC4FF, 0x62D8FF, 0x84E8A0, 0xFFCB52, 0xFF7555}},
+    {{0x8FC4FF, 0x62D8FF, 0x84E8A0, 0xFFCB52, 0xFF7555}, GEL_CIEL},
     0x5CB8FF,
     {0xA6CEE3, 0x60A5FA, 0x2563EB, 0x22C55E, 0xFACC15, 0xF97316, 0xDC2626, 0xA21CAF},
     0x7FD1FF,
@@ -173,7 +173,7 @@ inline constexpr ThemePrincipal kThemeClair = {
     {0x1B8A5A, 0xB06A00, 0xC25A00, 0xC22F2F, 0x8E3FC0},
     {0, 0x0F78B0, 0xB85200, 0x8A5A00, 0x1E6FD0, 0x8E3FC0},
     {0x4F5C6A, 0x1B8A5A, 0x8A6400, 0xB45309, 0xC22F2F},
-    {{0x2F6FDB, 0x0A88B8, 0x2E9E55, 0xC77A00, 0xD0391E}},
+    {{0x2F6FDB, 0x0A88B8, 0x2E9E55, 0xC77A00, 0xD0391E}, GEL_CLAIR},
     0x1E78D6,
     {0xA6CEE3, 0x60A5FA, 0x2563EB, 0x22C55E, 0xFACC15, 0xF97316, 0xDC2626, 0xA21CAF},
     0x1E6FD0,
@@ -203,6 +203,19 @@ constexpr std::uint32_t couleur_alerte(const ThemePrincipal &t, Alerte a) noexce
 // cette plage, le neutre de l'inconnu.
 constexpr std::uint32_t couleur_officielle(const ThemePrincipal &t, int niveau) noexcept {
     return t.officielle[niveau >= 0 && niveau <= 4 ? niveau : 0];
+}
+
+// La couleur d'une rafale écrite (la carte Vigie de Home Assistant : `gustColour`, vigie-api#403) : jaune dès 60 km/h, orange dès 80,
+// les teintes des alertes officielles ; en dessous, ou inconnue, `sinon` (la couleur ordinaire de l'endroit). La valeur écrite décide :
+// « 60 » est jaune.
+inline constexpr int RAFALE_JAUNE_KMH = 60;
+inline constexpr int RAFALE_ORANGE_KMH = 80;
+constexpr std::uint32_t couleur_rafale(const ThemePrincipal &t, int rafales_dix_kmh, std::uint32_t sinon) noexcept {
+    if (!connu(rafales_dix_kmh)) {
+        return sinon;
+    }
+    const int ecrite = arrondi_dix(rafales_dix_kmh);
+    return ecrite >= RAFALE_ORANGE_KMH ? t.officielle[3] : ecrite >= RAFALE_JAUNE_KMH ? t.officielle[2] : sinon;
 }
 
 // Couleur d'une carte posée sur `fond_rgb` (mélange de la teinte de la carte et du fond selon l'opacité du thème).

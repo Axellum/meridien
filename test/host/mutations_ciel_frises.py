@@ -71,7 +71,8 @@ MUTATIONS_CIEL_FRISES = [
      "le_code_d_un_jour_n_est_pas_celui_d_une_heure", "un bloc au grain du jour lit les codes horaires au lieu de sa pluie seule"),
     (C, "(genre_du_code ? 10 : 0)", "0", T, "le_type_de_temps_dit_ce_qui_tombe",
      "dans un bloc de 3 h, la pluie que suppose la quantité l'emporte sur la neige que le code annonce"),
-    (C, "if (w > meilleur) {\n            s = h;", "if (meilleur < 0) {\n            s = h;", T, "le_type_de_temps_dit_ce_qui_tombe",
+    (C, "if (w > meilleur) {\n                s = h;", "if (meilleur < 0) {\n                s = h;", T,
+     "le_type_de_temps_dit_ce_qui_tombe",
      "un bloc prend le signe de sa première heure au lieu du plus marquant"),
     (C, "(!mouille && s.vide())", "!mouille", T, "le_type_de_temps_dit_ce_qui_tombe",
      "une neige annoncée sans quantité, ou un brouillard sec, ne fait plus de bloc"),
@@ -80,7 +81,8 @@ MUTATIONS_CIEL_FRISES = [
     # Les quarts d'heure d'AROME-PI, et la pluie tranche par tranche (13/12/2026, la carte : `rainSlices`, vigie-api#286 et #288).
     (C, "const bool fine = (nr > 0 && a < r1 && b > r0) || (q1 > qe && a < q1 && b > qe);", "const bool fine = false;", T,
      "la_pluie_tranche_par_tranche", "une heure qui a des tranches fines garde la pluie de l'heure dans ses morceaux"),
-    (C, "poser(da, db, debit, sous_nuage::classer(cq), mouille);", "poser(da, db, cent, s, mouille_heure);", T,
+    (C, "poser(da, db, debit, sous_nuage::avec_orage(sous_nuage::classer(cq), s.niveau_orage), mouille);",
+     "poser(da, db, cent, s, mouille_heure);", T,
      "les_quarts_d_heure_d_arome_pi", "un quart d'heure prend la pluie et le genre de l'heure au lieu des siens"),
     (C, "poser_tranche(x, y, cent, mouille_heure && y > premiere_fine, s);", "poser_tranche(x, y, cent, mouille_heure, s);", T,
      "les_quarts_d_heure_d_arome_pi", "le passé de l'heure, avant la première tranche, garde la pluie de l'heure"),
@@ -144,6 +146,11 @@ MUTATIONS_CIEL_FRISES = [
     # La pluie en voile et le vent en bande (ADR-0041, la carte Vigie de Home Assistant).
     (C, "if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {", "if (false) {", T,
      "le_vent_prend_la_teinte_de_sa_force", "la teinte de la bande du vent oublie sa rafale"),
+    # L'orage : un éclair par jour, à son heure la plus forte (la carte Vigie de Home Assistant, `stormPeakIn`).
+    (C, "        if (n > e.niveau) {\n            e.niveau = n;", "        if (n >= e.niveau && n > 0) {\n            e.niveau = n;", T,
+     "un_eclair_par_jour_a_son_heure_la_plus_forte", "l'éclair d'un jour va à la dernière de ses heures les plus fortes"),
+    (C, "const std::int64_t a = t0 > depuis_s ? t0 : depuis_s;", "const std::int64_t a = t0;", T,
+     "un_eclair_par_jour_a_son_heure_la_plus_forte", "l'éclair d'aujourd'hui est posé sur une heure déjà passée"),
     (C, "rafales_dix_kmh >= vent_dix_kmh + 50;", "rafales_dix_kmh > vent_dix_kmh;", T, "le_vent_prend_la_teinte_de_sa_force",
      "la rafale se dit dès qu'elle dépasse la vitesse, même d'un dixième de km/h"),
     (C, "return h < mini ? mini : h;", "return h;", T, "le_voile_de_la_pluie_suit_ses_blocs",
@@ -152,4 +159,8 @@ MUTATIONS_CIEL_FRISES = [
      "le_voile_de_la_pluie_suit_ses_blocs", "le voile ne remonte plus au début de sa suite : il retombe à zéro entre deux heures de pluie"),
     (C, "ciel72::detail::rvb(pal.pluie_ciel[visuel::indice_radar(a.cent)]),", "ciel72::detail::rvb(pal.pluie_ciel[0]),", T,
      "le_voile_de_la_pluie_suit_ses_blocs", "le voile prend la couleur de la plus faible pluie, quelle que soit la sienne"),
+    # La pluie écrite dans la classe du radar (la carte : `stripTone`, ADR-0046).
+    (C, "return pal.quantite[visuel::indice_radar(milli_mm_en_une_heure / 10)];",
+     "return pal.quantite[visuel::indice_radar(milli_mm_en_une_heure / 100)];", T, "la_pluie_ecrite_prend_la_classe_du_radar",
+     "la pluie écrite prend la classe d'une pluie dix fois plus faible"),
 ]

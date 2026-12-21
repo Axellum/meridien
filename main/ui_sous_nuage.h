@@ -23,6 +23,7 @@ void goutte(const dessin::Pinceau &pc, int cx, int cy, int k_pm);
 void point(const dessin::Pinceau &pc, int cx, int cy, int k_pm);
 void flocon(const dessin::Pinceau &pc, int cx, int cy, int k_pm);
 void grain(const dessin::Pinceau &pc, int cx, int cy, int k_pm);
-void eclair(const dessin::Pinceau &pc, int cx, int cy, int k_pm);
+// `niveau` : celui de l'orage (1 possible, 2 probable, 3 fort), sa couleur (sous_nuage::teintes_eclair).
+void eclair(const dessin::Pinceau &pc, int cx, int cy, int k_pm, int niveau = 2);
 
 } // namespace ecran::sous_nuage_ui

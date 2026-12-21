@@ -479,6 +479,72 @@ constexpr void vider(meteo::Meteo &m) noexcept {
 
 // ---- sections des prévisions riches --------------------------------------------------------------------------------------
 
+// `storms.hours` -> l'orage d'AROME heure par heure (Previsions::orage_niveau ; la carte Vigie de Home Assistant : `stormByHour`,
+// vigie-api#401). Une heure compte si elle a sa fin (`to_utc`, une heure ronde) et son nombre d'éclairs (`lightning_per_100km2`), comme
+// sur la carte ; son niveau vient de `level` (possible, likely, strong ; tout autre mot : aucun). Les heures sont rangées depuis la
+// première lue : une heure avant elle ou au-delà de PREV_ORAGE_MAX heures est ignorée, une heure absente reste « non couverte » (-1).
+// Un bloc absent ou d'une autre forme : aucune heure, l'orage vient du code de l'heure.
+constexpr void lire_orage(const json::Valeur &racine, visuel::Previsions &p) noexcept {
+    p.nb_orage = 0;
+    p.orage_debut_s = 0;
+    for (std::int8_t &n : p.orage_niveau)
+        n = -1;
+    const json::Valeur heures = racine.champ("storms").champ("hours");
+    if (heures.genre() != json::Genre::Tableau)
+        return;
+    json::Parcours pc(heures);
+    json::Valeur h;
+    bool premiere = true;
+    while (pc.suivant(h)) {
+        std::int64_t fin = 0;
+        double eclairs = 0;
+        if (!h.champ("to_utc").en_entier(fin) || !h.champ("lightning_per_100km2").en_double(eclairs) ||
+            !dans(fin, meteo::detail::INSTANT_MIN, meteo::detail::INSTANT_MAX) || fin % 3600 != 0)
+            continue;
+        const std::int64_t debut = fin - 3600;
+        if (premiere) {
+            p.orage_debut_s = debut;
+            premiere = false;
+        }
+        if (debut < p.orage_debut_s ||
+            debut - p.orage_debut_s >= static_cast<std::int64_t>(visuel::PREV_ORAGE_MAX) * 3600)
+            continue;
+        const int i = static_cast<int>((debut - p.orage_debut_s) / 3600);
+        const json::Valeur niveau = h.champ("level");
+        p.orage_niveau[i] = niveau.texte_egal("strong")     ? 3
+                            : niveau.texte_egal("likely")   ? 2
+                            : niveau.texte_egal("possible") ? 1
+                                                            : 0;
+        if (i + 1 > p.nb_orage)
+            p.nb_orage = i + 1;
+    }
+}
+
+// `rain_nowcast.wet_now` -> la pluie que le radar mesure au lieu (la carte Vigie de Home Assistant : `measuredNow`, ADR 0100 de
+// vigie-api). Lue seulement si `wet_now_source` vaut « radar », `wet_now` est un booléen et `radar_utc` une date lisible ; sinon
+// aucune mesure (-1), sans faire échouer la lecture. Le débit : `radar_mm_h` s'il n'est pas nul, sinon `radar_near_mm_h`.
+constexpr void lire_mesure(const json::Valeur &racine, visuel::Previsions &p) noexcept {
+    p.pluie_mesuree = -1;
+    p.radar_s = 0;
+    p.radar_cent_mm_h = visuel::INCONNU_DIX;
+    const json::Valeur b = racine.champ("rain_nowcast");
+    bool mouille = false;
+    std::int64_t image = 0;
+    if (!b.champ("wet_now_source").texte_egal("radar") || !b.champ("wet_now").en_booleen(mouille) ||
+        !b.champ("radar_utc").en_entier(image) || !dans(image, meteo::detail::INSTANT_MIN, meteo::detail::INSTANT_MAX))
+        return;
+    p.pluie_mesuree = mouille ? 1 : 0;
+    p.radar_s = image;
+    double ici = 0;
+    double pres = 0;
+    const bool ici_lu = b.champ("radar_mm_h").en_double(ici) && ici >= 0 && ici <= 300;
+    const bool pres_lu = b.champ("radar_near_mm_h").en_double(pres) && pres >= 0 && pres <= 300;
+    if (ici_lu && (ici > 0 || !pres_lu))
+        p.radar_cent_mm_h = static_cast<int>(ici * 100 + 0.5);
+    else if (pres_lu)
+        p.radar_cent_mm_h = static_cast<int>(pres * 100 + 0.5);
+}
+
 // `rain_nowcast` -> la pluie proche des prévisions (intensités) ET les quarts d'heure de l'écran actuel (cumuls de 15 min).
 constexpr void lire_proche(const json::Valeur &racine, meteo::Riche &q, visuel::Previsions &p, Diagnostic &diag_quarts,
                            Diagnostic &diag_proche) noexcept {
@@ -1387,6 +1453,10 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
 
     // ---- pluie proche (et quarts d'heure de l'écran actuel) ----
     detail::lire_proche(racine, q, prev, a.diag_quarts, a.diag_proche);
+
+    // ---- l'orage d'AROME ----
+    detail::lire_orage(racine, prev);
+    detail::lire_mesure(racine, prev);
     return a;
 }
 

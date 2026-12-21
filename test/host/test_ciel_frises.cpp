@@ -851,6 +851,75 @@ constexpr int les_suites_de_signes_par_colonne() {
     return 0;
 }
 
+// Un seul éclair par colonne de la frise des jours, à son heure la plus forte (la carte : `stormPeakIn`, vigie-api#401) : la première à
+// égalité, au milieu de sa part de la colonne ; rien avant `depuis` ; aucun sans orage.
+constexpr int un_eclair_par_jour_a_son_heure_la_plus_forte() {
+    Banc b;
+    Frises &f = b.f;
+    const auto orage = [](int niveau) {
+        sn::Signe s;
+        s.precip = sn::Precip::Pluie;
+        s.intensite = 1;
+        return sn::avec_orage(s, niveau);
+    };
+    // Quatre blocs : 1 h possible, 3 h fort (par quarts : 3 h 00 fort, 3 h 15 probable), 5 h fort, 8 h sans orage.
+    const sn::Signe s[5] = {orage(1), orage(3), orage(2), orage(3), orage(0)};
+    const std::int64_t bornes[5][2] = {{3600, 7200}, {10800, 11700}, {11700, 14400}, {18000, 21600}, {28800, 32400}};
+    f.nb_blocs = 5;
+    for (int k = 0; k < 5; ++k) {
+        f.blocs[k].debut_s = bornes[k][0];
+        f.blocs[k].fin_s = bornes[k][1];
+        f.blocs[k].signe = s[k];
+    }
+    const EclairColonne e = eclair_de_colonne(f, 0, 86400, 0);
+    VERIFIER(e.niveau == 3 && e.instant_s == 10800 + 1800); // la première heure la plus forte, en son milieu
+    const EclairColonne d = eclair_de_colonne(f, 0, 86400, 12000);
+    VERIFIER(d.niveau == 3 &&
+             d.instant_s == 18000 + 1800); // 3 h est passée en partie : 5 h, plus forte que ce qui reste de 3 h
+    const EclairColonne m = eclair_de_colonne(f, 0, 86400, 10800 + 2400);
+    VERIFIER(m.niveau == 3 && m.instant_s == 18000 + 1800);
+    const EclairColonne r = eclair_de_colonne(f, 0, 86400, 3600 + 1200);
+    VERIFIER(r.niveau == 3 && r.instant_s == 10800 + 1800);
+    const EclairColonne p =
+        eclair_de_colonne(f, 0, 10800, 3600 + 1200); // seulement 1 h, vue depuis 1 h 20 : le milieu du reste
+    VERIFIER(p.niveau == 1 && p.instant_s == 3600 + 1200 + 1200);
+    VERIFIER(eclair_de_colonne(f, 21600, 86400, 0).niveau == 0); // sans orage
+    VERIFIER(eclair_de_colonne(f, 0, 86400, 86400).niveau == 0); // tout est passé
+    VERIFIER(eclair_de_colonne(f, 0, 1800, 0).niveau == 0);
+    return 0;
+}
+
+// Le signe d'un bloc prend l'orage de la règle de la carte (sous_nuage::niveau_orage) : le plus fort de ses heures ; AROME l'emporte
+// sur le code ; un bloc au grain du jour (sans code) aussi.
+constexpr int le_signe_d_un_bloc_suit_la_regle_de_l_orage() {
+    Banc b;
+    visuel::Previsions &p = b.p;
+    p.serie_code_source = visuel::SourceSerieCode::CodeHourly;
+    p.serie_code_debut_s = MINUIT;
+    p.serie_code_nb = SERIE;
+    p.serie_code_horaire_nb = SERIE;
+    for (int i = 0; i < SERIE; ++i) {
+        p.serie_code[i] = 3;
+    }
+    p.serie_code[2] = 95;
+    p.serie_code[6] = 95;
+    VERIFIER(detail::signe_bloc(p, heure_s(2), heure_s(3), 100, true).niveau_orage == 2);
+    VERIFIER(!detail::signe_bloc(p, heure_s(3), heure_s(4), 100, true).orage);
+    p.orage_debut_s = heure_s(0);
+    p.nb_orage = 6;
+    const std::int8_t arome[6] = {0, 1, 0, 3, -1, 2};
+    for (int i = 0; i < 6; ++i) {
+        p.orage_niveau[i] = arome[i];
+    }
+    VERIFIER(!detail::signe_bloc(p, heure_s(2), heure_s(3), 100, true).orage); // AROME ne voit rien sous le code 95
+    const sn::Signe s = detail::signe_bloc(p, heure_s(0), heure_s(6), 100, true);
+    VERIFIER(s.orage && s.niveau_orage == 3); // le plus fort des six heures
+    VERIFIER(detail::signe_bloc(p, heure_s(0), heure_s(3), 100, false).niveau_orage == 1); // au grain du jour
+    VERIFIER(detail::signe_bloc(p, heure_s(6), heure_s(7), 100, true).niveau_orage == 2);  // au-delà d'AROME, le code
+    VERIFIER(detail::signe_de_tranche(s, 50, true).niveau_orage == 3 && l_orage(s).niveau_orage == 3);
+    return 0;
+}
+
 // Les rafales d'AROME-PI : la plus forte des quatre quarts d'une heure, seulement si les quatre sont connues.
 constexpr int les_rafales_au_quart_d_heure() {
     visuel::Previsions p{};
@@ -1064,9 +1133,24 @@ constexpr int le_vent_prend_la_teinte_de_sa_force() {
     VERIFIER(teinte_vent(kPalette, INC, 1000) == kPalette.vent_force[6]); // vent inconnu : sa rafale seule
     VERIFIER(rafale_a_dire(100, 150) && !rafale_a_dire(100, 149) && !rafale_a_dire(INC, 300) &&
              !rafale_a_dire(100, INC));
-    for (int i = 1; i < 8; ++i) {
+    for (int i = 1; i < 4; ++i) {
         VERIFIER(PALIERS_VENT_KMH[i] > PALIERS_VENT_KMH[i - 1]);
     }
+    return 0;
+}
+
+// La pluie écrite prend la classe du radar de son intensité (mm tombés en une heure) : 0,1 0,5 1 2 4 8 16 32 mm/h.
+constexpr int la_pluie_ecrite_prend_la_classe_du_radar() {
+    VERIFIER(teinte_quantite(kPalette, 0) == kPalette.quantite[0] &&
+             teinte_quantite(kPalette, 50) == kPalette.quantite[0]);
+    VERIFIER(teinte_quantite(kPalette, 499) == kPalette.quantite[0] &&
+             teinte_quantite(kPalette, 500) == kPalette.quantite[1]);
+    VERIFIER(teinte_quantite(kPalette, 1999) == kPalette.quantite[2] &&
+             teinte_quantite(kPalette, 2000) == kPalette.quantite[3]);
+    VERIFIER(teinte_quantite(kPalette, 7999) == kPalette.quantite[4] &&
+             teinte_quantite(kPalette, 8000) == kPalette.quantite[5]);
+    VERIFIER(teinte_quantite(kPalette, 32000) == kPalette.quantite[7] &&
+             teinte_quantite(kPalette, 900000) == kPalette.quantite[7]);
     return 0;
 }
 
@@ -1094,10 +1178,13 @@ constexpr int le_vent_prend_la_teinte_de_sa_force() {
     X(les_tranches_de_la_barre)                                                                                        \
     X(le_signe_d_une_tranche)                                                                                          \
     X(les_suites_de_signes_par_colonne)                                                                                \
+    X(un_eclair_par_jour_a_son_heure_la_plus_forte)                                                                    \
+    X(le_signe_d_un_bloc_suit_la_regle_de_l_orage)                                                                     \
     X(les_rafales_au_quart_d_heure)                                                                                    \
     X(les_blocs_tiennent_dans_la_place)                                                                                \
     X(le_voile_de_la_pluie_suit_ses_blocs)                                                                             \
-    X(le_vent_prend_la_teinte_de_sa_force)
+    X(le_vent_prend_la_teinte_de_sa_force)                                                                             \
+    X(la_pluie_ecrite_prend_la_classe_du_radar)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

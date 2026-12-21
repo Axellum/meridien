@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <string_view>
 
+#include "ecran/ciel_frises.hpp"
+#include "ecran/entete_soleil.hpp"
 #include "ecran/visuel_themes.hpp"
 #include "mini.hpp"
 
@@ -129,6 +131,69 @@ constexpr int les_couleurs_des_grandeurs_des_barres_et_des_niveaux_gardent_3_pou
     return 0;
 }
 
+// Le gel (vigie-api#401, la carte) : chaque degré de 0 à -30 °C s'écrit à 4,5:1 au moins sur les cartes de chaque thème ; 0 °C et
+// 1 °C ont deux couleurs différentes (la cassure du gel se voit, audit des écarts du 20/12/2026, lot G). 1 °C est la rampe, tenue à
+// 3:1 comme ses repères (un gros chiffre) : 3,98:1 dans le thème clair, 6,6 et plus dans les thèmes sombres.
+constexpr int les_couleurs_du_gel_se_lisent_sur_chaque_theme() {
+    for (const ThemePrincipal *t : THEMES) {
+        VERIFIER(t->rampe.gel != nullptr);
+        VERIFIER(t->rampe.gel == (t == &kThemeClair ? GEL_CLAIR : (t == &kThemeCiel ? GEL_CIEL : GEL_SOMBRE)));
+        VERIFIER(couleur_temperature(0, t->rampe) != couleur_temperature(10, t->rampe));
+        VERIFIER(pour_chaque_arriere_plan(*t, [&](std::uint32_t, std::uint32_t carte) {
+            for (int d = -300; d <= 0; d += 10) {
+                if (contraste(couleur_temperature(d, t->rampe), carte) < TEXTE)
+                    return false;
+            }
+            return contraste(couleur_temperature(10, t->rampe), carte) >= ICONE;
+        }));
+    }
+    return 0;
+}
+
+// La rafale forte écrite en jaune ou en orange (la carte : `gustColour`) se lit à 4,5:1 sur les cartes de chaque thème (l'indice UV,
+// écrit dans la couleur de son niveau, est tenu à 3:1 avec les autres niveaux, plus haut).
+constexpr int les_rafales_fortes_se_lisent_sur_chaque_theme() {
+    for (const ThemePrincipal *t : THEMES) {
+        VERIFIER(couleur_rafale(*t, 600, 0) != couleur_rafale(*t, 800, 0));
+        VERIFIER(pour_chaque_arriere_plan(*t, [&](std::uint32_t, std::uint32_t carte) {
+            return contraste(couleur_rafale(*t, 600, 0), carte) >= TEXTE &&
+                   contraste(couleur_rafale(*t, 800, 0), carte) >= TEXTE;
+        }));
+    }
+    return 0;
+}
+
+// Le vent du ciel (ciel_frises.hpp) en pastilles de verre : la rafale grise, jaune dès 60 km/h ou orange dès 80 (la carte :
+// `gustAfter`, ADR-0046) dans sa petite pastille sombre posée sur le verre, à 4,5:1 au moins ; le blanc de la bande sur le verre.
+// Et la pluie écrite dans la classe du radar, sur le halo des chiffres du ciel et sur le verre.
+constexpr int les_chiffres_du_vent_et_de_la_pluie_se_lisent_sur_le_ciel() {
+    const ecran::ciel_frises::Palette &pal = ecran::ciel_frises::kPalette;
+    const std::uint32_t rafales[3] = {couleur_rafale(kThemeCiel, 500, kThemeCiel.texte_3),
+                                      couleur_rafale(kThemeCiel, 600, kThemeCiel.texte_3),
+                                      couleur_rafale(kThemeCiel, 800, kThemeCiel.texte_3)};
+    VERIFIER(rafales[0] != rafales[1] && rafales[1] != rafales[2]);
+    VERIFIER(contraste(pal.texte_vent, pal.verre_vent) >= TEXTE);
+    const std::uint32_t puce =
+        en_hex(melanger(depuis_hex(pal.verre_vent), depuis_hex(pal.fond_rafale), pal.opa_fond_rafale * 1000 / 255));
+    for (std::uint32_t r : rafales) {
+        VERIFIER(contraste(r, puce) >= TEXTE);
+    }
+    for (std::uint32_t q : pal.quantite) {
+        VERIFIER(contraste(q, ecran::ciel72::kPalette.halo) >= TEXTE && contraste(q, pal.verre_vent) >= TEXTE);
+    }
+    return 0;
+}
+
+// Le texte des en-têtes du ciel, en blanc sur leur verre doré par le soleil (la version C des en-têtes de la carte, vigie-api#404) : à
+// 4,5:1 au moins du verre sans soleil à l'or le plus doré.
+constexpr int le_texte_des_en_tetes_se_lit_sur_le_verre_et_sur_l_or() {
+    for (int part = 0; part <= 1000; part += 50) {
+        VERIFIER(contraste(kThemeCiel.texte, ecran::entete_soleil::teinte(ecran::entete_soleil::kPalette, part)) >=
+                 TEXTE);
+    }
+    return 0;
+}
+
 constexpr int le_texte_d_une_alerte_se_lit_sur_sa_pastille_et_la_pastille_sur_le_fond() {
     for (const ThemePrincipal *t : THEMES) {
         for (int a = 1; a < 6; ++a) {
@@ -242,6 +307,12 @@ constexpr int les_accesseurs_par_role_lisent_le_bon_tableau() {
     VERIFIER(couleur_alerte(kThemeCiel, Alerte::ORAGE) == kThemeCiel.alerte[5]);
     VERIFIER(couleur_officielle(kThemeCiel, 2) == kThemeCiel.officielle[2]);
     VERIFIER(couleur_officielle(kThemeCiel, 4) == kThemeCiel.officielle[4]);
+    // La rafale : jaune dès 60 km/h écrits, orange dès 80 (la carte : `gustColour`) ; en dessous ou inconnue, la couleur donnée.
+    VERIFIER(couleur_rafale(kThemeCiel, 594, 0x123456) == 0x123456 && couleur_rafale(kThemeCiel, 595, 1) == 0xFFD25C);
+    VERIFIER(couleur_rafale(kThemeCiel, 794, 1) == 0xFFD25C && couleur_rafale(kThemeCiel, 795, 1) == 0xFFA24D);
+    VERIFIER(couleur_rafale(kThemeCiel, 1500, 1) == 0xFFA24D && couleur_rafale(kThemeCiel, INCONNU_DIX, 7) == 7);
+    VERIFIER(couleur_rafale(kThemeClair, 600, 1) == kThemeClair.officielle[2] &&
+             couleur_rafale(kThemeClair, 800, 1) == kThemeClair.officielle[3]);
     VERIFIER(couleur_officielle(kThemeCiel, -1) == kThemeCiel.officielle[0]); // hors plage : le neutre
     VERIFIER(couleur_officielle(kThemeCiel, 5) == kThemeCiel.officielle[0]);
     // une carte pleine garde sa teinte, une carte transparente prend celle du fond
@@ -259,6 +330,10 @@ constexpr int les_accesseurs_par_role_lisent_le_bon_tableau() {
     X(l_heure_et_la_date_posees_directement_sur_le_ciel_gardent_4_5_pour_1)                                            \
     X(chaque_icone_garde_3_pour_1_sur_la_carte_et_sur_le_fond)                                                         \
     X(les_couleurs_des_grandeurs_des_barres_et_des_niveaux_gardent_3_pour_1)                                           \
+    X(les_couleurs_du_gel_se_lisent_sur_chaque_theme)                                                                  \
+    X(les_rafales_fortes_se_lisent_sur_chaque_theme)                                                                   \
+    X(le_texte_des_en_tetes_se_lit_sur_le_verre_et_sur_l_or)                                                           \
+    X(les_chiffres_du_vent_et_de_la_pluie_se_lisent_sur_le_ciel)                                                       \
     X(le_texte_d_une_alerte_se_lit_sur_sa_pastille_et_la_pastille_sur_le_fond)                                         \
     X(le_texte_d_une_alerte_officielle_se_lit_sur_sa_pastille_et_la_pastille_sur_le_fond)                              \
     X(la_mesure_de_contraste_donne_les_valeurs_connues_de_la_norme)                                                    \

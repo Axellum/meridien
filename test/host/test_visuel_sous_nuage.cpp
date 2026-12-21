@@ -17,6 +17,7 @@ constexpr Signe signe(Precip p, int intensite, int brouillard = 0, bool orage = 
     s.intensite = static_cast<std::uint8_t>(intensite);
     s.brouillard = static_cast<std::uint8_t>(brouillard);
     s.orage = orage;
+    s.niveau_orage = orage ? 2 : 0; // un orage du code est probable (sous_nuage::niveau_orage)
     return s;
 }
 
@@ -171,6 +172,74 @@ constexpr int un_orage_dessine_l_eclair_et_la_pluie_ensemble() {
     return 0;
 }
 
+// L'orage suit la règle de la carte Vigie de Home Assistant (`stormByHour`, vigie-api#401) : sur les heures qu'AROME couvre, son
+// niveau, même « aucun » sous un code d'orage ; au-delà, le code de l'heure, 95 à 99, probable. Jamais un éclair inventé.
+constexpr int l_orage_suit_la_regle_de_la_carte() {
+    using ecran::visuel::SourceSerieCode;
+    constexpr std::int64_t T0 = 1796864400; // une heure UTC ronde (10/12/2026 00:00 UTC)
+    ecran::visuel::Previsions p{};
+    p.serie_code_source = SourceSerieCode::CodeHourly;
+    p.serie_code_debut_s = T0;
+    p.serie_code_nb = 10;
+    p.serie_code_horaire_nb = 10;
+    const int codes[10] = {95, 3, 95, 3, 3, 96, 3, 99, 61, 98};
+    for (int i = 0; i < 10; ++i) {
+        p.serie_code[i] = static_cast<std::uint8_t>(codes[i]);
+    }
+    // Sans AROME : le code seul, probable ; rien hors de la série.
+    VERIFIER(niveau_orage(p, T0) == 2 && niveau_orage(p, T0 + 3599) == 2 && niveau_orage(p, T0 + 3600) == 0);
+    VERIFIER(niveau_orage(p, T0 + 7 * 3600) == 2 && niveau_orage(p, T0 + 9 * 3600) == 2 &&
+             niveau_orage(p, T0 - 1) == 0);
+    VERIFIER(niveau_orage(p, T0 + 10 * 3600) == 0);
+    // AROME couvre T0 à T0 + 5 h : aucun sous le code 95, possible sous un ciel couvert, une heure non couverte (-1) garde son code.
+    p.orage_debut_s = T0;
+    p.nb_orage = 5;
+    const std::int8_t arome[5] = {0, 1, -1, 3, 2};
+    for (int i = 0; i < 5; ++i) {
+        p.orage_niveau[i] = arome[i];
+    }
+    VERIFIER(niveau_orage(p, T0) == 0);              // AROME ne voit rien : pas d'éclair, même sous le code 95
+    VERIFIER(niveau_orage(p, T0 + 3600 + 600) == 1); // possible, l'heure qui contient l'instant
+    VERIFIER(niveau_orage(p, T0 + 2 * 3600) == 2);   // non couverte : le code 95
+    VERIFIER(niveau_orage(p, T0 + 3 * 3600) == 3);   // fort
+    VERIFIER(niveau_orage(p, T0 + 4 * 3600) == 2);   // probable sans code d'orage
+    VERIFIER(niveau_orage(p, T0 + 5 * 3600) == 2);   // au-delà d'AROME : le code 96
+    VERIFIER(niveau_orage(p, T0 + 6 * 3600) == 0);   // au-delà, un code sans orage
+    p.orage_niveau[1] = 7;                           // un niveau hors de la plage : fort au plus
+    VERIFIER(niveau_orage(p, T0 + 3600) == 3);
+    p.orage_niveau[1] = 1;
+    // Le plus fort des heures qui touchent un intervalle (la carte : `stormLevel`).
+    VERIFIER(niveau_orage_entre(p, T0, T0 + 3 * 3600) == 2 && niveau_orage_entre(p, T0 + 1800, T0 + 3600 + 1) == 1);
+    VERIFIER(niveau_orage_entre(p, T0, T0 + 4 * 3600) == 3 && niveau_orage_entre(p, T0, T0) == 0);
+    VERIFIER(niveau_orage_entre(p, T0 + 6 * 3600, T0 + 7 * 3600) == 0);
+    // Le signe prend l'orage de la règle à la place de celui de son code.
+    const Signe s = classer(avec_code(95, 150));
+    VERIFIER(s.orage && s.niveau_orage == 2);
+    VERIFIER(avec_orage(s, 0) == signe(Precip::Pluie, 2) && !avec_orage(s, 0).orage);
+    const Signe f = avec_orage(signe(Precip::Pluie, 1), 3);
+    VERIFIER(f.orage && f.niveau_orage == 3 && f.precip == Precip::Pluie && f.intensite == 1);
+    VERIFIER(avec_orage(Signe{}, -1).vide() && classer(avec_code(3)).niveau_orage == 0);
+    return 0;
+}
+
+// L'éclair a la couleur de son niveau (la carte : `skyBoltColour`) : possible plus pâle, probable dans le jaune de l'éclair, fort dans
+// l'orange des alertes ; un bord plus sombre ; trois couleurs différentes dans chaque thème.
+constexpr int l_eclair_a_la_couleur_de_son_niveau() {
+    const TeintesEclair pale = teintes_eclair(ecran::visuel::kThemeCiel, 1);
+    VERIFIER(pale.fond == 0x9C8D43); // la carte : mix('#FFD93D', '#22304A', 0.45)
+    VERIFIER(teintes_eclair(ecran::visuel::kThemeCiel, 2).fond == 0xFFD93D);
+    VERIFIER(teintes_eclair(ecran::visuel::kThemeCiel, 3).fond == 0xFFA24D);
+    for (const ecran::visuel::ThemePrincipal *t : {&ecran::visuel::kThemeCiel, &ecran::visuel::kThemeTableauSombre,
+                                                   &ecran::visuel::kThemeHorloge, &ecran::visuel::kThemeClair}) {
+        const TeintesEclair a = teintes_eclair(*t, 1), b = teintes_eclair(*t, 2), c = teintes_eclair(*t, 3);
+        VERIFIER(a.fond != b.fond && b.fond != c.fond && a.fond != c.fond);
+        VERIFIER(b.fond == t->role[static_cast<int>(ecran::visuel::Role::eclair)] && c.fond == t->officielle[3]);
+        VERIFIER(a.bord != a.fond && b.bord != b.fond && c.bord != c.fond);
+        VERIFIER(teintes_eclair(*t, 0).fond == b.fond && teintes_eclair(*t, 9).fond == c.fond);
+    }
+    return 0;
+}
+
 constexpr int le_brouillard_peut_etre_seul() {
     const Signe s = classer(avec_code(45));
     VERIFIER(s.brouillard == 1 && s.precip == Precip::Rien && s.intensite == 0 && !s.orage);
@@ -279,6 +348,39 @@ constexpr int les_heures_et_la_serie_donnent_leur_creneau() {
 
 // La seule lecture du code de l'heure (la fenêtre d'un jour et les frises) : `hourly` d'abord, puis la série des codes, jamais le code
 // d'un jour.
+// « Il neige » (ADR-0046 ; la carte : `kindAt`, `SNOWY`) : le genre du pas d'AROME-PI s'il précipite, sinon le code de l'heure, sinon
+// le temps qu'il fait.
+constexpr int la_neige_suit_aromepi_puis_le_code_de_l_heure() {
+    using ecran::visuel::GenreAromePi;
+    constexpr std::int64_t T0 = 1796864400; // une heure UTC ronde (10/12/2026 00:00 UTC)
+    ecran::visuel::Previsions p{};
+    VERIFIER(!neige_a(p, T0, INCONNU) && neige_a(p, T0, 73) && neige_a(p, T0, 85) &&
+             !neige_a(p, T0, 61)); // le temps qu'il fait
+    p.nb_heures = 2;
+    p.heures[0].instant_s = T0;
+    p.heures[0].code = 71;
+    p.heures[1].instant_s = T0 + 3600;
+    p.heures[1].code = 63;
+    VERIFIER(neige_a(p, T0 + 600, 61) &&
+             !neige_a(p, T0 + 3600, 73)); // le code de l'heure passe devant le temps qu'il fait
+    p.nb_aromepi = 4;
+    p.aromepi_debut_s = T0;
+    p.aromepi_pas_s = 900;
+    p.aromepi[0].genre = GenreAromePi::Pluie;
+    p.aromepi[1].genre = GenreAromePi::NeigeFondue;
+    p.aromepi[2].genre = GenreAromePi::Aucun;
+    p.aromepi[3].genre = GenreAromePi::PluieNeige;
+    VERIFIER(!neige_a(p, T0 + 100, 73));  // AROME-PI dit pluie : pas de neige, quoi que dise le code de l'heure
+    VERIFIER(neige_a(p, T0 + 900, 61));   // neige mouillée
+    VERIFIER(neige_a(p, T0 + 1800, 61));  // AROME-PI ne précipite pas : le code de l'heure (71)
+    VERIFIER(!neige_a(p, T0 + 2700, 73)); // pluie et neige mêlées : pas « Il neige » (la carte : `SNOWY`)
+    p.aromepi[0].genre = GenreAromePi::NeigeRoulee;
+    VERIFIER(neige_a(p, T0, 61));
+    p.aromepi[0].genre = GenreAromePi::Neige;
+    VERIFIER(neige_a(p, T0, 61) && !neige_a(p, T0 + 3600, 61)); // au-delà des pas d'AROME-PI : le code de l'heure (63)
+    return 0;
+}
+
 constexpr int le_code_de_l_heure_vient_de_hourly_puis_de_la_serie_jamais_d_un_jour() {
     using ecran::visuel::SourceSerieCode;
     constexpr std::int64_t T0 = 1796864400; // une heure UTC ronde (10/12/2026 00:00 UTC)
@@ -580,6 +682,8 @@ constexpr int une_suite_etroite_a_la_largeur_d_une_goutte() {
     X(sans_donnee_aucun_signe_n_est_invente)                                                                           \
     X(la_quantite_de_pluie_donne_l_intensite)                                                                          \
     X(un_orage_dessine_l_eclair_et_la_pluie_ensemble)                                                                  \
+    X(l_orage_suit_la_regle_de_la_carte)                                                                               \
+    X(l_eclair_a_la_couleur_de_son_niveau)                                                                             \
     X(le_brouillard_peut_etre_seul)                                                                                    \
     X(le_quart_d_heure_d_arome_pi_decide_du_genre)                                                                     \
     X(la_grele_diagnostiquee_l_emporte)                                                                                \
@@ -595,7 +699,8 @@ constexpr int une_suite_etroite_a_la_largeur_d_une_goutte() {
     X(les_couleurs_sont_celles_du_theme)                                                                               \
     X(l_eclair_tient_dans_sa_zone)                                                                                     \
     X(la_goutte_grossit_avec_la_pluie)                                                                                 \
-    X(les_gouttes_se_serrent_avec_la_pluie)
+    X(les_gouttes_se_serrent_avec_la_pluie)                                                                            \
+    X(la_neige_suit_aromepi_puis_le_code_de_l_heure)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

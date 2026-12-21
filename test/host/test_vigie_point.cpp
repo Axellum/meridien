@@ -14,6 +14,7 @@
 
 #include "../../main/meteo_etat.h"
 #include "aplatir_fournisseurs.hpp"
+#include "ecran/accueil_frises.hpp"
 #include "ecran/meteo_detail.hpp"
 #include "ecran/previsions_repli.hpp"
 #include "ecran/vigie_point.hpp"
@@ -29,6 +30,7 @@ using fournisseurs_test::Texte;
 using sv = std::string_view;
 namespace vp = ecran::vigie_point;
 namespace vis = ecran::visuel;
+namespace fr = ecran::frises;
 namespace ciel72 = ecran::ciel72;
 
 namespace {
@@ -577,6 +579,7 @@ struct Morceaux {
     sv code{};  // `code_hourly` (vigie-api du 10/12/2026) : absent par défaut, comme chez une Vigie plus ancienne
     sv court{}; // `short_term` (AROME-PI, France seulement) : absent par défaut
     sv lune{};  // `moon` (vigie-api#279, 13/12/2026) : absent par défaut
+    sv orage{}; // `storms` (l'orage d'AROME, France) : absent par défaut
 };
 
 // Heure i, datée par son début comme chez Vigie (ADR 0080 de vigie_api) : température i,5 °C ; pluie de l'heure i + 1 mm ;
@@ -631,6 +634,10 @@ constexpr Doc fabriquer(const Morceaux &m) {
         d += R"(,"moon":)";
         d += m.lune;
     }
+    if (!m.orage.empty()) {
+        d += R"(,"storms":)";
+        d += m.orage;
+    }
     d += "}";
     return d;
 }
@@ -655,6 +662,8 @@ constexpr int une_reponse_minimale_se_lit_en_entier() {
     VERIFIER(r.meteo.riche.precip_courante_dixiemes == 2 && r.meteo.riche.nuages_pct == 50);
     VERIFIER(c.proba_precip_pct == 0); // la probabilité de l'heure en cours, à sa propre étiquette (rang 0)
     VERIFIER(r.prev.aqi_eu == 20 && r.prev.nuages_bas_pct == 10 && r.prev.nuages_total_pct == 50);
+    // Ni `storms` ni `wet_now` (une Vigie plus ancienne) : aucune heure d'orage (il vient du code), aucune pluie mesurée.
+    VERIFIER(r.prev.nb_orage == 0 && r.prev.orage_niveau[0] == -1 && r.prev.pluie_mesuree == -1);
     // -0.0 °C se lit 0
     Morceaux z;
     z.k = 0;
@@ -1795,6 +1804,105 @@ constexpr int la_lune_se_lit_et_saute_ce_qui_ne_se_dessine_pas() {
     return 0;
 }
 
+// L'orage d'AROME (`storms.hours`, la carte Vigie de Home Assistant : `stormByHour`, vigie-api#401) : heure par heure depuis la
+// première, son niveau par son mot ; une heure sans fin ronde ou sans nombre d'éclairs n'est pas couverte (-1), comme une heure absente.
+constexpr int l_orage_d_arome_se_lit_heure_par_heure() {
+    Morceaux m;
+    m.orage =
+        R"({"source_model":"arome","hours":[)"
+        R"({"to_utc":1796806800,"lightning_per_100km2":0.0,"level":"none"},)"     // T0 + 1 h : [T0, T0 + 1 h)
+        R"({"to_utc":1796810400,"lightning_per_100km2":0.2,"level":"possible"},)" // [T0 + 1 h, + 2 h)
+        R"({"to_utc":1796814000,"lightning_per_100km2":1.5,"level":"likely"},)"   // [T0 + 2 h, + 3 h)
+        R"({"to_utc":1796821200,"lightning_per_100km2":6.0,"level":"strong"},)"   // [T0 + 4 h, + 5 h) ; [+ 3 h) absente
+        R"({"to_utc":1796824800,"lightning_per_100km2":null,"level":"strong"},)" // sans nombre d'éclairs : non couverte
+        R"({"to_utc":1796826600,"lightning_per_100km2":9.0,"level":"strong"},)"  // pas une heure ronde : sautée
+        R"({"to_utc":1796828400,"lightning_per_100km2":0.5,"level":"hail"},)"    // un autre mot : aucun
+        R"({"to_utc":1796803200,"lightning_per_100km2":3.0,"level":"likely"},)"  // avant la première : sautée
+        R"({"to_utc":1796983200,"lightning_per_100km2":3.0,"level":"likely"}]})"; // au-delà de 48 heures : sautée
+    const Resultat r = lire_mini(m);
+    VERIFIER(r.lecture.ok() && r.prev.orage_debut_s == T0 && r.prev.nb_orage == 7);
+    const int attendu[7] = {0, 1, 2, -1, 3, -1, 0};
+    for (int i = 0; i < 7; ++i) {
+        VERIFIER(r.prev.orage_niveau[i] == attendu[i]);
+    }
+    VERIFIER(r.prev.orage_niveau[7] == -1 && r.prev.orage_niveau[vis::PREV_ORAGE_MAX - 1] == -1);
+    // D'une autre forme : aucune heure (l'orage vient alors du code), et la lecture de la réponse n'échoue pas.
+    Morceaux faux;
+    faux.orage = R"({"hours":{}})";
+    const Resultat rf = lire_mini(faux);
+    VERIFIER(rf.lecture.ok() && rf.prev.nb_orage == 0 && rf.prev.orage_niveau[0] == -1);
+    // Les autres formes, sur la seule section (une lecture complète par forme coûte une demi-minute de compilation en CI) ;
+    // les prévisions gardent le reste d'une lecture précédente, que la section doit effacer. Sans `storms` : `une_reponse_minimale`.
+    for (sv autre : {sv(R"({"storms":[]})"), sv(R"({"storms":{"hours":[{"level":"strong"}]}})"),
+                     sv(R"({"storms":null})"), sv("{}")}) {
+        vis::Previsions p{};
+        p.nb_orage = 3;
+        p.orage_debut_s = T0;
+        p.orage_niveau[0] = 2;
+        vp::detail::lire_orage(json::lire(autre).valeur, p);
+        VERIFIER(p.nb_orage == 0 && p.orage_debut_s == 0 && p.orage_niveau[0] == -1);
+    }
+    return 0;
+}
+
+// « Il pleut » mesuré (`rain_nowcast.wet_now`, ADR 0100 de vigie-api ; ADR-0046) : le radar qui voit la pluie au lieu fait dire « Il
+// pleut » même si le pas en cours de la prévision est sec ; le radar qui voit un ciel sec ne le fait pas dire, même si le pas pleut.
+constexpr int la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours() {
+    Morceaux m;
+    m.proche = R"({"interval_minutes":15,"horizon_minutes":60,"start_utc":1796806500,"mm_per_step":[0.0,0.0,0.0,0.0],)"
+               R"("rate_5m_mm_h":null,"wet_now":true,"wet_now_source":"radar","radar_utc":1796806500,"radar_mm_h":0.0,)"
+               R"("radar_near_mm_h":1.2})";
+    const Resultat r = lire_mini(m);
+    VERIFIER(r.lecture.ok() && r.lecture.diag_proche.ok());
+    VERIFIER(r.prev.pluie_mesuree == 1 && r.prev.radar_s == 1796806500 &&
+             r.prev.radar_cent_mm_h == 120);                            // nul au lieu : à 1 km
+    VERIFIER(r.prev.nb_proche == 4 && r.prev.proche_cent_mm_h[0] == 0); // le pas en cours est sec
+    const fr::PluieHeure il_pleut =
+        fr::pluie_de_l_heure(r.prev.proche_cent_mm_h, r.prev.nb_proche, r.prev.proche_debut_s, r.prev.proche_pas_s,
+                             RECU, fr::mesure_de(r.prev, RECU));
+    VERIFIER(il_pleut.genre == fr::Genre::EnCours && il_pleut.force == fr::Force::Faible); // « Il pleut »
+    // Le radar voit un ciel sec : le pas en cours ne pleut pas, même si la prévision dit 2 mm/h.
+    m.proche =
+        R"({"interval_minutes":15,"horizon_minutes":60,"start_utc":1796806500,"mm_per_step":[0.5,0.0,0.0,0.0],)"
+        R"("rate_5m_mm_h":null,"wet_now":false,"wet_now_source":"radar","radar_utc":1796806500,"radar_mm_h":0.0})";
+    const Resultat s = lire_mini(m);
+    VERIFIER(s.prev.pluie_mesuree == 0 && s.prev.proche_cent_mm_h[0] == 200);
+    const fr::PluieHeure sec = fr::pluie_de_l_heure(s.prev.proche_cent_mm_h, s.prev.nb_proche, s.prev.proche_debut_s,
+                                                    s.prev.proche_pas_s, RECU, fr::mesure_de(s.prev, RECU));
+    VERIFIER(sec.genre == fr::Genre::Rien);
+    // Pas de mesure : une autre source, une forme fausse, une image sans heure, ou rien (une Vigie plus ancienne :
+    // `une_reponse_minimale`). Une autre source dans une réponse entière : la lecture n'échoue pas.
+    constexpr sv PROCHE_SANS_MESURE =
+        R"({"interval_minutes":15,"start_utc":1796806500,"mm_per_step":[0.0,0.0,0.0,0.0],"rate_5m_mm_h":null,)";
+    Texte<320> modele;
+    modele += PROCHE_SANS_MESURE;
+    modele += R"("wet_now":true,"wet_now_source":"model","radar_utc":1796806500,"radar_mm_h":1.0})";
+    Morceaux x;
+    x.proche = modele.vue();
+    const Resultat rx = lire_mini(x);
+    VERIFIER(rx.lecture.ok() && rx.prev.pluie_mesuree == -1 && rx.prev.radar_cent_mm_h == vis::INCONNU_DIX);
+    // Toutes les formes, sur la seule section (une lecture complète par forme coûte une demi-minute de compilation en CI) ; les
+    // prévisions gardent la mesure d'une lecture précédente, que la section doit effacer.
+    for (sv autre :
+         {sv(R"("wet_now":true,"wet_now_source":"model","radar_utc":1796806500})"),
+          sv(R"("wet_now":"yes","wet_now_source":"radar","radar_utc":1796806500})"),
+          sv(R"("wet_now":true,"wet_now_source":"radar"})"),
+          sv(R"("wet_now":true,"wet_now_source":"radar","radar_utc":"1796806500"})"), sv(R"("horizon":60})")}) {
+        Texte<320> doc;
+        doc += R"({"rain_nowcast":)";
+        doc += PROCHE_SANS_MESURE;
+        doc += autre;
+        doc += "}";
+        vis::Previsions p{};
+        p.pluie_mesuree = 1;
+        p.radar_s = 1796806500;
+        p.radar_cent_mm_h = 120;
+        vp::detail::lire_mesure(json::lire(doc.vue()).valeur, p);
+        VERIFIER(p.pluie_mesuree == -1 && p.radar_s == 0 && p.radar_cent_mm_h == vis::INCONNU_DIX);
+    }
+    return 0;
+}
+
 constexpr int une_lune_mal_formee_vide_sa_section_seulement() {
     const auto refuse = [](sv lune, Erreur attendue) {
         const Resultat r = lire_lune(lune);
@@ -1845,6 +1953,8 @@ constexpr int une_lune_mal_formee_vide_sa_section_seulement() {
     X(biarritz_a_le_code_de_chaque_heure)                                                                              \
     X(la_lune_se_lit_et_saute_ce_qui_ne_se_dessine_pas)                                                                \
     X(une_lune_mal_formee_vide_sa_section_seulement)                                                                   \
+    X(l_orage_d_arome_se_lit_heure_par_heure)                                                                          \
+    X(la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours)                                                      \
     X(le_credit_est_celui_que_vigie_donne)                                                                             \
     X(ce_que_vigie_ne_donne_pas_reste_inconnu)                                                                         \
     X(lorient_n_a_ni_probabilite_ni_uv_par_heure)                                                                      \

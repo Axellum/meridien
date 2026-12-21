@@ -483,6 +483,8 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Maintenant": "Now"
 "dans %d min": "in %d min"
 "Il pleut": "Raining"
+"Il neige": "Snowing"
+"Neige": "Snow"
 "Sec 2 h": "Dry 2 h"
 "En hausse": "Rising"
 "En baisse": "Falling"

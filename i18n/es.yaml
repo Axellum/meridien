@@ -483,6 +483,8 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Maintenant": "Ahora"
 "dans %d min": "en %d min"
 "Il pleut": "Llueve"
+"Il neige": "Nieva"
+"Neige": "Nieve"
 "Sec 2 h": "Seco 2 h"
 "En hausse": "Subiendo"
 "En baisse": "Bajando"

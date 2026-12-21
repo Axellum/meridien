@@ -464,6 +464,7 @@ void dessiner_sous_nuage(const dz::Pinceau &pc, const Etat &E) {
         }
         sous_nuage::Signe eclair;
         eclair.orage = true;
+        eclair.niveau_orage = b.signe.niveau_orage;
         const int xa = abscisse(E, debut_heure(E, b.debut));
         sous_nuage_ui::dessiner(pc, eclair, xa, y_signes, abscisse(E, debut_heure(E, b.fin)) - xa, h_signes, k_pm, 0);
     }
@@ -628,7 +629,7 @@ void dessiner_tuiles(const dz::Pinceau &pc, const Etat &E) {
     goutte(pc, tl[0].x + dx_glyphe, tl[0].y + tl[0].h / 2, E.U(24), th.pluie);
     const frises::Cumul cumul = frises::cumul_du_jour(tu.pluie_dix_mm);
     if (cumul == frises::Cumul::Millimetres) {
-        std::snprintf(v1, sizeof v1, "%d mm", frises::millimetres_arrondis(tu.pluie_dix_mm));
+        frises::ecrire_cumul(v1, sizeof v1, tu.pluie_dix_mm, i18n::langue_courante() == i18n::Langue::En ? '.' : ',');
     } else {
         std::snprintf(v1, sizeof v1, "%s", cumul == frises::Cumul::Sec ? t(kSec) : ""); // inconnue : TextePluie::Rien
     }
