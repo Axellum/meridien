@@ -115,6 +115,9 @@ tranchés par la session pilote ; ils changent ceci :
 1. **La ligne du gel des jours** est à 0 °C sur l'échelle de la courbe unique (`courbe_jours::ordonnee_du_gel`, qui reprend
    `ordonnee`), au pixel près. Avant, l'écran prolongeait la droite de deux heures voisines dont les points étaient arrondis au
    pixel : 6 pixels d'écart dans l'exemple mesuré par le test, 3,1 puis 2,9 °C (162 au lieu de 156).
+   La courbe et la ligne reçoivent un seul `courbe_jours::Cadre` (l'échelle, le haut et le bas) : l'écran ne peut plus leur
+   en donner deux différents ni inverser le haut et le bas de l'une (la revue de Fable de #95 ; test hôte
+   `la_ligne_du_gel_coupe_la_courbe_a_zero_degre`).
 2. **L'arrondi au degré** (`visuel::arrondi_dix`) va vers le haut à la moitié, comme `Math.round` sur la carte et le site :
    -0,5 °C s'écrit « 0° » (avant : « -1° »), -1,5 °C « -1° », 0,5 °C « 1° ». La couleur du gel suit le degré écrit.
 3. **Le radar mouillé sans débit lu** fait dire « Il pleut », sans force. Avant, le plancher de 0,1 mm/h faisait dire « faible »

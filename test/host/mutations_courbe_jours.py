@@ -95,7 +95,8 @@ MUTATIONS_COURBE_JOURS = [
      "test_accueil.cpp", "la_courbe_entiere_suit_la_reference_en_flottants_a_un_pixel_pres",
      "la recherche de l'intervalle ne voit plus le dernier : la courbe s'envole à la fin"),
     # --- la ligne du gel (la revue de Fable de #91) ---
-    (C, "    y = ordonnee(e, 0, haut, bas);\n    return true;", "    y = ordonnee(e, 1, haut, bas);\n    return true;", T,
+    (C, "    y = ordonnee(cadre.echelle, 0, cadre.haut, cadre.bas);\n    return true;",
+     "    y = ordonnee(cadre.echelle, 1, cadre.haut, cadre.bas);\n    return true;", T,
      "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "la ligne du gel est posée à 0,1 °C"),
     (C, "        dessous = dessous || t < 0;\n        dessus = dessus || t > 0;",
      "        dessous = dessous || t <= 0;\n        dessus = dessus || t > 0;", T,
@@ -108,6 +109,12 @@ MUTATIONS_COURBE_JOURS = [
     (C, "    bool dessus = false;\n    const int k = n < POINTS_MAX ? n : POINTS_MAX;",
      "    bool dessus = false;\n    const int k = n;", T,
      "la_ligne_du_gel_est_a_zero_degre_sur_l_echelle_de_la_courbe", "la ligne du gel lit au-delà des POINTS_MAX heures"),
+    (C, "    y = ordonnee(cadre.echelle, 0, cadre.haut, cadre.bas);\n    return true;",
+     "    y = ordonnee(cadre.echelle, 0, cadre.bas, cadre.haut);\n    return true;", T,
+     "la_ligne_du_gel_coupe_la_courbe_a_zero_degre", "la ligne du gel inverse le haut et le bas du cadre (la revue de Fable de #95)"),
+    (C, "ordonnee(cadre.echelle, h[i].temp_dix, cadre.haut, cadre.bas)",
+     "ordonnee(cadre.echelle, h[i].temp_dix, cadre.bas, cadre.haut)", T,
+     "la_ligne_du_gel_coupe_la_courbe_a_zero_degre", "la courbe inverse le haut et le bas du cadre : la ligne du gel ne la coupe plus à 0 °C"),
     # --- le plus haut et le plus bas de chaque jour (ADR-0041) ---
     (C, "haut = haut < 0 || h.temp_dix > s.heures[haut].temp_dix ? i : haut;",
      "haut = haut < 0 || h.temp_dix >= s.heures[haut].temp_dix ? i : haut;", T, "le_plus_haut_et_le_plus_bas_de_chaque_jour",

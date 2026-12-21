@@ -770,11 +770,9 @@ GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const Rang
             for (int j = 0; j <= serie->n_colonnes; ++j) {
                 bords[j] = b.x - f.decalage + glisse::bord(bande, j);
             }
-            trace->echelle = courbe_jours::Echelle{lo, hi};
-            trace->haut = arrondi(haut);
-            trace->bas = arrondi(bas);
-            courbe_jours::construire_courbe(serie->heures, serie->n_heures, trace->echelle, trace->haut, trace->bas,
-                                            serie->debut, bords, serie->n_colonnes, trace->points, trace->courbe);
+            trace->cadre = courbe_jours::Cadre{courbe_jours::Echelle{lo, hi}, arrondi(haut), arrondi(bas)};
+            courbe_jours::construire_courbe(serie->heures, serie->n_heures, trace->cadre, serie->debut, bords,
+                                            serie->n_colonnes, trace->points, trace->courbe);
             g.trace = trace;
         }
     }
@@ -927,8 +925,7 @@ void ligne_gel_jours(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const v
     const courbe_jours::Serie &se = *g.serie;
     const TraceJours &tr = *g.trace;
     int y0 = 0;
-    if (!courbe_jours::ordonnee_du_gel(se.heures, se.n_heures, tr.points, g.bord[0], g.bord[g.n], tr.echelle, tr.haut,
-                                       tr.bas, y0)) {
+    if (!courbe_jours::ordonnee_du_gel(se.heures, se.n_heures, tr.points, g.bord[0], g.bord[g.n], tr.cadre, y0)) {
         return;
     }
     TrouLigne trous[courbe_jours::TOURNANTS_MAX];
