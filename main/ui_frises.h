@@ -467,6 +467,10 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
 // la trame trace sur toute la bande. Rien sans hauteurs posées (`Frises::hauteurs`).
 void degres_du_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
                            const RangsCielHeures &r, int k_pm, const PolicesFrise &f, bool echelle);
+// Les signes sous le nuage (gouttes, bruine, flocons, grêle, éclair, brouillard) d'une seule colonne entre `x0` et `x1` (la case
+// « Maintenant » plein écran, ADR-0049).
+void signes_du_ciel_heures(const dz::Pinceau &pc, int x0, int x1, int y, const AxeCiel &a, const RangsCielHeures &r,
+                           int k_pm);
 // Les formes de la frise des jours : l'en-tête de chaque case (`soleil_pm` : la part de soleil de chaque jour) ; sur le ciel, les
 // barres de pluie sur l'horizon (selon le choix de la pluie) et le lever et le coucher de la Lune. `verre` : comme les heures.
 void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, const int *soleil_pm, bool verre,

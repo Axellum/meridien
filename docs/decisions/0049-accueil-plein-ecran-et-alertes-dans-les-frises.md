@@ -8,10 +8,11 @@
 >   of ~106.5 px; 8 hours on the Tab5), followed by a 20 px central bar (city pin/name, optional state pills, rain legend), then **6 days**
 >   on 252 px. Portrait stacks Now (190 px), hours (296 px), central bar (22 px), and 5 days. The old `carte`, `tuiles`, `bloc_tuiles`,
 >   and `soleil` rects stay in `Disposition` as empty rects.
-> - **"Now" card** (`main/ui_principal_b.cpp`): full-height sky backdrop, 50 px clock, short date, 58 px temperature + condition +
->   feels-like, discrete next-rain annotation (in progress, within the hour, or first rainy hour within 24 h via
->   `frises::prochaine_pluie_24h`; empty when dry), 58 px 5-min radar bars, wind band at the foot. No UV, no W/m². The hourly temperature
->   curve starts at the right edge of the card so it never crosses the clock or temperature.
+> - **"Now" card** (`main/ui_principal_b.cpp`): full-height sky backdrop with the current hour's clouds and under-cloud signs
+>   (`signes_du_ciel_heures`), top-right active warning badge above the clouds, then below the clouds and signs the 50 px clock, short
+>   date, 58 px temperature + condition + feels-like, discrete next-rain annotation (in progress, within the hour, or first rainy hour
+>   within 24 h via `frises::prochaine_pluie_24h`; empty when dry), 52 px 5-min radar bars (34 px in portrait), wind band at the foot.
+>   No UV, no W/m². The hourly temperature curve starts at the right edge of the card so it never crosses the clock or temperature.
 > - **Higher sun and rain** (`main/ui_frises.h`): hours `soleil_h = 112`, `barre = 80`, temperature text `22 px` with halo; days
 >   `soleil_h = 84`, `barre = 70`, `t_haut = 108` (landscape) / `114` (portrait) and rain/snow drops raised to `52..72` so they stay clear
 >   of the daily temperature labels.
@@ -44,11 +45,10 @@ Sur la Waveshare 7B (`1024 × 600`), la colonne de gauche de l'accueil B (`300 p
    - Portrait (`600 × 1024`, `720 × 1280`) : « Maintenant » en haut (`190` unités), heures (`296` unités), barre centrale (`22` unités), `5` jours.
    - Les champs `carte`, `tuiles`, `bloc_tuiles` et `soleil` de `Disposition` restent présents mais vides pour compatibilité des symboles.
 2. **Case « Maintenant »** (`main/ui_principal_b.cpp`) :
-   - Ciel de l'heure en cours sur toute la hauteur de la case (sans en-tête séparé).
-   - Heure en grand (`50 px`), date courte à droite, badge compact d'alerte officielle si une vigilance couvre l'heure en cours.
-   - Température actuelle en grand (`58 px`, colorée), libellé météo et ressenti (`ressenti %s`, valeur colorée).
-   - Annotation discrète de prochaine pluie (`Il pleut · fin …`, `Pluie dans … min`, ou première heure pluvieuse dans les 24 h via `frises::prochaine_pluie_24h` : `Pluie vers …` / `Neige vers …`) ; rien par temps sec.
-   - Barres radar 5 min montées à `58` unités sur l'horizon doré ; bande de vent en pied.
+   - Ciel de l'heure en cours sur toute la hauteur de la case (sans en-tête séparé), **avec ses signes sous le nuage** (gouttes, bruine, flocons, grêle, éclair, brouillard via `fu::signes_du_ciel_heures`) alignés sur les heures suivantes en paysage (et nuages/signes compactés en haut en portrait).
+   - Badge compact d'alerte officielle tout en haut à droite au-dessus des nuages (paysage et portrait) si une vigilance couvre l'heure en cours.
+   - Sous les nuages et les signes : heure en grand (`50 px`, `base_h = 125` en paysage / `100` en portrait), date courte, température actuelle en grand (`58 px`, colorée), libellé météo et ressenti (`ressenti %s`, valeur colorée), et annotation discrète de prochaine pluie (`Il pleut · fin …`, `Pluie dans … min`, ou première heure pluvieuse dans les 24 h via `frises::prochaine_pluie_24h` : `Pluie vers …` / `Neige vers …` ; rien par temps sec).
+   - Barres radar 5 min montées à `52` unités (`34` en portrait) sur l'horizon doré ; bande de vent en pied.
    - Ni UV ni W/m². La courbe horaire démarre au bord droit de la case (`col.x + col.w - 6`) en paysage pour ne jamais barrer les gros chiffres.
 3. **Soleil et pluie rehaussés** (`main/ui_frises.h`, `main/ui_frises.cpp`) :
    - Heures : `soleil_h = 112`, `barre = 80`, températures en `22 px` avec halo, signes sous le nuage de `62` à `86` unités.

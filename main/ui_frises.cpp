@@ -1774,6 +1774,15 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
     }
 }
 
+void signes_du_ciel_heures(const dz::Pinceau &pc, int x0, int x1, int y, const AxeCiel &a, const RangsCielHeures &r,
+                           int k_pm) {
+    if (!sur_l_axe(a, 0, 1) || x1 <= x0) {
+        return;
+    }
+    const int bord[2] = {x0, x1};
+    signes_sous_nuage(pc, bord, a.instants, 1, *a.f, a.signes_depuis_s, zones_signes(r, y, k_pm), k_pm, false);
+}
+
 void degres_du_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
                            const RangsCielHeures &r, int k_pm, const PolicesFrise &f, bool echelle) {
     if (!sur_l_axe(a, premiere, g.n) || g.n <= 0 || !a.f->hauteurs.posee) {
