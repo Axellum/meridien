@@ -20,13 +20,13 @@
 >   alerts (including upcoming ones); ribbons (6 units), compact triangle + phenomenon badges, and Orange/Red case frames are drawn on
 >   the exact `[debut_s, fin_s)` window (and the active alert badge appears on the "Now" card in both landscape and portrait).
 >   Short-clicking an alert ribbon/badge opens the alerts page.
-> Status: **proposed** (validated on interactive board; **111 suites / 2,421 host tests / 0 failures** under ASan/UBSan, **43/43 mutations**
-> detected on `test_accueil_b` + `test_accueil_bande_pluie`, PC LVGL renders inspected with 0 text overflow; **not flashed on the 7B**,
-> which keeps its backlight black-box test firmware).
+> Status: **accepted** (chosen by Axel on the interactive board; **111 suites / 2,421 host tests / 0 failures** under ASan/UBSan,
+> **43/43 mutations** detected on `test_accueil_b` + `test_accueil_bande_pluie`, PC LVGL renders inspected with 0 text overflow;
+> **flashed and validated on screen on the Waveshare 7B**, `7c0996f`, 2026-12-21: 0 restarts, 0 panics, Vigie HTTP 200).
 
-- **Statut** : **proposée**, écrite le 21/12/2026 d'après la demande d'Axel et son choix « A » sur la planche interactive des quatre variantes (`1024 × 600`).
+- **Statut** : **acceptée**, écrite le 21/12/2026 d'après la demande d'Axel et son choix « A » sur la planche interactive des quatre variantes (`1024 × 600`), validée à l'écran sur la Waveshare 7B le 21/12/2026.
 - **Remplace / amende** : l'[ADR-0032](0032-accueil-b-la-colonne-de-gauche.md) (colonne de gauche retirée, pastilles déplacées dans la barre centrale) et l'[ADR-0042](0042-frises-en-cases.md) (dimensions des cases et hauteurs du soleil/pluie).
-- **Vu sur** : tests du noyau sur le PC en ASan/UBSan (**111 suites, 2 421 tests, 0 échec** ; mutations `test_accueil_b` + `test_accueil_bande_pluie` : **43/43 détectées, 0 problème**) et rendus PC LVGL (`1024 × 600` et `600 × 1024`, `0` débordement de texte). **Aucune carte** (la 7B garde son firmware « boîte noire » du rétroéclairage tant que l'enquête est en cours).
+- **Vu sur** : tests du noyau sur le PC en ASan/UBSan (**111 suites, 2 421 tests, 0 échec** ; mutations `test_accueil_b` + `test_accueil_bande_pluie` : **43/43 détectées, 0 problème**), rendus PC LVGL (`1024 × 600` et `600 × 1024`, `0` débordement de texte), et **Waveshare 7B (`7c0996f`, le 21/12/2026)** : validée à l'écran par Axel, 0 redémarrage, 0 panique, seule ligne `E (` connue (`0 mac type is incorrect`), Vigie `/v1/point` et alertes HTTP 200, interne libre après requête météo 287 531 o (plus grand bloc 225 280 o, min 270 200 o), PSRAM 18 690 268 o après tampons alertes.
 
 ## Contexte
 
@@ -63,7 +63,7 @@ Sur la Waveshare 7B (`1024 × 600`), la colonne de gauche de l'accueil B (`300 p
 ## Ce qui n'est pas retiré ni vérifié
 
 - Les fonctions de dessin de l'ancienne colonne gauche dans `main/ui_principal_b.cpp` (`dessiner_lieu`, `dessiner_horloge_b`, `dessiner_maintenant_b`, `dessiner_tuiles`, `dessiner_soleil`) ne sont plus appelées par les zones mais restent compilées jusqu'à validation physique sur dalle.
-- **Non vérifié sur carte** : rendu réel, lisibilité à distance, vitesse de trame des grands ciels et mémoire PSRAM sur la Waveshare 7B et le Tab5.
+- **Non vérifié sur le Tab5** : essai physique sur Tab5 `1280 × 720` non effectué (validée sur Waveshare 7B `1024 × 600`).
 - Traductions `Pluie vers %s` / `Neige vers %s` (de, nl, es, it, tr) non relues par des locuteurs natifs.
 
 ## Ce qui rouvrirait la décision

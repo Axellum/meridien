@@ -13,4 +13,4 @@
 - **Official Vigie warnings drawn in the friezes**: `vigie::composer_frises` keeps active and upcoming non-finished warnings; ribbons
   (6 units), compact phenomenon badges, and Orange/Red case frames are drawn on their exact `[debut_s, fin_s)` windows in both friezes
   and on the "Now" card. Tapping a warning ribbon opens the alerts page.
-- Seen on: host tests (ASan/UBSan + targeted mutations) and PC LVGL renders (`1024 × 600` and `600 × 1024`); not flashed on board.
+- Seen on: host tests (ASan/UBSan + targeted mutations), PC LVGL renders (`1024 × 600` and `600 × 1024`), and Waveshare 7B (`7c0996f`, 2026-12-21, validated on screen).
