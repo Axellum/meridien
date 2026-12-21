@@ -117,7 +117,8 @@ inline constexpr int SEUIL_RAFALES_FORTES_DIX = 600;
 // La hauteur et la couleur d'un bâtonnet sont celles de visuel_frises.hpp (hauteur_pluie_px, couleur_pluie) ; seuil : pluie_visible.
 
 // La force d'une pluie : faible sous 2 mm/h, modérée sous 8 mm/h, forte au-delà (ADR-0046 : les bornes de l'API Vigie, ADR 0101 de
-// vigie-api, le choix d'Axel du 20/12/2026 « C : 2 et 8 mm/h », reprises par la carte de Home Assistant et l'appli).
+// vigie-api, le choix d'Axel du 20/12/2026 « C : 2 et 8 mm/h »). Aujourd'hui, la carte de Home Assistant est encore à 1 et 3 ;
+// elle passe à 2 et 8 avec le lot de vigie-api en cours.
 enum class Force : std::uint8_t { Faible, Moderee, Forte };
 
 inline constexpr int PLUIE_MODEREE_DES_CENT = 200; // 2 mm/h
@@ -227,8 +228,12 @@ constexpr bool pluvieux(int cent_mm_h) noexcept { return visuel::connu(cent_mm_h
 // « Il pleut » mesuré (ADR-0046 ; la carte Vigie de Home Assistant : `measuredNow`, `nowcastBars`, ADR 0100 de vigie-api) : ce que
 // le radar a mesuré au lieu, tant que son image a 20 minutes au plus. Le pas en cours est alors le sien : mouillé, il pleut à son
 // débit (au moins 0,1 mm/h, au moins celui du pas) ; sec, le pas en cours ne pleut pas, quoi que la prévision en dise, et la pluie à
-// venir commence après lui. Sans mesure (etat -1), les pas seuls.
+// venir commence après lui. Sans mesure (etat -1), les pas seuls. Mouillé sans débit lu, la barre a ses 0,1 mm/h mais la force
+// n'est pas dite : « Il pleut », jamais « faible » sans mesure (comme le site depuis vigie-web #425, `w.rainSomeNoRate`).
 inline constexpr int MESURE_VALABLE_S = 1200;
+// Une image datée APRÈS l'horloge de l'appareil n'est prise que jusqu'à 5 minutes d'avance : un pas du radar, pour une horloge un
+// peu en retard (réglée par SNTP, elle dérive de bien moins). Au-delà, l'horloge ou la date de l'image est fausse : pas de mesure.
+inline constexpr int MESURE_AVANCE_MAX_S = 300;
 
 struct Mesure {
     int etat = -1;               // -1 pas de mesure, 0 sec, 1 il pleut
@@ -238,12 +243,15 @@ struct Mesure {
 constexpr Mesure mesure_de(const visuel::Previsions &p, std::int64_t maintenant_s) noexcept {
     Mesure m;
     if ((p.pluie_mesuree == 0 || p.pluie_mesuree == 1) && p.radar_s > 0 &&
-        maintenant_s - p.radar_s <= MESURE_VALABLE_S) {
+        maintenant_s - p.radar_s <= MESURE_VALABLE_S && p.radar_s - maintenant_s <= MESURE_AVANCE_MAX_S) {
         m.etat = p.pluie_mesuree;
         m.cent_mm_h = p.radar_cent_mm_h;
     }
     return m;
 }
+
+// La force d'une pluie mesurée se dit seulement si le radar a donné son débit (ADR-0046, la revue de Fable de #91).
+constexpr bool debit_lu(Mesure m) noexcept { return m.etat == 1 && visuel::connu(m.cent_mm_h); }
 
 // Le pas en cours selon la mesure : `v` (la prévision du pas, INCONNU_DIX inconnue) remplacée par ce que le radar a mesuré.
 constexpr int pas_mesure(int v, Mesure m) noexcept {
@@ -311,7 +319,7 @@ constexpr PluieHeure pluie_de_l_heure(const std::int16_t *cent_mm_h, int nb, std
     }
     r.genre = Genre::EnCours;
     r.force = force_pluie(r.cent_mm_h[0]);
-    r.force_connue = true;
+    r.force_connue = mesure.etat != 1 || debit_lu(mesure);
     for (int k = courant + 1; k < nb_utile; ++k) {
         if (!visuel::connu(cent_mm_h[k])) {
             break; // un trou : on ne sait pas si elle s'arrête
@@ -328,13 +336,14 @@ constexpr PluieHeure pluie_de_l_heure(const std::int16_t *cent_mm_h, int nb, std
 // 0 il pleut, -1 rien dans 2 h, -2 inconnu, sinon les minutes avant la pluie) et l'intensité de l'heure en cours (mm/h × 100,
 // INCONNU_DIX si inconnue) pour la force, dite seulement si l'heure est pluvieuse. Sans bâtonnets (n = 0). Une pluie dans plus
 // d'une heure : rien dans l'heure.
-// Une mesure du radar (ADR-0046) passe devant : mouillée, il pleut (à son débit) ; sèche, on ne dit pas qu'il pleut (rien n'est dit).
+// Une mesure du radar (ADR-0046) passe devant : mouillée, il pleut (à son débit, sans force s'il n'est pas lu) ; sèche, on ne dit
+// pas qu'il pleut (rien n'est dit).
 constexpr PluieHeure pluie_sans_pas(int dans_min, int cent_mm_h_heure, Mesure mesure = {}) noexcept {
     PluieHeure r;
     if (mesure.etat == 1) {
         r.genre = Genre::EnCours;
         r.force = force_pluie(pas_mesure(cent_mm_h_heure, mesure));
-        r.force_connue = true;
+        r.force_connue = debit_lu(mesure);
         return r;
     }
     if (mesure.etat == 0 && dans_min == 0) {

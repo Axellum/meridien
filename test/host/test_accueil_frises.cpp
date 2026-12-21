@@ -175,11 +175,13 @@ constexpr int sans_pas_ce_que_dit_l_appareil() {
 // Ce que le radar a mesuré au lieu (`wet_now`, ADR-0046 ; la carte : `measuredNow`) passe devant la prévision du pas en cours.
 constexpr int le_radar_mesure_le_pas_en_cours() {
     constexpr std::int16_t sec[12] = {};
-    // Mouillé : il pleut, même si la prévision du pas est sèche ; au moins 0,1 mm/h, au moins le débit du radar.
+    // Mouillé : il pleut, même si la prévision du pas est sèche ; au moins 0,1 mm/h, au moins le débit du radar. Sans débit lu, la
+    // force n'est pas dite (« Il pleut », jamais « faible » inventé ; la revue de Fable de #91).
     const PluieHeure a = pluie_de_l_heure(sec, 12, T(10, 40), 300, T(10, 42), Mesure{1, X});
-    VERIFIER(a.genre == Genre::EnCours && a.cent_mm_h[0] == 10 && a.force == Force::Faible && a.fin_s == T(10, 45));
+    VERIFIER(a.genre == Genre::EnCours && a.cent_mm_h[0] == 10 && !a.force_connue && a.fin_s == T(10, 45));
     const PluieHeure b = pluie_de_l_heure(sec, 12, T(10, 40), 300, T(10, 42), Mesure{1, 450});
-    VERIFIER(b.genre == Genre::EnCours && b.cent_mm_h[0] == 450 && b.force == Force::Moderee);
+    VERIFIER(b.genre == Genre::EnCours && b.cent_mm_h[0] == 450 && b.force == Force::Moderee && b.force_connue);
+    VERIFIER(pluie_de_l_heure(sec, 12, T(10, 40), 300, T(10, 42), Mesure{1, 0}).force_connue); // 0 lu : faible, mesuré
     VERIFIER(pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(10, 40), Mesure{1, 50}).cent_mm_h[0] ==
              210); // le plus fort
     VERIFIER(pluie_de_l_heure(ESQUISSE, 12, T(10, 40), 300, T(10, 40), Mesure{1, 50}).cent_mm_h[1] ==
@@ -193,7 +195,10 @@ constexpr int le_radar_mesure_le_pas_en_cours() {
     // Sans pas : la mesure passe devant ce que dit l'appareil.
     VERIFIER(pluie_sans_pas(-1, X, Mesure{1, 900}).genre == Genre::EnCours);
     VERIFIER(pluie_sans_pas(-1, X, Mesure{1, 900}).force == Force::Forte);
-    VERIFIER(pluie_sans_pas(-2, X, Mesure{1, X}).force == Force::Faible);
+    VERIFIER(pluie_sans_pas(-1, X, Mesure{1, 900}).force_connue);
+    VERIFIER(pluie_sans_pas(-2, X, Mesure{1, X}).genre == Genre::EnCours); // sans débit lu : « Il pleut », sans force
+    VERIFIER(!pluie_sans_pas(-2, X, Mesure{1, X}).force_connue);
+    VERIFIER(!pluie_sans_pas(-2, 350, Mesure{1, X}).force_connue); // pas même celle de l'heure prévue
     VERIFIER(pluie_sans_pas(0, 350, Mesure{0, X}).genre == Genre::Inconnu);
     VERIFIER(pluie_sans_pas(20, X, Mesure{0, X}).genre == Genre::Bientot);
     // La mesure vaut 20 minutes, et seulement si le radar l'a donnée.
@@ -204,6 +209,10 @@ constexpr int le_radar_mesure_le_pas_en_cours() {
     p.radar_cent_mm_h = 120;
     VERIFIER(mesure_de(p, T(10, 50)).etat == 1 && mesure_de(p, T(10, 50)).cent_mm_h == 120); // 20 minutes pile
     VERIFIER(mesure_de(p, T(10, 50, 1)).etat == -1);
+    // Une image datée après l'horloge : 5 minutes d'avance au plus (une horloge un peu en retard), sinon pas de mesure.
+    VERIFIER(mesure_de(p, T(10, 25)).etat == 1);
+    VERIFIER(mesure_de(p, T(10, 24, 59)).etat == -1);
+    VERIFIER(mesure_de(p, T(9, 30)).etat == -1); // l'horloge d'une heure en retard
     p.pluie_mesuree = 0;
     VERIFIER(mesure_de(p, T(10, 31)).etat == 0);
     p.radar_s = 0;

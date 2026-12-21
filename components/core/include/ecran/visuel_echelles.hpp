@@ -21,9 +21,11 @@ constexpr bool connu(int dixiemes) noexcept { return dixiemes != INCONNU_DIX; }
 
 constexpr int borner(int v, int bas, int haut) noexcept { return v < bas ? bas : (v > haut ? haut : v); }
 
-// Arrondi à l'entier le plus proche (moitié loin de zéro) d'une valeur en dixièmes.
+// Arrondi à l'entier le plus proche d'une valeur en dixièmes, la moitié vers le haut comme `Math.round` sur la carte Vigie de
+// Home Assistant et le site (ADR-0046) : 0,5 -> 1, -0,5 -> 0, -1,5 -> -1. Le même degré écrit et la même couleur sur les trois écrans.
 constexpr int arrondi_dix(int dixiemes) noexcept {
-    return dixiemes >= 0 ? (dixiemes + 5) / 10 : -((-dixiemes + 5) / 10);
+    const int n = dixiemes + 5;
+    return n >= 0 ? n / 10 : -((-n + 9) / 10);
 }
 
 // ---- ambiance du ciel ----

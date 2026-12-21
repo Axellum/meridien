@@ -248,9 +248,15 @@ MUTATIONS_VIGIE_POINT = [
      "l_orage_d_arome_se_lit_heure_par_heure", "une heure d'AROME sans densité d'éclairs lisible compte quand même"),
     (V, ": niveau.texte_egal(\"possible\") ? 1", ": niveau.texte_egal(\"possible\") ? 2", T,
      "l_orage_d_arome_se_lit_heure_par_heure", "un orage possible est lu comme probable"),
+    (V, "debut - p.orage_debut_s >= static_cast<std::int64_t>(visuel::PREV_ORAGE_MAX) * 3600)",
+     "debut - p.orage_debut_s > static_cast<std::int64_t>(visuel::PREV_ORAGE_MAX) * 3600)", T,
+     "l_orage_d_arome_se_lit_heure_par_heure", "la 49e heure d'orage s'écrit après le tableau (la revue de Fable de #91)"),
     # --- la pluie mesurée au lieu (`rain_nowcast.wet_now`, la carte : `measuredNow`, ADR-0046) ---
     (V, "if (!b.champ(\"wet_now_source\").texte_egal(\"radar\") ||", "if (false ||", T,
      "la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours", "une mesure qui ne vient pas du radar est lue quand même"),
     (V, "if (ici_lu && (ici > 0 || !pres_lu))", "if (ici_lu)", T, "la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours",
      "un débit nul au lieu cache la pluie mesurée à moins d'un kilomètre"),
+    (V, "!b.champ(\"wet_now\").en_booleen(mouille) ||", "!(b.champ(\"wet_now\").en_booleen(mouille) || true) ||", T,
+     "la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours",
+     "un `wet_now` qui n'est pas un booléen (« yes ») est lu comme un ciel sec (la revue de Fable de #91)"),
 ]

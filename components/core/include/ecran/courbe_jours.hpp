@@ -205,6 +205,31 @@ constexpr int construire_courbe(const Heure *h, int n, const Echelle &e, int hau
     return k;
 }
 
+// La ligne du gel sur la courbe unique : l'ordonnée de 0 °C à la même échelle et entre les mêmes bords que les points de la courbe
+// (`ordonnee`, au pixel près). Seulement si les heures connues dont le point est entre `x_min` et `x_max` (la frise) passent sous
+// 0 °C et au-dessus, la règle de visuel::traverse_zero (la carte : `crosses0`), lue sans copier les températures ; sinon faux.
+// Avant le 21/12/2026, l'écran prolongeait la droite de deux points voisins arrondis au pixel : jusqu'à 10 pixels d'écart quand
+// leurs températures étaient proches (la revue de Fable de #91).
+constexpr bool ordonnee_du_gel(const Heure *h, int n, const accueil::Pt *points, int x_min, int x_max, const Echelle &e,
+                               int haut, int bas, int &y) noexcept {
+    bool dessous = false;
+    bool dessus = false;
+    const int k = n < POINTS_MAX ? n : POINTS_MAX;
+    for (int i = 0; i < k; ++i) {
+        const int t = h[i].temp_dix;
+        if (!visuel::connu(t) || points[i].x < x_min || points[i].x > x_max) {
+            continue;
+        }
+        dessous = dessous || t < 0;
+        dessus = dessus || t > 0;
+    }
+    if (!dessous || !dessus) {
+        return false;
+    }
+    y = ordonnee(e, 0, haut, bas);
+    return true;
+}
+
 // ---- les nuits -------------------------------------------------------------------------------------------------------------
 
 struct Intervalle {
