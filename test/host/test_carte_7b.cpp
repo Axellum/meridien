@@ -75,7 +75,21 @@ constexpr int i2c_et_i2s_valeurs_connues() {
 
 constexpr int cadence_de_rafraichissement_proche_de_60_hz() {
     const uint32_t mhz = ws7b_refresh_mhz();
-    VERIFIER(mhz > 59000 && mhz < 61000); // 52 MHz / (1354 x 636) = 60,38 Hz
+    VERIFIER(mhz > 59000 && mhz < 61000); // 52 MHz / (1234 x 702) = 60,03 Hz
+    return 0;
+}
+
+// Flash blanc : l'interruption qui relance l'image a deja attendu 1,4 ms ; il en faut nettement plus entre deux images, sans sortir
+// des limites de la fiche de la dalle (EK79007AD, mode HV, 1024 x 600).
+constexpr int assez_de_temps_entre_deux_images() {
+    VERIFIER(ws7b_vblank_us() == 2420); // 102 lignes de 1234 pixels a 52 MHz
+    const int ligne = WS7B_LCD_H_RES + WS7B_DPI_HSYNC_PULSE + WS7B_DPI_HSYNC_BACK_PORCH + WS7B_DPI_HSYNC_FRONT_PORCH;
+    const int image = WS7B_LCD_V_RES + WS7B_DPI_VSYNC_PULSE + WS7B_DPI_VSYNC_BACK_PORCH + WS7B_DPI_VSYNC_FRONT_PORCH;
+    VERIFIER(ligne >= 1200 && ligne <= 1400);
+    VERIFIER(image >= 624 && image <= 750);
+    VERIFIER(WS7B_DPI_HSYNC_FRONT_PORCH >= 16 && WS7B_DPI_HSYNC_FRONT_PORCH <= 216);
+    VERIFIER(WS7B_DPI_VSYNC_FRONT_PORCH >= 1 && WS7B_DPI_VSYNC_FRONT_PORCH <= 127);
+    VERIFIER(WS7B_DPI_CLOCK_MHZ >= 45 && WS7B_DPI_CLOCK_MHZ <= 63);
     return 0;
 }
 
@@ -448,6 +462,7 @@ constexpr int deux_tampons_d_image_seulement_en_rotation_0() {
     X(sdio_du_c6_sur_la_fente_1)                                                                                       \
     X(i2c_et_i2s_valeurs_connues)                                                                                      \
     X(cadence_de_rafraichissement_proche_de_60_hz)                                                                     \
+    X(assez_de_temps_entre_deux_images)                                                                                \
     X(les_voies_dsi_ont_de_la_marge)                                                                                   \
     X(geometrie_de_la_dalle)                                                                                           \
     X(table_d_initialisation_de_l_ek79007)                                                                             \

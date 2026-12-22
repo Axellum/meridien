@@ -64,7 +64,7 @@ struct Memoire {
     size_t interne_min = 0;  // minimum de RAM interne libre depuis le démarrage
     size_t psram = 0;        // octets libres en PSRAM
     // Pas de « plus grand bloc libre en PSRAM » : ESP-IDF le trouve en parcourant tout le tas, interruptions coupées, des milliers de
-    // blocs avec l'interface de LVGL. La dalle de la 7B n'a que 0,94 ms de marge par image (docs/mesures/flash-blanc-7b.md).
+    // blocs avec l'interface de LVGL : jusqu'à 1,4 ms mesurée sur la 7B, dont la dalle n'attend pas (docs/mesures/flash-blanc-7b.md).
 };
 
 Memoire mesurer_memoire();

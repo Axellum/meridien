@@ -79,8 +79,12 @@ extern "C" {
 #define WS7B_TOUCH_INT_CONNECTED 0
 
 // ============================================================================================================================
-// 2. Dalle : EK79007, 1024 x 600, MIPI-DSI 2 voies. Minutages DPI : [E] (macro EK79007_1024_600_PANEL_60HZ_CONFIG_CF),
-//    identiques dans [B] et [H] (modele ESPHome WAVESHARE-ESP32-P4-WIFI6-TOUCH-LCD-7B).
+// 2. Dalle : EK79007, 1024 x 600, MIPI-DSI 2 voies. Minutages DPI : ceux de [E], [B] et [H] (macro
+//    EK79007_1024_600_PANEL_60HZ_CONFIG_CF), sauf les deux porches avant : 40 au lieu de 160 (horizontal), 78 au lieu de 12
+//    (vertical). ESP-IDF relance l'envoi de l'image par une interruption, pendant les lignes sans image ; avec 36 lignes (0,94 ms)
+//    une interruption en retard faisait manquer une image, et la dalle flashait blanc (docs/mesures/flash-blanc-7b.md). Il y en a
+//    102 (2,4 ms), toujours a 60 Hz. Limites de la fiche EK79007AD, mode HV 1024 x 600 : ligne 1200 a 1400, porche avant 16 a 216 ;
+//    image 624 a 750 lignes, porche avant 1 a 127 ; horloge 44,9 a 63 MHz.
 // ============================================================================================================================
 #define WS7B_LCD_H_RES 1024
 #define WS7B_LCD_V_RES 600
@@ -88,10 +92,10 @@ extern "C" {
 #define WS7B_DPI_CLOCK_MHZ 52
 #define WS7B_DPI_HSYNC_PULSE 10
 #define WS7B_DPI_HSYNC_BACK_PORCH 160
-#define WS7B_DPI_HSYNC_FRONT_PORCH 160
+#define WS7B_DPI_HSYNC_FRONT_PORCH 40
 #define WS7B_DPI_VSYNC_PULSE 1
 #define WS7B_DPI_VSYNC_BACK_PORCH 23
-#define WS7B_DPI_VSYNC_FRONT_PORCH 12
+#define WS7B_DPI_VSYNC_FRONT_PORCH 78
 // Debit de ligne DSI. Trois sources, deux valeurs : 900 Mbit/s dans [E] (macro EK79007_PANEL_BUS_DSI_2CH_CONFIG) ET dans
 // [H] (la valeur qui fait tourner cette carte depuis le 15/10/2026) ; 1000 Mbit/s dans [B]. Choix : 900. A essayer : 1000, seulement
 // si l'ecran reste noir ou scintille.
@@ -100,13 +104,21 @@ extern "C" {
 #define WS7B_DSI_PHY_LDO_MV 2500   // [B]
 #define WS7B_RGB565_BITS_PER_PIXEL 16
 
-// Cadence de rafraichissement en milli-hertz (52 MHz / (1024+10+160+160) / (600+1+23+12)) : doit etre ~60 Hz.
+// Cadence de rafraichissement en milli-hertz (52 MHz / (1024+10+160+40) / (600+1+23+78)) : doit etre ~60 Hz.
 WS7B_FN uint32_t ws7b_refresh_mhz(void) {
     const uint32_t h_total =
         WS7B_LCD_H_RES + WS7B_DPI_HSYNC_PULSE + WS7B_DPI_HSYNC_BACK_PORCH + WS7B_DPI_HSYNC_FRONT_PORCH;
     const uint32_t v_total =
         WS7B_LCD_V_RES + WS7B_DPI_VSYNC_PULSE + WS7B_DPI_VSYNC_BACK_PORCH + WS7B_DPI_VSYNC_FRONT_PORCH;
     return (uint32_t)(((uint64_t)WS7B_DPI_CLOCK_MHZ * 1000000ULL * 1000ULL) / ((uint64_t)h_total * v_total));
+}
+
+// Temps sans image entre deux images, en microsecondes : le delai laisse a l'interruption qui relance l'envoi.
+WS7B_FN uint32_t ws7b_vblank_us(void) {
+    const uint32_t h_total =
+        WS7B_LCD_H_RES + WS7B_DPI_HSYNC_PULSE + WS7B_DPI_HSYNC_BACK_PORCH + WS7B_DPI_HSYNC_FRONT_PORCH;
+    return h_total * (WS7B_DPI_VSYNC_PULSE + WS7B_DPI_VSYNC_BACK_PORCH + WS7B_DPI_VSYNC_FRONT_PORCH) /
+           WS7B_DPI_CLOCK_MHZ;
 }
 
 // Debit utile des pixels (bit/s) et debit total offert par les voies DSI : le second doit depasser le premier avec de la marge.
