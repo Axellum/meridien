@@ -100,7 +100,8 @@ def traiter_un_test(cxx, mode, t, tmp):
     if mode == "complet":
         debut = time.perf_counter()
         p = subprocess.run([str(exe)], capture_output=True, text=True, encoding="utf-8", errors="replace")
-        return f"\n{t.name} :\n{p.stdout}", int(p.returncode != 0), compil, time.perf_counter() - debut
+        rapport = p.stderr if p.returncode else ""  # celui des détecteurs : une donnée LUE() est calculée avant main()
+        return f"\n{t.name} :\n{p.stdout}{rapport}", int(p.returncode != 0), compil, time.perf_counter() - debut
     if executee_seulement(t.name):
         return f"\n{t.name} : compilation OK, MAIS NON EXÉCUTÉ (aucun static_assert : lancer en mode complet)\n", 0, compil, 0.0
     return f"\n{t.name} : compilation OK (tests évalués par static_assert)\n", 0, compil, 0.0

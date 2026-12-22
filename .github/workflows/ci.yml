@@ -152,7 +152,8 @@ jobs:
         run: |
           set -o pipefail
           python test/host/lancer.py --cxx /usr/local/bin/g++-san --jobs 4 --durees | tee noyau-gpp.log
-          grep -q 'mode        : complet' noyau-gpp.log
+          # Ici la preuve à la compilation compte aussi : le mode « --execution » ne suffit pas.
+          grep -q 'mode        : complet  (compilé + exécuté)' noyau-gpp.log
           total=$(grep -oE '^[0-9]+ test\(s\)' noyau-gpp.log | awk '{s += $1} END {print s + 0}')
           echo "tests exécutés (g++-14) : ${total} dans $(grep -c '^test_.*\.cpp :$' noyau-gpp.log) fichiers"
           test "${total}" -gt 0

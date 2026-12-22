@@ -66,8 +66,8 @@ if ($LASTEXITCODE -eq 0) {
 
 # --- 2. tests du noyau ---------------------------------------------------------------------------------------------
 if ($noyauTouche) {
-    # Avant un commit : tests executes seulement (--execution, bien plus court) ; g++ garde la preuve a la compilation en CI.
-    $modeTests = if ($Rapide) { @('--execution', '--jobs', '4') } else { @() }
+    # Avant un commit : tests executes seulement (--execution, bien plus court), deux fichiers a la fois ; g++ garde la preuve a la compilation en CI.
+    $modeTests = if ($Rapide) { @('--execution', '--jobs', '2') } else { @() }
     $sortie = & python test/host/lancer.py @modeTests 2>&1
     $code = $LASTEXITCODE
     $texte = $sortie -join "`n"
