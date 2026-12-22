@@ -383,8 +383,8 @@ struct RangsCielHeures {
     float soleil_h = 112, trait_soleil = 2.4F;
     float vent = 286;    // la ligne de base du vent, dans le sol
     float lumiere = 262; // non utilisé dans la case Maintenant plein écran
-    // Sous le nuage : gouttes/flocons agrandis pour une meilleure lecture à distance.
-    float signes = 62, signes_bas = 86;
+    // Sous le nuage : gouttes agrandies sur tout le ciel avec fondu progressif (Option A, Variante 3).
+    float signes = 62, signes_bas = 228;
     float eclair = 58, eclair_bas = 80;
     float brume = 20;
     int pas_signes_s = 900; // les signes au quart d'heure, là où AROME-PI le donne
@@ -402,7 +402,7 @@ struct RangsCielJours {
     float barre = 84;
     float soleil_h = 96, trait_soleil = 2.4F;
     float cumul_depuis_bas = 27, vent_depuis_bas = 8;
-    float signes = 52, signes_bas = 72;
+    float signes = 62, signes_bas = 192;
     float eclair = 50, eclair_bas = 70;
     float brume = 20;
     int pas_signes_s = 3600; // les signes à l'heure : un quart d'heure n'y a qu'un pixel et demi

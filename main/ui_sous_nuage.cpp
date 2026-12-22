@@ -93,26 +93,37 @@ void gouttes_graduees(const dz::Pinceau &pc, const sn::Signe &signe, int x, int 
                                                               visuel::depuis_hex(pal.goutte_reflet), 120))
                             : pluie;
     }
-    sn::pour_chaque_goutte(niveau, w, h, k_pm, graine, [&](int gx, int gy, int r10) {
+    const int k_g = k_pm * 150 / 100;
+    sn::pour_chaque_goutte(niveau, w, h, k_g, graine, [&](int gx, int gy, int r10) {
         const int cx = x + (gx + 5) / 10;
+        const int cy = y + (gy + 5) / 10;
+        const int frac = h > 0 ? std::max(0, std::min(1000, gy * 100 / h)) : 0;
+        const int opa = 255 - frac * 185 / 1000;
         if (bruine) {
-            dz::disque(pc, cx, y + (gy + 5) / 10, std::max(1, (r10 + 5) / 10), teinte, 217);
+            const int dy = std::max(5, px(60, k_pm));
+            const int dx = std::max(1, dy / 3);
+            const int ep = std::max(2, px(16, k_pm));
+            dz::trait(pc, cx + dx / 2, cy - dy / 2, cx - dx / 2, cy + dy / 2, ep, teinte,
+                      static_cast<std::uint8_t>(opa * 225 / 255));
             return;
         }
         const int r = std::max(1, (r10 + 5) / 10);
         const int yc = y + (gy + r10 * 55 / 100 + 5) / 10;    // le ventre
-        const int haut = y + (gy - r10 * 175 / 100 + 5) / 10; // la pointe
+        const int haut = y + (gy - r10 * 195 / 100 + 5) / 10; // la pointe
         const int rb = std::max(1, (r10 + 7 + 5) / 10);       // le liseré : 0,7 pixel de plus
-        dz::triangle(pc, cx, haut - 1, cx - rb, yc, cx + rb, yc, pal.goutte_bord, 115);
-        dz::disque(pc, cx, yc, rb, pal.goutte_bord, 115);
-        dz::triangle(pc, cx, haut, cx - r, yc, cx + r, yc, teinte);
-        dz::disque(pc, cx, yc, r, teinte);
+        const auto opa_bord = static_cast<std::uint8_t>(opa * 155 / 255);
+        const auto opa_corps = static_cast<std::uint8_t>(opa);
+        const auto opa_reflet = static_cast<std::uint8_t>(opa * 175 / 255);
+        dz::triangle(pc, cx, haut - 1, cx - rb, yc, cx + rb, yc, pal.goutte_bord, opa_bord);
+        dz::disque(pc, cx, yc, rb, pal.goutte_bord, opa_bord);
+        dz::triangle(pc, cx, haut, cx - r, yc, cx + r, yc, teinte, opa_corps);
+        dz::disque(pc, cx, yc, r, teinte, opa_corps);
         if (r10 >= 20) { // le reflet : une petite ellipse claire à gauche du ventre
             const int rx = std::max(1, (r10 * 24 / 100 + 5) / 10);
             const int ry = std::max(1, (r10 * 42 / 100 + 5) / 10);
             const int ex = cx - (r10 * 38 / 100 + 5) / 10;
             const int ey = yc - (r10 * 15 / 100 + 5) / 10;
-            dz::rect(pc, ex - rx, ey - ry, 2 * rx, 2 * ry, LV_RADIUS_CIRCLE, pal.goutte_reflet, 153);
+            dz::rect(pc, ex - rx, ey - ry, 2 * rx, 2 * ry, LV_RADIUS_CIRCLE, pal.goutte_reflet, opa_reflet);
         }
     });
 }

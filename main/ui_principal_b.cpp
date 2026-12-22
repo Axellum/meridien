@@ -2593,7 +2593,7 @@ void dessiner_pluie(const Ctx &c) {
             rc_m.nappe_centre[1] = 26;
             rc_m.nappe_centre[2] = 35;
             rc_m.signes = 43;
-            rc_m.signes_bas = 59;
+            rc_m.signes_bas = 132;
             rc_m.eclair = 20;
             rc_m.eclair_bas = 38;
             rc_m.brume = 16;
