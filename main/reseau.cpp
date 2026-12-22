@@ -139,11 +139,11 @@ bool reconnexion_permise() {
 // minuteur ici, plus rien ne retenterait et l'appareil resterait hors ligne jusqu'au redémarrage. Le délai double à chaque refus.
 // Appelée dans la boucle d'événements seulement : l'appel peut attendre plusieurs secondes un C6 muet, et dans la tâche des
 // minuteurs il figerait l'écran.
+int64_t g_delai_refus_us = kDelaiReessaiWifiUs; // touché par la boucle d'événements seulement
 void tenter_connexion() {
-    static int64_t delai_us = kDelaiReessaiWifiUs;
     const esp_err_t err = esp_wifi_connect();
     if (err == ESP_OK) {
-        delai_us = kDelaiReessaiWifiUs;
+        g_delai_refus_us = kDelaiReessaiWifiUs;
         return;
     }
     portENTER_CRITICAL(&g_verrou);
@@ -151,9 +151,9 @@ void tenter_connexion() {
     portEXIT_CRITICAL(&g_verrou);
     if (!connecte && g_minuteur_reessai != nullptr) {
         ESP_LOGW(TAG, "connexion Wi-Fi refusée : %s ; nouvelle tentative dans %d s", esp_err_to_name(err),
-                 static_cast<int>(delai_us / 1000000));
-        esp_timer_start_once(g_minuteur_reessai, delai_us); // déjà armé : l'appel est refusé, sans effet
-        delai_us = delai_us * 2 < kDelaiRefusMaxUs ? delai_us * 2 : kDelaiRefusMaxUs;
+                 static_cast<int>(g_delai_refus_us / 1000000));
+        esp_timer_start_once(g_minuteur_reessai, g_delai_refus_us); // déjà armé : l'appel est refusé, sans effet
+        g_delai_refus_us = g_delai_refus_us * 2 < kDelaiRefusMaxUs ? g_delai_refus_us * 2 : kDelaiRefusMaxUs;
     }
 }
 
@@ -295,6 +295,7 @@ void appliquer(const wifi::Sortie &s) {
 
 // Message « démarrer » : la personne a demandé un essai (reseau_connecter a déjà rangé le réseau dans g_nouveau).
 void demarrer_essai() {
+    g_delai_refus_us = kDelaiReessaiWifiUs; // un nouvel essai repart sans l'attente des refus passés
     bool ancien = false;
     bool recherche = false;
     portENTER_CRITICAL(&g_verrou);
