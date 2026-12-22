@@ -17,7 +17,7 @@ As of 22/12/2026. The interface is frozen for now: **fixes only**, no new page a
 - **Runs every day on the author's Waveshare 7B** (ESP32-P4-WIFI6-Touch-LCD-7B, 1024 × 600): time and date, the weather now, a frieze of the hours and one of the days, 72-hour and 14-day pages, rain slice by slice, sun and moon, official warnings, a sea page, settings on the screen and from a phone.
 - **M5Stack Tab5** (1280 × 720): the project started on it. The current version is compiled for it at each change but **has not been started on one**.
 - **Weather** from Vigie, the author's own service, by default; Open-Meteo, MET Norway or the NWS if you choose them.
-- **Known problem on the 7B**: a few times a day the panel turns white for about one frame. The cause is not proven ([what is known, and the next test](docs/mesures/flash-blanc-7b.md)).
+- **Known problem on the 7B**: a few times a day the panel turns white for about one frame. It misses a frame when an interrupt comes too late; a fix was tried on the board on 22/12/2026 and is under observation ([details, in French](docs/mesures/flash-blanc-7b.md)).
 - **Not there**: the voice assistant (only its logic exists, tested on a PC), calendars, updating over the network. The sound has not been tried on the 7B.
 - **Languages**: seven. Six were written by an AI and have not been reviewed by a native speaker ([i18n/README.md](i18n/README.md)).
 - **Security limits** ([SECURITY.md](SECURITY.md)): Wi-Fi password and settings are kept in the flash **without encryption**; the settings page is plain local HTTP behind a 6-digit code.

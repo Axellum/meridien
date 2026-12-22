@@ -83,7 +83,8 @@ extern "C" {
 //    EK79007_1024_600_PANEL_60HZ_CONFIG_CF), sauf le porche avant vertical : 60 lignes au lieu de 12. ESP-IDF relance l'envoi de
 //    l'image par une interruption, pendant les lignes sans image ; avec 36 lignes (0,94 ms) une interruption en retard faisait manquer
 //    une image, et la dalle flashait blanc (docs/mesures/flash-blanc-7b.md). Il y en a 84 (2,2 ms), au prix de 56 Hz au lieu de 60.
-//    Limites de la fiche EK79007AD, mode HV 1024 x 600 : ligne 1200 a 1400 ; image 624 a 750 lignes, porche avant 1 a 127.
+//    Fiche EK79007AD, mode HV 1024 x 600, 4 voies (p. 34) : ligne 1200 a 1400, image 624 a 750 lignes, porche avant 1 a 127. En
+//    2 voies (p. 37, notre cas) aucun maximum n'est lisible : ce reglage est valide par l'essai sur la carte du 22/12/2026.
 //    NE PAS raccourcir la ligne pour regagner 60 Hz : le P4 n'a pas 52 MHz mais 48 (240 / 5), et ESP-IDF retire la difference au
 //    porche avant horizontal du pont DSI (160 -> 56). Avec 40 il devenait negatif et la carte se bloquait au demarrage (22/12/2026).
 // ============================================================================================================================

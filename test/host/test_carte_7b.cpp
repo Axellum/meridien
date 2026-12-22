@@ -75,12 +75,12 @@ constexpr int i2c_et_i2s_valeurs_connues() {
 
 constexpr int cadence_de_rafraichissement_de_56_hz() {
     const uint32_t mhz = ws7b_refresh_mhz();
-    VERIFIER(mhz > 55000 && mhz < 61000); // 52 MHz / (1354 x 684) = 56,15 Hz
+    VERIFIER(mhz > 55500 && mhz < 57000); // 52 MHz / (1354 x 684) = 56,15 Hz
     return 0;
 }
 
 // Flash blanc : l'interruption qui relance l'image a deja attendu 1,4 ms ; il en faut nettement plus entre deux images, sans sortir
-// des limites de la fiche de la dalle (EK79007AD, mode HV, 1024 x 600).
+// des limites de la fiche de la dalle (EK79007AD, mode HV, 1024 x 600 ; maximums du tableau 4 voies, seuls lisibles).
 constexpr int assez_de_temps_entre_deux_images() {
     VERIFIER(ws7b_vblank_us() == 2187); // 84 lignes de 1354 pixels a 52 MHz
     const int ligne = WS7B_LCD_H_RES + WS7B_DPI_HSYNC_PULSE + WS7B_DPI_HSYNC_BACK_PORCH + WS7B_DPI_HSYNC_FRONT_PORCH;

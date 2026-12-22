@@ -177,7 +177,7 @@ These builds are for measuring, **never for daily use**; write the normal firmwa
 | `-DMERIDIEN_BANC_ESSAI=ON` | a watchdog trial (`tourner3`, `tourner0`) and the Wi-Fi bench (`wifi_…`, [measurements](mesures/wifi-retour-arriere.md)) |
 | `-DMERIDIEN_BANC_TLS=ON` | the bench of the TLS calculations (`tls_liste`, `tls_stop`…) |
 | `-DMERIDIEN_MIRE_GRIS=ON` | a grey test pattern to film the panel ([measurements](mesures/mire-gris.md)) |
-| `-DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=ON` | the black box of the white flash (`trou`, `priorite`, [the trial, in French](mesures/flash-blanc-7b.md)); 7B only |
+| `-DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=ON` | the black box of the white flash (`trou`, `tas_dalle`, `tas_autre`, `priorite`, [the trial, in French](mesures/flash-blanc-7b.md)); 7B only |
 | `-DMERIDIEN_AUTOTEST_REGLAGES=ON` | a virtual finger on the settings of the board; it proves nothing about a real finger |
 
 These options stay in the build folder: set them back to `OFF`, or delete `build`, before the normal build.
@@ -363,7 +363,7 @@ Ces binaires servent à mesurer, **jamais à l'usage de tous les jours** ; remet
 | `-DMERIDIEN_BANC_ESSAI=ON` | un essai du chien de garde (`tourner3`, `tourner0`) et le banc Wi-Fi (`wifi_…`, [mesures](mesures/wifi-retour-arriere.md)) |
 | `-DMERIDIEN_BANC_TLS=ON` | le banc des calculs TLS (`tls_liste`, `tls_stop`…) |
 | `-DMERIDIEN_MIRE_GRIS=ON` | une mire de gris pour filmer la dalle ([mesures](mesures/mire-gris.md)) |
-| `-DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=ON` | la boîte noire du flash blanc (`trou`, `priorite`, [l'essai](mesures/flash-blanc-7b.md)) ; 7B seulement |
+| `-DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=ON` | la boîte noire du flash blanc (`trou`, `tas_dalle`, `tas_autre`, `priorite`, [l'essai](mesures/flash-blanc-7b.md)) ; 7B seulement |
 | `-DMERIDIEN_AUTOTEST_REGLAGES=ON` | un doigt virtuel sur les réglages de la carte ; il ne prouve rien sur un vrai doigt |
 
 Ces options restent dans le dossier de compilation : les remettre à `OFF`, ou effacer `build`, avant la compilation normale.

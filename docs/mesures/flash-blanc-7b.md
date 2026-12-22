@@ -6,9 +6,10 @@
 > earlier conclusion (the backlight jumps) is withdrawn. **Mechanism proven on the board on 22/12/2026**: when the interrupt that
 > restarts the image DMA is held for 1.45 ms or more, the panel shows the same white flash (12 out of 12); at 1.40 ms or less, never.
 > **What holds it in normal use is not proven**; walking the whole PSRAM heap around every request (removed) held it for up to 1.44 ms.
-> The fix gives the panel 2.2 ms between two images instead of 0.94, at 56 Hz instead of 60; it is not tested on the board yet.
+> The fix gives the panel 2.2 ms between two images instead of 0.94, at 56 Hz instead of 60: on the board, 20 holds of
+> 1.5 to 2.6 ms no longer gave any flash (from 2.7 ms on, they still do). Days without a flash in normal use remain to be seen.
 
-**Statut au 22/12/2026 : mécanisme prouvé sur la carte, coupable en service non prouvé, correction prête mais pas encore essayée sur la carte.** Cette page remplace les conclusions plus anciennes ; le récit est dans le [dépannage](../depannage.md) et l'[ADR-0028](../decisions/0028-7b-code-en-psram-et-cache-l2-256-ko.md).
+**Statut au 22/12/2026 : mécanisme prouvé sur la carte, coupable en service non prouvé, correction essayée sur la carte : elle supporte presque deux fois plus de retard. Reste à voir plusieurs jours de service sans flash.** Cette page remplace les conclusions plus anciennes ; le récit est dans le [dépannage](../depannage.md) et l'[ADR-0028](../decisions/0028-7b-code-en-psram-et-cache-l2-256-ko.md).
 
 ## Établi
 
@@ -52,18 +53,25 @@ Le seuil est donc un **arrêt du DMA d'environ 1,12 ms** : les 36 lignes sans im
 
 ## Ce qui retient l'interruption en service : un suspect, pas une preuve
 
-`heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)` parcourt tout le tas de la PSRAM, interruptions coupées. Le firmware l'appelait **trois fois par requête**, pour une ligne de journal. FrameOS a corrigé la même panne ainsi ([PR 1380](https://github.com/FrameOS/frameos/pull/1380)). Commandes `tas_dalle` et `tas_autre`, sur l'un et l'autre cœur, environ 3 000 à 3 400 blocs :
+`heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)` parcourt tout le tas de la PSRAM, interruptions coupées. Le firmware l'appelait **trois fois par requête**, pour une ligne de journal. FrameOS a corrigé une panne voisine, même cause, sur une autre carte ([PR 1380](https://github.com/FrameOS/frameos/pull/1380)). Commandes `tas_dalle` et `tas_autre`, sur l'un et l'autre cœur, environ 3 000 à 3 400 blocs :
 
 - le parcours retient les interruptions du cœur de la dalle **jusqu'à 1,44 ms**, même lancé sur l'autre cœur (il suffit que LVGL demande de la mémoire à ce moment) : assez pour un flash s'il commence pile à la fin d'une image ;
 - environ 5 800 parcours forcés : arrêt du DMA de 1,00 ms au plus, **aucun flash filmé**. Avec trois parcours par requête, il n'explique donc pas à lui seul un flash toutes les dix requêtes.
 
-Le parcours est retiré. D'autres retards existent : une interruption partagée s'exécute elle aussi interruptions coupées ([esp-idf 19472](https://github.com/espressif/esp-idf/issues/19472), même symptôme avec le PPA).
+Le parcours est retiré. D'autres retards existent : une interruption partagée s'exécute elle aussi interruptions coupées ([esp-idf 19472](https://github.com/espressif/esp-idf/issues/19472), même mécanisme avec le PPA, flash bleu).
 
 ## La correction : plus de temps entre deux images
 
-Plutôt que de chasser chaque retard, la dalle attend plus longtemps : porche avant vertical 60 lignes au lieu de 12. **2,19 ms entre deux images au lieu de 0,94, à 56 Hz au lieu de 60.** La [fiche EK79007AD](https://dl.espressif.com/dl/schematics/display_driver_chip_EK79007AD_datasheet.pdf) (page 34, mode HV, 1024 × 600) autorise 1 à 127 lignes et 750 au total. Un retard de plus de 2,2 ms environ donnerait encore un flash (3,6 ms vues une fois au démarrage, pendant un long dessin).
+Plutôt que de chasser chaque retard, la dalle attend plus longtemps : porche avant vertical 60 lignes au lieu de 12. **2,19 ms entre deux images au lieu de 0,94, à 56 Hz au lieu de 60.** La [fiche EK79007AD](https://dl.espressif.com/dl/schematics/display_driver_chip_EK79007AD_datasheet.pdf) donne 1 à 127 lignes et 750 au total en 4 voies (page 34) ; pour nos 2 voies (page 37) le minimum et la valeur courante sont les mêmes, mais **aucun maximum lisible**. C'est donc l'essai sur la carte qui valide ce réglage, pas la fiche. Un retard de plus de 2,2 ms environ donnerait encore un flash (3,6 ms vues une fois au démarrage, pendant un long dessin).
 
-**Essai raté, à ne pas refaire** (`2c11a96`, 22/12/2026 à 18 h 34) : raccourcir aussi la ligne (porche avant horizontal 40 au lieu de 160) pour garder 60 Hz. La carte s'est bloquée au démarrage, deux fois sur deux, juste après « image : 2 tampons d'image en PSRAM ». Le P4 n'a pas 52 MHz mais 48 (240 / 5), et ESP-IDF raccourcit la ligne du pont DSI pour compenser : le porche avant y vaut 56 pixels avec 160, et **−55 avec 40**. `ws7b_bridge_hfp()` refait ce calcul et `test_carte_7b` le vérifie.
+Même essai qu'avant, sur `9ec7f12`, filmé :
+
+| Coupure | Arrêt du DMA mesuré | Flashs filmés |
+| --- | --- | --- |
+| 1,5 à 2,6 ms (cinq durées) | 1,19 à 2,28 ms | 0 sur 20 |
+| 2,7, 2,8 et 3 ms | 2,38 à 2,70 ms | 12 sur 12 |
+
+**Essai raté, à ne pas refaire** (`2c11a96`, 22/12/2026 à 18 h 34) : porche avant vertical 78, et ligne raccourcie (porche avant horizontal 40 au lieu de 160) pour garder 60 Hz. La carte s'est bloquée au démarrage, deux fois sur deux, juste après « image : 2 tampons d'image en PSRAM ». Le P4 n'a pas 52 MHz mais 48 (240 / 5), et ESP-IDF raccourcit la ligne du pont DSI pour compenser : le porche avant y vaut 56 pixels avec 160, et **−55 avec 40**, une ligne plus courte que son contenu. Déduit du code ; avec la ligne d'origine, la carte démarre. `ws7b_bridge_hfp()` refait ce calcul et `test_carte_7b` le vérifie.
 
 ## Refaire l'essai
 
@@ -73,10 +81,10 @@ Binaire de mesure, **désactivé par défaut**, à flasher seulement avec l'acco
 .\tools\idf.ps1 -DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=ON build
 ```
 
-**1. L'essai témoin, cinq minutes, sans attendre un flash.** Sur la console série, en regardant la dalle : `trou 500`, puis `trou 1500`, `trou 3000`, `trou 10000`. La commande attend la fin d'une image, puis coupe les interruptions du cœur de la dalle pendant ce nombre de microsecondes : avec l'ancienne marge, 1400 ne faisait rien et 1450 faisait flasher à chaque fois ; avec la nouvelle, le seuil attendu est vers 2 700. Chaque essai se lit dans le journal (`trou de … fait`, puis `DMA_ARRETE`) : sans ces deux lignes, il ne compte pas. Faire chaque durée cinq fois.
+**1. L'essai témoin, cinq minutes, sans attendre un flash.** Sur la console série, en regardant la dalle : `trou 500`, puis `trou 1500`, `trou 2600`, `trou 2800`. La commande attend la fin d'une image, puis coupe les interruptions du cœur de la dalle pendant ce nombre de microsecondes : avec l'ancienne marge, 1400 ne faisait rien et 1450 faisait flasher à chaque fois ; avec la nouvelle, 2600 ne fait rien et 2700 fait flasher à chaque fois. Chaque essai se lit dans le journal (`trou de … fait`, puis `DMA_ARRETE`) : sans ces deux lignes, il ne compte pas. Faire chaque durée cinq fois.
 
-- La dalle fait **le même flash blanc** : une image manquée suffit à le produire. On règle alors la priorité de cette interruption et on cherche qui la retient.
-- Rien, ou un autre défaut (décalage, bleu), alors que `DMA_ARRETE` est écrit : cette piste tombe.
+- Pas de flash à 1500 ni à 2600, alors que `DMA_ARRETE` est écrit : la nouvelle marge fait son travail.
+- Un flash à 1500 : le binaire a encore l'ancienne marge, ou la dalle ne la suit pas.
 
 **2. La boîte noire, jusqu'au prochain flash.** Noter l'heure du flash, puis lire les lignes `boite_noire: ANOMALIE` du journal à cette heure :
 
@@ -89,6 +97,6 @@ Binaire de mesure, **désactivé par défaut**, à flasher seulement avec l'acco
 | `RESET_DALLE` | la broche de remise à zéro | sa commande |
 | rien, et le `bilan` des 10 s est normal | la dalle ou ses tensions, hors de vue du logiciel | mesure électrique |
 
-La ligne `bilan` sort toutes les dix secondes : sans elle, la boîte noire ne tourne pas et l'absence d'anomalie ne veut rien dire. Elle doit donner environ 604 images et 40 000 échantillons en 10 s.
+La ligne `bilan` sort toutes les dix secondes : sans elle, la boîte noire ne tourne pas et l'absence d'anomalie ne veut rien dire. Elle doit donner environ 561 images (604 avec l'ancienne marge) et 40 000 échantillons en 10 s.
 
-**Vu sur** : films du 27/11 et du 18/12/2026, Waveshare 7B (EK79007), relus le 22/12/2026. Essais du 22/12/2026, Waveshare 7B, filmés : `trou` 500, 1500, 3000 et 10000 sur `d481cd1`, le reste sur `8bd3b8b`. La nouvelle marge : **non testée sur la carte**.
+**Vu sur** : films du 27/11 et du 18/12/2026, Waveshare 7B (EK79007), relus le 22/12/2026. Essais du 22/12/2026, Waveshare 7B, filmés : `trou` 500, 1500, 3000 et 10000 sur `d481cd1`, le reste sur `8bd3b8b`. La nouvelle marge : `9ec7f12`, même carte, même jour, 18 h 47 à 18 h 51.
