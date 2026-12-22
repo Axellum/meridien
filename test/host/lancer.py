@@ -5,6 +5,7 @@
     python test/host/lancer.py --mutations   # prouve que chaque test échoue sans le code qu'il vérifie
     python test/host/lancer.py --cxx CHEMIN  # force un compilateur
     python test/host/lancer.py --seulement test_api,test_appairage [--mutations]   # un sujet à la fois
+    python test/host/lancer.py --execution   # même code et mêmes tests, exécutés sans être évalués avant par le compilateur (clang : bien plus court)
     python test/host/lancer.py --jobs 4 [--durees]   # quatre fichiers à la fois (même sortie, même code de retour) ; temps mesurés
 
 --jobs vaut 1 par défaut (le PC d'Axel a déjà planté à six compilations en parallèle) ; la CI en prend quatre, autant que de
@@ -35,16 +36,20 @@ INCLUDE_NOYAU = RACINE / "components" / "core" / "include"
 # Parties pures des couches carte (components/bsp_<carte>/include/ : aucun include ESP-IDF, testables sur le PC).
 INCLUDES_CARTES = sorted((RACINE / "components").glob("bsp_*/include"))
 DRAPEAUX = ["-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic"]
+DRAPEAU_EXECUTION = "-DMINI_EXECUTION"  # ajouté par --execution, voir mini.hpp
 
 
 @functools.lru_cache(maxsize=None)
 def drapeaux_constexpr(cxx):
     """Les tests qui relisent une vraie réponse JSON dépassent la limite par défaut de GCC (33 554 432 opérations
-    constexpr) : on la relève. Clang l'appelle autrement (-fconstexpr-steps, non essayé ici : pas de clang sur ce PC)."""
+    constexpr) : on la relève. Clang l'appelle autrement (-fconstexpr-steps). Avec --execution elle reste celle de clang : il essaie
+    de calculer d'avance chaque condition d'un test, et une limite relevée lui fait refaire à la compilation ce qu'on lui épargne."""
     try:
         version = subprocess.run([cxx, "--version"], capture_output=True, text=True, timeout=60).stdout.lower()
     except (OSError, subprocess.SubprocessError):
         version = ""
+    if "clang" in version and DRAPEAU_EXECUTION in DRAPEAUX:
+        return []
     return ["-fconstexpr-steps=2000000000"] if "clang" in version else ["-fconstexpr-ops-limit=2000000000"]
 
 
@@ -156,7 +161,8 @@ def lancer(cxx, mode, jobs=1, durees=False, controles_seuls=False):
         TESTS[:] = []
     else:
         print(f"compilateur : {cxx}\nmode        : {mode}" + (
-            "  (compilé + exécuté)" if mode == "complet" else "  (static_assert évalués à la compilation ; main() NON exécuté)"))
+            ("  (exécuté seulement, sans static_assert)" if DRAPEAU_EXECUTION in DRAPEAUX else "  (compilé + exécuté)")
+            if mode == "complet" else "  (static_assert évalués à la compilation ; main() NON exécuté)"))
     echecs = 0
     mesures = []
     drapeaux_constexpr(cxx)  # lu une fois ici, avant de lancer les fils
@@ -393,8 +399,8 @@ MUTATIONS += MUTATIONS_GRANDEURS
 
 @functools.lru_cache(maxsize=None)
 def executee_seulement(test):
-    """Vrai si le test n'a pas de static_assert (TESTS_A_LA_COMPILATION) : seul son exécution le fait échouer."""
-    return "TESTS_A_LA_COMPILATION(" not in (RACINE / "test" / "host" / test).read_text(encoding="utf-8")
+    """Vrai si le test n'a pas de static_assert (TESTS_A_LA_COMPILATION, ou --execution) : seule son exécution le fait échouer."""
+    return DRAPEAU_EXECUTION in DRAPEAUX or "TESTS_A_LA_COMPILATION(" not in (RACINE / "test" / "host" / test).read_text(encoding="utf-8")
 
 
 def mutations(cxx, mode):
@@ -470,6 +476,9 @@ def main():
     ap.add_argument("--cxx", help="compilateur à utiliser")
     ap.add_argument("--jobs", "-j", type=int, default=1, help="nombre de fichiers de test compilés et exécutés en même temps "
                     "(1 par défaut ; sans effet avec --mutations)")
+    ap.add_argument("--execution", action="store_true", help="les tests ne sont vérifiés qu'à l'exécution (mini.hpp, MINI_EXECUTION) : "
+                    "pas de static_assert, donc une compilation courte, et la lecture des vraies réponses passe sous les détecteurs. La preuve à la "
+                    "compilation reste celle du mode normal, que la CI garde avec g++")
     ap.add_argument("--durees", action="store_true", help="écrit sur la sortie d'erreur le temps cumulé, le temps réel, les "
                     "fichiers les plus longs et la mémoire du plus gros fils")
     ap.add_argument("--controles-seuls", action="store_true", help="ne compile aucun test C++ : seulement les contrôles Python "
@@ -506,6 +515,16 @@ def main():
     if not cxx:
         print("Aucun compilateur C++ trouvé (ni g++, ni clang++, ni le g++ croisé d'ESP-IDF).", file=sys.stderr)
         return 2
+    if a.execution and a.mutations:
+        # Un code cassé arrête souvent la compilation sur une constante locale, avant que le test visé puisse se nommer.
+        print("--mutations se lance sans --execution : la détection s'appuie sur les static_assert", file=sys.stderr)
+        return 2
+    if a.execution:
+        if mode != "complet":
+            print("--execution demande un compilateur qui produit un programme pour ce PC (ici rien ne serait vérifié)", file=sys.stderr)
+            return 2
+        # Un test `constexpr` y lit des données qui ne le sont plus (LUE) : c'est voulu, d'où l'avertissement coupé.
+        DRAPEAUX.extend([DRAPEAU_EXECUTION, "-Wno-invalid-constexpr"])
     if a.concerne:
         # Tout doute répond « oui » (on compile) : une erreur de lecture, de préprocesseur ou de chemin ne doit jamais sauter les tests.
         try:
@@ -520,7 +539,9 @@ def main():
         if any(t.name == "test_carte_7b.cpp" for t in TESTS):  # mutations de la couche carte 7B (leur propre dossier include/)
             from mutations_carte_7b import mutations_carte_7b  # noqa: PLC0415
 
-            resultat |= mutations_carte_7b(cxx, mode, RACINE, [*DRAPEAUX, *drapeaux_constexpr(cxx)], INCLUDE_NOYAU)
+            # Elles ne lancent rien, elles comptent sur les static_assert : jamais avec le drapeau de --execution.
+            drapeaux = [d for d in DRAPEAUX if d != DRAPEAU_EXECUTION] + drapeaux_constexpr(cxx)
+            resultat |= mutations_carte_7b(cxx, mode, RACINE, drapeaux, INCLUDE_NOYAU)
         return resultat
     return lancer(cxx, mode, a.jobs, a.durees, a.controles_seuls)
 

@@ -85,6 +85,9 @@ jobs:
   #     static_assert des tests (« is not a constant expression », fuseaux.hpp:49), tant que null, bounds, pointer-overflow,
   #     nonnull-attribute, returns-nonnull-attribute et vptr sont actifs ; en retirer un seul ne suffit pas. Sans UBSan, g++
   #     compile et exécute tous les tests. Le détecteur de fuites est coupé, comme sur le PC (non pris en charge sous Windows).
+  # Partage depuis le 22/12/2026 : g++ évalue chaque test à la compilation (static_assert) puis l'exécute ; clang l'exécute
+  # seulement (--execution). clang mettait 13 à 28 min à évaluer les vraies réponses JSON (837 s pour test_vigie_point seul),
+  # et ce qu'il évaluait lui-même ne passait jamais sous ses détecteurs.
   # Mesuré le 09/11/2026 : un fichier après l'autre, clang 13 à 25 min et g++ 3 à 5 min, l'un derrière l'autre (voir docs/outils.md).
   noyau-clang:
     name: noyau-clang
@@ -113,7 +116,7 @@ jobs:
       - name: Tests du noyau, clang++-18 avec ASan et UBSan
         run: |
           set -o pipefail
-          python test/host/lancer.py --cxx /usr/local/bin/clang++-san --jobs 4 --durees | tee noyau-clang.log
+          python test/host/lancer.py --execution --cxx /usr/local/bin/clang++-san --jobs 4 --durees | tee noyau-clang.log
           # Le lanceur retombe en « syntaxe » (rien d'exécuté) sans bon compilateur : on exige le mode complet.
           grep -q 'mode        : complet' noyau-clang.log
           # Chaque fichier de test écrit « N test(s), M echec(s) » : la somme prouve que tout a été exécuté.

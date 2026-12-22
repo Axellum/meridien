@@ -108,14 +108,14 @@ constexpr AnalyseRiche lire(sv texte, const Lieu &l) {
     return metno::analyser_metno(texte, l.recu, l.lat, l.lon, l.fuseau, travail);
 }
 
-constexpr AnalyseRiche R_OSLO = lire(OSLO, LIEUX[I_OSLO]);
-constexpr AnalyseRiche R_REYKJAVIK = lire(REYKJAVIK, LIEUX[I_REYKJAVIK]);
-constexpr AnalyseRiche R_HELSINKI = lire(HELSINKI, LIEUX[I_HELSINKI]);
-constexpr AnalyseRiche R_TROMSO = lire(TROMSO, LIEUX[I_TROMSO]);
-constexpr AnalyseRiche R_LONGYEARBYEN = lire(LONGYEARBYEN, LIEUX[I_LONGYEARBYEN]);
-constexpr AnalyseRiche R_LONDRES = lire(LONDRES, LIEUX[I_LONDRES]);
-constexpr AnalyseRiche R_TOKYO = lire(TOKYO, LIEUX[I_TOKYO]);
-constexpr AnalyseRiche R_SYDNEY = lire(SYDNEY, LIEUX[I_SYDNEY]);
+LUE(AnalyseRiche, R_OSLO, lire(OSLO, LIEUX[I_OSLO]))
+LUE(AnalyseRiche, R_REYKJAVIK, lire(REYKJAVIK, LIEUX[I_REYKJAVIK]))
+LUE(AnalyseRiche, R_HELSINKI, lire(HELSINKI, LIEUX[I_HELSINKI]))
+LUE(AnalyseRiche, R_TROMSO, lire(TROMSO, LIEUX[I_TROMSO]))
+LUE(AnalyseRiche, R_LONGYEARBYEN, lire(LONGYEARBYEN, LIEUX[I_LONGYEARBYEN]))
+LUE(AnalyseRiche, R_LONDRES, lire(LONDRES, LIEUX[I_LONDRES]))
+LUE(AnalyseRiche, R_TOKYO, lire(TOKYO, LIEUX[I_TOKYO]))
+LUE(AnalyseRiche, R_SYDNEY, lire(SYDNEY, LIEUX[I_SYDNEY]))
 
 // ---- réponses réelles -----------------------------------------------------------------------------------------------------
 
