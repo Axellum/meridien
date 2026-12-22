@@ -1523,10 +1523,11 @@ void signes_sous_nuage(const dz::Pinceau &pc, const int *bord, const std::int64_
                 f, t0, t1, pas, depuis_s, part, [&](std::int64_t a, std::int64_t b, const sous_nuage::Signe &s) {
                     int xa = x_de(a);
                     int xb = x_de(b);
+                    const int k_goutte = k_pm * 150 / 100;
                     const int besoin =
                         !elargir                                 ? 0
-                        : s.precip == sous_nuage::Precip::Pluie  ? sous_nuage::largeur_min_goutte_px(s.goutte, k_pm)
-                        : s.precip == sous_nuage::Precip::Bruine ? sous_nuage::largeur_min_goutte_px(0, k_pm)
+                        : s.precip == sous_nuage::Precip::Pluie  ? sous_nuage::largeur_min_goutte_px(s.goutte, k_goutte)
+                        : s.precip == sous_nuage::Precip::Bruine ? sous_nuage::largeur_min_goutte_px(0, k_goutte)
                                                                  : 0;
                     if (xb - xa < besoin) {
                         xa = std::max(bord_g, std::min((xa + xb) / 2 - besoin / 2, bord_d - besoin));

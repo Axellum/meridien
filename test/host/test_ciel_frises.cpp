@@ -855,6 +855,17 @@ constexpr int les_suites_de_signes_par_colonne() {
     VERIFIER(lire(0, 3600, 900, 3600, ce_qui_tombe).n == 0);
     // Hors des blocs : rien.
     VERIFIER(lire(7200, 9000, 900, 0, ce_qui_tombe).n == 0 && lire(-900, 0, 900, 0, ce_qui_tombe).n == 0);
+    // `ce_qui_tombe` garde la taille et la teinte radar des gouttes graduées.
+    sn::Signe gradu;
+    gradu.precip = sn::Precip::Pluie;
+    gradu.intensite = 2;
+    gradu.goutte = 3;
+    gradu.palier = 5;
+    gradu.orage = true;
+    gradu.brouillard = 1;
+    const sn::Signe garde = ce_qui_tombe(gradu);
+    VERIFIER(garde.precip == sn::Precip::Pluie && garde.intensite == 2 && garde.goutte == 3 && garde.palier == 5 &&
+             !garde.orage && garde.brouillard == 0);
     return 0;
 }
 

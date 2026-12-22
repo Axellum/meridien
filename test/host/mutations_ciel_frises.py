@@ -138,6 +138,10 @@ MUTATIONS_CIEL_FRISES = [
      "une suite déborde sur celle qui la suit, jusqu'au bout de la colonne"),
     (C, "const std::int64_t a2 = a > depuis_s ? a : depuis_s;", "const std::int64_t a2 = a;", T,
      "les_suites_de_signes_par_colonne", "les signes sont dessinés dans le passé du jour"),
+    (C, "    r.goutte = s.goutte;\n", "", T, "les_suites_de_signes_par_colonne",
+     "ce_qui_tombe oublie la taille des gouttes graduées"),
+    (C, "    r.palier = s.palier;\n", "", T, "les_suites_de_signes_par_colonne",
+     "ce_qui_tombe oublie la couleur radar des gouttes graduées"),
     # Les options de la trame ajoutées pour les frises.
     (TR, "p.nappes_de_nuit ? entre(nappe_nuit, teinte, jour256) : teinte", "teinte", T, "la_nuit_les_nappes_sont_ardoise",
      "la nuit, les nappes des frises restent blanches"),

@@ -789,6 +789,8 @@ constexpr sous_nuage::Signe ce_qui_tombe(const sous_nuage::Signe &s) noexcept {
     sous_nuage::Signe r;
     r.precip = s.precip;
     r.intensite = s.intensite;
+    r.goutte = s.goutte;
+    r.palier = s.palier;
     return r;
 }
 constexpr sous_nuage::Signe l_orage(const sous_nuage::Signe &s) noexcept {
