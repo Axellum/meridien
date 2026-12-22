@@ -4,11 +4,11 @@ Point d'entrée de tout agent qui travaille sur ce dépôt. Court exprès ; quan
 
 ## Ce qu'est le projet
 
-Firmware natif ESP-IDF + LVGL 9 pour ESP32-P4 : heure/date, météo, assistant vocal LLM, page de réglages. **Autonome : ni Home Assistant, ni ESPHome.** Développé sur le M5Stack Tab5 ; compatibilité Waveshare 7B conservée. Lire [README.md](README.md), puis [docs/plan.md](docs/plan.md).
+Firmware natif ESP-IDF + LVGL 9 pour ESP32-P4 : écran météo, heure/date, réglages à l'écran et par une page web. **Autonome : ni Home Assistant, ni ESPHome.** Tourne tous les jours sur la Waveshare 7B ; compilé aussi pour le M5Stack Tab5. Depuis décembre 2026 : **corrections seulement**, ni nouvelle page ni nouvelle source. Lire [README.md](README.md), puis [docs/plan.md](docs/plan.md).
 
 ## À lire avant de toucher au code
 
-1. [docs/plan.md](docs/plan.md) — phase en cours, critères de « fait », risques.
+1. [docs/plan.md](docs/plan.md) — priorités, critères de « fait », ce qui attend.
 2. [docs/decisions/](docs/decisions/) — pourquoi les choix non évidents ont été faits (avant de « corriger » quelque chose qui a l'air faux).
 3. [docs/recherche/](docs/recherche/) — faits sourcés et leurs « non vérifié ». Un fait « non vérifié » reste à vérifier avant de s'y appuyer.
 4. [docs/recherche/04-audit-depot-tab5.md](docs/recherche/04-audit-depot-tab5.md) — broches, puces et pièges payés sur le firmware ESPHome (écran noir au boot, bus I2S, reset C6…).
@@ -51,7 +51,7 @@ Transitions instantanées, sans fondu. Popups au pixel. Phrases courtes à l'éc
 
 ## Documentation tenue avec le code
 
-- Un résultat constaté (mesure, essai, incident) porte une ligne **« Vu sur »** : carte, révision d'écran, MAC, commit, date. Sans elle il n'est pas utilisable. Une carte reste « prévue » tant qu'aucun essai physique n'a eu lieu (la 7B a le sien depuis le 07/11/2026 : [docs/compatibilite.md](docs/compatibilite.md#version-française)).
+- Un résultat constaté (mesure, essai, incident) porte une ligne **« Vu sur »** : carte, révision d'écran, commit, date (jamais la MAC : le dépôt est public). Sans elle il n'est pas utilisable. Une carte reste « prévue » tant qu'aucun essai physique n'a eu lieu (la 7B a le sien depuis le 07/11/2026 : [docs/compatibilite.md](docs/compatibilite.md#version-française)).
 - Tout incident diagnostiqué va dans [docs/depannage.md](docs/depannage.md) (symptôme → cause → solution, preuve, statut) **dans le même commit ou la même session** que le correctif.
 - Le tableau de [docs/compatibilite.md](docs/compatibilite.md) change quand un état change ; une page par jalon dans `docs/mesures/`.
 

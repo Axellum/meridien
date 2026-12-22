@@ -4,61 +4,55 @@
 
 ---
 
-Updated on 06/11/2026, after the merge of the four tracks of the first day. What exists on `main` is said “on main”; what would still live on the branch of a session in progress would be said “on branch” (merged after review); there is nothing of that kind today, except where a line below says so. What does not exist yet is said “planned”.
-
 ### Layers
 
 ```
-                 settings page (HTML/CSS/JS, ~14 KB gzip)            ← web/            on main
-                          │  REST (docs/api-reglages.md)
- ┌────────────────────────┴────────────────────────────────────────────┐
- │ application (main/)  a “Bonjour” screen today; later                │  on main
- │ clock, weather, assistant, settings                                 │  (“Bonjour” only)
- ├─────────────────────────────────────────────────────────────────────┤
- │ pure core (components/core/)  standard C++, no ESP-IDF              │  weather, time,
- │ tables, formats, states, protocols — testable on the PC             │  assistant: on main
- ├─────────────────────────────────────────────────────────────────────┤
- │ board interface (components/board_api/include/board.h, pure C)      │  on main
- ├──────────────────────────────┬──────────────────────────────────────┤
- │ bsp_tab5  (boards/tab5/)     │ bsp_waveshare_7b (boards/…)          │  Tab5: on main
- │ display, touch, expander     │ EK79007, GT911, ES8311/ES7210        │  7B: on main, runs since 07/11/2026
- └──────────────────────────────┴──────────────────────────────────────┘
-        ESP-IDF 5.5.5 · LVGL 9.5 + esp_lvgl_port · ESP32-P4 (+ C6 for Wi-Fi)
+  settings page (HTML/CSS/JS, embedded in the firmware)       web/app/
+                │  REST, 6-digit code           docs/api-reglages.md
+  application: screens, Wi-Fi, weather, web server            main/
+                │
+  pure core: rules, parsing, texts. No ESP-IDF include        components/core/
+                │
+  board interface, plain C                                    components/board_api/
+        ┌───────┴────────┐
+  bsp_waveshare_7b     bsp_tab5                               components/bsp_*/ + boards/*/
+                │
+  ESP-IDF 5.5.5 · LVGL 9.5 · ESP32-P4, ESP32-C6 for the Wi-Fi
 ```
 
-Rules that hold it together ([AGENTS.md](../AGENTS.md)): the core includes nothing from ESP-IDF; one board = one folder; no `if (tab5)` in the application; errors as `esp_err_t` at the boundaries, no exceptions; no API key readable anywhere.
+What holds it together:
 
-### Folders
+- **The core decides, the application carries it out.** Everything that can be wrong without a board (which hour is wet, what a warning says, when to ask again) is in the core and tested on a PC.
+- **One board = one folder.** No `if (tab5)` in the application.
+- **Every colour is a role of the palette, every text goes through the translation table** (`i18n/`).
+- No secret in the repository, in the logs or on the page: a key is written, never read back.
 
-| Folder | Content | State |
-|---|---|---|
-| `main/` | `app_main`, landscape main screen: big clock, date, weather block (`ui_principal*` pure LVGL, split by zone since 12/11/2026: `ui_principal.cpp` builds and updates the screen, `ui_principal_interne.h` holds the shared state, one `ui_principal_<zone>.cpp` per zone (`barre`, `carte_heure`, `heures`, `bandeau`, `mode_auto`, `jours`, `horloge`, `voiles`, `ciel`, `toucher`, `dessin`, `disposition`, `donnees`, `outils`); `ecran_principal.*` wiring), the former “Bonjour” screen kept as the diagnostic screen (`ui_bonjour.cpp`, opened from Settings > Device > Diagnostic; a long press closes it; the main screen's long press opens the wheel, `ui_roue.*`, ADR-0021), real time and date (`horloge.*`), network task and SNTP (`reseau.*`), palette (`palette.h`), boot information (`boot_info.*`), the weather on the device (`meteo_client.*` Open-Meteo task, `meteo_etat.h` (v1 `meteo_etat_lire()`, v2 `meteo_detail_lire()`) and `meteo_zone.h` contracts read by the screens, [mesures/meteo.md](mesures/meteo.md)), embedded Roboto Bold font (accents, OFL); the Wi-Fi credentials come from the build (`identifiants_wifi.h.in`, outside git); temporary: the touch point (the “mire” was removed) and the `redemarrer` serial command (`commande_serie.*`), to be removed before phase 2 | milestone 1b on branch `claude/jalon-1b-wifi-c2232d` (tried on the Tab5 ST7121, [mesures/1b.md](mesures/1b.md)); 1a on main ([mesures/1a.md](mesures/1a.md)); main screen and landscape on branch `claude/ecran-principal-f0f722`, compiled, **not yet tried on a board** ([mesures/orientation.md](mesures/orientation.md)) |
-| `components/board_api/` | `board.h`: the common interface of the boards (pure C) | on main |
-| `components/bsp_tab5/` | reset through the PI4IOE5V6408 expander, controller detection (`tab5_detect.c`), display (`tab5_display.c`), touch (`tab5_touch.c`), inputs/outputs, Wi-Fi link with the ESP32-C6 coprocessor over SDIO (`tab5_wifi.c`, `esp_hosted` pinned in 2.12.x; `WIFI_EN` on the 0x44 expander) | 1a on main (tried on the Tab5 ST7121); Wi-Fi on branch `claude/jalon-1b-wifi-c2232d` ([mesures/1b.md](mesures/1b.md)) |
-| `boards/tab5/` | `partitions.csv`, `sdkconfig.defaults.board` (chip revision 1.3, CPU, PSRAM, 16 MB flash) | on main |
-| `components/core/` | weather: `meteo_wmo.hpp`, `meteo_openmeteo.hpp` (reading the Open-Meteo response), `meteo_requete.hpp` (the request address), `meteo_riche.hpp` (the rich answer: current conditions, 24 hours, 7 days, quarter-hour rain; versioned cache v2), `meteo_detail.hpp` (conversion to the screen contract `MeteoDetail`), `meteo_tendance.hpp` (pressure trend over 3 h, measured by the device), `meteo_synthese.hpp` (French label, min/max, “stale” rule), `meteo_planning.hpp` (retry rhythm), `meteo_cache.hpp` (NVS cache with its position), `meteo_zone_regles.hpp` (rules for a weather place); time: `fuseaux.hpp` + `fuseaux_donnees.inc` (generated by `outils/generer_fuseaux.py` from `posix_tz_db`, MIT, see `ATTRIBUTION.md`), `heure_fr.hpp`; JSON reading: `json_mini.hpp`; assistant: `assistant_etats.hpp`, `assistant_texte.hpp`, `flux_sse.hpp`, `requetes_openai.hpp`, `extrait_openai.hpp`, `decoupe_phrases.hpp` | on main (tested on the PC only) |
-| `test/host/` | tests of the core (constexpr evaluated by `static_assert`, then **run** with ASan + UBSan); `lancer.py` with proof by mutations (`mutations_*.py`); `controle_*.py` | on main |
-| `web/` | `app/` (the page), `faux-serveur/` (the fake device, in Node), `tests/parcours.py` (Playwright), `esquisses/` (the 3 proposals, B was chosen) | on main |
-| `docs/` | this documentation, the plan, the ADRs, the research | on main |
-| `tools/` | `idf.ps1` (build launcher, see below), `verifier.ps1` (checks, see [outils.md](outils.md)), `controle_liens.py` (relative links and anchors of the Markdown files) | `idf.ps1`, `verifier.ps1`: on main; `controle_liens.py`: on branch (merged after review) |
+### Where things are
 
-### Build
+| Folder | Content |
+|---|---|
+| `main/ui_principal*.cpp`, `ui_frises.cpp` | the home screen and its friezes |
+| `main/ui_*.cpp` | one file per page: 72 hours, 14 days, one day, sea, warnings, details, sources, settings, guided set-up, wheel |
+| `main/*_client.cpp`, `*_etat.cpp` | who fetches a piece of data, and who keeps it: weather, warnings, sea, climate |
+| `main/reseau.cpp`, `http_commun.cpp`, `verrou_tls.cpp` | Wi-Fi, HTTPS requests, one encrypted connection at a time |
+| `main/serveur_web.cpp`, `appairage.cpp` | the settings page and its code |
+| `components/core/include/ecran/` | the core: one header per subject |
+| `components/bsp_*/`, `boards/*/` | drivers; partitions and chip settings of a board |
+| `test/host/` | tests of the core, and `controle_*.py`, which compare the core with the rest of the repository |
+| `web/` | settings page, fake device, browser tests |
+| `tools/` | build launcher, checks, renders of the screens on a PC, archive to share |
 
-`tools/idf.ps1` calls `idf.py` of the ESP-IDF 5.5.5 that ESPHome installed on the author's PC, with the Python of its environment and the `PATH` of the tools (ESPHome's `export.ps1` does not work: [troubleshooting](depannage.md#tools-and-build)); where the script looks for that ESP-IDF is written at its top. The board is chosen by the CMake variable `BOARD` (`tab5` by default). Only one build at a time on the PC, `CMAKE_BUILD_PARALLEL_LEVEL=4`.
+### Path of the weather
 
-Chip settings live in `boards/<board>/sdkconfig.defaults.board`, never in the shared `sdkconfig.defaults`. After any change, delete `sdkconfig` and run `set-target` again: the defaults are only read again for a fresh `sdkconfig`.
+The place chosen in the settings is rounded, then sent to Vigie (`/v1/point`), or to the service picked by the user. If Vigie does not answer, Open-Meteo does. The answer is parsed by the core, kept in PSRAM and in the flash (so the screen is not empty after a restart), and the screens read it from there: no screen waits for the network. Decisions: [0031](decisions/0031-vigie-source-meteo-de-l-ecran.md), [0047](decisions/0047-la-position-envoyee-est-le-noeud.md).
 
-### Partitions of the Tab5 (16 MB)
+### Memory
 
-`otadata` 0x9000 · `phy_init` 0xb000 · `ota_0` 0x10000 (4 MB) · `ota_1` 0x410000 (4 MB) · `nvs` 0x810000 · `esphome_nvs` 0xf90000 (left intact: a return to ESPHome does not lose the tablet's settings). Update through the page with automatic rollback (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`, planned).
+The 7B runs its code from PSRAM and has two full frame buffers there ([0028](decisions/0028-7b-code-en-psram-et-cache-l2-256-ko.md), [0030](decisions/0030-7b-deux-tampons-d-image-synchronises.md)). The scarce resource is the **internal** RAM, above all during an encrypted connection: hence one at a time.
 
-### Planned data flows
+### Partitions
 
-- **Time**: SNTP → UTC seconds → POSIX TZ rule of the chosen time zone (kept in NVS) → local date and time in French.
-- **Weather**: settings (place chosen by the page, `zone_ecrire`) → minimal Open-Meteo request over HTTPS every 15 min (task `meteo_client.cpp`) → parsing by the core → state in PSRAM + versioned cache in NVS → `meteo_etat_lire()` (at a glance) or `meteo_detail_lire()` (current conditions, 24 hours, 7 days, rain soon) → screen; offline, the last weather stays, with the mention “stale” (`perime`). Seen on the Tab5 ST7121 on 06/11/2026 (first answer, state back from the cache after a software restart, second request 15 min later); Wi-Fi cut, power cut and change of place **not tested** (see [mesures/meteo.md](mesures/meteo.md)).
-- **Assistant**: wake word on the device → STT → streamed LLM → TTS, each one an independent OpenAI-compatible service, local or cloud ([ADR-0002](decisions/0002-assistant-vocal-en-cascade.md)).
-- **Settings**: phone → page served by the device → REST API protected by a token shown on the screen → NVS. An API key is written, never read back.
-- **Settings on the screen** (ADR-0007): screens (`main/ui_reglages.cpp`, `ui_installation.cpp`, pure LVGL) → `HoteReglages` interface (core) → `HoteAppareil` (core: all the rules, tested on the PC) → two doors filled by `main/hote_appareil_esp.cpp`: the memory (`Magasin` → NVS) and the device (`PortsAppareil` → `reglages_*`, `meteo_zone`, Wi-Fi, download, restart). Language, theme, brightness and place go through the **same functions as the page** (one source); services, the Wi-Fi kept after a success and the install progress byte have their own NVS spaces ([mesures/6-reglages-appareil.md](mesures/6-reglages-appareil.md)). On the PC the same screens run over an in-memory host (`main/hote_memoire.cpp`) or over `HoteAppareil` with fake doors (rendering scenes).
+Two application slots of 4 MB, then the settings (`nvs`), on both boards: `boards/<board>/partitions.csv`. The second slot is there for updates over the network, which are not written yet. Chip settings live in `boards/<board>/sdkconfig.defaults.board`; after changing them, delete `sdkconfig` and run `set-target` again.
 
 ---
 
@@ -66,58 +60,52 @@ Chip settings live in `boards/<board>/sdkconfig.defaults.board`, never in the sh
 
 ---
 
-Mis à jour le 06/11/2026, après la fusion des quatre pistes de la première journée. Ce qui existe sur `main` est dit « sur main » ; ce qui vit encore sur la branche d'une session en cours serait dit « sur branche » (fusionné après relecture) ; il n'y en a plus aujourd'hui, sauf là où une ligne ci-dessous le dit. Ce qui n'existe pas encore est dit « prévu ».
-
 ### Les couches
 
 ```
-                 page de réglages (HTML/CSS/JS, ~14 Ko gzip)         ← web/            sur main
-                          │  REST (docs/api-reglages.md)
- ┌────────────────────────┴────────────────────────────────────────────┐
- │ application (main/)  écran « Bonjour » aujourd'hui ; plus tard      │  sur main
- │ horloge, météo, assistant, réglages                                 │  (« Bonjour » seul)
- ├─────────────────────────────────────────────────────────────────────┤
- │ noyau pur (components/core/)  C++ standard, sans ESP-IDF            │  météo, heure,
- │ tables, formats, états, protocoles — testable sur le PC             │  assistant : sur main
- ├─────────────────────────────────────────────────────────────────────┤
- │ interface de carte (components/board_api/include/board.h, C pur)    │  sur main
- ├──────────────────────────────┬──────────────────────────────────────┤
- │ bsp_tab5  (boards/tab5/)     │ bsp_waveshare_7b (boards/…)          │  Tab5 : sur main
- │ écran, tactile, expandeur    │ EK79007, GT911, ES8311/ES7210        │  7B : sur main, tourne depuis le 07/11/2026
- └──────────────────────────────┴──────────────────────────────────────┘
-        ESP-IDF 5.5.5 · LVGL 9.5 + esp_lvgl_port · ESP32-P4 (+ C6 pour le Wi-Fi)
+  page de réglages (HTML/CSS/JS, embarquée dans le firmware)  web/app/
+                │  REST, code à 6 chiffres      docs/api-reglages.md
+  application : écrans, Wi-Fi, météo, serveur web             main/
+                │
+  noyau pur : règles, lecture, textes. Aucun include ESP-IDF  components/core/
+                │
+  interface de carte, C simple                                components/board_api/
+        ┌───────┴────────┐
+  bsp_waveshare_7b     bsp_tab5                               components/bsp_*/ + boards/*/
+                │
+  ESP-IDF 5.5.5 · LVGL 9.5 · ESP32-P4, ESP32-C6 pour le Wi-Fi
 ```
 
-Règles qui tiennent l'ensemble ([AGENTS.md](../AGENTS.md)) : le noyau n'inclut rien d'ESP-IDF ; une carte = un dossier ; aucun `if (tab5)` dans l'application ; erreurs en `esp_err_t` aux frontières, pas d'exceptions ; aucune clé API lisible nulle part.
+Ce qui tient l'ensemble :
 
-### Dossiers
+- **Le noyau décide, l'application exécute.** Tout ce qui peut être faux sans carte (quelle heure est mouillée, ce que dit une vigilance, quand redemander) est dans le noyau et testé sur PC.
+- **Une carte = un dossier.** Aucun `if (tab5)` dans l'application.
+- **Chaque couleur est un rôle de la palette, chaque texte passe par la table de traduction** (`i18n/`).
+- Aucun secret dans le dépôt, les journaux ou la page : une clé s'écrit, ne se relit jamais.
 
-| Dossier | Contenu | État |
-|---|---|---|
-| `main/` | `app_main`, écran principal en paysage : grande heure, date, bloc météo (`ui_principal*` LVGL pur, réparti par zone depuis le 12/11/2026 : `ui_principal.cpp` construit et met à jour l'écran, `ui_principal_interne.h` porte l'état partagé, un `ui_principal_<zone>.cpp` par zone (`barre`, `carte_heure`, `heures`, `bandeau`, `mode_auto`, `jours`, `horloge`, `voiles`, `ciel`, `toucher`, `dessin`, `disposition`, `donnees`, `outils`) ; `ecran_principal.*` branchement), l'ancien écran « Bonjour » gardé comme écran de diagnostic (`ui_bonjour.cpp`, ouvert par Réglages > Appareil > Diagnostic ; un appui long le ferme ; l'appui long de l'écran principal ouvre la roue, `ui_roue.*`, ADR-0021), heure et date réelles (`horloge.*`), tâche réseau et SNTP (`reseau.*`), palette (`palette.h`), infos de démarrage (`boot_info.*`), la météo sur l'appareil (tâche Open-Meteo `meteo_client.*`, contrats `meteo_etat.h` (v1 `meteo_etat_lire()`, v2 `meteo_detail_lire()`) et `meteo_zone.h` lus par les écrans, [mesures/meteo.md](mesures/meteo.md)), police Roboto Bold embarquée (accents, OFL) ; les identifiants Wi-Fi viennent de la compilation (`identifiants_wifi.h.in`, hors git) ; provisoires : le point d'essai du tactile (la **mire** a été retirée) et la commande série `redemarrer` (`commande_serie.*`), à retirer avant la phase 2 | jalon 1b sur la branche `claude/jalon-1b-wifi-c2232d` (essayé sur le Tab5 ST7121, [mesures/1b.md](mesures/1b.md)) ; 1a sur main ([mesures/1a.md](mesures/1a.md)) ; écran principal et paysage sur la branche `claude/ecran-principal-f0f722`, compilés, **pas encore essayés sur une carte** ([mesures/orientation.md](mesures/orientation.md)) |
-| `components/board_api/` | `board.h` : l'interface commune des cartes (C pur) | sur main |
-| `components/bsp_tab5/` | reset par l'expandeur PI4IOE5V6408, détection du contrôleur (`tab5_detect.c`), écran (`tab5_display.c`), tactile (`tab5_touch.c`), entrées/sorties, lien Wi-Fi avec le coprocesseur ESP32-C6 par SDIO (`tab5_wifi.c`, `esp_hosted` épinglé en 2.12.x ; `WIFI_EN` sur l'expandeur 0x44) | 1a sur main (essayé sur le Tab5 ST7121) ; Wi-Fi sur la branche `claude/jalon-1b-wifi-c2232d` ([mesures/1b.md](mesures/1b.md)) |
-| `boards/tab5/` | `partitions.csv`, `sdkconfig.defaults.board` (puce rev 1.3, CPU, PSRAM, flash 16 Mo) | sur main |
-| `components/core/` | météo : `meteo_wmo.hpp`, `meteo_openmeteo.hpp` (lecture de la réponse Open-Meteo), `meteo_requete.hpp` (adresse de la requête), `meteo_riche.hpp` (réponse riche : courant complet, 24 heures, 7 jours, pluie par quarts d'heure ; cache v2 versionné), `meteo_detail.hpp` (conversion vers le contrat `MeteoDetail` de l'écran), `meteo_tendance.hpp` (tendance de pression sur 3 h, mesurée par l'appareil), `meteo_synthese.hpp` (libellé français, min/max, règle « périmé »), `meteo_planning.hpp` (rythme des essais), `meteo_cache.hpp` (cache NVS avec sa position), `meteo_zone_regles.hpp` (règles d'un lieu météo) ; heure : `fuseaux.hpp` + `fuseaux_donnees.inc` (généré par `outils/generer_fuseaux.py` depuis `posix_tz_db`, MIT, voir `ATTRIBUTION.md`), `heure_fr.hpp` ; lecture JSON : `json_mini.hpp` ; assistant : `assistant_etats.hpp`, `assistant_texte.hpp`, `flux_sse.hpp`, `requetes_openai.hpp`, `extrait_openai.hpp`, `decoupe_phrases.hpp` | sur main (testé sur le PC seulement) |
-| `test/host/` | tests du noyau (constexpr évalués par `static_assert`, puis **exécutés** avec ASan + UBSan) ; `lancer.py` avec preuve par mutations (`mutations_*.py`) ; `controle_*.py` | sur main |
-| `web/` | `app/` (la page), `faux-serveur/` (faux appareil Node), `tests/parcours.py` (Playwright), `esquisses/` (les 3 propositions, la B retenue) | sur main |
-| `docs/` | cette documentation, le plan, les ADR, les recherches | sur main |
-| `tools/` | `idf.ps1` (lanceur de compilation, voir ci-dessous), `verifier.ps1` (contrôles, voir [outils.md](outils.md)), `controle_liens.py` (liens relatifs et ancres des fichiers Markdown) | `idf.ps1`, `verifier.ps1` : sur main ; `controle_liens.py` : sur branche (fusionné après relecture) |
+### Où sont les choses
 
-### Compiler
+| Dossier | Contenu |
+|---|---|
+| `main/ui_principal*.cpp`, `ui_frises.cpp` | l'accueil et ses frises |
+| `main/ui_*.cpp` | un fichier par page : 72 heures, 14 jours, un jour, mer, vigilances, détails, sources, réglages, installation guidée, roue |
+| `main/*_client.cpp`, `*_etat.cpp` | qui va chercher une donnée, et qui la garde : météo, vigilances, mer, climat |
+| `main/reseau.cpp`, `http_commun.cpp`, `verrou_tls.cpp` | Wi-Fi, requêtes HTTPS, une seule connexion chiffrée à la fois |
+| `main/serveur_web.cpp`, `appairage.cpp` | la page de réglages et son code |
+| `components/core/include/ecran/` | le noyau : un en-tête par sujet |
+| `components/bsp_*/`, `boards/*/` | pilotes ; partitions et réglages de puce d'une carte |
+| `test/host/` | tests du noyau, et `controle_*.py`, qui comparent le noyau au reste du dépôt |
+| `web/` | page de réglages, faux appareil, essais au navigateur |
+| `tools/` | lanceur de compilation, contrôles, rendus des écrans sur PC, archive à partager |
 
-`tools/idf.ps1` appelle `idf.py` de l'ESP-IDF 5.5.5 qu'ESPHome a installé sur le PC de l'auteur, avec le Python de son environnement et le `PATH` des outils (`export.ps1` d'ESPHome ne marche pas : [dépannage](depannage.md#outils-et-compilation)) ; l'endroit où le script cherche cet ESP-IDF est écrit en tête du script. La carte se choisit par la variable CMake `BOARD` (`tab5` par défaut). Une seule compilation à la fois sur le PC, `CMAKE_BUILD_PARALLEL_LEVEL=4`.
+### Le chemin de la météo
 
-Les réglages de puce vivent dans `boards/<carte>/sdkconfig.defaults.board`, jamais dans le `sdkconfig.defaults` commun. Après toute modification, supprimer `sdkconfig` puis relancer `set-target` : les valeurs par défaut ne sont relues que sur un `sdkconfig` neuf.
+Le lieu choisi dans les réglages est arrondi, puis envoyé à Vigie (`/v1/point`), ou au service choisi. Si Vigie ne répond pas, c'est Open-Meteo. La réponse est lue par le noyau, gardée en PSRAM et en flash (l'écran n'est pas vide après un redémarrage), et les écrans la lisent là : aucun écran n'attend le réseau. Décisions : [0031](decisions/0031-vigie-source-meteo-de-l-ecran.md), [0047](decisions/0047-la-position-envoyee-est-le-noeud.md).
 
-### Partitions du Tab5 (16 Mo)
+### La mémoire
 
-`otadata` 0x9000 · `phy_init` 0xb000 · `ota_0` 0x10000 (4 Mo) · `ota_1` 0x410000 (4 Mo) · `nvs` 0x810000 · `esphome_nvs` 0xf90000 (laissée intacte : un retour à ESPHome ne perd pas les réglages de la tablette). Mise à jour par la page avec retour arrière automatique (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`, prévu).
+La 7B exécute son code depuis la PSRAM et y garde deux images complètes ([0028](decisions/0028-7b-code-en-psram-et-cache-l2-256-ko.md), [0030](decisions/0030-7b-deux-tampons-d-image-synchronises.md)). Ce qui est rare, c'est la RAM **interne**, surtout pendant une connexion chiffrée : d'où une seule à la fois.
 
-### Flux de données prévus
+### Partitions
 
-- **Heure** : SNTP → secondes UTC → règle POSIX TZ du fuseau choisi (gardé en NVS) → date et heure locales en français.
-- **Météo** : réglages (lieu choisi par la page, `zone_ecrire`) → requête Open-Meteo minimale en HTTPS toutes les 15 min (tâche `meteo_client.cpp`) → lecture par le noyau → état en PSRAM + cache versionné en NVS → `meteo_etat_lire()` (en un coup d'œil) ou `meteo_detail_lire()` (courant complet, 24 heures, 7 jours, pluie proche) → écran ; hors ligne, la dernière météo reste avec la mention « périmée » (`perime`). Vu sur le Tab5 ST7121 le 06/11/2026 (première réponse, état revenu du cache après un redémarrage logiciel, deuxième requête 15 min plus tard) ; Wi-Fi coupé, coupure de courant et changement de lieu **non testés** (voir [mesures/meteo.md](mesures/meteo.md)).
-- **Assistant** : mot d'activation sur l'appareil → STT → LLM en flux → TTS, chacun un service OpenAI-compatible indépendant, local ou cloud ([ADR-0002](decisions/0002-assistant-vocal-en-cascade.md)).
-- **Réglages** : téléphone → page servie par l'appareil → API REST protégée par un jeton affiché à l'écran → NVS. Une clé API s'écrit, ne se relit jamais.
-- **Réglages sur l'écran** (ADR-0007) : écrans (`main/ui_reglages.cpp`, `ui_installation.cpp`, LVGL pur) → interface `HoteReglages` (noyau) → `HoteAppareil` (noyau : toutes les règles, testées sur le PC) → deux portes remplies par `main/hote_appareil_esp.cpp` : la mémoire (`Magasin` → NVS) et l'appareil (`PortsAppareil` → `reglages_*`, `meteo_zone`, Wi-Fi, téléchargement, redémarrage). Langue, thème, luminosité et ville passent par les **mêmes fonctions que la page** (une seule source) ; les services, le Wi-Fi retenu après un succès et l'octet de progression de l'installation ont leurs espaces NVS propres ([mesures/6-reglages-appareil.md](mesures/6-reglages-appareil.md)). Sur le PC, les mêmes écrans tournent sur un hôte en mémoire vive (`main/hote_memoire.cpp`) ou sur `HoteAppareil` avec des portes factices (scènes de rendu).
+Deux emplacements d'application de 4 Mo, puis les réglages (`nvs`), sur les deux cartes : `boards/<carte>/partitions.csv`. Le second emplacement attend la mise à jour par le réseau, pas encore écrite. Les réglages de puce sont dans `boards/<carte>/sdkconfig.defaults.board` ; après les avoir changés, effacer `sdkconfig` et relancer `set-target`.

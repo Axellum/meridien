@@ -15,7 +15,7 @@
   3. Interface dessinée **à partir de la taille réelle de l'écran** (reprendre l'idée de `tab5_geometrie.h`, ADR-0061 du dépôt Tab5), pas en coordonnées absolues : on évite les 936 valeurs de géométrie qu'il a fallu reprendre pour la 7B.
   4. La CI compile **les deux cartes** dès le premier jour. Le test physique de la 7B se fait à la fin des phases 2, 4 et 5 (jalons), pas à chaque lot.
   5. Orientation fixe par carte, câblée dans le panneau (la rotation logicielle coûte ~13 ms par écran entier et exige plus de frame buffers).
-- **Conséquences** : le coût de la compatibilité 7B est étalé dès le départ (couche carte écrite proprement) au lieu d'un portage tardif. Les deux tablettes d'Axel et la 7B sont en service chez lui : voir [plan.md](../plan.md), décision 1.
+- **Conséquences** : le coût de la compatibilité 7B est étalé dès le départ (couche carte écrite proprement) au lieu d'un portage tardif. Les deux tablettes d'Axel et la 7B sont en service chez lui.
 
 - **Addendum du 07/11/2026 (couche carte de la 7B, proposé, à valider par Axel)** — ce que la première réalisation de la 7B a précisé ou changé par rapport à ci-dessus :
   1. Le dossier de la 7B s'appelle `boards/waveshare-7b/` (avec un trait d'union, comme la valeur de `BOARD`) et sa couche `components/bsp_waveshare_7b/`, pas `boards/waveshare_7b/`.

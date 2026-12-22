@@ -88,7 +88,7 @@ jobs:
   # Partage depuis le 22/12/2026 : g++ évalue chaque test à la compilation (static_assert) puis l'exécute ; clang l'exécute
   # seulement (--execution). clang mettait 13 à 28 min à évaluer les vraies réponses JSON (837 s pour test_vigie_point seul),
   # et ce qu'il évaluait lui-même ne passait jamais sous ses détecteurs.
-  # Mesuré le 09/11/2026 : un fichier après l'autre, clang 13 à 25 min et g++ 3 à 5 min, l'un derrière l'autre (voir docs/outils.md).
+  # Mesuré le 09/11/2026 : un fichier après l'autre, clang 13 à 25 min et g++ 3 à 5 min, l'un derrière l'autre (récit : `git show 1e06ccf:docs/outils.md`).
   noyau-clang:
     name: noyau-clang
     needs: changements
@@ -207,7 +207,7 @@ jobs:
 
   # Chaque mutation du noyau doit faire échouer le test qui la vise. Compilation seule : pas besoin des détecteurs.
   # clang++-18 comme sur le PC d'Axel. La liste compte 2 487 mutations du noyau et 33 de la couche carte 7B (12/11/2026) :
-  # un seul runner ne finit pas (08/11/2026 : coupé par la limite de 150 min à environ 32 s par mutation, docs/outils.md).
+  # un seul runner ne finit pas (08/11/2026 : coupé par la limite de 150 min à environ 32 s par mutation).
   # Découpée en 20 tranches calculées par lancer.py --tranche (coût estimé par fichier de test, aucune liste à la main : les
   # 20 tranches couvrent toutes les mutations, chacune une fois), 8 à la fois pour laisser des runners aux pull requests.
   # Manuel seulement (workflow_dispatch), sur la parole d'Axel du 08/11/2026 ; jamais requis.

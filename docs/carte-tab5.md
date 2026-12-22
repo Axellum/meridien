@@ -4,7 +4,7 @@
 
 ---
 
-Written on 07/11/2026 for the **Tab5, ST7121 revision** (the development board). Code: [`components/bsp_tab5/`](../components/bsp_tab5/) (board layer) and [`components/core/`](../components/core/) (pure logic, tested on the PC). Common interface: [`components/board_api/include/board.h`](../components/board_api/include/board.h) ([ADR-0005](decisions/0005-couche-carte.md)).
+Written on 07/11/2026 for the **Tab5, ST7121 revision**, which ran Meridien from 06 to 12/11/2026 and then went back to its ESPHome firmware. The current version is compiled for it by the CI but **has never been started on it**. The ST7123 and ILI9881C revisions are only detected. Below, “this board” is that unit. Code: [`components/bsp_tab5/`](../components/bsp_tab5/) (board layer) and [`components/core/`](../components/core/) (pure logic, tested on the PC). Common interface: [`components/board_api/include/board.h`](../components/board_api/include/board.h) ([ADR-0005](decisions/0005-couche-carte.md)).
 
 **How to read the status of a fact.** *Source* = read in a file on 06–07/11/2026 (the file is named); *Seen* = observed on the board (the line “Seen on” of [`mesures/tab5-materiel.md`](mesures/tab5-materiel.md) gives board, commit and date); *Not verified* = nothing proves it yet. Nothing here comes from memory.
 
@@ -105,7 +105,7 @@ Results, board, commit and date: [`mesures/tab5-materiel.md`](mesures/tab5-mater
 
 ---
 
-Écrite le 07/11/2026 pour le **Tab5, révision ST7121** (la carte de développement). Code : [`components/bsp_tab5/`](../components/bsp_tab5/) (couche carte) et [`components/core/`](../components/core/) (logique pure, testée sur le PC). Interface commune : [`components/board_api/include/board.h`](../components/board_api/include/board.h) ([ADR-0005](decisions/0005-couche-carte.md)).
+Écrite le 07/11/2026 pour le **Tab5, révision ST7121**, qui a fait tourner Meridien du 06 au 12/11/2026 puis est retourné à son firmware ESPHome. La version actuelle est compilée pour lui par la CI mais **n'y a jamais été démarrée**. Les révisions ST7123 et ILI9881C sont seulement détectées. Plus bas, « cette carte » est cet exemplaire. Code : [`components/bsp_tab5/`](../components/bsp_tab5/) (couche carte) et [`components/core/`](../components/core/) (logique pure, testée sur le PC). Interface commune : [`components/board_api/include/board.h`](../components/board_api/include/board.h) ([ADR-0005](decisions/0005-couche-carte.md)).
 
 **Comment lire l'état d'un fait.** *Source* = lu dans un fichier les 06–07/11/2026 (le fichier est nommé) ; *Constaté* = observé sur la carte (la ligne « Vu sur » de [`mesures/tab5-materiel.md`](mesures/tab5-materiel.md) donne carte, commit et date) ; *Non vérifié* = rien ne le prouve encore. Rien ici ne vient de la mémoire.
 

@@ -10,6 +10,7 @@ How to read this file. **Read** = the licence file or the source headers of the 
 2026-11-06 (the sources are named in each row). **Not verified** = not read, so do not rely on it. Versions come from
 [`dependencies.lock`](dependencies.lock) (Tab5) and [`boards/waveshare-7b/dependencies.lock`](boards/waveshare-7b/dependencies.lock)
 (Waveshare 7B), and from the sources themselves, not from memory. A row with no board named is in both builds.
+The archive meant to be shared is made by `tools/emballer.py`, which adds the licence texts of the linked libraries (`LICENCES.txt`).
 
 ## In the firmware today
 
@@ -58,15 +59,11 @@ How to read this file. **Read** = the licence file or the source headers of the 
 - The terms page offers the free API for **non-commercial use** only. It lists personal home automation and apps with no
   subscription or advertising as non-commercial, and subscriptions or advertising as commercial. Anyone who redistributes
   a product built on this firmware is responsible for their own use of the API.
-- **Status in this repository (2026-11-06): not done yet.** `README.md` names Open-Meteo in a table, but neither the README
-  nor the settings page (`web/app`) shows the credit and the link. It is planned (`docs/plan.md`, « dépôt propre », item 2).
-  *Update 2026-11-07 (weather source by country, [ADR-0010](docs/decisions/0010-source-meteo-par-pays-et-client-reseau-commun.md)):*
-  the sentence above is partly out of date: the settings page now shows the credit with its link (`web/app/app.js`) and
-  the README carries it. The device's own screen has no link to follow; its « Place and weather » card shows « Weather
-  data: Open-Meteo (CC BY 4.0 licence) » and, when a national model is chosen, « Model: <name> » (seen on PC renders only,
-  not on a board). Whether a text without a link is enough for the licence page's wording is **not settled**.
-  *Update 2026-11-07 (surf core):* there is no surf page on any screen yet, so nothing is displayed. When one is built it must
-  carry the same credit and licence mention next to the wave, tide and wind data, and say that the values are model estimates.
+- **Status in this repository (read in the code on 2026-12-22): done, with one open point.** The README carries the credit. The
+  settings page (`web/app/app.js`) shows the credit of the service that really gave the weather, with its link and the licence.
+  The device's own screen has no link to follow: its « Place and weather » card (`main/ui_reglages.cpp`), its « Sources » page
+  (`main/ui_sources.cpp`) and its sea page name the source and the licence as text. Whether a text without a link is enough for
+  the licence page's wording is **not settled**.
 
 ### MET Norway and the NWS: what they ask, and where we stand
 
@@ -158,6 +155,7 @@ Partagé au cas où ça servirait, fait avec l'aide d'une IA : relire les source
 nommée à chaque ligne). **Non vérifié** = non lu : ne pas s'y fier. Les versions viennent de
 [`dependencies.lock`](dependencies.lock) (Tab5) et de [`boards/waveshare-7b/dependencies.lock`](boards/waveshare-7b/dependencies.lock)
 (Waveshare 7B), et des sources, pas de la mémoire. Une ligne qui ne nomme pas de carte vaut pour les deux compilations.
+L'archive à partager est faite par `tools/emballer.py`, qui y joint les textes de licence des bibliothèques liées (`LICENCES.txt`).
 
 ## Dans le firmware aujourd'hui
 
@@ -207,17 +205,11 @@ nommée à chaque ligne). **Non vérifié** = non lu : ne pas s'y fier. Les vers
 - Les conditions d'utilisation réservent l'API gratuite à un **usage non commercial** : la domotique personnelle et les
   applications sans abonnement ni publicité y sont rangées ; abonnement ou publicité = commercial. Qui redistribue un
   produit fondé sur ce firmware répond de son propre usage de l'API.
-- **État dans ce dépôt (06/11/2026) : pas encore fait.** Le `README.md` nomme Open-Meteo dans un tableau, mais ni lui ni la
-  page de réglages (`web/app`) n'affichent la mention et le lien. C'est prévu (`docs/plan.md`, « dépôt propre », point 2).
-  *Mise à jour du 07/11/2026 (source de la météo par pays, [ADR-0010](docs/decisions/0010-source-meteo-par-pays-et-client-reseau-commun.md)) :*
-  la phrase ci-dessus est en partie périmée : la page de réglages montre désormais la mention avec son lien
-  (`web/app/app.js`) et le README la porte. L'écran de l'appareil n'a pas de lien à suivre ; sa carte « Lieu et météo »
-  montre « Données météo : Open-Meteo (licence CC BY 4.0) » et, quand un modèle national est choisi, « Modèle : <nom> » (vu
-  sur des rendus PC seulement, pas sur une carte). Qu'un texte sans lien suffise à la formulation de la page de licence
-  n'est **pas tranché**.
-  *Mise à jour du 07/11/2026 (noyau « surf ») :* aucune page de surf n'existe encore sur un écran, donc rien n'est affiché. Quand
-  elle sera construite, elle devra porter la même mention de source et de licence à côté des données de vagues, de marée et de vent,
-  et dire que ce sont des estimations de modèles.
+- **État dans ce dépôt (lu dans le code le 22/12/2026) : fait, avec un point ouvert.** Le README porte la mention. La page de
+  réglages (`web/app/app.js`) montre la mention du service qui a vraiment donné la météo, avec son lien et la licence. L'écran
+  de l'appareil n'a pas de lien à suivre : sa carte « Lieu et météo » (`main/ui_reglages.cpp`), sa page « Sources »
+  (`main/ui_sources.cpp`) et sa page mer nomment la source et la licence en texte. Qu'un texte sans lien suffise à la
+  formulation de la page de licence n'est **pas tranché**.
 
 ### MET Norway et le NWS : ce qu'ils demandent, et où on en est
 

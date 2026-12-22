@@ -45,6 +45,7 @@ CONTROLES = [
     ("tools/icones/generer_police_texte.py", ["--verifier"], ["fontTools"], None),
     ("tools/icones/generer_police_roue.py", ["--verifier"], ["fontTools"], None),
     ("tools/controle_liens.py", [], [], None),
+    ("tools/test_emballer.py", [], [], None),
     # Le script d'essai physique de la 7B, rejoué contre une carte simulée (aucun port), et ses onze mutations.
     ("tools/essai_7b.py", ["autotest"], [], None),
     ("test/host/mutations_essai_7b.py", [], [], None),
