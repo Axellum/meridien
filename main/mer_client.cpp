@@ -58,10 +58,9 @@ using client_http::mesurer_memoire;
 
 void journaliser_memoire(const char *quand, const Memoire &m) {
     ESP_LOGI(TAG,
-             "mémoire libre %s : interne %u o (plus grand bloc %u o, minimum depuis le démarrage %u o), PSRAM %u o "
-             "(plus grand bloc %u o)",
+             "mémoire libre %s : interne %u o (plus grand bloc %u o, minimum depuis le démarrage %u o), PSRAM %u o",
              quand, static_cast<unsigned>(m.interne), static_cast<unsigned>(m.interne_bloc),
-             static_cast<unsigned>(m.interne_min), static_cast<unsigned>(m.psram), static_cast<unsigned>(m.psram_bloc));
+             static_cast<unsigned>(m.interne_min), static_cast<unsigned>(m.psram));
 }
 
 // ---- ce qui part dans la requête -------------------------------------------------------------------------------------

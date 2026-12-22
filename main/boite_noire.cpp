@@ -10,6 +10,7 @@
 
 #include "driver/gpio.h"
 #include "driver/gptimer.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
@@ -333,6 +334,28 @@ void trou(void *duree_us) {
 
 int g_coeur = 0;
 
+// Parcourt le tas de la PSRAM comme le faisait la mesure de mémoire des requêtes jusqu'au 22/12/2026 (heap_caps_get_largest_free_block) :
+// ESP-IDF garde le verrou du tas, interruptions coupées, pendant tout le parcours.
+void parcourir_tas(void *fois) {
+    const uint32_t n = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(fois));
+    uint32_t total_us = 0;
+    uint32_t max_us = 0;
+    multi_heap_info_t info = {};
+    for (uint32_t i = 0; i < n; i++) {
+        const int64_t debut = esp_timer_get_time();
+        heap_caps_get_info(&info, MALLOC_CAP_SPIRAM);
+        const uint32_t us = static_cast<uint32_t>(esp_timer_get_time() - debut);
+        total_us += us;
+        max_us = us > max_us ? us : max_us;
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    ESP_LOGW(TAG, "tas : %lu parcours sur le coeur %d (dalle : %d), %u blocs, moyenne %lu us, max %lu us",
+             static_cast<unsigned long>(n), static_cast<int>(xPortGetCoreID()), g_coeur,
+             static_cast<unsigned>(info.total_blocks), static_cast<unsigned long>(total_us / n),
+             static_cast<unsigned long>(max_us));
+    vTaskDelete(nullptr);
+}
+
 } // namespace
 
 void boite_noire_demarrer(lv_display_t *affichage) {
@@ -405,6 +428,20 @@ bool boite_noire_lancer(const char *ligne) {
         axi_icm_ll_set_dw_gdma_qos_arbiter_prio(0, 0, static_cast<uint32_t>(p));
         axi_icm_ll_set_dw_gdma_qos_arbiter_prio(1, 0, static_cast<uint32_t>(p));
         ESP_LOGW(TAG, "priorite de lecture du DMA de l'image : %ld", p);
+        return true;
+    }
+    const bool tas_dalle = std::strncmp(ligne, "tas_dalle ", 10) == 0;
+    if (tas_dalle || std::strncmp(ligne, "tas_autre ", 10) == 0) {
+        const int n = std::atoi(ligne + 10);
+        if (n < 1 || n > 1000) {
+            ESP_LOGW(TAG, "tas : de 1 a 1000 parcours");
+            return true;
+        }
+        ESP_LOGW(TAG, "tas : %d parcours demandes sur le coeur %d", n, tas_dalle ? g_coeur : 1 - g_coeur);
+        if (xTaskCreatePinnedToCore(parcourir_tas, "tas", 4096, reinterpret_cast<void *>(static_cast<uintptr_t>(n)), 2,
+                                    nullptr, tas_dalle ? g_coeur : 1 - g_coeur) != pdPASS) {
+            ESP_LOGE(TAG, "tas : tache non creee");
+        }
         return true;
     }
     if (std::strncmp(ligne, "trou ", 5) != 0) {
