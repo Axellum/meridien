@@ -62,7 +62,7 @@ below it, including its "proposed" status.
 
 Status as of 2026-11-06; the notes dated 2026-11-12 say what has run on a board since, without changing any decision. "Proposed" means written by the AI agent from the research notes and not yet settled by the owner;
 the code follows it in the meantime. Settled by the owner on 07/11/2026 for the voice assistant, if it is ever built: wake word
-“Bonjour ESP” first, speech services in the cloud first, then local ones. The decisions still open are in [the plan](../plan.md).
+“Bonjour ESP” first, speech services in the cloud first, then local ones. The other decisions still open are in [the plan](../plan.md); each “proposed” ADR also waits for its word.
 
 ---
 
@@ -120,4 +120,4 @@ Une décision non évidente = une page numérotée ici (numéro suivant), avec l
 | [0049](0049-accueil-plein-ecran-et-alertes-dans-les-frises.md) | Accueil B plein écran (Variante A, choix d'Axel du 21/12/2026) : suppression de la colonne de gauche, grande case « Maintenant » (nuages + signes sous nuage, heure 50, temp 58, prochaine pluie 24 h, barres radar 52, sans UV), 7 h et 6 j (8 h au Tab5), soleil/pluie rehaussés (112/80 et 84/70), barre centrale (ville, pastilles d'état, légende pluie), vigilances officielles Vigie en ruban/badge/cadre dans les frises ; amende 0032 et 0042 | acceptée ; validée à l'écran sur Waveshare 7B (`7c0996f`) le 21/12/2026 |
 
 
-Statut au 06/11/2026 ; les notes datées du 12/11/2026 disent ce qui a tourné sur une carte depuis, sans changer aucune décision. « Proposée » = écrite par l'agent d'après les recherches, pas encore tranchée par Axel ; le code s'y conforme en attendant. Tranché par Axel le 07/11/2026 pour l'assistant vocal, s'il se fait un jour : mot d'activation « Bonjour ESP » d'abord, services de parole dans le cloud d'abord, puis en local. Les décisions encore ouvertes sont dans [le plan](../plan.md).
+Statut au 06/11/2026 ; les notes datées du 12/11/2026 disent ce qui a tourné sur une carte depuis, sans changer aucune décision. « Proposée » = écrite par l'agent d'après les recherches, pas encore tranchée par Axel ; le code s'y conforme en attendant. Tranché par Axel le 07/11/2026 pour l'assistant vocal, s'il se fait un jour : mot d'activation « Bonjour ESP » d'abord, services de parole dans le cloud d'abord, puis en local. Les autres décisions encore ouvertes sont dans [le plan](../plan.md) ; chaque ADR « proposée » attend aussi son avis.

@@ -50,7 +50,7 @@ An entry “known elsewhere” comes from the ESPHome firmware of the Tab5 ([its
 
 *Applies to: this board only (Tab5).*
 
-The restore recipe (three writes: start of the flash, application, NVS) is in the `LISEZMOI.md` file of the author's local backup, which is outside this repository. The Tab5 did go back to its ESPHome firmware after 12/11/2026, but nothing in this repository says whether this recipe was used: the recipe stays “not verified”. **Status**: open.
+The restore recipe (three writes: start of the flash, application, NVS) is in the `LISEZMOI.md` file of the author's local backup, which is outside this repository. The Tab5 did go back to its ESPHome firmware on 12/11/2026, but nothing in this repository says whether this recipe was used: the recipe stays “not verified”. **Status**: open.
 
 #### The battery connector reads 8.2 V although the unit “has no battery”
 
@@ -1022,7 +1022,7 @@ Une entrée « connue ailleurs » vient du firmware ESPHome du Tab5 ([son dépan
 
 *Concerne : cette carte seulement (Tab5).*
 
-La recette de remise en état (trois écritures : début de flash, application, NVS) est dans le `LISEZMOI.md` de la sauvegarde locale de l'auteur, hors de ce dépôt. Le Tab5 est bien retourné à son firmware ESPHome après le 12/11/2026, mais rien dans ce dépôt ne dit si cette recette a servi : elle reste « non vérifiée ». **Statut** : ouvert.
+La recette de remise en état (trois écritures : début de flash, application, NVS) est dans le `LISEZMOI.md` de la sauvegarde locale de l'auteur, hors de ce dépôt. Le Tab5 est bien retourné à son firmware ESPHome le 12/11/2026, mais rien dans ce dépôt ne dit si cette recette a servi : elle reste « non vérifiée ». **Statut** : ouvert.
 
 #### Le connecteur de batterie lit 8,2 V alors que l'exemplaire « n'a pas de batterie »
 
