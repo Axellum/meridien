@@ -37,16 +37,16 @@ constexpr uint32_t kLargeur = 1024;
 constexpr uint32_t kHauteur = 600;
 constexpr uint32_t kOctetsLigne = kLargeur * 2; // RGB565
 constexpr uint32_t kRetardUs =
-    900; // au-delà, une interruption en retard est notée ; la dalle en supporte 2 400 (102 lignes sans image)
-constexpr uint32_t kLigneUs = 24;             // durée d'une ligne : 16,66 ms pour 702 lignes
-constexpr uint32_t kMargeUs = 102 * kLigneUs; // lignes sans image entre deux images
-constexpr uint32_t kArretUs = 500;            // DMA de l'image à l'arrêt plus longtemps que ça
-constexpr int kPoints = 32;                   // pixels regardés dans le tampon affiché
-constexpr int kSautClarte = 12 * kPoints;     // +12 sur 63 en moyenne
-constexpr int kMemoireClarte = 128;           // une valeur par milliseconde
-constexpr int kDureeEclairMs = 120;           // au-delà, c'est un changement d'image voulu, pas un éclair
-constexpr int kLigneTrou = 588;               // « trou » commence ici, environ 0,3 ms avant la fin de l'image
-constexpr uint32_t kSilenceUs = 200000;       // au plus un relevé tous les 200 ms
+    900; // au-delà, une interruption en retard est notée ; la dalle en supporte 2 200 (84 lignes sans image)
+constexpr uint32_t kLigneUs = 26;            // durée d'une ligne : 17,81 ms pour 684 lignes
+constexpr uint32_t kMargeUs = 84 * kLigneUs; // lignes sans image entre deux images
+constexpr uint32_t kArretUs = 500;           // DMA de l'image à l'arrêt plus longtemps que ça
+constexpr int kPoints = 32;                  // pixels regardés dans le tampon affiché
+constexpr int kSautClarte = 12 * kPoints;    // +12 sur 63 en moyenne
+constexpr int kMemoireClarte = 128;          // une valeur par milliseconde
+constexpr int kDureeEclairMs = 120;          // au-delà, c'est un changement d'image voulu, pas un éclair
+constexpr int kLigneTrou = 588;              // « trou » commence ici, environ 0,3 ms avant la fin de l'image
+constexpr uint32_t kSilenceUs = 200000;      // au plus un relevé tous les 200 ms
 
 enum Cause : uint32_t {
     kManque = 1U << 0,  // le pont DSI a manqué de données (underrun)

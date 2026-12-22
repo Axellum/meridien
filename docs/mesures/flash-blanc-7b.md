@@ -6,7 +6,7 @@
 > earlier conclusion (the backlight jumps) is withdrawn. **Mechanism proven on the board on 22/12/2026**: when the interrupt that
 > restarts the image DMA is held for 1.45 ms or more, the panel shows the same white flash (12 out of 12); at 1.40 ms or less, never.
 > **What holds it in normal use is not proven**; walking the whole PSRAM heap around every request (removed) held it for up to 1.44 ms.
-> The fix gives the panel 2.4 ms between two images instead of 0.94; it is not tested on the board yet.
+> The fix gives the panel 2.2 ms between two images instead of 0.94, at 56 Hz instead of 60; it is not tested on the board yet.
 
 **Statut au 22/12/2026 : mécanisme prouvé sur la carte, coupable en service non prouvé, correction prête mais pas encore essayée sur la carte.** Cette page remplace les conclusions plus anciennes ; le récit est dans le [dépannage](../depannage.md) et l'[ADR-0028](../decisions/0028-7b-code-en-psram-et-cache-l2-256-ko.md).
 
@@ -61,7 +61,9 @@ Le parcours est retiré. D'autres retards existent : une interruption partagée 
 
 ## La correction : plus de temps entre deux images
 
-Plutôt que de chasser chaque retard, la dalle attend plus longtemps : porche avant vertical 78 lignes au lieu de 12, porche avant horizontal 40 au lieu de 160. **2,42 ms entre deux images au lieu de 0,94, toujours à 60 Hz.** La [fiche EK79007AD](https://dl.espressif.com/dl/schematics/display_driver_chip_EK79007AD_datasheet.pdf) (page 34, mode HV, 1024 × 600) autorise 1 à 127 lignes, 750 au total, et 1 200 à 1 400 pixels par ligne ; `test_carte_7b` vérifie ces limites. Un retard de plus de 2,4 ms donnerait encore un flash (3,6 ms vues une fois au démarrage, pendant un long dessin).
+Plutôt que de chasser chaque retard, la dalle attend plus longtemps : porche avant vertical 60 lignes au lieu de 12. **2,19 ms entre deux images au lieu de 0,94, à 56 Hz au lieu de 60.** La [fiche EK79007AD](https://dl.espressif.com/dl/schematics/display_driver_chip_EK79007AD_datasheet.pdf) (page 34, mode HV, 1024 × 600) autorise 1 à 127 lignes et 750 au total. Un retard de plus de 2,2 ms environ donnerait encore un flash (3,6 ms vues une fois au démarrage, pendant un long dessin).
+
+**Essai raté, à ne pas refaire** (`2c11a96`, 22/12/2026 à 18 h 34) : raccourcir aussi la ligne (porche avant horizontal 40 au lieu de 160) pour garder 60 Hz. La carte s'est bloquée au démarrage, deux fois sur deux, juste après « image : 2 tampons d'image en PSRAM ». Le P4 n'a pas 52 MHz mais 48 (240 / 5), et ESP-IDF raccourcit la ligne du pont DSI pour compenser : le porche avant y vaut 56 pixels avec 160, et **−55 avec 40**. `ws7b_bridge_hfp()` refait ce calcul et `test_carte_7b` le vérifie.
 
 ## Refaire l'essai
 
@@ -71,7 +73,7 @@ Binaire de mesure, **désactivé par défaut**, à flasher seulement avec l'acco
 .\tools\idf.ps1 -DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=ON build
 ```
 
-**1. L'essai témoin, cinq minutes, sans attendre un flash.** Sur la console série, en regardant la dalle : `trou 500`, puis `trou 1500`, `trou 3000`, `trou 10000`. La commande attend la fin d'une image, puis coupe les interruptions du cœur de la dalle pendant ce nombre de microsecondes : avec l'ancienne marge, 1400 ne faisait rien et 1450 faisait flasher à chaque fois ; avec la nouvelle, le seuil attendu est vers 2 900. Chaque essai se lit dans le journal (`trou de … fait`, puis `DMA_ARRETE`) : sans ces deux lignes, il ne compte pas. Faire chaque durée cinq fois.
+**1. L'essai témoin, cinq minutes, sans attendre un flash.** Sur la console série, en regardant la dalle : `trou 500`, puis `trou 1500`, `trou 3000`, `trou 10000`. La commande attend la fin d'une image, puis coupe les interruptions du cœur de la dalle pendant ce nombre de microsecondes : avec l'ancienne marge, 1400 ne faisait rien et 1450 faisait flasher à chaque fois ; avec la nouvelle, le seuil attendu est vers 2 700. Chaque essai se lit dans le journal (`trou de … fait`, puis `DMA_ARRETE`) : sans ces deux lignes, il ne compte pas. Faire chaque durée cinq fois.
 
 - La dalle fait **le même flash blanc** : une image manquée suffit à le produire. On règle alors la priorité de cette interruption et on cherche qui la retient.
 - Rien, ou un autre défaut (décalage, bleu), alors que `DMA_ARRETE` est écrit : cette piste tombe.
