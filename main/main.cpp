@@ -20,6 +20,9 @@
 #include "tache_donnees.h"
 #include "vigie_client.h"
 
+#if MERIDIEN_BOITE_NOIRE
+#include "boite_noire.h"
+#endif
 #if MERIDIEN_MIRE_GRIS
 #include "mire_gris.h"
 #endif
@@ -98,6 +101,13 @@ extern "C" void app_main(void) {
     // Binaire de mesure du flash blanc de la 7B (docs/mesures/mire-gris.md) : la mire de gris prend l'écran, le reste tourne comme d'habitude.
     if (board_display_lock(0)) {
         ecran::mire_gris_afficher();
+        board_display_unlock();
+    }
+#endif
+#if MERIDIEN_BOITE_NOIRE
+    // Binaire de mesure du flash blanc de la 7B (docs/mesures/flash-blanc-7b.md) : la liaison vers la dalle est surveillée.
+    if (board_display_lock(0)) {
+        ecran::boite_noire_demarrer(board_get_display());
         board_display_unlock();
     }
 #endif

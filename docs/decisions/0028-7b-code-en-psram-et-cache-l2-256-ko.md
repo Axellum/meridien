@@ -19,6 +19,10 @@
 > the flash is the **backlight** getting brighter for about 50 ms with the same picture on the panel, starting about 20 ms after an
 > HTTPS request began, so the HTTPS request ruled out above is a suspect again ([below](#filmé-le-25112026-au-soir--le-rétroéclairage-saute)).
 
+> **Corrigé le 22/12/2026** : les films relus niveau de gris par niveau de gris montrent que c'est la dalle qui passe au blanc environ une
+> image, et non le rétroéclairage qui saute. Ce que cette page dit du rétroéclairage est retiré, et « ce n'est pas la liaison DSI » est
+> rouvert : [flash-blanc-7b.md](../mesures/flash-blanc-7b.md). (*Corrected on 22/12/2026: the panel goes white; the backlight does not jump.*)
+
 - **Statut** : **proposée**, écrite le 13/11/2026 après l'essai sur la 7B accepté par Axel (« Oui, flashe l'essai ») ; **remise en
   cause le 25/11/2026** : le flash blanc est revu avec ces réglages (voir [plus bas](#revu-le-25112026--le-flash-revient-avec-ces-réglages)).
   Les réglages restent en place ; ils ne corrigent pas le flash.
