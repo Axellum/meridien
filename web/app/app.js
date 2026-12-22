@@ -102,8 +102,8 @@ class Erreur extends Error {
 /* Les phrases d'erreur de l'appareil arrivent déjà dans la langue de l'écran ; les nôtres viennent de t(). */
 const msg = (e) => (e instanceof Erreur ? e.message : t('erreur.interne'));
 async function api(methode, chemin, corps, signal) {
-  const init = { method: methode, headers: {}, signal };
-  if (jeton) init.headers.Authorization = 'Bearer ' + jeton;
+  const init = { method: methode, headers: {}, signal }, session = jeton;
+  if (session) init.headers.Authorization = 'Bearer ' + session;
   if (corps !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = typeof corps === 'string' ? corps : JSON.stringify(corps);
@@ -116,13 +116,19 @@ async function api(methode, chemin, corps, signal) {
   if (rep.status === 204) return null;
   const json = (rep.headers.get('content-type') || '').includes('json') ? await rep.json().catch(() => null) : null;
   if (rep.ok) return json;
-  if (rep.status === 401) { oublier(); montrerAppairage(); }
+  if (rep.status === 401) quitter(session);
   const er = json && json.erreur;
   throw new Erreur((er && er.message) || t('erreur.interne'), rep.status, er && er.id, er && er.champ);
 }
 function oublier() {
   jeton = '';
+  demandeMeteo++; /* plus de session : la météo n'est plus redemandée */
   try { sessionStorage.removeItem('jeton'); } catch (e) { /* sans importance */ }
+}
+/* Retour à l'appairage quand une réponse dit que `session` (le jeton de la demande) est fermée. Seule la session EN COURS compte : une
+   réponse en retard refaisait la page d'appairage et effaçait le code en cours de saisie, ou fermait la session rouverte entre-temps. */
+function quitter(session, message) {
+  if (session && session === jeton) { oublier(); montrerAppairage(message); }
 }
 
 /* ---------- appairage ---------- */
@@ -161,20 +167,24 @@ function montrerAppairage(message) {
 /* Langue de départ, avant de connaître celle de l'écran : celle du navigateur si un fichier existe, sinon le français. */
 const langueDuNavigateur = () => ((navigator.language || '').slice(0, 2).toLowerCase()) || LANGUE_PAR_DEFAUT;
 async function demarrer(ancre) {
+  const session = jeton; /* si elle change en route (fermée, rouverte), une autre page est déjà affichée : celle-ci s'arrête */
+  if (!session && $('#code')) return; /* la page d'appairage est déjà là : la refaire effacerait la saisie */
   if (!CAT.mots['app.titre']) await appliquerLangue(langueDuNavigateur());
   let st;
   try { st = await api('GET', '/api/status'); } catch (e) {
+    if (jeton !== session) return;
     $('#racine').replaceChildren(h('main', { class: 'appairage' }, h('h1', { text: t('app.titre') }), retour('err', msg(e)),
       h('button', { type: 'button', class: 'btn', onclick: () => demarrer(), text: t('action.reessayer') })));
     return;
   }
   /* /api/status est public : il donne la langue de l'écran même avant l'appairage. */
   if (st.langue && st.langue !== CAT.code) await appliquerLangue(st.langue);
+  if (jeton !== session) return;
   if (st.appairage !== 'ok') { oublier(); montrerAppairage(); return; }
   S.statut = st;
   const [sys, zone, disp, svc, pre, wifi, maj, alr, mer] = await Promise.allSettled(
     ['/api/system', '/api/location', '/api/display', '/api/services', '/api/presets', '/api/wifi', '/api/update', '/api/alerts', '/api/sea'].map((c) => api('GET', c)));
-  if (!jeton) return; /* une réponse 401 a déjà ramené à l'appairage */
+  if (jeton !== session) return;
   const val = (r) => (r.status === 'fulfilled' ? r.value : null);
   Object.assign(S, { systeme: val(sys), zone: val(zone), display: val(disp), alertes: val(alr), mer: val(mer), services: val(svc), presets: val(pre), wifi: val(wifi), maj: val(maj) });
   S.meteo = null; demandeMeteo++; /* page refaite : une réponse encore en route ne compte plus, même sans ville */
@@ -881,9 +891,9 @@ function carteAppareil() {
     bouton.disabled = true;
     const prog = h('progress', { max: '100', value: '0', 'aria-label': t('maj.envoi') });
     zoneMaj.append(prog);
-    const xhr = new XMLHttpRequest();
+    const xhr = new XMLHttpRequest(), session = jeton;
     xhr.open('POST', '/api/update');
-    xhr.setRequestHeader('Authorization', 'Bearer ' + jeton);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + session);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) prog.value = (e.loaded / e.total) * 100; };
     xhr.onerror = () => zoneMaj.replaceChildren(retour('err', t('erreur.injoignable')));
@@ -891,7 +901,7 @@ function carteAppareil() {
       let json = null;
       try { json = JSON.parse(xhr.responseText); } catch (e) { /* réponse non JSON */ }
       if (xhr.status === 200) { sessionStorageEcrire('maj', '1'); attendreRedemarrage(zoneMaj); return; }
-      if (xhr.status === 401) { oublier(); montrerAppairage(); return; }
+      if (xhr.status === 401) { quitter(session); return; }
       zoneMaj.replaceChildren(retour('err', (json && json.erreur && json.erreur.message) || t('erreur.interne')));
     };
     xhr.send(f);
@@ -911,9 +921,10 @@ function carteAppareil() {
   /* sauvegarde sans clés */
   const zoneImport = h('div', { 'aria-live': 'polite' });
   const exporter = h('button', { type: 'button', class: 'btn sec', onclick: async () => {
+    const session = jeton;
     try {
-      const rep = await fetch('/api/settings/export', { headers: { Authorization: 'Bearer ' + jeton } });
-      if (rep.status === 401) { oublier(); montrerAppairage(); return; }
+      const rep = await fetch('/api/settings/export', { headers: { Authorization: 'Bearer ' + session } });
+      if (rep.status === 401) { quitter(session); return; }
       if (!rep.ok) throw new Erreur(t('erreur.interne'), rep.status);
       const url = URL.createObjectURL(await rep.blob());
       const a = h('a', { href: url, download: ((rep.headers.get('content-disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'reglages-ecran.json' });
@@ -943,7 +954,11 @@ function carteAppareil() {
         h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn sec', text: t('action.annuler'), onclick: () => zoneImport.replaceChildren() }), appliquer)));
     } catch (e) { zoneImport.replaceChildren(retour('err', msg(e))); }
   });
-  const fermer = h('button', { type: 'button', class: 'lien', text: t('session.fermer'), onclick: async () => { try { await api('DELETE', '/api/pair'); } catch (e) { /* déjà fermée */ } oublier(); montrerAppairage(); } });
+  const fermer = h('button', { type: 'button', class: 'lien', text: t('session.fermer'), onclick: async () => {
+    const session = jeton;
+    try { await api('DELETE', '/api/pair'); } catch (e) { /* déjà fermée */ }
+    quitter(session);
+  } });
   return carte('appareil', 'tablet', t('appareil.titre'), infos, apresMaj,
     h('p', { class: 'sec-titre', text: t('maj.titre') }), choisirMaj, fichierMaj, zoneMaj, retourArriere,
     h('p', { class: 'sec-titre', text: t('reg.titre') }), exporter, importer, fichierImport, zoneImport,
@@ -952,6 +967,7 @@ function carteAppareil() {
 function sessionStorageLire(k) { try { return sessionStorage.getItem(k); } catch (e) { return ''; } }
 function sessionStorageEcrire(k, val) { try { sessionStorage.setItem(k, val); } catch (e) { /* tant pis */ } }
 async function attendreRedemarrage(zone) {
+  const session = jeton;
   zone.replaceChildren(retour('info', t('maj.redemarre')));
   await attendre(3000);
   for (let i = 0; i < 45; i++) {
@@ -959,7 +975,7 @@ async function attendreRedemarrage(zone) {
       const st = await fetch('/api/status').then((r) => (r.ok ? r.json() : null));
       if (st) {
         if (st.langue && st.langue !== CAT.code) await appliquerLangue(st.langue);
-        oublier(); montrerAppairage(t('appairage.redemarre')); return;
+        quitter(session, t('appairage.redemarre')); return;
       }
     } catch (e) { /* encore éteint */ }
     await attendre(2000);
