@@ -45,6 +45,7 @@ const char *TAG_BOOT = "BOOT";
 constexpr uint32_t kDelaiLienMs = 25000;         // lien avec le coprocesseur (deux essais de la couche carte au plus)
 constexpr int32_t kDelaiHeureMs = 60000;         // au-delà, la ligne BOOT est écrite sans l'heure
 constexpr int64_t kDelaiReessaiWifiUs = 2000000; // entre deux tentatives de connexion après une coupure
+constexpr int64_t kDelaiRefusMaxUs = 60000000;   // au plus, entre deux tentatives refusées d'emblée
 constexpr EventBits_t kEvenementHeure = BIT0;
 
 portMUX_TYPE g_verrou = portMUX_INITIALIZER_UNLOCKED;
@@ -79,6 +80,7 @@ constexpr int32_t kMsgDelaiEssai = 3;
 constexpr int32_t kMsgDelaiRetour = 4;
 constexpr int32_t kMsgScanner = 5;
 constexpr int32_t kMsgDelaiScan = 6;
+constexpr int32_t kMsgConnecter = 7;
 // Une « base » d'événements se compare par son adresse : un seul tableau, dans cette unité de compilation.
 const char kBaseReseau[] = "ECRAN_RESEAU";
 
@@ -134,24 +136,24 @@ bool reconnexion_permise() {
 }
 
 // Une tentative refusée tout de suite (le C6 n'a pas répondu, par exemple) ne donne aucun événement de coupure : sans réarmer le
-// minuteur ici, plus rien ne retenterait et l'appareil resterait hors ligne jusqu'au redémarrage.
+// minuteur ici, plus rien ne retenterait et l'appareil resterait hors ligne jusqu'au redémarrage. Le délai double à chaque refus.
+// Appelée dans la boucle d'événements seulement : l'appel peut attendre plusieurs secondes un C6 muet, et dans la tâche des
+// minuteurs il figerait l'écran.
 void tenter_connexion() {
+    static int64_t delai_us = kDelaiReessaiWifiUs;
     const esp_err_t err = esp_wifi_connect();
     if (err == ESP_OK) {
+        delai_us = kDelaiReessaiWifiUs;
         return;
     }
     portENTER_CRITICAL(&g_verrou);
     const bool connecte = g_etat.wifi_connecte;
     portEXIT_CRITICAL(&g_verrou);
     if (!connecte && g_minuteur_reessai != nullptr) {
-        ESP_LOGW(TAG, "connexion Wi-Fi refusée : %s ; nouvelle tentative dans 2 s", esp_err_to_name(err));
-        esp_timer_start_once(g_minuteur_reessai, kDelaiReessaiWifiUs); // déjà armé : l'appel est refusé, sans effet
-    }
-}
-
-void relancer_connexion(void *) {
-    if (reconnexion_permise()) {
-        tenter_connexion();
+        ESP_LOGW(TAG, "connexion Wi-Fi refusée : %s ; nouvelle tentative dans %d s", esp_err_to_name(err),
+                 static_cast<int>(delai_us / 1000000));
+        esp_timer_start_once(g_minuteur_reessai, delai_us); // déjà armé : l'appel est refusé, sans effet
+        delai_us = delai_us * 2 < kDelaiRefusMaxUs ? delai_us * 2 : kDelaiRefusMaxUs;
     }
 }
 
@@ -176,6 +178,11 @@ void armer(esp_timer_handle_t minuteur, int64_t microsecondes) {
 
 // Les minuteurs ne font que poster : la décision est prise dans la boucle d'événements. Si la file est pleine, on réessaie dans 1 s
 // (sans quoi l'essai ne se terminerait jamais).
+void relancer_connexion(void *) {
+    if (!poster(kMsgConnecter)) {
+        esp_timer_start_once(g_minuteur_reessai, 1000000);
+    }
+}
 void sur_minuteur_essai(void *) {
     if (!poster(kMsgDelaiEssai)) {
         esp_timer_start_once(g_minuteur_essai, 1000000);
@@ -462,6 +469,11 @@ void sur_message_reseau(void *, esp_event_base_t, int32_t id, void *) {
         ESP_LOGW(TAG, "essai Wi-Fi : l'ancien réseau n'est pas revenu après %d s (à +%d ms) ; l'écran reprend la main",
                  static_cast<int>(wifi::DELAI_RETOUR_MS / 1000), static_cast<int>(depuis_debut_essai_ms()));
         appliquer(wifi::sur_delai_retour(g_essai));
+        break;
+    case kMsgConnecter:
+        if (reconnexion_permise()) {
+            tenter_connexion();
+        }
         break;
     case kMsgScanner:
         lancer_recherche();

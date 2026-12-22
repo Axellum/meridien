@@ -85,9 +85,7 @@ def sources_de_licences(build):
     projet = json.loads((build / "project_description.json").read_text(encoding="utf-8"))
     idf = Path(projet["idf_path"])
     compilateur = Path(projet["c_compiler"]).resolve().parents[1]
-    paquets = RACINE / "managed_components"
-    if not paquets.is_dir():
-        paquets = Path(projet["project_path"]) / "managed_components"
+    paquets = Path(projet["project_path"]) / "managed_components"  # ceux de CE firmware
     sources = [
         ("Meridien", RACINE / "LICENSE"),
         ("ESP-IDF", idf / "LICENSE"),
@@ -98,12 +96,15 @@ def sources_de_licences(build):
     ]
     for nom in composants_lies((build / "meridien.map").read_text(encoding="utf-8", errors="replace")):
         if "__" in nom:
-            textes = textes_de(paquets / nom, 1)
+            # LVGL livre des dizaines de polices et de bibliothèques non liées : les siennes sont nommées plus bas.
+            textes = textes_de(paquets / nom, 1 if nom == "lvgl__lvgl" else 3)
             if not textes:
                 raise Refus(f"{nom} : aucun texte de licence dans le paquet")
             sources += [(nom.replace("__", "/"), t) for t in textes]
         else:
             sources += [(f"ESP-IDF, {nom}", t) for t in textes_de(idf / "components" / nom, 3)]
+            if nom == "heap":  # son allocateur TLSF (BSD-3-Clause) n'a qu'une mention SPDX, sans texte
+                sources.append(("TLSF allocator (ESP-IDF heap)", RACINE / "tools" / "licences" / "tlsf.txt"))
     lvgl = paquets / "lvgl__lvgl"
     polices = lvgl / "scripts" / "built_in_font" / "font_license"
     sources += [
@@ -130,7 +131,10 @@ def notices(sources):
         if nom not in noms:
             noms.append(nom)
     trait = "=" * 100
-    debut = "Licences of the code and fonts inside this firmware. Details and data sources: THIRD_PARTY.md.\n"
+    debut = (
+        "Licences of the code and fonts inside this firmware. Details and data sources: THIRD_PARTY.md.\n"
+        "ESP-IDF components not named below are under the ESP-IDF licence (Apache-2.0) or listed in its COPYRIGHT.rst.\n"
+    )
     return debut + "".join(
         f"\n{trait}\n{', '.join(noms)}\n{trait}\n\n{texte}\n" for noms, texte in groupes.values()
     )
@@ -140,13 +144,15 @@ def mode_d_emploi(version, nom_carte, build):
     options = (build / "flash_args").read_text(encoding="utf-8").splitlines()[0].replace("_", "-").strip()
     images = " ".join(f"0x{adresse:x} {nom}" for nom, (_, adresse) in IMAGES.items())
     commande = f"python -m esptool --chip esp32p4 --port PORT write-flash {options} {images}"
-    sauvegarde = "python -m esptool --chip esp32p4 --port PORT --no-stub read-flash 0 ALL backup.bin"
+    sauvegarde = "python -m esptool --chip esp32p4 --port PORT read-flash 0 ALL backup.bin"
     return f"""Meridien {version}, {nom_carte}
 
 EN  Needs esptool 5 (pip install esptool). Replace PORT with your serial port. Run from this folder.
-    Back up the board first, and keep the file: it is the only way back to what was on it.
+    Back up the board first. On some boards this reading stops halfway: then keep at hand the
+    installer of the firmware you have now, before you write anything.
 FR  Il faut esptool 5 (pip install esptool). Remplacer PORT par le port serie. Lancer depuis ce dossier.
-    Sauvegarder la carte d'abord et garder le fichier : c'est le seul retour possible.
+    Sauvegarder la carte d'abord. Sur certaines cartes la lecture s'arrete en route : avoir alors
+    sous la main de quoi reinstaller le firmware actuel, avant d'ecrire quoi que ce soit.
 
     {sauvegarde}
 
