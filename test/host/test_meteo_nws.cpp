@@ -144,12 +144,12 @@ constexpr AnalyseRiche lire(sv points, sv grille, const Lieu &l) {
     return nws::analyser_nws(grille, maille, l.recu, l.lat, l.lon, travail);
 }
 
-constexpr AnalyseRiche R_NEW_YORK = lire(PTS_NEW_YORK, GRL_NEW_YORK, LIEUX[I_NEW_YORK]);
-constexpr AnalyseRiche R_MIAMI = lire(PTS_MIAMI, GRL_MIAMI, LIEUX[I_MIAMI]);
-constexpr AnalyseRiche R_SEATTLE = lire(PTS_SEATTLE, GRL_SEATTLE, LIEUX[I_SEATTLE]);
-constexpr AnalyseRiche R_ANCHORAGE = lire(PTS_ANCHORAGE, GRL_ANCHORAGE, LIEUX[I_ANCHORAGE]);
-constexpr AnalyseRiche R_HONOLULU = lire(PTS_HONOLULU, GRL_HONOLULU, LIEUX[I_HONOLULU]);
-constexpr AnalyseRiche R_SAN_JUAN = lire(PTS_SAN_JUAN, GRL_SAN_JUAN, LIEUX[I_SAN_JUAN]);
+LUE(AnalyseRiche, R_NEW_YORK, lire(PTS_NEW_YORK, GRL_NEW_YORK, LIEUX[I_NEW_YORK]))
+LUE(AnalyseRiche, R_MIAMI, lire(PTS_MIAMI, GRL_MIAMI, LIEUX[I_MIAMI]))
+LUE(AnalyseRiche, R_SEATTLE, lire(PTS_SEATTLE, GRL_SEATTLE, LIEUX[I_SEATTLE]))
+LUE(AnalyseRiche, R_ANCHORAGE, lire(PTS_ANCHORAGE, GRL_ANCHORAGE, LIEUX[I_ANCHORAGE]))
+LUE(AnalyseRiche, R_HONOLULU, lire(PTS_HONOLULU, GRL_HONOLULU, LIEUX[I_HONOLULU]))
+LUE(AnalyseRiche, R_SAN_JUAN, lire(PTS_SAN_JUAN, GRL_SAN_JUAN, LIEUX[I_SAN_JUAN]))
 
 constexpr int new_york_identique_a_python() { return comparer(R_NEW_YORK, ATT_NEW_YORK); }
 constexpr int miami_identique_a_python() { return comparer(R_MIAMI, ATT_MIAMI); }

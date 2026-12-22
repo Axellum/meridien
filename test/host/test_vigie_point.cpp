@@ -109,12 +109,12 @@ constexpr Resultat lire(sv texte, long long recu, int lat, int lon, sv fuseau) {
 }
 constexpr Resultat lire(sv texte, const Lieu &l) { return lire(texte, l.recu, l.lat, l.lon, l.fuseau); }
 
-constexpr Resultat R_LORIENT = lire(J_LORIENT.vue(), LIEUX[I_LORIENT]);
-constexpr Resultat R_STRASBOURG = lire(J_STRASBOURG.vue(), LIEUX[I_STRASBOURG]);
-constexpr Resultat R_OSLO = lire(J_OSLO.vue(), LIEUX[I_OSLO]);
-constexpr Resultat R_ADELAIDE = lire(J_ADELAIDE.vue(), LIEUX[I_ADELAIDE]);
-constexpr Resultat R_FORT_DE_FRANCE = lire(J_FORT_DE_FRANCE.vue(), LIEUX[I_FORT_DE_FRANCE]);
-constexpr Resultat R_BIARRITZ = lire(J_BIARRITZ.vue(), LIEUX[I_BIARRITZ]);
+LUE(Resultat, R_LORIENT, lire(J_LORIENT.vue(), LIEUX[I_LORIENT]))
+LUE(Resultat, R_STRASBOURG, lire(J_STRASBOURG.vue(), LIEUX[I_STRASBOURG]))
+LUE(Resultat, R_OSLO, lire(J_OSLO.vue(), LIEUX[I_OSLO]))
+LUE(Resultat, R_ADELAIDE, lire(J_ADELAIDE.vue(), LIEUX[I_ADELAIDE]))
+LUE(Resultat, R_FORT_DE_FRANCE, lire(J_FORT_DE_FRANCE.vue(), LIEUX[I_FORT_DE_FRANCE]))
+LUE(Resultat, R_BIARRITZ, lire(J_BIARRITZ.vue(), LIEUX[I_BIARRITZ]))
 
 // ---- la météo lue en une liste de nombres, dans l'ordre de `lire()` de controle_python_vigie_point.py -------------------------
 

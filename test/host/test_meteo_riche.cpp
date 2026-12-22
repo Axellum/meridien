@@ -68,13 +68,13 @@ constexpr long long ATT_TERRENEUVE[] = {
 constexpr std::int64_t T0 = 1794006000;
 constexpr std::int64_t RECU = T0 + 100;
 
-constexpr AnalyseRiche R_LYON = analyser_riche(LYON, RECU);
-constexpr AnalyseRiche R_LONGYEARBYEN = analyser_riche(LONGYEARBYEN, RECU);
-constexpr AnalyseRiche R_SEATTLE = analyser_riche(SEATTLE, RECU);
-constexpr AnalyseRiche R_SINGAPOUR = analyser_riche(SINGAPOUR, RECU);
-constexpr AnalyseRiche R_SYDNEY = analyser_riche(SYDNEY, RECU);
-constexpr AnalyseRiche R_KATMANDOU = analyser_riche(KATMANDOU, RECU);
-constexpr AnalyseRiche R_TERRENEUVE = analyser_riche(TERRENEUVE, RECU);
+LUE(AnalyseRiche, R_LYON, analyser_riche(LYON, RECU))
+LUE(AnalyseRiche, R_LONGYEARBYEN, analyser_riche(LONGYEARBYEN, RECU))
+LUE(AnalyseRiche, R_SEATTLE, analyser_riche(SEATTLE, RECU))
+LUE(AnalyseRiche, R_SINGAPOUR, analyser_riche(SINGAPOUR, RECU))
+LUE(AnalyseRiche, R_SYDNEY, analyser_riche(SYDNEY, RECU))
+LUE(AnalyseRiche, R_KATMANDOU, analyser_riche(KATMANDOU, RECU))
+LUE(AnalyseRiche, R_TERRENEUVE, analyser_riche(TERRENEUVE, RECU))
 
 // ---- outils -------------------------------------------------------------------------------------------------------------
 
