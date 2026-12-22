@@ -4,7 +4,7 @@
 
 ---
 
-Meridien is a personal project, shared in case it is useful. There is no promise of support, of a fix or of a reply time. No version has been released yet: only `main` is looked at.
+Meridien is a personal project, shared in case it is useful. There is no promise of support, of a fix or of a reply time. There is only a trial tag, `v0.1.0-rc.1`, without a published binary: only `main` is looked at.
 
 ### Reporting a problem
 
@@ -28,7 +28,7 @@ These are things the project does **not** do, written down so that nobody is sur
 
 ---
 
-Meridien est un projet personnel, partagé au cas où il servirait. Aucune promesse de support, de correction ni de délai de réponse. Aucune version n'est sortie : seul `main` est regardé.
+Meridien est un projet personnel, partagé au cas où il servirait. Aucune promesse de support, de correction ni de délai de réponse. Il n'existe qu'un tag d'essai, `v0.1.0-rc.1`, sans binaire publié : seul `main` est regardé.
 
 ### Signaler un problème
 

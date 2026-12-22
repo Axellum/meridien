@@ -4,89 +4,50 @@
 
 ---
 
-*Name chosen on 06/11/2026: the meridian fixes the time and the place, which is what the screen shows. The CMake project and the binary are called `meridien`.*
+A weather screen for the ESP32-P4 that works **on its own**: no Home Assistant, no ESPHome, no phone app. Native **ESP-IDF + LVGL 9** firmware. The name: the meridian fixes the time and the place, which is what the screen shows.
 
-A touchscreen on an ESP32-P4 meant to work **on its own**: time and date, weather from an API, a voice assistant linked to an LLM of your choice (local or cloud), and a settings web page served by the device itself. **That is the goal, and the project is only at its beginning**: what exists, and what has been seen on a real board, is in [Status](#status).
+A personal project, shared in case it is useful to someone, built with the help of AI: the author sets the goals and judges the result on the real screen. It is a sibling of the [Tab5 project (ESPHome)](https://github.com/Axellum/M5-Tab5-ESPHome-LVGL). Its page on the author's site: [auxfilsdesidees.fr/en/meridien](https://auxfilsdesidees.fr/en/meridien/).
 
-No Home Assistant, no ESPHome: native **ESP-IDF + LVGL 9** firmware, with clean, testable code. It is a sibling of the [Tab5 project (ESPHome)](https://github.com/Axellum/M5-Tab5-ESPHome-LVGL): it keeps its taste (themes, fonts, short texts, accents) but not its dependency on Home Assistant.
-
-A personal project, shared in case it is useful to someone, built with the help of AI: the author sets the goals and judges the result on the real screen. Its page on the author's site: [auxfilsdesidees.fr/en/meridien](https://auxfilsdesidees.fr/en/meridien/).
-
-| | |
-|---|---|
-| Development board | M5Stack Tab5, **ST7121 display revision** (1280×720) |
-| Second board | Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (1024×600): runs Meridien since 07/11/2026 (the author's screen at home); a finger and the sound not tried yet ([details](docs/carte-7b.md)) |
-| Version 1 | time/date, weather (Open-Meteo), voice assistant (wake word → STT → LLM → TTS), settings page |
-| Version 2 | Google calendar (through a secret iCal address, see [ADR-0004](docs/decisions/0004-calendrier-par-adresse-ical-secrete.md)) |
-| Out of scope | home automation, Home Assistant, ESPHome |
+**To put it on your own board: [docs/installer.md](docs/installer.md).** You build it yourself: no ready-made firmware is published yet.
 
 ## Status
 
-As of 07/11/2026, with a note of 12/11/2026 below. What is described as running was seen on **two** boards, the author's Tab5 (ST7121 display revision) and his Waveshare 7B, through their serial logs and by the author looking at them. The exact list, with commits and dates, is in **[docs/compatibilite.md](docs/compatibilite.md)**.
+As of 22/12/2026. The interface is frozen for now: **fixes only**, no new page and no new weather source.
 
-- **Runs on the Tab5 ST7121**: the display and the touch, Wi-Fi through the ESP32-C6 (with an automatic roll-back when a new network does not work), the time (network first, the hardware clock as a fallback), the weather from Open-Meteo (current conditions, 24 hours, 7 days, rain per quarter of an hour, kept across restarts), the main screen (a sky drawn from the time of day and the weather, themes) and the settings screens. What was not looked at or not measured is written as such in the compatibility table.
-- **Runs on the Waveshare 7B** (one evening of trials, 07/11/2026): the display (the author looked at it and said it displays well), Wi-Fi through the ESP32-C6, the time, the weather at start-up (the HTTPS answer is read and kept) and the first screens. Not tried on this board: the touch with a finger, the sound, the settings screens, the alerts (their first request is not in the log), changing the time zone, and anything the screen shows beyond “it displays well”. Of the features merged that evening only the weather and the time zone were seen working. Detail, commits and dates: [docs/compatibilite.md](docs/compatibilite.md).
-- **Since then (note of 12/11/2026)**: the 7B has stayed on Meridien and was reflashed at the author's request with each new `main`, the last one `851d420` on 11/11/2026. That firmware holds the newer screens (the press-and-hold wheel, the Details page, the automatic mode of the home screen, the rain strip, the sea page): they run on the board, and the weather, alert and sea requests answer in its serial log ([docs/mesures/7b-memoire-interne.md](docs/mesures/7b-memoire-interne.md)), but **none of these screens has been looked at on the panel or touched with a finger**. Last flash recorded in this repository: 13/11/2026, the trial build of [ADR-0028](docs/decisions/0028-7b-code-en-psram-et-cache-l2-256-ko.md) against a brief white flash at rest (none seen during the first 30 minutes, but seen again on 25/11/2026 with `main` `4a9a7be`, which has those settings: still open). Row by row: [docs/compatibilite.md](docs/compatibilite.md).
-- **Not running yet**: the voice assistant (its logic is written and checked on a PC, and no real speech or language service has been called; echo cancellation, the wake word and the speech-to-LLM-to-speech chain are not started), the Google calendar, the captive portal. On the Waveshare 7B, a finger on the touch screen and the sound have **not been tried** (see above).
-- **Languages**: the screen texts exist in seven languages (French is the source, then English, German, Dutch, Spanish, Italian, Turkish). Only French has been read by its author; the six other languages were written by an AI and **none has been reviewed by a native speaker** ([i18n/README.md](i18n/README.md)).
-- **Checked on a PC, without a board**: the core (weather, time zones, time, voice-assistant logic, settings) runs under AddressSanitizer and UBSan, with mutation testing (a change of the code that no test notices fails the check); the settings web page runs against a fake device. This says nothing about the behaviour on the board.
-- **Known limits**, written in [SECURITY.md](SECURITY.md): the Wi-Fi password and the settings are kept in the device's flash **without encryption**, and the settings page is served over plain local HTTP behind a 6-digit pairing code.
+- **Runs every day on the author's Waveshare 7B** (ESP32-P4-WIFI6-Touch-LCD-7B, 1024 × 600): time and date, the weather now, a frieze of the hours and one of the days, 72-hour and 14-day pages, rain slice by slice, sun and moon, official warnings, a sea page, settings on the screen and from a phone.
+- **M5Stack Tab5** (1280 × 720): the project started on it. The current version is compiled for it at each change but **has not been started on one**.
+- **Weather** from Vigie, the author's own service, by default; Open-Meteo, MET Norway or the NWS if you choose them.
+- **Known problem on the 7B**: a few times a day the panel turns white for about one frame. The cause is not proven ([what is known, and the next test](docs/mesures/flash-blanc-7b.md)).
+- **Not there**: the voice assistant (only its logic exists, tested on a PC), calendars, updating over the network. The sound has not been tried on the 7B.
+- **Languages**: seven. Six were written by an AI and have not been reviewed by a native speaker ([i18n/README.md](i18n/README.md)).
+- **Security limits** ([SECURITY.md](SECURITY.md)): Wi-Fi password and settings are kept in the flash **without encryption**; the settings page is plain local HTTP behind a 6-digit code.
 
-What is tested on which board, with which version: **[docs/compatibilite.md](docs/compatibilite.md)**. Nothing is written “works” there without a board, a commit and a date.
+Which function was seen on which board: [docs/compatibilite.md](docs/compatibilite.md).
 
 ## Where to read
 
-| | |
+| I want to… | |
 |---|---|
-| [docs/README.md](docs/README.md) | the home of the documentation (“I want… → I read…”) |
-| [docs/compatibilite.md](docs/compatibilite.md) | boards, versions, what is observed where |
-| [docs/architecture.md](docs/architecture.md) | the layers and the folders |
-| [docs/depannage.md](docs/depannage.md) | symptom → cause → solution, with the board it happened on |
-| [docs/outils.md](docs/outils.md) | development tools and automatic checks |
-| [docs/api-reglages.md](docs/api-reglages.md) · [web/README.md](web/README.md) | contract of the settings API; the settings page and its fake device |
-| [docs/plan.md](docs/plan.md) · [docs/cout.md](docs/cout.md) | phases, criteria for “done”, risks; time, sessions, tokens (working documents, in French) |
-| [docs/decisions/](docs/decisions/README.md) · [docs/recherche/](docs/recherche/) | decisions (ADR); sourced facts and their “not verified” (working documents, in French) |
-| [SECURITY.md](SECURITY.md) | known security limits, and how to report a problem |
-| [AGENTS.md](AGENTS.md) | instructions for the AI agents that work on this repository |
-| [LICENSE](LICENSE) · [THIRD_PARTY.md](THIRD_PARTY.md) | the MIT licence; third-party components and their licences |
+| install it on my board | [docs/installer.md](docs/installer.md) |
+| know what works where | [docs/compatibilite.md](docs/compatibilite.md) |
+| understand the code | [docs/architecture.md](docs/architecture.md), then the [decisions](docs/decisions/README.md) |
+| start my own ESP32 screen from it | [docs/reprendre-le-projet.md](docs/reprendre-le-projet.md) |
+| fix a symptom | [docs/depannage.md](docs/depannage.md) |
+| contribute | [CONTRIBUTING.md](CONTRIBUTING.md), [docs/outils.md](docs/outils.md), [AGENTS.md](AGENTS.md) for AI agents |
+| everything else | [docs/README.md](docs/README.md) |
 
 ## Build and test
 
-PowerShell (never Git Bash). `tools/idf.ps1` runs the ESP-IDF 5.5.5 that ESPHome had already installed on the author's PC; where the script looks for it is written at the top of `tools/idf.ps1`. It has not been tried on any other PC.
+Building and flashing: [docs/installer.md](docs/installer.md). On the author's PC, `.\tools\idf.ps1` wraps `idf.py` (PowerShell, never Git Bash).
 
-```powershell
-.\tools\idf.ps1 set-target esp32p4
-.\tools\idf.ps1 build
+The core is tested on a PC, without a board ([docs/outils.md](docs/outils.md)):
+
+```shell
+python test/host/lancer.py          # must display the mode « complet (compilé + exécuté) »
+python web/tests/parcours.py        # the settings page, against a fake device
 ```
 
-A build that succeeds does not prove that anything works: see [AGENTS.md](AGENTS.md).
-
-Tests of the core on a PC (they need a host C++ compiler, clang or g++: see [docs/outils.md](docs/outils.md)):
-
-```powershell
-python test/host/lancer.py              # must display the mode « complet (compilé + exécuté) »
-python test/host/lancer.py --mutations  # every mutation of the core must be detected
-```
-
-Also: `python web/tests/parcours.py` replays the settings page against its fake device (it needs Internet: it really calls Open-Meteo, see [web/README.md](web/README.md)), and `python tools/controle_liens.py` checks the relative links and the anchors of the Markdown files.
-
-Flashing a board: only on the author's explicit request, after a full backup of the flash and a check of the board's MAC address (see [AGENTS.md](AGENTS.md)).
-
-## Layout
-
-```
-main/                   application: main screen, settings screens, Wi-Fi, weather, settings web server
-components/core/        pure C++ core, no ESP-IDF, testable on a PC
-components/board_api/   common board interface (pure C)
-components/bsp_tab5/    Tab5 board support: display, touch, I/O expander, backlight, clock, audio, power
-components/bsp_waveshare_7b/  Waveshare 7B board support (runs on the author's 7B since 07/11/2026)
-boards/                 partitions and chip settings, one folder per board
-i18n/                   screen texts in seven languages
-web/                    settings page, fake device (Node), browser tests
-test/host/              tests of the core, run on the PC
-docs/                   documentation, plan, decisions (ADR), research
-tools/                  build launcher and checks
-```
+A build that succeeds or a green test does not prove that the screen shows the right thing: only the board does.
 
 ## Licence and credits
 
@@ -100,89 +61,50 @@ tools/                  build launcher and checks
 
 ---
 
-*Nom retenu le 06/11/2026 : le méridien fixe l'heure et le lieu, ce que l'écran affiche. Le projet CMake et le binaire s'appellent `meridien`.*
+Un écran météo pour ESP32-P4 qui marche **tout seul** : ni Home Assistant, ni ESPHome, ni appli de téléphone. Firmware natif **ESP-IDF + LVGL 9**. Le nom : le méridien fixe l'heure et le lieu, ce que l'écran affiche.
 
-Un écran tactile ESP32-P4 conçu pour fonctionner **seul** : heure et date, météo par API, assistant vocal relié à un LLM au choix (local ou cloud), et une page web de réglages servie par l'appareil lui-même. **C'est l'objectif, et le projet n'en est qu'au début** : ce qui existe, et ce qui a été vu sur une vraie carte, est dans l'[État](#état).
+Un projet personnel, partagé au cas où il servirait à quelqu'un, fait avec l'aide de l'IA : l'auteur fixe les objectifs et juge le résultat sur l'écran réel. C'est un voisin du [projet Tab5 (ESPHome)](https://github.com/Axellum/M5-Tab5-ESPHome-LVGL). Sa page sur le site de l'auteur : [auxfilsdesidees.fr/meridien](https://auxfilsdesidees.fr/meridien/).
 
-Aucun Home Assistant, aucun ESPHome : firmware natif **ESP-IDF + LVGL 9**, code propre et testable. C'est un projet voisin du [projet Tab5 (ESPHome)](https://github.com/Axellum/M5-Tab5-ESPHome-LVGL) : il garde son goût (thèmes, polices, textes courts, accents) mais pas sa dépendance à Home Assistant.
-
-Un projet personnel, partagé au cas où il servirait à quelqu'un, fait avec l'aide de l'IA : l'auteur fixe les objectifs et juge le résultat sur l'écran réel. Sa page sur le site de l'auteur : [auxfilsdesidees.fr/meridien](https://auxfilsdesidees.fr/meridien/).
-
-| | |
-|---|---|
-| Carte de développement | M5Stack Tab5, **révision d'écran ST7121** (1280×720) |
-| Deuxième carte | Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (1024×600) : tourne Meridien depuis le 07/11/2026 (l'écran de l'auteur à la maison) ; un doigt et le son pas encore essayés ([détails](docs/carte-7b.md#version-française)) |
-| Version 1 | heure/date, météo (Open-Meteo), assistant vocal (mot d'activation → STT → LLM → TTS), page de réglages |
-| Version 2 | calendrier Google (par adresse iCal secrète, voir [ADR-0004](docs/decisions/0004-calendrier-par-adresse-ical-secrete.md)) |
-| Hors périmètre | domotique, Home Assistant, ESPHome |
+**Pour le mettre sur votre carte : [docs/installer.md](docs/installer.md#version-française).** On le compile soi-même : aucun firmware tout prêt n'est publié pour l'instant.
 
 ## État
 
-Au 07/11/2026, avec une note du 12/11/2026 plus bas. Ce qui est décrit comme « tourne » a été vu sur **deux** cartes, le Tab5 de l'auteur (révision d'écran ST7121) et sa Waveshare 7B, par leurs journaux série et par l'auteur qui les regardait. La liste exacte, avec commits et dates, est dans **[docs/compatibilite.md](docs/compatibilite.md#version-française)**.
+Au 22/12/2026. L'interface est figée pour le moment : **corrections seulement**, ni nouvelle page ni nouvelle source météo.
 
-- **Tourne sur le Tab5 ST7121** : l'écran et le tactile, le Wi-Fi par l'ESP32-C6 (avec un retour arrière automatique quand un nouveau réseau ne marche pas), l'heure (le réseau d'abord, l'horloge matérielle en secours), la météo d'Open-Meteo (conditions du moment, 24 heures, 7 jours, pluie par quarts d'heure, gardée d'un redémarrage à l'autre), l'écran principal (un ciel dessiné d'après l'heure et la météo, des thèmes) et les écrans de réglages. Ce qui n'a pas été regardé ou pas mesuré est écrit comme tel dans le tableau de compatibilité.
-- **Tourne sur la Waveshare 7B** (une soirée d'essais, 07/11/2026) : l'affichage (l'auteur l'a regardé et dit qu'il s'affiche bien), le Wi-Fi par l'ESP32-C6, l'heure, la météo au démarrage (la réponse HTTPS est lue et gardée) et les premiers écrans. Pas essayés sur cette carte : le tactile au doigt, le son, les écrans de réglages, les alertes (leur première requête n'est pas dans le journal), le changement de fuseau, et tout ce que l'écran montre au-delà de « il s'affiche bien ». Des fonctions fusionnées ce soir-là, seules la météo et le fuseau ont été vus à l'œuvre. Détail, commits et dates : [docs/compatibilite.md](docs/compatibilite.md#version-française).
-- **Depuis (note du 12/11/2026)** : la 7B est restée sous Meridien et a été reflashée à la demande de l'auteur avec chaque nouveau `main`, le dernier `851d420` le 11/11/2026. Ce firmware contient les écrans plus récents (la roue d'appui long, la page Détails, le mode automatique de l'accueil, la bande de pluie, la page mer) : ils tournent sur la carte, et les requêtes météo, alertes et mer répondent dans son journal série ([docs/mesures/7b-memoire-interne.md](docs/mesures/7b-memoire-interne.md)), mais **aucun de ces écrans n'a été regardé sur la dalle ni touché au doigt**. Dernier flash consigné dans ce dépôt : le 13/11/2026, le binaire d'essai de l'[ADR-0028](docs/decisions/0028-7b-code-en-psram-et-cache-l2-256-ko.md) contre un bref flash blanc au repos (aucun vu pendant les 30 premières minutes, mais revu le 25/11/2026 avec `main` `4a9a7be`, qui contient ces réglages : toujours ouvert). Ligne par ligne : [docs/compatibilite.md](docs/compatibilite.md#version-française).
-- **Ne tourne pas encore** : l'assistant vocal (sa logique est écrite et vérifiée sur un PC, et aucun vrai service de voix ou de langage n'a été appelé ; l'annulation d'écho, le mot d'activation et la chaîne voix → LLM → voix ne sont pas commencés), le calendrier Google, le portail captif. Sur la Waveshare 7B, un doigt sur l'écran tactile et le son n'ont **pas été essayés** (voir plus haut).
-- **Langues** : les textes de l'écran existent en sept langues (le français est la source, puis anglais, allemand, néerlandais, espagnol, italien, turc). Seul le français a été relu, par l'auteur ; les six autres langues ont été écrites par une IA et **aucune n'a été relue par un locuteur** ([i18n/README.md](i18n/README.md)).
-- **Vérifié sur un PC, sans carte** : le noyau (météo, fuseaux, heure, logique de l'assistant vocal, réglages) tourne sous AddressSanitizer et UBSan, avec des mutations (un changement du code qu'aucun test ne remarque fait échouer le contrôle) ; la page web de réglages tourne contre un faux appareil. Cela ne dit rien du comportement sur la carte.
-- **Limites connues**, écrites dans [SECURITY.md](SECURITY.md#version-française) : le mot de passe Wi-Fi et les réglages sont gardés dans la flash de l'appareil **sans chiffrement**, et la page de réglages est servie en HTTP local simple derrière un code d'appairage à 6 chiffres.
+- **Tourne tous les jours sur la Waveshare 7B de l'auteur** (ESP32-P4-WIFI6-Touch-LCD-7B, 1024 × 600) : heure et date, temps qu'il fait, une frise des heures et une des jours, pages « 72 heures » et « 14 jours », pluie tranche par tranche, soleil et lune, vigilances officielles, une page mer, réglages à l'écran et depuis un téléphone.
+- **M5Stack Tab5** (1280 × 720) : le projet a commencé dessus. La version actuelle est compilée pour lui à chaque changement mais **n'y a pas été démarrée**.
+- **Météo** de Vigie, le service de l'auteur, par défaut ; Open-Meteo, MET Norway ou le NWS si vous les choisissez.
+- **Défaut connu sur la 7B** : quelques fois par jour, la dalle passe au blanc pendant environ une image. La cause n'est pas prouvée ([ce qu'on sait, et l'essai suivant](docs/mesures/flash-blanc-7b.md)).
+- **Pas là** : l'assistant vocal (seule sa logique existe, testée sur PC), les calendriers, la mise à jour par le réseau. Le son n'a pas été essayé sur la 7B.
+- **Langues** : sept. Six ont été écrites par une IA et n'ont été relues par aucune personne de langue maternelle ([i18n/README.md](i18n/README.md)).
+- **Limites de sécurité** ([SECURITY.md](SECURITY.md#version-française)) : mot de passe Wi-Fi et réglages gardés dans la flash **sans chiffrement** ; page de réglages en HTTP local simple, derrière un code à 6 chiffres.
 
-Ce qui est testé sur quelle carte, avec quelle version : **[docs/compatibilite.md](docs/compatibilite.md#version-française)**. Rien n'y est écrit « fonctionne » sans carte, commit et date.
+Quelle fonction a été vue sur quelle carte : [docs/compatibilite.md](docs/compatibilite.md#version-française).
 
 ## Où lire
 
-| | |
+| Je veux… | |
 |---|---|
-| [docs/README.md](docs/README.md#version-française) | l'accueil de la documentation (« je veux… → je lis… ») |
-| [docs/compatibilite.md](docs/compatibilite.md#version-française) | cartes, versions, ce qui est constaté où |
-| [docs/architecture.md](docs/architecture.md#version-française) | les couches et les dossiers |
-| [docs/depannage.md](docs/depannage.md#version-française) | symptôme → cause → solution, avec la carte sur laquelle c'est arrivé |
-| [docs/outils.md](docs/outils.md) | outils de développement et contrôles automatiques |
-| [docs/api-reglages.md](docs/api-reglages.md) · [web/README.md](web/README.md) | contrat de l'API de réglages ; la page de réglages et son faux appareil |
-| [docs/plan.md](docs/plan.md) · [docs/cout.md](docs/cout.md) | phases, critères de « fait », risques ; temps, sessions, tokens (documents de travail) |
-| [docs/decisions/](docs/decisions/README.md) · [docs/recherche/](docs/recherche/) | décisions (ADR) ; faits sourcés et leurs « non vérifié » (documents de travail) |
-| [SECURITY.md](SECURITY.md#version-française) | limites de sécurité connues, et comment signaler un problème |
-| [AGENTS.md](AGENTS.md) | consignes pour les agents IA qui travaillent sur ce dépôt |
-| [LICENSE](LICENSE) · [THIRD_PARTY.md](THIRD_PARTY.md) | la licence MIT ; composants tiers et leurs licences |
+| l'installer sur ma carte | [docs/installer.md](docs/installer.md#version-française) |
+| savoir ce qui marche, et où | [docs/compatibilite.md](docs/compatibilite.md#version-française) |
+| comprendre le code | [docs/architecture.md](docs/architecture.md#version-française), puis les [décisions](docs/decisions/README.md) |
+| partir de ce code pour mon écran ESP32 | [docs/reprendre-le-projet.md](docs/reprendre-le-projet.md#version-française) |
+| corriger un symptôme | [docs/depannage.md](docs/depannage.md#version-française) |
+| contribuer | [CONTRIBUTING.md](CONTRIBUTING.md), [docs/outils.md](docs/outils.md), [AGENTS.md](AGENTS.md) pour les agents IA |
+| tout le reste | [docs/README.md](docs/README.md#version-française) |
 
 ## Compiler et tester
 
-PowerShell (jamais Git Bash). `tools/idf.ps1` lance l'ESP-IDF 5.5.5 qu'ESPHome avait déjà installé sur le PC de l'auteur ; l'endroit où le script le cherche est écrit en tête de `tools/idf.ps1`. Il n'a été essayé sur aucun autre PC.
+Compiler et flasher : [docs/installer.md](docs/installer.md#version-française). Sur le PC de l'auteur, `.\tools\idf.ps1` enveloppe `idf.py` (PowerShell, jamais Git Bash).
 
-```powershell
-.\tools\idf.ps1 set-target esp32p4
-.\tools\idf.ps1 build
+Le noyau se teste sur un PC, sans carte ([docs/outils.md](docs/outils.md)) :
+
+```shell
+python test/host/lancer.py          # doit afficher le mode « complet (compilé + exécuté) »
+python web/tests/parcours.py        # la page de réglages, contre un faux appareil
 ```
 
-Une compilation qui réussit ne prouve pas que quoi que ce soit fonctionne : voir [AGENTS.md](AGENTS.md).
-
-Tests du noyau sur le PC (ils demandent un compilateur C++ hôte, clang ou g++ : voir [docs/outils.md](docs/outils.md)) :
-
-```powershell
-python test/host/lancer.py              # doit afficher le mode « complet (compilé + exécuté) »
-python test/host/lancer.py --mutations  # chaque mutation du noyau doit être détectée
-```
-
-Aussi : `python web/tests/parcours.py` rejoue la page de réglages contre son faux appareil (il demande Internet : il appelle vraiment Open-Meteo, voir [web/README.md](web/README.md)), et `python tools/controle_liens.py` contrôle les liens relatifs et les ancres des fichiers Markdown.
-
-Flasher une carte : seulement sur demande explicite de l'auteur, après une sauvegarde complète de la flash et la vérification de l'adresse MAC de la carte (voir [AGENTS.md](AGENTS.md)).
-
-## Structure
-
-```
-main/                   application : écran principal, écrans de réglages, Wi-Fi, météo, serveur web de réglages
-components/core/        noyau en C++ pur, sans ESP-IDF, testable sur le PC
-components/board_api/   interface commune des cartes (C pur)
-components/bsp_tab5/    support de la carte Tab5 : écran, tactile, expandeur d'E/S, rétroéclairage, horloge, audio, alimentation
-components/bsp_waveshare_7b/  support de la Waveshare 7B (tourne sur la 7B de l'auteur depuis le 07/11/2026)
-boards/                 partitions et réglages de puce, un dossier par carte
-i18n/                   textes de l'écran en sept langues
-web/                    page de réglages, faux appareil (Node), tests dans le navigateur
-test/host/              tests du noyau, exécutés sur le PC
-docs/                   documentation, plan, décisions (ADR), recherches
-tools/                  lanceur de compilation et contrôles
-```
+Une compilation réussie ou un test vert ne prouve pas que l'écran montre la bonne chose : seule la carte le prouve.
 
 ## Licence et crédits
 
