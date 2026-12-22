@@ -878,6 +878,8 @@ function carteAppareil() {
     sessionStorageEcrire('maj', '');
     toast(maj.dernier_resultat.message, maj.dernier_resultat.issue !== 'validee');
   }
+  /* Un firmware qui sait se mettre à jour décrit sa version précédente ; les autres répondent 501 à l'envoi : ne rien proposer. */
+  const majPossible = !!(maj && maj.precedente);
   const zoneMaj = h('div', { 'aria-live': 'polite' });
   const fichierMaj = h('input', { type: 'file', accept: '.bin,application/octet-stream', hidden: true, 'aria-label': t('maj.fichier') });
   const choisirMaj = h('button', { type: 'button', class: 'btn sec', onclick: () => fichierMaj.click() }, ico('up'), t('maj.choisir'));
@@ -960,7 +962,7 @@ function carteAppareil() {
     quitter(session);
   } });
   return carte('appareil', 'tablet', t('appareil.titre'), infos, apresMaj,
-    h('p', { class: 'sec-titre', text: t('maj.titre') }), choisirMaj, fichierMaj, zoneMaj, retourArriere,
+    ...(majPossible ? [h('p', { class: 'sec-titre', text: t('maj.titre') }), choisirMaj, fichierMaj, zoneMaj, retourArriere] : []),
     h('p', { class: 'sec-titre', text: t('reg.titre') }), exporter, importer, fichierImport, zoneImport,
     h('p', { class: 'aide', text: t('reg.sans_cle_aide') }), fermer);
 }

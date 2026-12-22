@@ -1376,6 +1376,18 @@ def main():
                 page.locator("#code").fill(CODE)
                 expect(page.locator("#appareil")).to_be_visible()
 
+            def t_sans_maj():
+                # Ce que répond le firmware d'aujourd'hui : pas de version précédente, et 501 à l'envoi d'un fichier.
+                reponse = {"etat": "inactif", "progression": 0, "version": "0.1.0", "validee": True}
+                page.route("**/api/update", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(reponse)))
+                page.reload()
+                expect(page.locator("#appareil")).to_be_visible(timeout=15000)
+                verifier("aucun choix de fichier ni titre « mise à jour »", page.locator('input[aria-label="Fichier de mise à jour"]').count() == 0)
+                verifier("la sauvegarde des réglages reste là", page.locator('#appareil input[type="file"]').count() == 1)
+                page.unroute("**/api/update")
+                page.reload()
+                expect(page.locator('#appareil input[type="file"]')).to_have_count(2, timeout=15000)
+
             def t_maj():
                 page.locator("#appareil").scroll_into_view_if_needed()
                 depot(b"MZ" + bytes(2000), "pas-un-firmware.bin")
@@ -1399,6 +1411,7 @@ def main():
             if REEL:
                 sauter("Mise à jour par la page, avec retour arrière", "l'appareil répond 501 « non_disponible » (mise à jour par la page : pas dans ce firmware)")
             else:
+                etape("Appareil sans mise à jour par la page : rien n'est proposé", t_sans_maj, page)
                 etape("Mise à jour par la page, avec retour arrière", t_maj, page)
 
             def t_verrou():

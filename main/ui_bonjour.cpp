@@ -188,11 +188,12 @@ void sur_bouton_redemarrer(lv_event_t *evenement) {
 }
 
 const char *texte_wifi(const EtatReseau &etat) {
-    if (!etat.identifiants_presents) {
-        return T(texte::kWifiReglagesAbsents);
-    }
+    // Le C6 d'abord : sur une carte neuve (aucun réseau connu) sa panne se lisait « réglages absents ».
     if (etat.coprocesseur_echec) {
         return T(texte::kWifiCoprocesseurAbsent);
+    }
+    if (!etat.identifiants_presents) {
+        return T(texte::kWifiReglagesAbsents);
     }
     if (!etat.coprocesseur_pret) {
         return T(texte::kWifiCoprocesseurDemarre);
