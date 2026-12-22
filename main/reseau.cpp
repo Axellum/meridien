@@ -133,9 +133,25 @@ bool reconnexion_permise() {
     return ok;
 }
 
+// Une tentative refusée tout de suite (le C6 n'a pas répondu, par exemple) ne donne aucun événement de coupure : sans réarmer le
+// minuteur ici, plus rien ne retenterait et l'appareil resterait hors ligne jusqu'au redémarrage.
+void tenter_connexion() {
+    const esp_err_t err = esp_wifi_connect();
+    if (err == ESP_OK) {
+        return;
+    }
+    portENTER_CRITICAL(&g_verrou);
+    const bool connecte = g_etat.wifi_connecte;
+    portEXIT_CRITICAL(&g_verrou);
+    if (!connecte && g_minuteur_reessai != nullptr) {
+        ESP_LOGW(TAG, "connexion Wi-Fi refusée : %s ; nouvelle tentative dans 2 s", esp_err_to_name(err));
+        esp_timer_start_once(g_minuteur_reessai, kDelaiReessaiWifiUs); // déjà armé : l'appel est refusé, sans effet
+    }
+}
+
 void relancer_connexion(void *) {
     if (reconnexion_permise()) {
-        esp_wifi_connect();
+        tenter_connexion();
     }
 }
 
@@ -466,7 +482,7 @@ void sur_evenement_wifi(void *, esp_event_base_t, int32_t id, void *donnees) {
         portEXIT_CRITICAL(&g_verrou);
         if (connu) {
             ESP_LOGI(TAG, "Wi-Fi démarré ; connexion au point d'accès");
-            esp_wifi_connect();
+            tenter_connexion();
         } else {
             ESP_LOGI(TAG, "Wi-Fi démarré sans réseau connu : pas de connexion");
         }

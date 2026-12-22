@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Prépare l'archive qu'une autre personne peut installer : quatre images, commande de flash, notices de licences, sommes.
+
+    python tools/emballer.py --carte waveshare-7b --sortie <dossier>              # lit build/
+    python tools/emballer.py --carte tab5 --build <build> --sortie <dossier>
+
+Ne publie rien et n'écrit que dans --sortie. Refuse d'emballer (code 1) si :
+  - un réseau Wi-Fi est compilé dans le firmware (il serait lisible en clair par tous) ;
+  - la version est celle d'un dépôt modifié (« -dirty ») ou ne correspond pas à --version ;
+  - le firmware contient la boîte noire de mesure, ou un chemin de dossier personnel du PC ;
+  - une bibliothèque liée n'a pas de texte de licence trouvé.
+Les notices sont celles des bibliothèques que l'éditeur de liens a vraiment prises (lues dans build/meridien.map).
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parents[1]
+CARTES = {"tab5": "m5stack-tab5", "waveshare-7b": "waveshare-7b"}
+# Nom dans l'archive -> (chemin dans build/, adresse en flash).
+IMAGES = {
+    "bootloader.bin": ("bootloader/bootloader.bin", 0x2000),
+    "partition-table.bin": ("partition_table/partition-table.bin", 0x8000),
+    "ota_data_initial.bin": ("ota_data_initial.bin", 0x9000),
+    "meridien.bin": ("meridien.bin", 0x10000),
+}
+MOTIF_LICENCE = re.compile(r"^(licen[cs]e|copying|notice|copyright)([._-].*)?$", re.IGNORECASE)
+MOTIF_DOSSIER_PERSONNEL = re.compile(rb"(?:[A-Za-z]:[\\/]+Users[\\/]|/home/|/Users/)[^\\/\x00]+[\\/]", re.IGNORECASE)
+A_NOUS = {"main", "core", "board_api", "bsp_tab5", "bsp_waveshare_7b"}
+
+
+class Refus(Exception):
+    """Ce firmware ne doit pas sortir du PC, ou il manque une pièce."""
+
+
+def version_de_l_image(image):
+    """Version écrite par ESP-IDF dans l'en-tête de l'application (esp_app_desc_t, à 32 octets du début)."""
+    if image[32:36] != bytes.fromhex("3254cdab"):
+        raise Refus("meridien.bin : en-tête d'application ESP-IDF introuvable")
+    return image[48:80].split(b"\0")[0].decode("utf-8")
+
+
+def controler_firmware(build, version_voulue):
+    """Rend la version, ou refuse."""
+    entete = build / "esp-idf" / "main" / "identifiants_wifi.h"
+    texte = entete.read_text(encoding="utf-8")
+    for nom in ("MERIDIEN_WIFI_SSID", "MERIDIEN_WIFI_MOT_DE_PASSE"):
+        if not re.search(rf'^#define {nom} ""\s*$', texte, re.MULTILINE):  # la valeur n'est jamais affichée
+            raise Refus(f"{nom} n'est pas vide : un Wi-Fi est compilé dans ce firmware")
+    binaire = build / "meridien.bin"
+    if binaire.stat().st_mtime < entete.stat().st_mtime:
+        raise Refus("meridien.bin est plus ancien que identifiants_wifi.h : recompiler avant d'emballer")
+    image = binaire.read_bytes()
+    version = version_de_l_image(image)
+    if "dirty" in version:
+        raise Refus(f"version {version} : dépôt modifié au moment de la compilation")
+    if version_voulue and version != version_voulue:
+        raise Refus(f"version {version} dans le firmware, {version_voulue} demandée")
+    if b"boite_noire" in image:
+        raise Refus("la boîte noire de mesure est compilée (MERIDIEN_BOITE_NOIRE)")
+    for nom, (chemin, _) in IMAGES.items():
+        if MOTIF_DOSSIER_PERSONNEL.search((build / chemin).read_bytes()):
+            raise Refus(f"{nom} contient le chemin d'un dossier personnel")
+    return version
+
+
+def composants_lies(carte_liens):
+    """Composants (« lwip », « lvgl__lvgl »…) dont au moins un objet est dans le firmware, d'après meridien.map."""
+    trouves = re.findall(r"esp-idf[/\\]([^/\\\s]+)[/\\]lib[^/\\\s]+\.a\(", carte_liens)
+    return sorted(set(trouves) - A_NOUS)
+
+
+def textes_de(dossier, profondeur):
+    motifs = ["/".join(["*"] * n) for n in range(1, profondeur + 1)]
+    return sorted({f for m in motifs for f in dossier.glob(m) if f.is_file() and MOTIF_LICENCE.match(f.name)})
+
+
+def sources_de_licences(build):
+    """Liste (nom affiché, fichier) : une ligne par texte à livrer."""
+    projet = json.loads((build / "project_description.json").read_text(encoding="utf-8"))
+    idf = Path(projet["idf_path"])
+    compilateur = Path(projet["c_compiler"]).resolve().parents[1]
+    paquets = RACINE / "managed_components"
+    if not paquets.is_dir():
+        paquets = Path(projet["project_path"]) / "managed_components"
+    sources = [
+        ("Meridien", RACINE / "LICENSE"),
+        ("ESP-IDF", idf / "LICENSE"),
+        ("ESP-IDF, third-party code", idf / "docs" / "en" / "COPYRIGHT.rst"),
+        ("Roboto Bold (modified subset)", RACINE / "main" / "assets" / "OFL.txt"),
+        ("Material Design Icons (modified subset)", RACINE / "main" / "assets" / "Apache-2.0.txt"),
+        ("posix_tz_db", RACINE / "components" / "core" / "outils" / "posix_tz_db" / "LICENSE"),
+    ]
+    for nom in composants_lies((build / "meridien.map").read_text(encoding="utf-8", errors="replace")):
+        if "__" in nom:
+            textes = textes_de(paquets / nom, 1)
+            if not textes:
+                raise Refus(f"{nom} : aucun texte de licence dans le paquet")
+            sources += [(nom.replace("__", "/"), t) for t in textes]
+        else:
+            sources += [(f"ESP-IDF, {nom}", t) for t in textes_de(idf / "components" / nom, 3)]
+    lvgl = paquets / "lvgl__lvgl"
+    polices = lvgl / "scripts" / "built_in_font" / "font_license"
+    sources += [
+        ("LVGL, stb_truetype (TinyTTF)", lvgl / "src" / "libs" / "tiny_ttf" / "LICENSE.txt"),
+        ("LVGL, Montserrat font", polices / "Montserrat" / "OFL.txt"),
+        ("LVGL, Font Awesome 5 symbols", polices / "FontAwesome5" / "LICENSE.txt"),
+    ]
+    # libgcc et libstdc++ : GPLv3 avec l'exception qui permet de les lier à tout programme.
+    for nom in ("COPYING.RUNTIME", "COPYING3"):
+        trouve = sorted((compilateur / "share" / "licenses").glob(f"gcc/{nom}"))
+        sources += [("GCC runtime libraries (libgcc, libstdc++)", trouve[0] if trouve else Path(nom))]
+    return sources
+
+
+def notices(sources):
+    """Un seul texte ; deux textes identiques n'y sont écrits qu'une fois, avec tous les noms qu'ils couvrent."""
+    groupes = {}
+    for nom, fichier in sources:
+        if not fichier.is_file():
+            raise Refus(f"{nom} : texte de licence introuvable ({fichier.name})")
+        texte = fichier.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n").strip("\n")
+        cle = " ".join(texte.split())
+        noms, _ = groupes.setdefault(cle, ([], texte))
+        if nom not in noms:
+            noms.append(nom)
+    trait = "=" * 100
+    debut = "Licences of the code and fonts inside this firmware. Details and data sources: THIRD_PARTY.md.\n"
+    return debut + "".join(
+        f"\n{trait}\n{', '.join(noms)}\n{trait}\n\n{texte}\n" for noms, texte in groupes.values()
+    )
+
+
+def mode_d_emploi(version, nom_carte, build):
+    options = (build / "flash_args").read_text(encoding="utf-8").splitlines()[0].replace("_", "-").strip()
+    images = " ".join(f"0x{adresse:x} {nom}" for nom, (_, adresse) in IMAGES.items())
+    commande = f"python -m esptool --chip esp32p4 --port PORT write-flash {options} {images}"
+    sauvegarde = "python -m esptool --chip esp32p4 --port PORT --no-stub read-flash 0 ALL backup.bin"
+    return f"""Meridien {version}, {nom_carte}
+
+EN  Needs esptool 5 (pip install esptool). Replace PORT with your serial port. Run from this folder.
+    Back up the board first, and keep the file: it is the only way back to what was on it.
+FR  Il faut esptool 5 (pip install esptool). Remplacer PORT par le port serie. Lancer depuis ce dossier.
+    Sauvegarder la carte d'abord et garder le fichier : c'est le seul retour possible.
+
+    {sauvegarde}
+
+EN  Then write Meridien (the settings area is not touched) :
+FR  Puis ecrire Meridien (la zone des reglages n'est pas touchee) :
+
+    {commande}
+
+EN  No Wi-Fi is built in: the screen asks for the language, the network (2.4 GHz) and the town at first start.
+FR  Aucun Wi-Fi n'est compile dedans : l'ecran demande la langue, le reseau (2,4 GHz) et la ville au premier demarrage.
+"""
+
+
+def emballer(build, carte, sortie, version_voulue=None):
+    projet = json.loads((build / "project_description.json").read_text(encoding="utf-8"))
+    if projet.get("target") != "esp32p4":
+        raise Refus(f"cible {projet.get('target')} : ce n'est pas un ESP32-P4")
+    if not (build / "esp-idf" / f"bsp_{carte.replace('-', '_')}").is_dir():
+        raise Refus(f"ce dossier de construction n'est pas celui de la carte {carte}")
+    version = controler_firmware(build, version_voulue)
+    dossier = f"meridien-{version}-{CARTES[carte]}"
+    contenu = {nom: (build / chemin).read_bytes() for nom, (chemin, _) in IMAGES.items()}
+    contenu["FLASH.txt"] = mode_d_emploi(version, CARTES[carte], build).encode("utf-8")
+    contenu["LICENCES.txt"] = notices(sources_de_licences(build)).encode("utf-8")
+    contenu["THIRD_PARTY.md"] = (RACINE / "THIRD_PARTY.md").read_bytes()
+    sortie.mkdir(parents=True, exist_ok=True)
+    archive = sortie / f"{dossier}.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+        for nom, octets in contenu.items():
+            # Date fixe : deux emballages des mêmes images donnent les mêmes octets.
+            z.writestr(zipfile.ZipInfo(f"{dossier}/{nom}", (1980, 1, 1, 0, 0, 0)), octets, zipfile.ZIP_DEFLATED)
+    return archive
+
+
+def ecrire_sommes(sortie):
+    lignes = [f"{hashlib.sha256(z.read_bytes()).hexdigest()}  {z.name}" for z in sorted(sortie.glob("meridien-*.zip"))]
+    (sortie / "SHA256SUMS.txt").write_text("\n".join(lignes) + "\n", encoding="utf-8", newline="\n")
+    return lignes
+
+
+def main():
+    lecteur = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    lecteur.add_argument("--carte", required=True, choices=sorted(CARTES))
+    lecteur.add_argument("--build", type=Path, default=RACINE / "build")
+    lecteur.add_argument("--sortie", type=Path, required=True)
+    lecteur.add_argument("--version", help="refuse si le firmware porte une autre version")
+    options = lecteur.parse_args()
+    try:
+        archive = emballer(options.build, options.carte, options.sortie, options.version)
+    except (Refus, OSError) as erreur:
+        print(f"REFUS : {erreur}", file=sys.stderr)
+        return 1
+    print(f"{archive.name} : {archive.stat().st_size} octets")
+    print("\n".join(ecrire_sommes(options.sortie)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
