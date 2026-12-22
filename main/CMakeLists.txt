@@ -116,6 +116,15 @@ if(MERIDIEN_MIRE_GRIS)
     target_sources(${COMPONENT_LIB} PRIVATE "mire_gris.cpp")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE MERIDIEN_MIRE_GRIS=1)
 endif()
+# Boite noire de la liaison entre le P4 et la dalle de la 7B (binaire de mesure seulement, JAMAIS dans le binaire normal : OFF par defaut) :
+#   .\tools\idf.ps1 -DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=ON build
+# - boite_noire.cpp : lit les registres du DSI et du DMA de l'image pendant un flash ; "trou <us>" fait l'essai temoin.
+set(MERIDIEN_BOITE_NOIRE OFF CACHE BOOL "Boite noire de la dalle de la 7B, pour le flash blanc (jamais dans le binaire normal)")
+if(MERIDIEN_BOITE_NOIRE)
+    target_sources(${COMPONENT_LIB} PRIVATE "boite_noire.cpp")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE MERIDIEN_BOITE_NOIRE=1)
+    target_link_libraries(${COMPONENT_LIB} PRIVATE idf::esp_driver_gptimer idf::esp_driver_gpio idf::hal idf::soc)
+endif()
 # Reglages et installation guidee (ADR-0007, session reglages-ecran) : les ecrans (LVGL pur, rendus aussi sur le PC), la colle
 # qui les ouvre (ui_reglages_ouvrir.cpp : ecran de la carte, police, hote) et l'hote de l'appareil (hote_appareil_esp.cpp : memoire
 # permanente, Wi-Fi, lieu, redemarrage) sont compiles tels quels. Le bouchon de ui_reglages_ouvrir() ("Reglages : bientot") a

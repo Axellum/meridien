@@ -14,6 +14,10 @@
 > 50 ms with the same picture on the panel, not a repaint ([ADR-0028](0028-7b-code-en-psram-et-cache-l2-256-ko.md)). It is kept for
 > what it does.
 
+> **Corrigé le 22/12/2026** : les films relus niveau de gris par niveau de gris montrent que c'est la dalle qui passe au blanc environ une
+> image, et non le rétroéclairage qui saute. Ce que cette page dit du rétroéclairage est retiré, et « ce n'est pas la liaison DSI » est
+> rouvert : [flash-blanc-7b.md](../mesures/flash-blanc-7b.md). (*Corrected on 22/12/2026: the panel goes white; the backlight does not jump.*)
+
 - **Statut** : **proposée**, écrite le 25/11/2026, à la demande d'Axel (« le deux m'a l'air d'être une bonne optimisation »). Non
   vue sur la carte à l'écriture : compilée pour la 7B, tests du noyau sur le PC.
 - **Vu sur** : rien encore. À voir : l'image (aucun balayage visible pendant un repeint complet), le temps d'un passage de rendu,
