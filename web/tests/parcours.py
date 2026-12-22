@@ -1417,6 +1417,150 @@ def main():
                 verifier("appairage : le verrou se lève", brut(CODE).status == 200)
             etape("Appairage : verrou après 5 essais ratés", t_verrou, page)
 
+            # Le 22/12/2026, la relecture de la PR 103 a montré que la page effaçait le code en cours de saisie : toute réponse en retard refaisait
+            # la page d'appairage, même déjà affichée. Ici chaque réponse est retenue, puis rendue pendant la saisie ou après le nouvel appairage.
+            # Les réponses sont jouées : aucun réglage de l'appareil ne change.
+            def t_session_perdue():
+                c, pg = nouveau_contexte(nav)
+                refus = {"erreur": {"id": "non_appaire", "message": "Entrez le code affiché sur l’écran de l’appareil."}}
+                champ = pg.locator("#code")
+                lectures, etat = [], {"meteo": "pas prête"}
+
+                def meteo(route):
+                    lectures.append(route.request.url)
+                    if etat["meteo"] == "fermée":
+                        route.fulfill(status=401, content_type="application/json", body=json.dumps(refus))
+                    else:
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps({"disponible": False}))
+
+                def retenir(methode, chemin):
+                    """La prochaine demande à ce chemin est retenue (rendue par `rendre`) ; les autres passent."""
+                    retenues = []
+
+                    def garder(route):
+                        if retenues or route.request.method != methode:
+                            route.fallback()
+                        else:
+                            retenues.append(route)
+                    pg.route("**" + chemin, garder)
+                    return retenues
+
+                def attendre_dans(liste, quoi):
+                    for _ in range(200):
+                        if liste:
+                            return
+                        pg.wait_for_timeout(50)
+                    raise AssertionError(f"jamais demandé : {quoi}")
+
+                def rendre(route, statut, corps=None):  # statut 0 : la liaison est coupée
+                    with pg.expect_event("requestfailed" if statut == 0 else "response", lambda x: x.url == route.request.url):
+                        if statut == 0:
+                            route.abort()
+                        else:
+                            route.fulfill(status=statut, content_type="application/json", body=json.dumps(corps))
+                    pg.wait_for_timeout(300)  # le temps que la page lise la réponse et se redessine
+
+                def ouvrir_session():
+                    pg.goto(BASE)
+                    pg.evaluate("sessionStorage.clear()")
+                    appairer(pg)
+
+                def fermer_et_taper():
+                    pg.get_by_role("button", name="Fermer la session").click()
+                    expect(champ).to_be_visible()
+                    champ.press_sequentially("246")
+
+                def verifier_saisie(nom):
+                    vu = champ.input_value() if champ.count() else "page d'appairage remplacée"
+                    verifier(f"code en cours de saisie gardé : {nom}", vu == "246", repr(vu))
+
+                try:
+                    pg.route("**/api/weather", meteo)
+                    # 1. la session se ferme (redémarrage, cinquième téléphone) pendant que la page redemande une météo pas encore prête
+                    ouvrir_session()
+                    attendre_dans(lectures, "la météo")
+                    etat["meteo"] = "fermée"
+                    expect(champ).to_be_visible()
+                    avant = len(lectures)
+                    champ.press_sequentially("246")
+                    pg.wait_for_timeout(1900)  # une relance de la météo part toutes les 1,5 s
+                    verifier_saisie("la session a expiré, les relances de la météo s'arrêtent")
+                    verifier("session expirée : la page d'appairage ne redemande plus la météo", len(lectures) == avant, f"{len(lectures) - avant} lecture(s) de trop")
+                    etat["meteo"] = "pas prête"
+
+                    # 2. la personne ferme la session et retape le code ; la réponse à une demande d'avant arrive pendant la saisie
+                    langue = lambda: pg.locator("#langue-ecran").select_option("de")  # noqa: E731
+                    def envoyer_firmware():
+                        pg.locator('input[aria-label="Fichier de mise à jour"]').set_input_files(files=[{"name": "ecran.bin", "mimeType": "application/octet-stream", "buffer": b"\xe9" + bytes(4000)}])
+                        pg.get_by_role("button", name="Envoyer à l’écran").click()
+                    ouvrir_session()
+                    affichage = api(pg, "GET", "/api/display")[1]
+                    statut = {**api(pg, "GET", "/api/status")[1], "appairage": "requis"}  # ce que l'appareil dit d'une session fermée
+                    for nom, methode, chemin, geste, code_http, corps in (
+                        ("météo refusée", "GET", "/api/weather", pg.reload, 401, refus),
+                        ("sauvegarde des réglages refusée", "GET", "/api/settings/export", lambda: pg.get_by_role("button", name="Sauvegarder mes réglages").click(), 401, refus),
+                        ("envoi d'une mise à jour refusé", "POST", "/api/update", envoyer_firmware, 401, refus),
+                        ("changement de langue accepté", "PUT", "/api/display", langue, 200, affichage),
+                        ("état de l'appareil", "GET", "/api/status", langue, 200, statut),
+                        ("état de l'appareil, liaison coupée", "GET", "/api/status", langue, 0, None),
+                    ):
+                        ouvrir_session()
+                        if chemin == "/api/status":  # la page se recharge après un changement de langue : c'est cette lecture-là qui est retenue
+                            pg.route("**/api/display", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(affichage)) if route.request.method == "PUT" else route.fallback())
+                        retenues = retenir(methode, chemin)
+                        geste()
+                        attendre_dans(retenues, nom)
+                        fermer_et_taper()
+                        rendre(retenues[0], code_http, corps)
+                        verifier_saisie(nom)
+                        pg.unroute("**" + chemin)
+                        pg.unroute("**/api/display")
+                        if chemin == "/api/weather":
+                            pg.route("**/api/weather", meteo)
+
+                    # 3. « Fermer la session » répond en retard, quand un refus a déjà ramené à l'appairage
+                    ouvrir_session()
+                    retenues = retenir("DELETE", "/api/pair")
+                    pg.get_by_role("button", name="Fermer la session").click()
+                    attendre_dans(retenues, "la fermeture de la session")
+                    etat["meteo"] = "fermée"
+                    expect(champ).to_be_visible()
+                    champ.press_sequentially("246")
+                    rendre(retenues[0], 200, {})
+                    verifier_saisie("fermeture de la session confirmée en retard")
+                    pg.unroute("**/api/pair")
+                    etat["meteo"] = "pas prête"
+
+                    # 4. la page attend le redémarrage qui suit une mise à jour : elle interroge l'appareil toutes les 2 s
+                    ouvrir_session()
+                    pg.route("**/api/update", lambda route: route.fulfill(status=200, content_type="application/json", body="{}") if route.request.method == "POST" else route.fallback())
+                    envoyer_firmware()
+                    expect(pg.locator("#appareil")).to_contain_text("L’écran redémarre")
+                    fermer_et_taper()
+                    pg.wait_for_timeout(3700)
+                    verifier_saisie("attente du redémarrage après une mise à jour")
+                    pg.unroute("**/api/update")
+
+                    # 5. un refus en retard arrive après le nouvel appairage : ni la nouvelle session ni sa page ne doivent bouger
+                    ouvrir_session()
+                    retenues = retenir("GET", "/api/sea")
+                    refusees = []
+                    pg.route("**/api/wifi", lambda route: route.fallback() if refusees else (refusees.append(1), route.fulfill(status=401, content_type="application/json", body=json.dumps(refus))))
+                    pg.reload()
+                    attendre_dans(retenues, "la mer")
+                    expect(champ).to_be_visible()
+                    champ.fill(CODE)
+                    expect(pg.locator("#ville")).to_be_visible()
+                    neuve = jeton(pg)
+                    pg.evaluate("document.querySelector('.page').dataset.temoin = 'oui'")
+                    rendre(retenues[0], 401, refus)
+                    verifier("nouvel appairage : un refus de l'ancienne session ne ferme pas la nouvelle", bool(neuve) and jeton(pg) == neuve, "session fermée")
+                    verifier("nouvel appairage : la page de l'ancienne session ne se dessine pas par-dessus la nouvelle", pg.locator('.page[data-temoin="oui"]').count() == 1,
+                             f"{pg.locator('#racine .res.err').count()} message(s) d'erreur")
+                finally:
+                    c.close()
+            etape("Appairage : la session se ferme pendant que la page est ouverte", t_session_perdue)
+
             # ---- captures clair / sombre, plein cadre, et contrôle du débordement ----
             def t_themes():
                 ctx2, p2 = nouveau_contexte(nav, sombre=True)

@@ -695,6 +695,18 @@ Intended: the fake service answers 401 with a body that copies the key, to **pro
 
 **Seen on** the author's PC and the CI (fake device, Chromium), 22/12/2026. **Evidence**: with the old answer held back and released between two readings of the test, the page of `edd2f29` gives exactly the two failures of the CI; with the fix the same scenario passes; the three new checks fail on the old `app.js`. **Status**: resolved on the PC; not seen on a board.
 
+#### Settings page: the pairing code is erased while it is being typed
+
+*Applies to: this project only (its code, tools or services).*
+
+**Symptom.** The session closes while the settings page is open (the device restarted, a fifth phone paired, or "Close the session"): the page asks for the code again, but the digits already typed vanish within two seconds. With an even later answer, the page asks for the code a second time just after the right one was entered.
+
+**Cause.** In `web/app/app.js`, any answer saying "session closed" brought the pairing page back, even when that page was already shown, and rebuilding it empties the field. The late answers came from the retries of `chargerMeteo` (every 1.5 s, four attempts at most), which went on without a session, from the requests sent before the session closed (weather, settings backup, firmware upload, language change) and from the wait for the restart after an update. A late 401 also erased the token of the session opened since.
+
+**Solution.** One rule, `quitter(session)`: an answer leads back to pairing only if its request carried the token of the **current** session. `demarrer()` stops if the session changed on the way, and `oublier()` drops the pending weather request. A new request that can answer 401 must keep the token it was sent with and go through `quitter`.
+
+**Seen on** the author's PC (fake device, Chromium), 22/12/2026, during the review of PR 103. **Evidence**: the run-through holds back each of these answers and delivers it while half a code is typed, or after the new pairing; its twelve checks fail on the old `app.js`, and removing any one of the ten guards makes at least one fail. **Status**: resolved on the PC; not seen on a board.
+
 #### LVGL 9.5 screens: three pitfalls found while building the settings screens
 
 *Applies to: any ESP32 / ESP-IDF project.*
@@ -1654,6 +1666,18 @@ Voulu : le faux service répond 401 avec un corps qui recopie la clé, pour **pr
 **Solution.** Chaque demande a un numéro (`demandeMeteo`) ; une réponse ou une relance dont le numéro n'est pas le dernier est ignorée. Le parcours retient une réponse ancienne, la rend après la nouvelle et vérifie que rien ne change sur la page.
 
 **Vu sur** le PC de l'auteur et la CI (faux appareil, Chromium), 22/12/2026. **Preuve** : avec la réponse ancienne retenue puis libérée entre deux lectures du test, la page de `edd2f29` donne exactement les deux échecs de la CI ; avec la correction, le même scénario passe ; les trois nouvelles vérifications échouent sur l'ancien `app.js`. **Statut** : résolu sur le PC ; non vu sur une carte.
+
+#### Page de réglages : le code d'appairage s'efface pendant la saisie
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** La session se ferme pendant que la page de réglages est ouverte (l'appareil a redémarré, un cinquième téléphone s'est appairé, ou « Fermer la session ») : la page redemande le code, mais les chiffres déjà tapés disparaissent en moins de deux secondes. Avec une réponse encore plus tardive, la page redemande le code juste après la saisie du bon.
+
+**Cause.** Dans `web/app/app.js`, toute réponse disant « session fermée » ramenait la page d'appairage, même quand cette page était déjà affichée, et la refaire vide le champ. Les réponses en retard venaient des relances de `chargerMeteo` (toutes les 1,5 s, quatre essais au plus), qui continuaient sans session, des demandes parties avant la fermeture de la session (météo, sauvegarde des réglages, envoi d'un firmware, changement de langue) et de l'attente du redémarrage après une mise à jour. Un 401 en retard effaçait aussi le jeton de la session rouverte entre-temps.
+
+**Solution.** Une seule règle, `quitter(session)` : une réponse ne ramène à l'appairage que si sa demande portait le jeton de la session **en cours**. `demarrer()` s'arrête si la session a changé en route, et `oublier()` abandonne la demande de météo en attente. Une nouvelle demande qui peut répondre 401 doit garder le jeton avec lequel elle est partie et passer par `quitter`.
+
+**Vu sur** le PC de l'auteur (faux appareil, Chromium), 22/12/2026, pendant la relecture de la PR 103. **Preuve** : le parcours retient chacune de ces réponses et la rend pendant la saisie d'une moitié de code, ou après le nouvel appairage ; ses douze vérifications échouent sur l'ancien `app.js`, et retirer une seule des dix gardes en fait échouer au moins une. **Statut** : résolu sur le PC ; non vu sur une carte.
 
 #### Écrans LVGL 9.5 : trois pièges trouvés en construisant les écrans de réglages
 
