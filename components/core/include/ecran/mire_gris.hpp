@@ -5,6 +5,7 @@
 // monte (toutes les zones multipliées par le même facteur de lumière) ou la dalle qui change de niveau de noir ou de courbe (les zones
 // sombres montent beaucoup plus, en proportion, que les claires). Treize barres verticales de gris, filmées pendant que la carte fait
 // ses requêtes, donnent la réponse : tools/analyser_mire.py compare, barre par barre, la lumière avant et au pic du flash.
+// Depuis le 22/12/2026 les films déjà pris désignent la dalle : la mire ne sert plus qu'à le confirmer.
 //
 // Les barres sont de largeur égale (la dernière prend le reste), de pleine hauteur, du plus sombre à gauche au plus clair à droite. Un
 // carré blanc au coin haut-gauche (sur la barre noire) dit au film où est le coin de la dalle. La zone de mesure de chaque barre laisse

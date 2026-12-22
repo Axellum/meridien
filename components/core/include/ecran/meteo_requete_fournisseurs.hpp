@@ -25,8 +25,8 @@
 
 namespace ecran::meteo::fournisseurs {
 
-// Texte de l'en-tête `User-Agent` envoyé à MET Norway et au NWS. Le dépôt est privé tant que la publication n'est pas décidée
-// (docs/publication.md) : le contact ne mène nulle part avant ce jour-là (docs/decisions/0014).
+// Texte de l'en-tête `User-Agent` envoyé à MET Norway et au NWS. Les deux services demandent un contact
+// (docs/decisions/0014) : ici le dépôt public. Qui publie sa propre version y met le sien.
 inline constexpr std::string_view USER_AGENT = "Meridien/ESP32-P4 github.com/Axellum/meridien";
 
 namespace detail {

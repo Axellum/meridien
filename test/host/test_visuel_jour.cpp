@@ -69,9 +69,9 @@ constexpr visuel::Previsions lire(sv texte, const Lieu &l) {
     return p;
 }
 
-constexpr visuel::Previsions PREV_LORIENT = lire(J_LORIENT.vue(), LORIENT);
-constexpr visuel::Previsions PREV_STRASBOURG = lire(J_STRASBOURG.vue(), STRASBOURG);
-constexpr visuel::Previsions PREV_FORT_DE_FRANCE = lire(J_FORT_DE_FRANCE.vue(), FORT_DE_FRANCE);
+LUE(visuel::Previsions, PREV_LORIENT, lire(J_LORIENT.vue(), LORIENT))
+LUE(visuel::Previsions, PREV_STRASBOURG, lire(J_STRASBOURG.vue(), STRASBOURG))
+LUE(visuel::Previsions, PREV_FORT_DE_FRANCE, lire(J_FORT_DE_FRANCE.vue(), FORT_DE_FRANCE))
 
 constexpr heure::Fuseau PARIS = fuseau_de("Europe/Paris");
 

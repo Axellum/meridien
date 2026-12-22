@@ -210,7 +210,7 @@ constexpr int si_rien_ne_tient_la_roue_ne_bouge_pas_et_le_dit() {
     constexpr Demande d = demande(formes, 3, 100, Exigence::PremierAnneauSeul);
     constexpr Roue r = ouvrir(m, Point{240, 260}, d);
     VERIFIER(r.tient);
-    constexpr Depliage p = deplier_famille(m, r, d, 1, 8, LARGEURS_CHOIX);
+    const Depliage p = deplier_famille(m, r, d, 1, 8, LARGEURS_CHOIX);
     VERIFIER(!p.tient); // il le dit
     VERIFIER(!p.reposee && p.roue.moyeu == r.moyeu);
     VERIFIER(p.second.n == 8); // et montre quand même ce qu'il a : à l'appelant de décider
