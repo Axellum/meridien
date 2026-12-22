@@ -40,7 +40,7 @@ The core tests can do without this folder: `lancer.py` takes the compiler of `--
 | Before every commit | hook `.githooks/pre-commit` → `tools/verifier.ps1 -Rapide` | only the staged files: secrets, core tests, independent checks, ruff, C/C++ formatting. The C++ tests are skipped, and replaced by the Python cross-checks, when no test reads the staged files |
 | When you want | `.\tools\verifier.ps1` | the same on the whole repository; `-Web` adds the run-through of the settings page |
 | Before pushing a branch | `python test/host/lancer.py`, then `python test/host/lancer.py --mutations --seulement <test_a,test_b>` for the tests you touched | the result goes into the pull request |
-| Before publishing | `python tools/controle_publication.py --historique` | looks for private data (MAC addresses, personal paths, Wi-Fi password) in the files and in the history: [publication.md](publication.md) |
+| Before publishing | `python tools/controle_publication.py --historique` | looks for private data (MAC addresses, personal paths) in the files and in the history. It looks for the Wi-Fi password only when told where it is, with `--env <file> --variable MERIDIEN_WIFI_MOT_DE_PASSE`: [publication.md](publication.md) |
 
 - The hook is enabled once per repository: `git config core.hooksPath .githooks`. **Never** use `--no-verify`: fix the cause.
 - In a worktree that does not have `.githooks` yet, run `.\tools\verifier.ps1 -Rapide` by hand.
@@ -177,6 +177,7 @@ These builds are for measuring, **never for daily use**; write the normal firmwa
 | `-DMERIDIEN_BANC_ESSAI=ON` | a watchdog trial (`tourner3`, `tourner0`) and the Wi-Fi bench (`wifi_…`, [measurements](mesures/wifi-retour-arriere.md)) |
 | `-DMERIDIEN_BANC_TLS=ON` | the bench of the TLS calculations (`tls_liste`, `tls_stop`…) |
 | `-DMERIDIEN_MIRE_GRIS=ON` | a grey test pattern to film the panel ([measurements](mesures/mire-gris.md)) |
+| `-DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=ON` | the black box of the white flash (`trou`, `priorite`, [the trial, in French](mesures/flash-blanc-7b.md)); 7B only |
 | `-DMERIDIEN_AUTOTEST_REGLAGES=ON` | a virtual finger on the settings of the board; it proves nothing about a real finger |
 
 These options stay in the build folder: set them back to `OFF`, or delete `build`, before the normal build.
@@ -225,7 +226,7 @@ On peut se passer de ce dossier pour les tests du noyau : `lancer.py` prend le c
 | Avant chaque commit | crochet `.githooks/pre-commit` → `tools/verifier.ps1 -Rapide` | les fichiers indexés seulement : secrets, tests du noyau, contrôles indépendants, ruff, mise en forme C/C++. Les tests C++ sont sautés, et remplacés par les contrôles croisés Python, quand aucun test ne lit les fichiers indexés |
 | Quand on veut | `.\tools\verifier.ps1` | pareil sur tout le dépôt ; `-Web` ajoute le parcours de la page de réglages |
 | Avant de pousser une branche | `python test/host/lancer.py`, puis `python test/host/lancer.py --mutations --seulement <test_a,test_b>` pour les tests touchés | le résultat va dans la pull request |
-| Avant de publier | `python tools/controle_publication.py --historique` | cherche des données privées (adresses MAC, chemins personnels, mot de passe Wi-Fi) dans les fichiers et dans l'historique : [publication.md](publication.md#version-française) |
+| Avant de publier | `python tools/controle_publication.py --historique` | cherche des données privées (adresses MAC, chemins personnels) dans les fichiers et dans l'historique. Il ne cherche le mot de passe Wi-Fi que si on lui dit où il est, avec `--env <fichier> --variable MERIDIEN_WIFI_MOT_DE_PASSE` : [publication.md](publication.md#version-française) |
 
 - Le crochet s'active une fois par dépôt : `git config core.hooksPath .githooks`. **Jamais** `--no-verify` : corriger la cause.
 - Dans un worktree qui n'a pas encore `.githooks`, lancer `.\tools\verifier.ps1 -Rapide` à la main.
@@ -362,6 +363,7 @@ Ces binaires servent à mesurer, **jamais à l'usage de tous les jours** ; remet
 | `-DMERIDIEN_BANC_ESSAI=ON` | un essai du chien de garde (`tourner3`, `tourner0`) et le banc Wi-Fi (`wifi_…`, [mesures](mesures/wifi-retour-arriere.md)) |
 | `-DMERIDIEN_BANC_TLS=ON` | le banc des calculs TLS (`tls_liste`, `tls_stop`…) |
 | `-DMERIDIEN_MIRE_GRIS=ON` | une mire de gris pour filmer la dalle ([mesures](mesures/mire-gris.md)) |
+| `-DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=ON` | la boîte noire du flash blanc (`trou`, `priorite`, [l'essai](mesures/flash-blanc-7b.md)) ; 7B seulement |
 | `-DMERIDIEN_AUTOTEST_REGLAGES=ON` | un doigt virtuel sur les réglages de la carte ; il ne prouve rien sur un vrai doigt |
 
 Ces options restent dans le dossier de compilation : les remettre à `OFF`, ou effacer `build`, avant la compilation normale.

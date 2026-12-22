@@ -24,11 +24,11 @@ As of 22/12/2026. **A function is “observed” only on the board where it was 
 | Wi-Fi through the C6, time from the network | Observed (serial log, `1e06ccf`, 22/12) | Observed in November (`2a05811`) |
 | Weather from Vigie, home page, friezes, rain slice by slice | Observed (`a5a6b26`, 22/12) | Not started |
 | Official warnings, sea page | Requests answered (serial log); the pages have not been judged by the author | Not started |
-| Settings page from a phone | Served (`1e06ccf`, 22/12); pairing with the code as it is now: not seen | Observed in November without the current page |
+| Settings page from a phone | Served (`1e06ccf`, 22/12); pairing with the code as it is now: not seen | Not seen |
 | **First installation on a board with no Wi-Fi built in** | **Not seen** | **Not seen** |
 | Change of Wi-Fi network with automatic roll-back | Not tried | Observed (`a244af0`, 07/11) |
 | Sound | Not tried | Speaker and microphones observed (`5f797e3`, 07/11); nothing uses them |
-| Voice assistant, calendar, update over the network | Not written | Not written |
+| Voice assistant, calendar, update over the network | Not available (only the tested logic of the assistant exists) | Same |
 
 Known problem: a [brief white flash](mesures/flash-blanc-7b.md) on the 7B.
 
@@ -64,11 +64,11 @@ Au 22/12/2026. **Une fonction n'est « constatée » que sur la carte où on l'a
 | Wi-Fi par le C6, heure du réseau | Constaté (journal série, `1e06ccf`, 22/12) | Constaté en novembre (`2a05811`) |
 | Météo de Vigie, accueil, frises, pluie tranche par tranche | Constaté (`a5a6b26`, 22/12) | Pas démarré |
 | Vigilances officielles, page mer | Requêtes servies (journal série) ; pages pas jugées par l'auteur | Pas démarré |
-| Page de réglages depuis un téléphone | Servie (`1e06ccf`, 22/12) ; appairage avec le code tel qu'il est : non vu | Constaté en novembre, sans la page actuelle |
+| Page de réglages depuis un téléphone | Servie (`1e06ccf`, 22/12) ; appairage avec le code tel qu'il est : non vu | Non vu |
 | **Première installation sur une carte sans Wi-Fi compilé** | **Non vu** | **Non vu** |
 | Changement de réseau Wi-Fi avec retour arrière | Pas essayé | Constaté (`a244af0`, 07/11) |
 | Son | Pas essayé | Haut-parleur et micros constatés (`5f797e3`, 07/11) ; rien ne s'en sert |
-| Assistant vocal, calendrier, mise à jour par le réseau | Pas écrit | Pas écrit |
+| Assistant vocal, calendrier, mise à jour par le réseau | Absent (seule la logique de l'assistant existe, testée sur PC) | Idem |
 
 Défaut connu : un [bref flash blanc](mesures/flash-blanc-7b.md) sur la 7B.
 

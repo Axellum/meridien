@@ -10,7 +10,7 @@ Accepted in the **history** by the owner: MAC addresses of boards, private IP ad
 
 ### Before each push
 
-`python tools/controle_publication.py --historique` looks for MAC addresses, personal folders and the value of the secrets you name (`--env <.env> --variable NAME`): these block. It also lists e-mail addresses, private IP addresses and drive paths, for a human to judge. It does not see inside images. `gitleaks` runs in the CI.
+`python tools/controle_publication.py --historique` looks for MAC addresses, personal folders and the value of the secrets you name (`--env <.env> --variable NAME`): these block. In the history, only the value of a named secret blocks; the rest is listed, to be judged. It also lists e-mail addresses, private IP addresses and drive paths, for a human to judge. It does not see inside images. `gitleaks` runs in the CI.
 
 ### Before sharing a firmware
 
@@ -28,7 +28,7 @@ Acceptés dans l'**historique** par le propriétaire : adresses MAC de cartes, a
 
 ### Avant chaque envoi
 
-`python tools/controle_publication.py --historique` cherche les adresses MAC, les dossiers personnels et la valeur des secrets qu'on lui nomme (`--env <.env> --variable NOM`) : cela bloque. Il liste aussi les adresses e-mail, les IP privées et les chemins de lecteur, à juger par un humain. Il ne voit pas dans les images. `gitleaks` tourne dans la CI.
+`python tools/controle_publication.py --historique` cherche les adresses MAC, les dossiers personnels et la valeur des secrets qu'on lui nomme (`--env <.env> --variable NOM`) : cela bloque. Dans l'historique, seule la valeur d'un secret nommé bloque ; le reste est listé, à juger. Il liste aussi les adresses e-mail, les IP privées et les chemins de lecteur, à juger par un humain. Il ne voit pas dans les images. `gitleaks` tourne dans la CI.
 
 ### Avant de partager un firmware
 
