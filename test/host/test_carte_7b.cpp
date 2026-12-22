@@ -73,9 +73,29 @@ constexpr int i2c_et_i2s_valeurs_connues() {
 
 // ---- dalle --------------------------------------------------------------------------------------------------------------------
 
-constexpr int cadence_de_rafraichissement_proche_de_60_hz() {
+constexpr int cadence_de_rafraichissement_de_56_hz() {
     const uint32_t mhz = ws7b_refresh_mhz();
-    VERIFIER(mhz > 59000 && mhz < 61000); // 52 MHz / (1354 x 636) = 60,38 Hz
+    VERIFIER(mhz > 55500 && mhz < 57000); // 52 MHz / (1354 x 684) = 56,15 Hz
+    return 0;
+}
+
+// Flash blanc : l'interruption qui relance l'image a deja attendu 1,4 ms ; il en faut nettement plus entre deux images, sans sortir
+// des limites de la fiche de la dalle (EK79007AD, mode HV, 1024 x 600 ; maximums du tableau 4 voies, seuls lisibles).
+constexpr int assez_de_temps_entre_deux_images() {
+    VERIFIER(ws7b_vblank_us() == 2187); // 84 lignes de 1354 pixels a 52 MHz
+    const int ligne = WS7B_LCD_H_RES + WS7B_DPI_HSYNC_PULSE + WS7B_DPI_HSYNC_BACK_PORCH + WS7B_DPI_HSYNC_FRONT_PORCH;
+    const int image = WS7B_LCD_V_RES + WS7B_DPI_VSYNC_PULSE + WS7B_DPI_VSYNC_BACK_PORCH + WS7B_DPI_VSYNC_FRONT_PORCH;
+    VERIFIER(ligne >= 1200 && ligne <= 1400);
+    VERIFIER(image >= 624 && image <= 750);
+    VERIFIER(WS7B_DPI_HSYNC_FRONT_PORCH >= 16 && WS7B_DPI_HSYNC_FRONT_PORCH <= 216);
+    VERIFIER(WS7B_DPI_VSYNC_FRONT_PORCH >= 1 && WS7B_DPI_VSYNC_FRONT_PORCH <= 127);
+    VERIFIER(WS7B_DPI_CLOCK_MHZ >= 45 && WS7B_DPI_CLOCK_MHZ <= 63);
+    return 0;
+}
+
+// La ligne doit encore tenir dans le pont DSI une fois ramenee a la vraie horloge (48 MHz) : a -55, la carte se bloquait au demarrage.
+constexpr int la_ligne_tient_dans_le_pont_dsi() {
+    VERIFIER(ws7b_bridge_hfp() == 56);
     return 0;
 }
 
@@ -447,7 +467,9 @@ constexpr int deux_tampons_d_image_seulement_en_rotation_0() {
     X(aucune_broche_reservee_n_est_prise)                                                                              \
     X(sdio_du_c6_sur_la_fente_1)                                                                                       \
     X(i2c_et_i2s_valeurs_connues)                                                                                      \
-    X(cadence_de_rafraichissement_proche_de_60_hz)                                                                     \
+    X(cadence_de_rafraichissement_de_56_hz)                                                                            \
+    X(assez_de_temps_entre_deux_images)                                                                                \
+    X(la_ligne_tient_dans_le_pont_dsi)                                                                                 \
     X(les_voies_dsi_ont_de_la_marge)                                                                                   \
     X(geometrie_de_la_dalle)                                                                                           \
     X(table_d_initialisation_de_l_ek79007)                                                                             \

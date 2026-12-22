@@ -14,7 +14,9 @@ void boite_noire_demarrer(lv_display_t *affichage);
 
 // Commande série « trou <µs> » (100 à 20000) : coupe les interruptions du cœur de la dalle pendant ce temps. C'est l'essai témoin : si la
 // dalle fait alors le même flash blanc, une image manquée en est la cause possible. « priorite <0 à 15> » : priorité mémoire du DMA de
-// l'image (0 au démarrage), le remède qu'ESPHome a pris le 01/11/2026. Rend vrai si la ligne était une de ces deux commandes.
+// l'image (0 au démarrage), le remède qu'ESPHome a pris le 01/11/2026. « tas_dalle <n> » et
+// « tas_autre <n> » (1 à 1000) : parcourt n fois le tas de la PSRAM, sur le cœur de la dalle ou sur l'autre, et dit combien de temps cela
+// prend. Rend vrai si la ligne était une de ces commandes.
 bool boite_noire_lancer(const char *ligne);
 
 } // namespace ecran

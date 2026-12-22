@@ -236,7 +236,6 @@ Memoire mesurer_memoire() {
     m.interne_bloc = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
     m.interne_min = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
     m.psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-    m.psram_bloc = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
     return m;
 }
 

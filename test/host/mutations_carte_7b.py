@@ -29,7 +29,9 @@ MUTATIONS_CARTE_7B = [
     (PUR, "#define WS7B_PIN_C6_RESET 54", "#define WS7B_PIN_C6_RESET 53", "sdio_du_c6_sur_la_fente_1", "reset du C6 sur la broche de l'ampli"),
     (PUR, "#define WS7B_TOUCH_INT_CONNECTED 0", "#define WS7B_TOUCH_INT_CONNECTED 1", "i2c_et_i2s_valeurs_connues", "INT du tactile declare relie au P4"),
     # --- dalle ---
-    (PUR, "#define WS7B_DPI_CLOCK_MHZ 52", "#define WS7B_DPI_CLOCK_MHZ 26", "cadence_de_rafraichissement_proche_de_60_hz", "horloge de pixels divisee par deux"),
+    (PUR, "#define WS7B_DPI_CLOCK_MHZ 52", "#define WS7B_DPI_CLOCK_MHZ 26", "cadence_de_rafraichissement_de_56_hz", "horloge de pixels divisee par deux"),
+    (PUR, "#define WS7B_DPI_HSYNC_FRONT_PORCH 160", "#define WS7B_DPI_HSYNC_FRONT_PORCH 158", "la_ligne_tient_dans_le_pont_dsi", "ligne raccourcie sans regarder le pont DSI"),
+    (PUR, "#define WS7B_DPI_VSYNC_FRONT_PORCH 60", "#define WS7B_DPI_VSYNC_FRONT_PORCH 62", "assez_de_temps_entre_deux_images", "le temps entre deux images change sans qu'on le dise"),
     (PUR, "#define WS7B_DSI_LANE_MBPS 900", "#define WS7B_DSI_LANE_MBPS 300", "les_voies_dsi_ont_de_la_marge", "debit de ligne DSI trop faible pour les pixels"),
     (PUR, "{0x84, 1, 0xA8, 0}", "{0x84, 1, 0xA9, 0}", "table_d_initialisation_de_l_ek79007", "un octet de l'initialisation de la dalle change"),
     (PUR, "{WS7B_DCS_SLEEP_OUT, 0, 0, 120}", "{WS7B_DCS_SLEEP_OUT, 0, 0, 0}", "table_d_initialisation_de_l_ek79007", "plus d'attente apres « sleep out »"),

@@ -37,7 +37,7 @@ static const char *TAG = "ecran";
 // signale « terminé » (lv_display_flush_ready, qui baisse `flushing`) que dans le rappel de fin de transfert. LVGL n'offre pas de
 // lecture publique de ce drapeau, d'où l'en-tête privé (déjà utilisé par main/ui_details_ouvrir.cpp pour les tampons). Avant, une
 // attente fixe de 100 ms couvrait ce transfert. Ici : on attend la fin réelle (au plus 100 ms, l'ancienne attente, si le rappel ne
-// vient jamais), puis une période de balayage de la dalle (60 Hz, ~17 ms) pour que l'image entière ait été envoyée au moins une
+// vient jamais), puis une période de balayage de la dalle (17 ms, 18 sur la 7B) pour que l'image entière ait été envoyée au moins une
 // fois quand la lumière s'allume. Renvoie la durée attendue, en ms, pour le journal.
 static int attendre_fin_du_dernier_transfert() {
     constexpr int64_t kAttenteMaxUs = 100 * 1000;
@@ -46,7 +46,7 @@ static int attendre_fin_du_dernier_transfert() {
     while (ecran->flushing && (esp_timer_get_time() - debut_us) < kAttenteMaxUs) {
         vTaskDelay(1);
     }
-    vTaskDelay(pdMS_TO_TICKS(20)); // une période de balayage à 60 Hz
+    vTaskDelay(pdMS_TO_TICKS(20)); // une période de balayage
     return static_cast<int>((esp_timer_get_time() - debut_us) / 1000);
 }
 
