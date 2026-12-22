@@ -1,5 +1,7 @@
 # Mire de gris : le flash blanc de la 7B, lumière ou dalle ?
 
+**Au 22/12/2026, la question posée ici a sa réponse par les films déjà pris : c'est la dalle ([flash-blanc-7b.md](flash-blanc-7b.md)). La mire reste utile pour confirmer, plus en premier.**
+
 **Statut au 15/12/2026 : préparée, jamais essayée sur la carte.** Le noyau est testé sur le PC (`test/host/test_mire_gris.cpp`, 9 mutations) et le binaire compile ; aucun film n'a encore été pris. Un résultat ira dans la section « Résultats » avec sa ligne « Vu sur ».
 
 ## Ce qu'on cherche

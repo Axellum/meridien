@@ -22,6 +22,9 @@
 #if MERIDIEN_BANC_TLS
 #include "banc_tls.h"
 #endif
+#if MERIDIEN_BOITE_NOIRE
+#include "boite_noire.h"
+#endif
 
 namespace ecran {
 
@@ -269,6 +272,11 @@ void traiter(const char *ligne) {
 #endif
 #if MERIDIEN_BANC_TLS
     if (banc_tls_lancer(ligne)) { // « tls_vigie », « tls_p384 »… (banc du flash de la 7B, banc_tls.h)
+        return;
+    }
+#endif
+#if MERIDIEN_BOITE_NOIRE
+    if (boite_noire_lancer(ligne)) { // « trou 3000 » : essai témoin du flash blanc de la 7B (boite_noire.h)
         return;
     }
 #endif
