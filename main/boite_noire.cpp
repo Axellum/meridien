@@ -163,9 +163,9 @@ uint32_t estimer_arret(uint32_t t, bool actif, bool nouvelle_image, uint32_t lig
     if (!actif) {
         return depuis > reste ? depuis - reste : 0;
     }
-    if (nouvelle_image) { // relancé entre deux échantillons : ce qui dépasse la marge normale
+    if (nouvelle_image) { // relancé entre deux échantillons : au-delà de la marge normale, à 120 µs près (lecture à la ligne)
         const uint32_t normal = reste + kMargeUs + ligne * kLigneUs;
-        return depuis > normal ? depuis - normal : 0;
+        return depuis > normal + 120 ? depuis - normal + kMargeUs : 0;
     }
     return 0;
 }

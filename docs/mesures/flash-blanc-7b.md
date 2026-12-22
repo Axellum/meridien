@@ -19,7 +19,7 @@
   | claire | × 1,2 à × 1,4 | × 1,1 à × 1,6 |
   | presque blanche | × 1,1 | × 0,9 à × 1,1 |
 
-  Un rétroéclairage plus fort donnerait le même rapport partout. L'ancienne image reste visible en fantôme. Réserves : le téléphone applique sa propre courbe de tons et écrête le blanc, ce qui rapproche de 1 le rapport des zones claires. L'écart entre zones sombres et moyennes, loin de la saturation, ne s'explique pas ainsi. C'est une lecture de films, pas une mesure électrique.
+  Un rétroéclairage plus fort donnerait le même rapport partout. L'ancienne image reste visible en fantôme. Réserves : le téléphone applique sa propre courbe de tons et écrête le blanc, ce qui rapproche de 1 le rapport des zones claires. Une partie de l'écart peut donc venir du téléphone, mais à 100 % de luminosité le rétroéclairage ne pouvait plus monter, et le flash existe aussi. C'est une lecture de films, pas une mesure électrique.
 - **Durée** : très clair pendant une seule image du film (60 par seconde), puis un reste qui s'efface en deux ou trois images.
 - **Moment** : le plus souvent pendant une requête HTTPS (sept flashs sur huit le 27/11), quel que soit le serveur ou la taille de la réponse. De longues périodes sans flash : une heure sans rien ne prouve rien.
 - Jamais vu avec le firmware ESPHome sur la même carte (observation de l'auteur).
