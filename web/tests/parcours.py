@@ -565,6 +565,62 @@ def main():
                          page.locator("#source-repli").is_hidden() and page.locator("#attribution-modele").inner_text() == "")
                 page.locator("#attribution").scroll_into_view_if_needed()
                 page.screenshot(path=str(CAPTURES / "04f-source-metno.png"))
+
+                # 2 bis. seule la DERNIÈRE demande de météo compte. Le 22/12/2026, une réponse d'Open-Meteo demandée avant le dernier choix est
+                # arrivée après celle de MET Norway et l'a remplacée à l'écran (CI de main, b7b5667) : la réponse ancienne est retenue ici, puis
+                # rendue après la nouvelle.
+                open_meteo = {"id": "open-meteo", "nom": "Open-Meteo", "lien": "https://open-meteo.com/"}
+                ancienne = {**reponse(open_meteo, repli=True), "actuelle": {"temperature": 21.0, "ressentie": 21.0, "code": 0, "libelle": "Ciel dégagé", "jour": True}}
+                lectures, retenues = [], []
+
+                def premiere_retenue(route):
+                    lectures.append(route.request.url)
+                    if len(lectures) == 1:
+                        retenues.append(route)
+                    else:
+                        route.fulfill(status=200, content_type="application/json", body=json.dumps(reponse(met)))
+
+                page.unroute("**/api/weather")
+                page.route("**/api/weather", premiere_retenue)
+                page.locator("#source-meteo").select_option("noaa")
+                expect(page.locator("#toast")).to_contain_text("NOAA GFS")
+                for _ in range(100):
+                    if retenues:
+                        break
+                    page.wait_for_timeout(50)
+                page.locator("#source-meteo").select_option("metnorway")
+                expect(page.locator("#toast")).to_contain_text("MET Norway (api.met.no)")
+                expect(page.locator(".hero .temp b")).to_have_text(re.compile(r"4\s°C"), timeout=20000)
+                with page.expect_response("**/api/weather"):
+                    retenues[0].fulfill(status=200, content_type="application/json", body=json.dumps(ancienne))
+                page.wait_for_timeout(300)  # le temps que la page lise la réponse et se redessine
+                temperature = norm(page.locator(".hero .temp b").inner_text())
+                verifier("météo : une réponse demandée avant le dernier choix, arrivée après, ne remplace pas la météo affichée", temperature == norm("4 °C"), temperature)
+                verifier("météo : cette réponse ancienne ne ramène ni son service ni le message de repli",
+                         page.locator(f'#attribution a[href="{met["lien"]}"]').count() == 1 and page.locator("#source-repli").is_hidden(), norm(page.locator("#attribution").inner_text()))
+                # une demande remplacée n'insiste plus : ses relances (toutes les 1,5 s) finissaient par écrire « indisponible » par-dessus la nouvelle
+                prete = []
+
+                def pas_prete(route):
+                    lectures.append(route.request.url)
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps(reponse(met) if prete else {"disponible": False}))
+
+                page.unroute("**/api/weather")
+                page.route("**/api/weather", pas_prete)
+                lectures.clear()
+                page.locator("#source-meteo").select_option("noaa")
+                expect(page.locator("#toast")).to_contain_text("NOAA GFS")
+                for _ in range(100):
+                    if lectures:
+                        break
+                    page.wait_for_timeout(50)
+                prete.append(True)
+                page.locator("#source-meteo").select_option("metnorway")
+                expect(page.locator("#toast")).to_contain_text("MET Norway (api.met.no)")
+                expect(page.locator(".hero .temp b")).to_have_text(re.compile(r"4\s°C"), timeout=20000)
+                avant = len(lectures)
+                page.wait_for_timeout(1900)
+                verifier("météo : une demande remplacée par un nouveau choix n'est plus relancée", len(lectures) == avant, f"{len(lectures) - avant} lecture(s) de trop")
                 # 3. la phrase du NWS (données ouvertes, sans parrainage) : la page n'a qu'à suivre ce que l'appareil annonce
                 page.unroute("**/api/weather")
                 page.route("**/api/weather", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(reponse(nws))))

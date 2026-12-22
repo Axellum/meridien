@@ -177,7 +177,7 @@ async function demarrer(ancre) {
   if (!jeton) return; /* une réponse 401 a déjà ramené à l'appairage */
   const val = (r) => (r.status === 'fulfilled' ? r.value : null);
   Object.assign(S, { systeme: val(sys), zone: val(zone), display: val(disp), alertes: val(alr), mer: val(mer), services: val(svc), presets: val(pre), wifi: val(wifi), maj: val(maj) });
-  S.meteo = null;
+  S.meteo = null; demandeMeteo++; /* page refaite : une réponse encore en route ne compte plus, même sans ville */
   construirePage();
   if (ancre && document.getElementById(ancre)) document.getElementById(ancre).scrollIntoView();
   if (S.zone && S.zone.definie !== false) chargerMeteo(1);
@@ -216,12 +216,17 @@ const heureDe = (fuseau) => {
     return t('ville.heure', { h: g('hour'), m: g('minute') });
   } catch (e) { return ''; }
 };
-async function chargerMeteo(essais) {
-  try {
-    const m = await api('GET', '/api/weather');
-    if (m && m.disponible) { S.meteo = m; majVille(); return; }
-  } catch (e) { /* météo indisponible : la carte le dit */ }
-  if (essais < 4) { await attendre(1500); chargerMeteo(essais + 1); } else { S.meteo = { disponible: false }; majVille(); }
+/* Seule la DERNIÈRE demande compte : une réponse demandée avant un changement de ville ou de source peut arriver après la nouvelle,
+   et les relances de l'ancienne tourner à côté. Sans ce numéro, elles remplaçaient la météo du nouveau choix. */
+let demandeMeteo = 0;
+async function chargerMeteo(essais, demande = ++demandeMeteo) {
+  let m = null;
+  try { m = await api('GET', '/api/weather'); } catch (e) { /* météo indisponible : la carte le dit */ }
+  if (demande !== demandeMeteo) return;
+  if (m && m.disponible) { S.meteo = m; majVille(); return; }
+  if (essais >= 4) { S.meteo = { disponible: false }; majVille(); return; }
+  await attendre(1500);
+  if (demande === demandeMeteo) chargerMeteo(essais + 1, demande);
 }
 function carteVille() {
   const hero = h('div');

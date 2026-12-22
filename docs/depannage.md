@@ -683,6 +683,18 @@ Intended: the fake service answers 401 with a body that copies the key, to **pro
 
 `python web/tests/parcours.py` really calls Open-Meteo (place search, weather): without Internet it fails. Replayed on 06/11/2026 by the coordination session: 49/49 checks, exit code 0. The stylesheet uses `:has()`: on an old phone, only the red outline of an invalid field would be missing (Safari iOS and Firefox: not verified).
 
+#### Settings page: the weather of the previous choice comes back over the new one
+
+*Applies to: this project only (its code, tools or services).*
+
+**Symptom.** On `main` (`b7b5667`), `parcours-web` failed 2 checks out of 334: right after the three links of MET Norway had been found, the attribution was Open-Meteo's again (2 links instead of 3) and the fallback message was back. The same job passed on the commits before and after.
+
+**Cause.** `chargerMeteo` (`web/app/app.js`) kept the last answer to **arrive**, not the last one **asked for**. An answer requested before a change of city or source, if it came after the new one, replaced the weather, the attribution and the fallback message. The retries (every 1.5 s, four at most) of a replaced request also went on next to the new one and could end up writing "unavailable" over it. A person could meet it by changing the city or the source twice in a row on a slow link: it was the page, not the test.
+
+**Solution.** Each request has a number (`demandeMeteo`); an answer or a retry whose number is not the latest is dropped. The run-through holds back an old answer, delivers it after the new one, and checks that nothing changes on the page.
+
+**Seen on** the author's PC and the CI (fake device, Chromium), 22/12/2026. **Evidence**: with the old answer held back and released between two readings of the test, the page of `edd2f29` gives exactly the two failures of the CI; with the fix the same scenario passes; the three new checks fail on the old `app.js`. **Status**: resolved on the PC; not seen on a board.
+
 #### LVGL 9.5 screens: three pitfalls found while building the settings screens
 
 *Applies to: any ESP32 / ESP-IDF project.*
@@ -1630,6 +1642,18 @@ Voulu : le faux service répond 401 avec un corps qui recopie la clé, pour **pr
 *Concerne : ce projet seulement (son code, ses outils, ses services).*
 
 `python web/tests/parcours.py` appelle vraiment Open-Meteo (recherche de lieu, météo) : sans Internet il échoue. Rejoué le 06/11/2026 par la session de coordination : 49/49 vérifications, code de sortie 0. La feuille de style utilise `:has()` : sur un téléphone ancien, seul le contour rouge d'un champ invalide manquerait (Safari iOS et Firefox : non vérifié).
+
+#### Page de réglages : la météo du choix précédent revient par-dessus la nouvelle
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Sur `main` (`b7b5667`), `parcours-web` a raté 2 vérifications sur 334 : juste après avoir trouvé les trois liens de MET Norway, l'attribution était redevenue celle d'Open-Meteo (2 liens au lieu de 3) et le message de repli était revenu. Le même job passe sur les commits d'avant et d'après.
+
+**Cause.** `chargerMeteo` (`web/app/app.js`) gardait la dernière réponse **arrivée**, pas la dernière **demandée**. Une réponse demandée avant un changement de ville ou de source, si elle arrivait après la nouvelle, remplaçait la météo, l'attribution et le message de repli. Les relances (toutes les 1,5 s, quatre essais au plus) d'une demande remplacée continuaient aussi à côté de la nouvelle et pouvaient finir par écrire « indisponible » par-dessus. Une personne pouvait le rencontrer en changeant deux fois de suite de ville ou de source sur une liaison lente : c'était la page, pas le test.
+
+**Solution.** Chaque demande a un numéro (`demandeMeteo`) ; une réponse ou une relance dont le numéro n'est pas le dernier est ignorée. Le parcours retient une réponse ancienne, la rend après la nouvelle et vérifie que rien ne change sur la page.
+
+**Vu sur** le PC de l'auteur et la CI (faux appareil, Chromium), 22/12/2026. **Preuve** : avec la réponse ancienne retenue puis libérée entre deux lectures du test, la page de `edd2f29` donne exactement les deux échecs de la CI ; avec la correction, le même scénario passe ; les trois nouvelles vérifications échouent sur l'ancien `app.js`. **Statut** : résolu sur le PC ; non vu sur une carte.
 
 #### Écrans LVGL 9.5 : trois pièges trouvés en construisant les écrans de réglages
 
