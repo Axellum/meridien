@@ -34,6 +34,10 @@ void ui_reglages_creer(const ContexteReglages &ctx);
 // écrit la progression auprès de l'hôte, un redémarrage au milieu reprend donc au même endroit.
 void ui_installation_creer(const ContexteReglages &ctx);
 
+// La mémoire des réglages ne s'ouvre pas (BootInfo::reglages_lisibles) : le dit, et que rien n'est effacé (sauf si `effaces`), avec « Redémarrer » et
+// « Continuer » (`ctx.fermer`, sans réglages). `redemarrer` peut être nul (rendu PC).
+void ui_memoire_illisible_creer(const ContexteReglages &ctx, bool effaces, void (*redemarrer)());
+
 // Ouvre un écran précis (essais et rendu PC ; l'appareil n'en a pas besoin). Un chemin = une base, puis éventuellement « / » et un
 // écran ouvert par-dessus :
 //   bases : « liste », « section:<n>[:<onglet>] » (n = 0 à 5), « etape:<n> » (installation, n = 1 à 7) ;
@@ -66,3 +70,6 @@ void ui_reglages_ouvrir();
 // À appeler UNE fois après le chargement de l'écran principal : ouvre l'installation guidée si l'hôte dit qu'elle n'est pas terminée
 // (carte neuve, ou redémarrage au milieu : elle reprend à l'étape où elle était). Sans effet si elle est terminée.
 void ui_installation_ouvrir_si_necessaire();
+
+// Au démarrage, à la place de l'installation, quand la mémoire des réglages ne s'ouvre pas.
+void ui_memoire_illisible_ouvrir(bool effaces);
