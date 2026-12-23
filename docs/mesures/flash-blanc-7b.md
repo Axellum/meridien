@@ -9,7 +9,8 @@
 > The fix gives the panel 2.2 ms between two images instead of 0.94, at 56 Hz instead of 60: on the board, 20 holds of
 > 1.5 to 2.6 ms no longer gave any flash (from 2.7 ms on, they still do). Days without a flash in normal use remain to be seen.
 > **One holder found on 23/12/2026**: the task watchdog report, written from an interrupt (10 to 11 ms) when the home screen takes more
-> than 5 s to update without a break. It now pauses on the way (not yet tried on the board).
+> than 5 s to update without a break. It now pauses on the way (on the board since
+> 23/12/2026, to be judged over several hours).
 
 **Statut au 22/12/2026 : mécanisme prouvé sur la carte, coupable en service non prouvé, correction essayée sur la carte : elle supporte presque deux fois plus de retard. Reste à voir plusieurs jours de service sans flash.** Cette page remplace les conclusions plus anciennes ; le récit est dans le [dépannage](../depannage.md) et l'[ADR-0028](../decisions/0028-7b-code-en-psram-et-cache-l2-256-ko.md).
 
@@ -77,10 +78,10 @@ Le parcours est retiré. D'autres retards existent : une interruption partagée 
 
 - **Le retard vient du rapport, pas du dessin.** ESP-IDF l'écrit sur la console depuis une interruption du cœur 0 (`task_wdt_isr`), celui de la dalle : l'interruption de l'image attend la fin.
 - **Le rapport vient d'une mise à jour trop longue de l'accueil.** Elle se termine 4,5 à 4,8 s après la réponse météo (douze cas du journal, attente du minuteur comprise), puis l'écran est repeint. À 5 s sans repos du cœur 0, le chien de garde parle. Cinq des six cas suivent un relevé de près ; celui de 04:00 suit sans doute le changement d'heure, qui refait aussi les ciels.
-- **Ce qui est long n'est pas encore mesuré.** Les trois ciels sont le suspect ; le journal donnera leur part (`accueil: préparation en … ms`, `principal: mise à jour de l'accueil`).
+- **Ce qui est long, c'est le calcul, pas les ciels.** Mesuré sur la carte le 23/12 à 8 h 06 (`b1a0901`), après un relevé : 4 380 ms, dont 3 115 de calcul (colonnes et composition), 485 pour tramer les trois ciels, 695 pour le reste de la préparation. Le suspect est la hauteur du soleil, refaite pour chaque heure des quatorze jours en `double`, que le P4 calcule par logiciel ; pas encore mesuré à part.
 - **N'explique pas tout** : le flash filmé le 22/12 à 16:49 n'a pas ce message à côté de lui. Celui de 17:18:51 le même jour, sur `d481cd1`, l'a.
 
-**Correction** : une pause de deux millisecondes au plus tous les 200 ms pendant le dessin des ciels, et une avant le repeint. Le chien de garde reste actif et inchangé. **Pas encore essayé sur la carte.** Pas couvert : un autre travail qui garderait le cœur 0 plus de 5 s ; les pages « 72 heures » et « jour » dessinent leur ciel sans pause, durée non mesurée. La durée elle-même, pendant laquelle l'écran ne répond pas au doigt, reste à réduire.
+**Correction** : une pause de deux millisecondes au plus tous les 200 ms pendant le dessin des ciels, et une avant le repeint. Le chien de garde reste actif et inchangé. **Sur la carte depuis le 23/12 à 8 h 05** (`b1a0901`), à juger sur plusieurs heures. Le plus long tronçon sans pause est maintenant le calcul, environ 3,1 s. Pas couvert : un autre travail qui garderait le cœur 0 plus de 5 s ; les pages « 72 heures » et « jour » dessinent leur ciel sans pause, durée non mesurée. La durée elle-même, pendant laquelle l'écran ne répond pas au doigt, reste à réduire.
 
 ## La correction : plus de temps entre deux images
 
@@ -121,4 +122,4 @@ Binaire de mesure, **désactivé par défaut**, à flasher seulement avec l'acco
 
 La ligne `bilan` sort toutes les dix secondes : sans elle, la boîte noire ne tourne pas et l'absence d'anomalie ne veut rien dire. Elle doit donner environ 561 images (604 avec l'ancienne marge) et 40 000 échantillons en 10 s.
 
-**Vu sur** : écoute du 22/12 à 18 h 51 au 23/12/2026 à 7 h 40, Waveshare 7B, `9ec7f12`. Films du 27/11 et du 18/12/2026, Waveshare 7B (EK79007), relus le 22/12/2026. Essais du 22/12/2026, Waveshare 7B, filmés : `trou` 500, 1500, 3000 et 10000 sur `d481cd1`, le reste sur `8bd3b8b`. La nouvelle marge : `9ec7f12`, même carte, même jour, 18 h 47 à 18 h 51.
+**Vu sur** : écoute du 22/12 à 18 h 51 au 23/12/2026 à 7 h 40, Waveshare 7B, `9ec7f12`. Films du 27/11 et du 18/12/2026, Waveshare 7B (EK79007), relus le 22/12/2026. Durées du 23/12/2026 : même carte, `b1a0901`. Essais du 22/12/2026, Waveshare 7B, filmés : `trou` 500, 1500, 3000 et 10000 sur `d481cd1`, le reste sur `8bd3b8b`. La nouvelle marge : `9ec7f12`, même carte, même jour, 18 h 47 à 18 h 51.
