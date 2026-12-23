@@ -654,7 +654,12 @@ void ecran_principal_creer(const BootInfo &boot) {
     lv_screen_load(g_ecran_principal);
     // Carte neuve ou redémarrage au milieu de l'installation guidée : elle reprend ici, par-dessus l'écran principal (demande de
     // reglages-ecran ; sans cet appel les réglages marchent mais l'installation ne reprend pas au démarrage).
-    ui_installation_ouvrir_si_necessaire();
+    // Réglages illisibles : on le dit, au lieu de proposer une installation dont rien ne serait gardé.
+    if (boot.reglages_lisibles) {
+        ui_installation_ouvrir_si_necessaire();
+    } else {
+        ui_memoire_illisible_ouvrir(boot.effacement_tente);
+    }
     g_minuteur = lv_timer_create(rafraichir, kPeriodeMs, nullptr);
 
     const CoutEcran cout = ui_principal_cout();

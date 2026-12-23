@@ -377,6 +377,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Le Wi-Fi n’est pas connecté : la page de réglages n’est pas joignable.": "Wifi is niet verbonden: de instellingenpagina is niet bereikbaar."
 "Tout est prêt.": "Alles is klaar."
 "Refaire l’installation guidée": "Begeleide installatie opnieuw doen"
+"Rien n’a été effacé. Redémarrez l’écran. Si ce message revient, débranchez-le quelques secondes.": "Er is niets gewist. Start het scherm opnieuw. Komt deze melding terug, haal dan enkele seconden de stekker eruit."
 "L’installation guidée repart avec vos réglages actuels.": "De begeleide installatie begint opnieuw met je huidige instellingen."
 "Quitter l’installation": "Installatie verlaten"
 "Réinitialiser l’appareil": "Apparaat resetten"

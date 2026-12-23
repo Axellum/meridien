@@ -377,6 +377,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Le Wi-Fi n’est pas connecté : la page de réglages n’est pas joignable.": "Das WLAN ist nicht verbunden: Die Einstellungsseite ist nicht erreichbar."
 "Tout est prêt.": "Alles bereit."
 "Refaire l’installation guidée": "Geführte Einrichtung wiederholen"
+"Rien n’a été effacé. Redémarrez l’écran. Si ce message revient, débranchez-le quelques secondes.": "Es wurde nichts gelöscht. Starte das Display neu. Wenn diese Meldung wiederkommt, trenne es einige Sekunden vom Strom."
 "L’installation guidée repart avec vos réglages actuels.": "Die geführte Einrichtung startet mit deinen aktuellen Einstellungen neu."
 "Quitter l’installation": "Einrichtung verlassen"
 "Réinitialiser l’appareil": "Gerät zurücksetzen"
