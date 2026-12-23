@@ -8,8 +8,8 @@
 > **What holds it in normal use is not proven**; walking the whole PSRAM heap around every request (removed) held it for up to 1.44 ms.
 > The fix gives the panel 2.2 ms between two images instead of 0.94, at 56 Hz instead of 60: on the board, 20 holds of
 > 1.5 to 2.6 ms no longer gave any flash (from 2.7 ms on, they still do). Days without a flash in normal use remain to be seen.
-> **One holder found on 23/12/2026**: the task watchdog report, written from an interrupt (10 to 11 ms) when the home screen redraws its
-> skies for more than 5 s without a break. The drawing now pauses every 200 ms (not yet tried on the board).
+> **One holder found on 23/12/2026**: the task watchdog report, written from an interrupt (10 to 11 ms) when the home screen takes more
+> than 5 s to update without a break. It now pauses on the way (not yet tried on the board).
 
 **Statut au 22/12/2026 : mécanisme prouvé sur la carte, coupable en service non prouvé, correction essayée sur la carte : elle supporte presque deux fois plus de retard. Reste à voir plusieurs jours de service sans flash.** Cette page remplace les conclusions plus anciennes ; le récit est dans le [dépannage](../depannage.md) et l'[ADR-0028](../decisions/0028-7b-code-en-psram-et-cache-l2-256-ko.md).
 
@@ -64,14 +64,23 @@ Le parcours est retiré. D'autres retards existent : une interruption partagée 
 
 ## Un coupable trouvé dans la nuit du 22 au 23/12/2026 : le rapport du chien de garde
 
-Douze heures d'écoute de `9ec7f12`, sans flash provoqué : quatre retards au-dessus du seuil, de **10,1 à 11,2 ms**. Tous les quatre tombent sur `task_wdt: Task watchdog got triggered`, et il n'y en a pas eu d'autre.
+Écoute de `9ec7f12` du 22/12 à 18 h 51 au 23/12 à 7 h 40, sans flash provoqué : six retards au-dessus du seuil, de **10,0 à 11,2 ms**. Tous tombent sur `task_wdt: Task watchdog got triggered`, et il n'y a pas eu d'autre de ces messages.
+
+| Heure | Retard | Arrêt du DMA | Flash |
+| --- | --- | --- | --- |
+| 02:53:08 | 10,2 ms | 9,3 ms | très probable, personne devant |
+| 03:34:20 | 10,1 ms | aucun | peu probable |
+| 03:55:22 | 11,2 ms | aucun | peu probable |
+| 04:00:06 | 10,9 ms | 5,1 ms | très probable, personne devant |
+| 07:26:03 | 10,0 ms | 0,3 ms | peu probable |
+| 07:36:16 | 10,5 ms | 3,2 ms | **signalé par l'auteur** à cette heure, non filmé |
 
 - **Le retard vient du rapport, pas du dessin.** ESP-IDF l'écrit sur la console depuis une interruption du cœur 0 (`task_wdt_isr`), celui de la dalle : l'interruption de l'image attend la fin.
-- **Le rapport vient d'un dessin trop long.** À chaque relevé météo, l'accueil refait ses trois ciels d'une traite : 4,5 à 4,8 s entre le relevé et la fin de la mise à jour (douze cas du journal), puis l'écran est repeint. À 5 s sans repos du cœur 0, le chien de garde parle.
-- **Effet** : l'envoi de l'image s'est arrêté 9,3 ms (02:53) et 5,1 ms (04:00), bien au-dessus des 2,4 ms qui font flasher ; les deux autres fois (03:34, 03:55), pas d'arrêt relevé. Flashs très probables, **pas vus** : le film était arrêté. Le 22/12 à 17:18:51, sur `d481cd1`, un flash filmé tombe sur le même message.
-- **N'explique pas tout** : le flash filmé le 22/12 à 16:49 n'a pas ce message à côté de lui.
+- **Le rapport vient d'une mise à jour trop longue de l'accueil.** Elle se termine 4,5 à 4,8 s après la réponse météo (douze cas du journal, attente du minuteur comprise), puis l'écran est repeint. À 5 s sans repos du cœur 0, le chien de garde parle. Cinq des six cas suivent un relevé de près ; celui de 04:00 suit sans doute le changement d'heure, qui refait aussi les ciels.
+- **Ce qui est long n'est pas encore mesuré.** Les trois ciels sont le suspect ; le journal donnera leur part (`accueil: préparation en … ms`, `principal: mise à jour de l'accueil`).
+- **N'explique pas tout** : le flash filmé le 22/12 à 16:49 n'a pas ce message à côté de lui. Celui de 17:18:51 le même jour, sur `d481cd1`, l'a.
 
-**Correction** : le dessin des ciels fait une pause de deux millisecondes au plus tous les 200 ms (`souffler()`, règle dans `ecran/souffle.hpp`). Le chien de garde reste actif et inchangé. Le journal donne maintenant la durée (`accueil: ciels refaits en … ms`). **Pas encore essayé sur la carte.** La durée elle-même, pendant laquelle l'écran ne répond pas au doigt, reste à réduire.
+**Correction** : une pause de deux millisecondes au plus tous les 200 ms pendant le dessin des ciels, et une avant le repeint. Le chien de garde reste actif et inchangé. **Pas encore essayé sur la carte.** Pas couvert : un autre travail qui garderait le cœur 0 plus de 5 s ; les pages « 72 heures » et « jour » dessinent leur ciel sans pause, durée non mesurée. La durée elle-même, pendant laquelle l'écran ne répond pas au doigt, reste à réduire.
 
 ## La correction : plus de temps entre deux images
 
@@ -112,4 +121,4 @@ Binaire de mesure, **désactivé par défaut**, à flasher seulement avec l'acco
 
 La ligne `bilan` sort toutes les dix secondes : sans elle, la boîte noire ne tourne pas et l'absence d'anomalie ne veut rien dire. Elle doit donner environ 561 images (604 avec l'ancienne marge) et 40 000 échantillons en 10 s.
 
-**Vu sur** : écoute du 22/12 à 18 h 51 au 23/12/2026 à 7 h, Waveshare 7B, `9ec7f12`. Films du 27/11 et du 18/12/2026, Waveshare 7B (EK79007), relus le 22/12/2026. Essais du 22/12/2026, Waveshare 7B, filmés : `trou` 500, 1500, 3000 et 10000 sur `d481cd1`, le reste sur `8bd3b8b`. La nouvelle marge : `9ec7f12`, même carte, même jour, 18 h 47 à 18 h 51.
+**Vu sur** : écoute du 22/12 à 18 h 51 au 23/12/2026 à 7 h 40, Waveshare 7B, `9ec7f12`. Films du 27/11 et du 18/12/2026, Waveshare 7B (EK79007), relus le 22/12/2026. Essais du 22/12/2026, Waveshare 7B, filmés : `trou` 500, 1500, 3000 et 10000 sur `d481cd1`, le reste sur `8bd3b8b`. La nouvelle marge : `9ec7f12`, même carte, même jour, 18 h 47 à 18 h 51.

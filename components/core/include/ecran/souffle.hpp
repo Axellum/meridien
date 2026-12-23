@@ -1,6 +1,6 @@
 // Quand un long calcul doit-il rendre la main ? Noyau pur, testé sur PC.
 //
-// La tâche d'affichage redessine les ciels de l'accueil d'une traite, 4,5 à 4,8 s sur la 7B. Au-delà de 5 s sans que la tâche
+// La mise à jour de l'accueil, qui refait ses ciels, prenait 4,5 à 4,8 s d'une traite sur la 7B. Au-delà de 5 s sans que la tâche
 // d'inactivité du cœur 0 ait tourné, le chien de garde écrit un rapport depuis une interruption : 10 ms pendant lesquelles l'image de
 // la 7B n'est plus relancée (docs/mesures/flash-blanc-7b.md). Le calcul se coupe donc de lui-même, bien avant.
 #pragma once
