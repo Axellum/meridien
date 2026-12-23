@@ -4,10 +4,10 @@
 > (from 20, 29, 39, 50, 62 and 75 km/h), instead of four different rules. The band under the sky takes the darker tones, with white
 > text on it; the glass pills, the days and the "72 hours" and "day" pages take the lighter ones for the figure and its arrow. A gust
 > is read on the same scale, with its own figure. Under 20 km/h: the colour of the text. Same steps and tones as the Vigie card for
-> Home Assistant (vigie-api#493, still a draft on 2026-12-23). Status: **accepted** (Axel's choice of 2026-12-20, "variant C");
+> Home Assistant (vigie-api#493, still a draft on 2026-12-23). Status: **accepted** (Axel's choice of 2026-12-20, "variant C"; first step grey-blue instead of teal, 2026-12-23);
 > not tested on a board.
 
-- **Statut** : **acceptée**, choix d'Axel du 20/12/2026 (« variante C » d'une planche de trois). Pas encore vue sur un écran.
+- **Statut** : **acceptée**, choix d'Axel du 20/12/2026 (« variante C » d'une planche de trois) ; le premier palier en gris-bleu au lieu du turquoise, choix du 23/12/2026. Pas encore vue sur un écran.
 - **Amende** : l'[ADR-0041](0041-pluie-vent-et-lune-du-ciel.md) (huit paliers de la bande) et
   l'[ADR-0046](0046-report-de-la-carte-du-20-decembre.md) (rafale jaune dès 60 km/h, orange dès 80).
 - **Vu sur** : tests du noyau et rendu sur le PC seulement ; aucune carte.
@@ -26,7 +26,7 @@ Une échelle, `visuel::PALIERS_VENT_KMH` et `visuel::palier_vent` (`visuel_echel
 | km/h | Beaufort | chiffre, thème du ciel | chiffre, thème clair | bande |
 |---|---|---|---|---|
 | moins de 20 | 0 à 3 | couleur du texte | couleur du texte | `#2E3A4E` |
-| 20 à 28 | 4 | `#6FCFC0` | `#157F72` | `#3A6C64` |
+| 20 à 28 | 4 | `#A6C8C4` | `#476B72` | `#4C6266` |
 | 29 à 38 | 5 | `#E3CF63` | `#8A6A00` | `#6D6330` |
 | 39 à 49 | 6 | `#F4A64A` | `#B45309` | `#845A28` |
 | 50 à 61 | 7 | `#F68D73` | `#C42B2B` | `#9C4D3A` |
@@ -53,7 +53,9 @@ Une échelle, `visuel::PALIERS_VENT_KMH` et `visuel::palier_vent` (`visuel_echel
 
 - Sur les pages « 72 heures » et « jour », et dans la frise des heures sans bande, une rafale de 60 km/h ne teinte plus le chiffre du vent, qui n'a que sa propre force ; la
   rafale n'y est pas écrite heure par heure.
-- Le premier palier (turquoise) est proche du vert des températures douces ; Axel l'a gardé.
+- Le premier palier est un gris-bleu discret : proche du gris d'un vent de moins de 20 km/h, il s'en distingue encore. Écart ΔE2000
+  calculé le 23/12/2026 (sous 5, deux couleurs se confondent) : 12,7 au moins dans les thèmes sombres, 16,2 dans le thème clair et
+  16,9 sur la bande ; 10,6 avec le gris d'une météo périmée du thème clair. L'œil sur l'écran réel reste à juger.
 
 ## Ce qui rouvrirait la décision
 

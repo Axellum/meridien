@@ -59,7 +59,7 @@ struct ThemePrincipal {
     std::uint32_t lueur_nuit;   // lueur d'une colonne de nuit
     std::uint32_t texte_4;      // plus discret que texte_3 : bas de la ligne de lumière, heures de nuit
     std::uint32_t creux;        // rail vide (fond d'une jauge, base des bâtonnets)
-    // La force du vent écrite, par palier (`PALIERS_VENT_KMH`, dès 20 km/h) : turquoise, jaune, orange, brique, rose, violet (ADR-0050).
+    // La force du vent écrite, par palier (`PALIERS_VENT_KMH`, dès 20 km/h) : gris-bleu, jaune, orange, brique, rose, violet (ADR-0050).
     // Les teintes de la carte Vigie, éclaircies par pas de 5 % jusqu'à 4,5:1 sur les cartes du thème, comme elle (`readableOn`).
     std::uint32_t vent_force[NB_PALIERS_VENT];
 };
@@ -95,7 +95,7 @@ inline constexpr ThemePrincipal kThemeCiel = {
     0x6F8FE0,
     0x7D8B9B,
     0x3A4654,
-    {0x6FCFC0, 0xE3CF63, 0xF4A64A, 0xF68D73, 0xF58AA2, 0xE18FD3},
+    {0xA6C8C4, 0xE3CF63, 0xF4A64A, 0xF68D73, 0xF58AA2, 0xE18FD3},
 };
 
 inline constexpr ThemePrincipal kThemeTableauSombre = {
@@ -126,7 +126,7 @@ inline constexpr ThemePrincipal kThemeTableauSombre = {
     0x6F8FE0,
     0x7D8B9B,
     0x3A4654,
-    {0x6FCFC0, 0xE3CF63, 0xF4A64A, 0xF4795A, 0xF0587A, 0xD45FC0},
+    {0xA6C8C4, 0xE3CF63, 0xF4A64A, 0xF4795A, 0xF0587A, 0xD45FC0},
 };
 
 inline constexpr ThemePrincipal kThemeHorloge = {
@@ -157,7 +157,7 @@ inline constexpr ThemePrincipal kThemeHorloge = {
     0x6F8FE0,
     0x7D8B9B,
     0x3A4654,
-    {0x6FCFC0, 0xE3CF63, 0xF4A64A, 0xF4795A, 0xF0587A, 0xD45FC0},
+    {0xA6C8C4, 0xE3CF63, 0xF4A64A, 0xF4795A, 0xF0587A, 0xD45FC0},
 };
 
 inline constexpr ThemePrincipal kThemeClair = {
@@ -188,7 +188,7 @@ inline constexpr ThemePrincipal kThemeClair = {
     0x4A63B8,
     0x7A8796,
     0xD0D7DF,
-    {0x157F72, 0x8A6A00, 0xB45309, 0xC42B2B, 0xB3123F, 0xA21CAF},
+    {0x476B72, 0x8A6A00, 0xB45309, 0xC42B2B, 0xB3123F, 0xA21CAF},
 };
 
 inline constexpr const ThemePrincipal *THEMES[] = {&kThemeCiel, &kThemeTableauSombre, &kThemeHorloge, &kThemeClair};

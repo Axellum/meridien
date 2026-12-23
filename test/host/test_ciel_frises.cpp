@@ -1143,7 +1143,7 @@ constexpr int le_vent_prend_la_teinte_de_sa_force() {
     constexpr int INC = visuel::INCONNU_DIX;
     VERIFIER(teinte_vent(kPalette, INC, INC) == kPalette.bande_vent[0]);
     VERIFIER(teinte_vent(kPalette, 0, INC) == 0x2E3A4E && teinte_vent(kPalette, 194, INC) == 0x2E3A4E);
-    VERIFIER(teinte_vent(kPalette, 195, INC) == 0x3A6C64 && teinte_vent(kPalette, 284, INC) == 0x3A6C64);
+    VERIFIER(teinte_vent(kPalette, 195, INC) == 0x4C6266 && teinte_vent(kPalette, 284, INC) == 0x4C6266);
     VERIFIER(teinte_vent(kPalette, 290, 300) == 0x6D6330 && teinte_vent(kPalette, 390, INC) == 0x845A28);
     VERIFIER(teinte_vent(kPalette, 500, INC) == 0x9C4D3A && teinte_vent(kPalette, 620, INC) == 0xA83E55);
     VERIFIER(teinte_vent(kPalette, 750, INC) == 0x99448A && teinte_vent(kPalette, 2000, INC) == 0x99448A);

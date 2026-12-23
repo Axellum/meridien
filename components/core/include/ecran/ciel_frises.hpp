@@ -67,7 +67,7 @@ struct Palette {
                                                           0x2F78F2, 0x3A5BDD, 0xFF8C42, 0xEF4452};
     // Le vent en bande (la carte, `WIND_BAND`, vigie-api#493 ; ADR-0050) : l'ardoise sous 20 km/h, puis les six paliers du vent
     // (`visuel::PALIERS_VENT_KMH`) dans les teintes de leurs chiffres, assombries. Le texte posé dessus est blanc : `texte_vent`.
-    std::uint32_t bande_vent[visuel::NB_PALIERS_VENT + 1] = {0x2E3A4E, 0x3A6C64, 0x6D6330, 0x845A28,
+    std::uint32_t bande_vent[visuel::NB_PALIERS_VENT + 1] = {0x2E3A4E, 0x4C6266, 0x6D6330, 0x845A28,
                                                              0x9C4D3A, 0xA83E55, 0x99448A};
     std::uint32_t texte_vent = 0xFFFFFF;
     // La pluie écrite en chiffres (la quantité d'une case d'heure, le cumul d'un jour) dans la classe du radar de son intensité (la
