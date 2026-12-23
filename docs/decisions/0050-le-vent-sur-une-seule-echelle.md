@@ -15,7 +15,7 @@
 ## Contexte
 
 Le même vent avait une couleur différente selon l'endroit : 20, 30, 40 et 60 km/h (turquoise, bleu, violet, magenta) pour les chiffres
-et le fond de la bande, une rafale jaune dès 60 km/h sur les pages « 72 heures » et « jour », une flèche bleue ailleurs. Le noyau gardait
+et le fond de la bande, une rafale jaune dès 60 km/h sur les pages « 72 heures » et « jour », une flèche bleue ailleurs, et la frise des heures sans bande suivait la même rafale. Le noyau gardait
 aussi deux règles que plus rien ne dessinait : huit paliers de bande et une rafale jaune puis orange. Le bleu disait à la fois « vent »
 et « pluie », et rien ne séparait 60 de 90 km/h.
 
@@ -34,12 +34,14 @@ Une échelle, `visuel::PALIERS_VENT_KMH` et `visuel::palier_vent` (`visuel_echel
 | 75 et plus | 9 et plus | `#E18FD3` | `#A21CAF` | `#99448A` |
 
 1. **Les chiffres et leur flèche** (`visuel::couleur_vent`, `ThemePrincipal::vent_force`) : les pastilles de verre, les jours, la page
-   « 72 heures » et la fenêtre d'un jour. Dans les thèmes sombres, les trois derniers paliers partent de `#F4795A`, `#F0587A` et `#D45FC0`,
-   éclaircis par pas de 5 % là où il le faut pour garder 4,5:1 sur les cartes, comme la carte de Home Assistant (`readableOn`).
+   « 72 heures » et la fenêtre d'un jour. Les deux autres thèmes sombres gardent les teintes choisies ; dans le thème du ciel, les trois
+   dernières (`#F4795A`, `#F0587A` et `#D45FC0`) sont éclaircies par pas de 5 % jusqu'à 4,5:1 sur ses cartes, comme le fait la carte de
+   Home Assistant (`readableOn`). Le verre des pastilles est sombre dans tous les thèmes : ses chiffres sont ceux du thème du ciel.
 2. **La bande** (`ciel_frises::teinte_vent`) : les mêmes teintes, assombries, sur le vent ou 60 % de sa rafale quand elle est plus
    forte. Tout ce qui est écrit dessus est blanc (5,9:1 au moins).
 3. **La rafale** se lit sur la même échelle, avec son propre chiffre.
-4. **Une valeur inconnue** n'a ni texte ni couleur ([ADR-0045](0045-pas-de-tiret-a-l-accueil.md)). Une météo périmée grise aussi ces teintes.
+4. **Une valeur inconnue** n'a ni texte ni couleur ([ADR-0045](0045-pas-de-tiret-a-l-accueil.md)). Une météo périmée grise le vent écrit sur les cartes, avec le
+   thème ; pas la bande, les pastilles ni les pages « 72 heures » et « jour », qui gardent leurs teintes comme le ciel où elles sont posées.
 
 ## Ce qui ne change pas
 
@@ -49,7 +51,7 @@ Une échelle, `visuel::PALIERS_VENT_KMH` et `visuel::palier_vent` (`visuel_echel
 
 ## Conséquences
 
-- Sur les pages « 72 heures » et « jour », une rafale de 60 km/h ne teinte plus le chiffre du vent, qui n'a que sa propre force ; la
+- Sur les pages « 72 heures » et « jour », et dans la frise des heures sans bande, une rafale de 60 km/h ne teinte plus le chiffre du vent, qui n'a que sa propre force ; la
   rafale n'y est pas écrite heure par heure.
 - Le premier palier (turquoise) est proche du vert des températures douces ; Axel l'a gardé.
 

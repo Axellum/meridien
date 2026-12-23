@@ -1,8 +1,6 @@
 ### Changed
 
-- **Home Assistant wind and temperature color ramps (`1c35d37`)**: aligns wind tint thresholds (`20 / 30 / 40 / 60 km/h`: teal / blue /
-  purple / magenta) with five dark tinted glass backgrounds (`fond_vent[5]`) and matching digits, arrows, and gusts (`chiffre_vent[4]`)
-  across both wind bands and pills. Colors temperature curves to one decimal place (with corrected minimum amplitude), circled markers,
+- **Home Assistant temperature color ramp (`1c35d37`)**: colors temperature curves to one decimal place (with corrected minimum amplitude), circled markers,
   haloed labels, shaded curve veils, and the hourly `0°` frost-line label.
 - **Larger date, green Sundays, and "Now" card layout (`1c35d37`)**: enlarges the date (`22 px`), colors Sunday labels in green
   (`officielle[1]`) across the "Now" card, hourly and daily headers, and 14-day view (`jour_semaine == 0`, language-independent), and

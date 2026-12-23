@@ -449,10 +449,15 @@ void vent_en_bande(const dz::Pinceau &pc, int x, int w, int base, const VentCase
         w_kmh = 0; // l'unité s'efface d'abord
     }
     // Une seule échelle du vent (ADR-0050) : en bande, la force est dans le fond et tout s'écrit en blanc dessus ; sur le verre neutre des
-    // pastilles, elle est dans les chiffres, le vent et la rafale chacun à son palier.
-    const std::uint32_t c_val = v.pastille ? visuel::couleur_vent(t, v.vent_dix_kmh, t.texte_2) : pal.texte_vent;
-    const std::uint32_t c_fleche = v.pastille ? visuel::couleur_vent(t, v.vent_dix_kmh, t.texte_3) : pal.texte_vent;
-    const std::uint32_t c_raf = v.pastille ? visuel::couleur_vent(t, v.rafales_dix_kmh, t.texte_3) : pal.texte_vent;
+    // pastilles, elle est dans les chiffres, le vent et la rafale chacun à son palier. Ce verre est sombre dans tous les thèmes, comme le
+    // ciel : ses chiffres prennent toujours les teintes du thème du ciel.
+    const visuel::ThemePrincipal &ciel = visuel::kThemeCiel;
+    const std::uint32_t c_val = v.pastille ? visuel::couleur_vent(ciel, v.vent_dix_kmh, ciel.texte_2) : pal.texte_vent;
+    const std::uint32_t c_fleche =
+        v.pastille ? visuel::couleur_vent(ciel, v.vent_dix_kmh, ciel.texte_3) : pal.texte_vent;
+    const std::uint32_t c_raf =
+        v.pastille ? visuel::couleur_vent(ciel, v.rafales_dix_kmh, ciel.texte_3) : pal.texte_vent;
+    (void)t; // ni le thème ni la palette : le ciel et son verre sont les mêmes dans tous les thèmes
     (void)p;
     int xx = x0 + (wb - total()) / 2;
     if (fleche) {

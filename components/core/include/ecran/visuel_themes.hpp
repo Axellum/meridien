@@ -126,7 +126,7 @@ inline constexpr ThemePrincipal kThemeTableauSombre = {
     0x6F8FE0,
     0x7D8B9B,
     0x3A4654,
-    {0x6FCFC0, 0xE3CF63, 0xF4A64A, 0xF4795A, 0xF2718E, 0xDA77C9},
+    {0x6FCFC0, 0xE3CF63, 0xF4A64A, 0xF4795A, 0xF0587A, 0xD45FC0},
 };
 
 inline constexpr ThemePrincipal kThemeHorloge = {
@@ -157,7 +157,7 @@ inline constexpr ThemePrincipal kThemeHorloge = {
     0x6F8FE0,
     0x7D8B9B,
     0x3A4654,
-    {0x6FCFC0, 0xE3CF63, 0xF4A64A, 0xF4795A, 0xF2718E, 0xDA77C9},
+    {0x6FCFC0, 0xE3CF63, 0xF4A64A, 0xF4795A, 0xF0587A, 0xD45FC0},
 };
 
 inline constexpr ThemePrincipal kThemeClair = {

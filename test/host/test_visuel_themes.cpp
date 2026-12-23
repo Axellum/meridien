@@ -319,11 +319,13 @@ constexpr int les_accesseurs_par_role_lisent_le_bon_tableau() {
     VERIFIER(couleur_officielle(kThemeCiel, 4) == kThemeCiel.officielle[4]);
     // Le vent et la rafale : un palier par force de Beaufort dès 20 km/h écrits ; en dessous ou inconnus, la couleur donnée.
     VERIFIER(couleur_vent(kThemeCiel, 194, 7) == 7 && couleur_vent(kThemeCiel, 195, 7) == kThemeCiel.vent_force[0]);
-    VERIFIER(couleur_vent(kThemeCiel, 290, 7) == kThemeCiel.vent_force[1]);
-    VERIFIER(couleur_vent(kThemeCiel, 390, 7) == kThemeCiel.vent_force[2]);
-    VERIFIER(couleur_vent(kThemeCiel, 500, 7) == kThemeCiel.vent_force[3]);
-    VERIFIER(couleur_vent(kThemeCiel, 620, 7) == kThemeCiel.vent_force[4]);
-    VERIFIER(couleur_vent(kThemeClair, 750, 7) == kThemeClair.vent_force[5]);
+    constexpr int SEUILS_DIX[6] = {195, 285, 385,
+                                   495, 615, 745}; // les plus petits vents écrits 20, 29, 39, 50, 62 et 75
+    for (int i = 0; i < 6; ++i) {
+        VERIFIER(palier_vent(SEUILS_DIX[i] - 1) == i && palier_vent(SEUILS_DIX[i]) == i + 1);
+        VERIFIER(couleur_vent(kThemeCiel, SEUILS_DIX[i], 7) == kThemeCiel.vent_force[i]);
+        VERIFIER(couleur_vent(kThemeClair, SEUILS_DIX[i], 7) == kThemeClair.vent_force[i]);
+    }
     VERIFIER(couleur_vent(kThemeCiel, INCONNU_DIX, 7) == 7 && couleur_vent(kThemeCiel, -10, 7) == 7);
     VERIFIER(couleur_officielle(kThemeCiel, -1) == kThemeCiel.officielle[0]); // hors plage : le neutre
     VERIFIER(couleur_officielle(kThemeCiel, 5) == kThemeCiel.officielle[0]);
