@@ -337,10 +337,12 @@ from mutations_vigie_point import MUTATIONS_VIGIE_POINT  # noqa: E402  (météo 
 from mutations_position_envoyee import MUTATIONS_POSITION_ENVOYEE  # noqa: E402  (la position qui quitte l'écran : nœud de Vigie, deux décimales, ADR-0047)
 from mutations_visuel_sous_nuage import MUTATIONS_VISUEL_SOUS_NUAGE  # noqa: E402  (frises sans icônes : ce qu'on dessine sous le nuage, genre, intensité, semis)
 from mutations_courbe_jours import MUTATIONS_COURBE_JOURS  # noqa: E402  (courbe unique des jours : heures, trous, zigzag, échelle, colonnes, nuits, étiquettes)
+from mutations_souffle import MUTATIONS_SOUFFLE  # noqa: E402  (pause des longs calculs de l'affichage)
 from mutations_visuel_jour import MUTATIONS_VISUEL_JOUR  # noqa: E402  (fenêtre d'un jour : colonne touchée, heures, grain, blocs de pluie, tuiles, échelles)
 from racine_idf import outil_croise  # noqa: E402  (compilateur croisé d'ESP-IDF, dossier propre à chaque PC)
 
 MUTATIONS += MUTATIONS_METEO_HEURE
+MUTATIONS += MUTATIONS_SOUFFLE
 MUTATIONS += MUTATIONS_METEO_APPAREIL
 MUTATIONS += MUTATIONS_FOURNISSEURS
 MUTATIONS += MUTATIONS_FOURNISSEURS_NATIFS
