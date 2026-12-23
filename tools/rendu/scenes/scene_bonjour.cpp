@@ -20,7 +20,7 @@ namespace {
 ecran::EtatReseau g_etat = {};
 
 void construire() {
-    const ecran::BootInfo boot = {42, true, "mise sous tension"};
+    const ecran::BootInfo boot = {42, true, true, false, "mise sous tension"};
     ecran::ui_bonjour_creer(boot);
 }
 

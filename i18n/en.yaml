@@ -377,6 +377,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Le Wi-Fi n’est pas connecté : la page de réglages n’est pas joignable.": "Wi-Fi isn’t connected: the settings page can’t be reached."
 "Tout est prêt.": "All set."
 "Refaire l’installation guidée": "Redo the guided set-up"
+"Rien n’a été effacé. Redémarrez l’écran. Si ce message revient, débranchez-le quelques secondes.": "Nothing has been erased. Restart the screen. If this message comes back, unplug it for a few seconds."
 "L’installation guidée repart avec vos réglages actuels.": "The guided set-up starts again with your current settings."
 "Quitter l’installation": "Leave the set-up"
 "Réinitialiser l’appareil": "Reset the device"

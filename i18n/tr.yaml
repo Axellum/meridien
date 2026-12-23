@@ -377,6 +377,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Le Wi-Fi n’est pas connecté : la page de réglages n’est pas joignable.": "Wi-Fi bağlı değil: ayarlar sayfasına ulaşılamıyor."
 "Tout est prêt.": "Her şey hazır."
 "Refaire l’installation guidée": "Kılavuzlu kurulumu yeniden yap"
+"Rien n’a été effacé. Redémarrez l’écran. Si ce message revient, débranchez-le quelques secondes.": "Hiçbir şey silinmedi. Ekranı yeniden başlatın. Bu ileti yeniden çıkarsa fişini birkaç saniye çekin."
 "L’installation guidée repart avec vos réglages actuels.": "Kılavuzlu kurulum mevcut ayarlarınla yeniden başlar."
 "Quitter l’installation": "Kurulumdan çık"
 "Réinitialiser l’appareil": "Cihazı sıfırla"

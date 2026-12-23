@@ -794,6 +794,18 @@ Intended: the fake service answers 401 with a body that copies the key, to **pro
 
 **Seen on** the author's PC (Windows 11), branch `claude/meteo-fournisseurs-e3cd8b`, 07/11/2026; no board involved. **Evidence**: the compiler reported the failing assertions (lines 391 and 499 of `test_meteo_openmeteo.cpp`) before the fix; after it the five weather suites pass again and the four new mutations are detected (three by the new test, one by `valeurs_invraisemblables_et_bornes`). **Status**: resolved.
 
+#### Any error while opening the settings memory erased every setting
+
+*Applies to: this project only (its code, tools or services).*
+
+**Symptom.** None seen. Risk found by reading the code (audit of 20/12/2026): one passing error at start-up would have lost the Wi-Fi, the place and the keys.
+
+**Cause.** `boot_info_load()` called `nvs_flash_erase()` for any error of `nvs_flash_init()`, a choice made when the memory only held a boot counter.
+
+**Solution.** `components/core/include/ecran/nvs_ouverture.hpp`: erase only in the two cases ESP-IDF provides for (`ESP_ERR_NVS_NO_FREE_PAGES`, `ESP_ERR_NVS_NEW_VERSION_FOUND`), seen twice in a row, and once at most. Any other error: five tries, then start without settings, nothing erased, and the screen says so.
+
+**Seen on** the PC only (core tests, rendering, 7B build), 23/12/2026. **Status**: fixed in the code, **not verified on a board**.
+
 ### Main screen
 
 #### No time and a near-black sky for the first 13 seconds after a start
@@ -1765,6 +1777,18 @@ Voulu : le faux service répond 401 avec un corps qui recopie la clé, pour **pr
 **Solution.** Les contrôles prennent un paramètre `inconnus` (vrai par défaut : le cache, MET Norway, le NWS). Les trois endroits qui lisent une réponse JSON d'Open-Meteo (`analyser`, les sections horaire et journalière, la section courante du lecteur riche) passent `faux`. Un test nouveau couvre les sections courante, horaire et journalière du lecteur riche, et quatre mutations (une par endroit d'appel) le gardent : trois sont détectées par ce test, la quatrième par `valeurs_invraisemblables_et_bornes`.
 
 **Vu sur** PC de l'auteur (Windows 11), branche `claude/meteo-fournisseurs-e3cd8b`, 07/11/2026 ; aucune carte en jeu. **Preuve** : le compilateur a signalé les assertions fautives (lignes 391 et 499 de `test_meteo_openmeteo.cpp`) avant le correctif ; après lui, les cinq suites météo repassent et les quatre mutations nouvelles sont détectées (trois par le test nouveau, une par `valeurs_invraisemblables_et_bornes`). **Statut** : résolu.
+
+#### Toute erreur à l'ouverture de la mémoire des réglages les effaçait
+
+*Concerne : ce projet seulement (son code, ses outils ou ses services).*
+
+**Symptôme.** Aucun constaté. Risque trouvé en lisant le code (audit du 20/12/2026) : une seule erreur passagère au démarrage aurait fait perdre le Wi-Fi, le lieu et les clés.
+
+**Cause.** `boot_info_load()` appelait `nvs_flash_erase()` pour n'importe quelle erreur de `nvs_flash_init()`, un choix fait quand cette mémoire ne portait qu'un compteur de démarrages.
+
+**Solution.** `components/core/include/ecran/nvs_ouverture.hpp` : effacer seulement dans les deux cas prévus par ESP-IDF (`ESP_ERR_NVS_NO_FREE_PAGES`, `ESP_ERR_NVS_NEW_VERSION_FOUND`), vus deux fois de suite, et une seule fois. Toute autre erreur : cinq essais, puis démarrage sans réglages, rien n'est effacé et l'écran le dit.
+
+**Vu sur** le PC seulement (tests du noyau, rendu, compilation 7B), 23/12/2026. **Statut** : corrigé dans le code, **non vérifié sur une carte**.
 
 ### Écran principal
 
