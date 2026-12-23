@@ -8,6 +8,8 @@
 > **What holds it in normal use is not proven**; walking the whole PSRAM heap around every request (removed) held it for up to 1.44 ms.
 > The fix gives the panel 2.2 ms between two images instead of 0.94, at 56 Hz instead of 60: on the board, 20 holds of
 > 1.5 to 2.6 ms no longer gave any flash (from 2.7 ms on, they still do). Days without a flash in normal use remain to be seen.
+> **One holder found on 23/12/2026**: the task watchdog report, written from an interrupt (10 to 11 ms) when the home screen redraws its
+> skies for more than 5 s without a break. The drawing now pauses every 200 ms (not yet tried on the board).
 
 **Statut au 22/12/2026 : mécanisme prouvé sur la carte, coupable en service non prouvé, correction essayée sur la carte : elle supporte presque deux fois plus de retard. Reste à voir plusieurs jours de service sans flash.** Cette page remplace les conclusions plus anciennes ; le récit est dans le [dépannage](../depannage.md) et l'[ADR-0028](../decisions/0028-7b-code-en-psram-et-cache-l2-256-ko.md).
 
@@ -60,6 +62,17 @@ Le seuil est donc un **arrêt du DMA d'environ 1,12 ms** : les 36 lignes sans im
 
 Le parcours est retiré. D'autres retards existent : une interruption partagée s'exécute elle aussi interruptions coupées ([esp-idf 19472](https://github.com/espressif/esp-idf/issues/19472), même mécanisme avec le PPA, flash bleu).
 
+## Un coupable trouvé dans la nuit du 22 au 23/12/2026 : le rapport du chien de garde
+
+Douze heures d'écoute de `9ec7f12`, sans flash provoqué : quatre retards au-dessus du seuil, de **10,1 à 11,2 ms**. Tous les quatre tombent sur `task_wdt: Task watchdog got triggered`, et il n'y en a pas eu d'autre.
+
+- **Le retard vient du rapport, pas du dessin.** ESP-IDF l'écrit sur la console depuis une interruption du cœur 0 (`task_wdt_isr`), celui de la dalle : l'interruption de l'image attend la fin.
+- **Le rapport vient d'un dessin trop long.** À chaque relevé météo, l'accueil refait ses trois ciels d'une traite : 4,5 à 4,8 s entre le relevé et la fin de la mise à jour (douze cas du journal), puis l'écran est repeint. À 5 s sans repos du cœur 0, le chien de garde parle.
+- **Effet** : l'envoi de l'image s'est arrêté 9,3 ms (02:53) et 5,1 ms (04:00), bien au-dessus des 2,4 ms qui font flasher ; les deux autres fois (03:34, 03:55), pas d'arrêt relevé. Flashs très probables, **pas vus** : le film était arrêté. Le 22/12 à 17:18:51, sur `d481cd1`, un flash filmé tombe sur le même message.
+- **N'explique pas tout** : le flash filmé le 22/12 à 16:49 n'a pas ce message à côté de lui.
+
+**Correction** : le dessin des ciels fait une pause de deux millisecondes au plus tous les 200 ms (`souffler()`, règle dans `ecran/souffle.hpp`). Le chien de garde reste actif et inchangé. Le journal donne maintenant la durée (`accueil: ciels refaits en … ms`). **Pas encore essayé sur la carte.** La durée elle-même, pendant laquelle l'écran ne répond pas au doigt, reste à réduire.
+
 ## La correction : plus de temps entre deux images
 
 Plutôt que de chasser chaque retard, la dalle attend plus longtemps : porche avant vertical 60 lignes au lieu de 12. **2,19 ms entre deux images au lieu de 0,94, à 56 Hz au lieu de 60.** La [fiche EK79007AD](https://dl.espressif.com/dl/schematics/display_driver_chip_EK79007AD_datasheet.pdf) donne 1 à 127 lignes et 750 au total en 4 voies (page 34) ; pour nos 2 voies (page 37) le minimum et la valeur courante sont les mêmes, mais **aucun maximum lisible**. C'est donc l'essai sur la carte qui valide ce réglage, pas la fiche. Un retard de plus de 2,2 ms environ donnerait encore un flash (3,6 ms vues une fois au démarrage, pendant un long dessin).
@@ -99,4 +112,4 @@ Binaire de mesure, **désactivé par défaut**, à flasher seulement avec l'acco
 
 La ligne `bilan` sort toutes les dix secondes : sans elle, la boîte noire ne tourne pas et l'absence d'anomalie ne veut rien dire. Elle doit donner environ 561 images (604 avec l'ancienne marge) et 40 000 échantillons en 10 s.
 
-**Vu sur** : films du 27/11 et du 18/12/2026, Waveshare 7B (EK79007), relus le 22/12/2026. Essais du 22/12/2026, Waveshare 7B, filmés : `trou` 500, 1500, 3000 et 10000 sur `d481cd1`, le reste sur `8bd3b8b`. La nouvelle marge : `9ec7f12`, même carte, même jour, 18 h 47 à 18 h 51.
+**Vu sur** : écoute du 22/12 à 18 h 51 au 23/12/2026 à 7 h, Waveshare 7B, `9ec7f12`. Films du 27/11 et du 18/12/2026, Waveshare 7B (EK79007), relus le 22/12/2026. Essais du 22/12/2026, Waveshare 7B, filmés : `trou` 500, 1500, 3000 et 10000 sur `d481cd1`, le reste sur `8bd3b8b`. La nouvelle marge : `9ec7f12`, même carte, même jour, 18 h 47 à 18 h 51.

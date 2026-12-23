@@ -28,6 +28,10 @@
 #include "ecran/entete_soleil.hpp"
 #include "ecran/frises_calque.hpp"
 #include "ecran/grandeurs.hpp"
+#include "ecran/souffle.hpp"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "src/core/lv_obj_event_private.h" // le résultat du test de couverture du calque (l'API publique ne sait que l'affaiblir)
 #include "ui_frises.h"
 
@@ -1193,11 +1197,30 @@ std::uint32_t cle_ciel_repos(const EtatB &e, ImageCiel quoi, const cl::Axe &axe,
     return c.h | 1U;
 }
 
+// Rend la main un instant au milieu d'un long dessin (ecran/souffle.hpp) : sans cela la tâche d'inactivité ne tourne plus, et le
+// rapport du chien de garde, écrit dans une interruption, fait flasher la 7B. Deux tics : au moins un entier. Le verrou de LVGL reste
+// pris : personne ne touche aux objets pendant la pause. Appelé par la seule tâche qui dessine.
+void souffler() {
+    static ecran::souffle::Souffle s_souffle;
+    if (s_souffle.il_est_temps(lv_tick_get())) {
+        vTaskDelay(2);
+    }
+}
+
+// Ce que le ciel ajoute (cf::Supplement), et une pause possible après chaque colonne.
+struct SupplementQuiSouffle : cf::Supplement {
+    void apres(int x, std::int64_t t, std::uint8_t *cr, std::uint8_t *cv, std::uint8_t *cb, int h_ciel,
+               int h_tout) const noexcept {
+        cf::Supplement::apres(x, t, cr, cv, cb, h_ciel, h_tout);
+        souffler();
+    }
+};
+
 // Les lignes de l'image d'un ciel, colonnes [x0, x0 + largeur) d'un tampon RGB565 de `pas` pixels par ligne.
 void tramer_ciel(EtatB &e, ImageCiel quoi, const cl::Axe &axe, int colonne_0, int largeur, std::uint16_t *px, int pas) {
     cl::Trame t = trame_ciel(quoi, &axe, colonne_0, largeur);
     t.hauteurs = &e.frises.hauteurs; // la hauteur réelle du soleil et de la Lune (ADR-0044), posée avec les frises
-    const cf::Supplement s = supplement_ciel(e, quoi, axe);
+    const SupplementQuiSouffle s{supplement_ciel(e, quoi, axe)};
     cl::dessiner(e.frises.ciel, t, px, pas, palette_ciel(true), e.travail, s); // le sol : celui des cases (ADR-0042)
 }
 
@@ -1515,6 +1538,9 @@ void rendre_bientot();
 
 } // namespace
 
+// Une mise à jour des ciels plus longue que cela laisse une ligne au journal : l'écran ne répond pas au doigt pendant ce temps.
+constexpr std::uint32_t DUREE_A_NOTER_MS = 500;
+
 void preparer_b(std::uint32_t *neuf) {
     const VueMeteo &m = g.e.meteo;
     EtatB *ep = etat();
@@ -1527,8 +1553,11 @@ void preparer_b(std::uint32_t *neuf) {
         }
     }
     if (ep != nullptr) {
+        const std::uint32_t t0 = lv_tick_get();
         preparer_colonnes(*ep);
         composer_ciel_frises(*ep);
+        souffler();
+        const std::uint32_t t1 = lv_tick_get();
         preparer_entetes(*ep);
         // Ce que montre la bande du calque a changé pendant qu'il est affiché (de nouvelles données, un autre ciel, thème, langue) : il
         // est caché, la frise reprend le chemin d'avant (redessinée sous le doigt, ou immobile à son décalage si elle est lâchée).
@@ -1538,6 +1567,11 @@ void preparer_b(std::uint32_t *neuf) {
             cacher_calque();
         }
         preparer_formes(*ep);
+        const std::uint32_t t2 = lv_tick_get();
+        if (t2 - t0 >= DUREE_A_NOTER_MS) {
+            ESP_LOGI("accueil", "ciels refaits en %u ms (calcul %u, dessin %u)", static_cast<unsigned>(t2 - t0),
+                     static_cast<unsigned>(t1 - t0), static_cast<unsigned>(t2 - t1));
+        }
         if (calque_perime) {
             recuire_frise(*ep, fc);
         }
