@@ -59,6 +59,9 @@ struct ThemePrincipal {
     std::uint32_t lueur_nuit;   // lueur d'une colonne de nuit
     std::uint32_t texte_4;      // plus discret que texte_3 : bas de la ligne de lumière, heures de nuit
     std::uint32_t creux;        // rail vide (fond d'une jauge, base des bâtonnets)
+    // La force du vent écrite, par palier (`PALIERS_VENT_KMH`, dès 20 km/h) : turquoise, jaune, orange, brique, rose, violet (ADR-0050).
+    // Les teintes de la carte Vigie, éclaircies par pas de 5 % jusqu'à 4,5:1 sur les cartes du thème, comme elle (`readableOn`).
+    std::uint32_t vent_force[NB_PALIERS_VENT];
 };
 
 // ---- les quatre thèmes ----
@@ -92,6 +95,7 @@ inline constexpr ThemePrincipal kThemeCiel = {
     0x6F8FE0,
     0x7D8B9B,
     0x3A4654,
+    {0x6FCFC0, 0xE3CF63, 0xF4A64A, 0xF68D73, 0xF58AA2, 0xE18FD3},
 };
 
 inline constexpr ThemePrincipal kThemeTableauSombre = {
@@ -122,6 +126,7 @@ inline constexpr ThemePrincipal kThemeTableauSombre = {
     0x6F8FE0,
     0x7D8B9B,
     0x3A4654,
+    {0x6FCFC0, 0xE3CF63, 0xF4A64A, 0xF4795A, 0xF2718E, 0xDA77C9},
 };
 
 inline constexpr ThemePrincipal kThemeHorloge = {
@@ -152,6 +157,7 @@ inline constexpr ThemePrincipal kThemeHorloge = {
     0x6F8FE0,
     0x7D8B9B,
     0x3A4654,
+    {0x6FCFC0, 0xE3CF63, 0xF4A64A, 0xF4795A, 0xF2718E, 0xDA77C9},
 };
 
 inline constexpr ThemePrincipal kThemeClair = {
@@ -182,6 +188,7 @@ inline constexpr ThemePrincipal kThemeClair = {
     0x4A63B8,
     0x7A8796,
     0xD0D7DF,
+    {0x157F72, 0x8A6A00, 0xB45309, 0xC42B2B, 0xB3123F, 0xA21CAF},
 };
 
 inline constexpr const ThemePrincipal *THEMES[] = {&kThemeCiel, &kThemeTableauSombre, &kThemeHorloge, &kThemeClair};
@@ -205,17 +212,11 @@ constexpr std::uint32_t couleur_officielle(const ThemePrincipal &t, int niveau) 
     return t.officielle[niveau >= 0 && niveau <= 4 ? niveau : 0];
 }
 
-// La couleur d'une rafale écrite (la carte Vigie de Home Assistant : `gustColour`, vigie-api#403) : jaune dès 60 km/h, orange dès 80,
-// les teintes des alertes officielles ; en dessous, ou inconnue, `sinon` (la couleur ordinaire de l'endroit). La valeur écrite décide :
-// « 60 » est jaune.
-inline constexpr int RAFALE_JAUNE_KMH = 60;
-inline constexpr int RAFALE_ORANGE_KMH = 80;
-constexpr std::uint32_t couleur_rafale(const ThemePrincipal &t, int rafales_dix_kmh, std::uint32_t sinon) noexcept {
-    if (!connu(rafales_dix_kmh)) {
-        return sinon;
-    }
-    const int ecrite = arrondi_dix(rafales_dix_kmh);
-    return ecrite >= RAFALE_ORANGE_KMH ? t.officielle[3] : ecrite >= RAFALE_JAUNE_KMH ? t.officielle[2] : sinon;
+// La couleur d'un vent ou d'une rafale écrits, et de leur flèche : le palier de leur propre valeur (ADR-0050) ; sous 20 km/h ou
+// inconnus, `sinon` (la couleur du texte de l'endroit).
+constexpr std::uint32_t couleur_vent(const ThemePrincipal &t, int vitesse_dix_kmh, std::uint32_t sinon) noexcept {
+    const int palier = palier_vent(vitesse_dix_kmh);
+    return palier == 0 ? sinon : t.vent_force[palier - 1];
 }
 
 // Couleur d'une carte posée sur `fond_rgb` (mélange de la teinte de la carte et du fond selon l'opacité du thème).

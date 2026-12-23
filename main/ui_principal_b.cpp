@@ -2308,8 +2308,9 @@ void dessiner_tuiles(const Ctx &c) {
         switch (i) {
         case accueil_b::T_VENT: {
             const grandeurs::Tuile tv = grandeurs::tuile_vent(m, langue);
-            boussole(c.pc, gx, cy, ub(19), tv.fleche_deg, p.valeur_vent);
-            valeur_unite(c.pc, pv, tv.connue ? tv.valeur : "", pu_kmh, tv.unite, vx, v1, p.valeur_vent);
+            const std::uint32_t force = couleur_vent(t, m.vent_dix_kmh, t.texte_2);
+            boussole(c.pc, gx, cy, ub(19), tv.fleche_deg, force);
+            valeur_unite(c.pc, pv, tv.connue ? tv.valeur : "", pu_kmh, tv.unite, vx, v1, force);
             char ligne[96];
             if (tv.ligne1[0] != '\0' && tv.ligne2[0] != '\0') {
                 std::snprintf(ligne, sizeof ligne, "%s%s%s", tv.ligne1, POINT_MEDIAN, tv.ligne2);

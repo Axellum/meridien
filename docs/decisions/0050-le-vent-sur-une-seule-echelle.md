@@ -1,0 +1,58 @@
+# ADR-0050 — Le vent sur une seule échelle, celle de Beaufort
+
+> **English summary.** Wherever the strength of the wind has a colour, it now takes one scale of six steps, forces 4 to 9 of Beaufort
+> (from 20, 29, 39, 50, 62 and 75 km/h), instead of four different rules. The band under the sky takes the darker tones, with white
+> text on it; the glass pills, the days and the "72 hours" and "day" pages take the lighter ones for the figure and its arrow. A gust
+> is read on the same scale, with its own figure. Under 20 km/h: the colour of the text. Same steps and tones as the Vigie card for
+> Home Assistant (vigie-api#493, still a draft on 2026-12-23). Status: **accepted** (Axel's choice of 2026-12-20, "variant C");
+> not tested on a board.
+
+- **Statut** : **acceptée**, choix d'Axel du 20/12/2026 (« variante C » d'une planche de trois). Pas encore vue sur un écran.
+- **Amende** : l'[ADR-0041](0041-pluie-vent-et-lune-du-ciel.md) (huit paliers de la bande) et
+  l'[ADR-0046](0046-report-de-la-carte-du-20-decembre.md) (rafale jaune dès 60 km/h, orange dès 80).
+- **Vu sur** : tests du noyau et rendu sur le PC seulement ; aucune carte.
+
+## Contexte
+
+Le même vent avait une couleur différente selon l'endroit : 20, 30, 40 et 60 km/h (turquoise, bleu, violet, magenta) pour les chiffres
+et le fond de la bande, une rafale jaune dès 60 km/h sur les pages « 72 heures » et « jour », une flèche bleue ailleurs. Le noyau gardait
+aussi deux règles que plus rien ne dessinait : huit paliers de bande et une rafale jaune puis orange. Le bleu disait à la fois « vent »
+et « pluie », et rien ne séparait 60 de 90 km/h.
+
+## Décision
+
+Une échelle, `visuel::PALIERS_VENT_KMH` et `visuel::palier_vent` (`visuel_echelles.hpp`) ; la valeur écrite (arrondie) décide.
+
+| km/h | Beaufort | chiffre, thème du ciel | chiffre, thème clair | bande |
+|---|---|---|---|---|
+| moins de 20 | 0 à 3 | couleur du texte | couleur du texte | `#2E3A4E` |
+| 20 à 28 | 4 | `#6FCFC0` | `#157F72` | `#3A6C64` |
+| 29 à 38 | 5 | `#E3CF63` | `#8A6A00` | `#6D6330` |
+| 39 à 49 | 6 | `#F4A64A` | `#B45309` | `#845A28` |
+| 50 à 61 | 7 | `#F68D73` | `#C42B2B` | `#9C4D3A` |
+| 62 à 74 | 8 | `#F58AA2` | `#B3123F` | `#A83E55` |
+| 75 et plus | 9 et plus | `#E18FD3` | `#A21CAF` | `#99448A` |
+
+1. **Les chiffres et leur flèche** (`visuel::couleur_vent`, `ThemePrincipal::vent_force`) : les pastilles de verre, les jours, la page
+   « 72 heures » et la fenêtre d'un jour. Dans les thèmes sombres, les trois derniers paliers partent de `#F4795A`, `#F0587A` et `#D45FC0`,
+   éclaircis par pas de 5 % là où il le faut pour garder 4,5:1 sur les cartes, comme la carte de Home Assistant (`readableOn`).
+2. **La bande** (`ciel_frises::teinte_vent`) : les mêmes teintes, assombries, sur le vent ou 60 % de sa rafale quand elle est plus
+   forte. Tout ce qui est écrit dessus est blanc (5,9:1 au moins).
+3. **La rafale** se lit sur la même échelle, avec son propre chiffre.
+4. **Une valeur inconnue** n'a ni texte ni couleur ([ADR-0045](0045-pas-de-tiret-a-l-accueil.md)). Une météo périmée grise aussi ces teintes.
+
+## Ce qui ne change pas
+
+- Le bleu qui nomme la grandeur « vent » (l'icône des tuiles de la page Détails et de la fenêtre d'un jour, la flèche des anciennes
+  dispositions) : il ne dit pas une force.
+- L'alerte de l'écran « vent fort » (rafale à 60 km/h) : c'est un seuil d'alerte, pas une couleur de l'échelle.
+
+## Conséquences
+
+- Sur les pages « 72 heures » et « jour », une rafale de 60 km/h ne teinte plus le chiffre du vent, qui n'a que sa propre force ; la
+  rafale n'y est pas écrite heure par heure.
+- Le premier palier (turquoise) est proche du vert des températures douces ; Axel l'a gardé.
+
+## Ce qui rouvrirait la décision
+
+Un changement de l'échelle de Vigie : les deux doivent rester les mêmes.

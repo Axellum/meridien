@@ -32,7 +32,7 @@ using visuel::INCONNU_DIX;
 //
 // Le texte, les filets, la rampe des températures, la pluie (`pluie`, `radar`, `pluie_claire`), les lueurs (`lueur_*`), `texte_4` et
 // `creux` sont des rôles du thème (visuel_themes.hpp). Ce qui suit est propre à l'accueil B : les courbes des maximales et des
-// minimales, le vent, la lune, les traits des nuages, le verre des cartes, les cadres et les valeurs des tuiles. Deux palettes : sur
+// minimales, la lune, les traits des nuages, le verre des cartes, les cadres et les valeurs des tuiles. Deux palettes : sur
 // fond sombre (« ciel », « tableau sombre ») celle de l'appli ; sur fond clair, des teintes plus soutenues pour rester lisibles.
 
 struct Teinte {
@@ -44,8 +44,6 @@ struct PaletteFrises {
     std::uint32_t accent;       // la colonne « maintenant » et le cadre d'aujourd'hui
     std::uint32_t courbe_max;   // courbe des heures et des maximales
     std::uint32_t courbe_min;   // courbe des minimales
-    std::uint32_t vent;         // flèches du vent
-    std::uint32_t rafales;      // vent et flèche quand les rafales atteignent SEUIL_RAFALES_FORTES
     std::uint32_t lune;         // la part éclairée de la lune
     std::uint32_t trait_nuage;  // les traits des nuages (leur opacité dit la couverture)
     std::uint32_t fond_point;   // le creux des points des courbes des jours (cerclés de la couleur du texte)
@@ -55,29 +53,27 @@ struct PaletteFrises {
     Teinte filet_verre;         // le filet des cartes
     Teinte fond_maintenant;     // le fond de la colonne « maintenant »
     Teinte cadre_vent, cadre_pression, cadre_humidite, cadre_nuages;
-    std::uint32_t valeur_vent, valeur_pression, valeur_humidite;
+    std::uint32_t valeur_pression, valeur_humidite;
     std::uint32_t jauge[5]; // la jauge de la pression, de la basse (rouge) à la haute (bleu)
     Teinte nuit;            // la nuit derrière la courbe unique des jours, du coucher au lever (ADR-0036)
 };
 
 inline constexpr PaletteFrises PALETTE_SOMBRE = {
     0x3DDC97,        0x6FE3B0,        0x5CD6FF,
-    0x7FD1FF,        0xFFD25C,        0xEFE9CF,
-    0xF4F7FA,        0x1A2740,        0x10151C,
-    {0xFFFFFF, 11},  {0xFFFFFF, 8},   {0xFFFFFF, 23},
-    {0x3DDC97, 18},  {0x6FE3B0, 140}, {0xFFA24D, 128},
-    {0x58B4FF, 128}, {0xCBD5DF, 102}, 0x6FE3B0,
+    0xEFE9CF,        0xF4F7FA,        0x1A2740,
+    0x10151C,        {0xFFFFFF, 11},  {0xFFFFFF, 8},
+    {0xFFFFFF, 23},  {0x3DDC97, 18},  {0x6FE3B0, 140},
+    {0xFFA24D, 128}, {0x58B4FF, 128}, {0xCBD5DF, 102},
     0xFFA24D,        0x7FC4FF,        {0xFF6B5E, 0xFFA24D, 0xFFD25C, 0x7BE495, 0x58B4FF},
     {0x0A1120, 77}, // 30 % : la planche validée
 };
 
 inline constexpr PaletteFrises PALETTE_CLAIRE = {
     0x0E8F5F,        0x1B8A5A,        0x0A88B8,
-    0x0F78B0,        0xB06A00,        0x93792A,
-    0x12171C,        0xFFFFFF,        0x10151C,
-    {0x12171C, 8},   {0x12171C, 5},   {0x12171C, 30},
-    {0x0E8F5F, 20},  {0x1B8A5A, 150}, {0xC25A00, 140},
-    {0x1E6FD0, 140}, {0x4F5C6A, 110}, 0x1B8A5A,
+    0x93792A,        0x12171C,        0xFFFFFF,
+    0x10151C,        {0x12171C, 8},   {0x12171C, 5},
+    {0x12171C, 30},  {0x0E8F5F, 20},  {0x1B8A5A, 150},
+    {0xC25A00, 140}, {0x1E6FD0, 140}, {0x4F5C6A, 110},
     0xC25A00,        0x1E6FD0,        {0xC22F2F, 0xC25A00, 0xB07800, 0x2E9E55, 0x1E6FD0},
     {0x12171C, 18}, // 7 % : la même ombre, à peine, sur un fond clair (pas d'esquisse claire)
 };
@@ -96,8 +92,8 @@ constexpr const PaletteFrises &palette_de(const visuel::ThemePrincipal &t) noexc
 // pleines ne changent pas.
 constexpr PaletteFrises palette_grisee(const PaletteFrises &p, std::uint32_t fond) noexcept {
     PaletteFrises g = p;
-    for (std::uint32_t *c : {&g.accent, &g.courbe_max, &g.courbe_min, &g.vent, &g.rafales, &g.lune, &g.trait_nuage,
-                             &g.valeur_vent, &g.valeur_pression, &g.valeur_humidite}) {
+    for (std::uint32_t *c :
+         {&g.accent, &g.courbe_max, &g.courbe_min, &g.lune, &g.trait_nuage, &g.valeur_pression, &g.valeur_humidite}) {
         *c = accueil::griser(*c, fond);
     }
     for (Teinte *t : {&g.cadre_vent, &g.cadre_pression, &g.cadre_humidite, &g.cadre_nuages}) {
@@ -108,9 +104,6 @@ constexpr PaletteFrises palette_grisee(const PaletteFrises &p, std::uint32_t fon
     }
     return g;
 }
-
-// Rafales qui changent la couleur du vent (km/h × 10) : 60 km/h, comme l'appli.
-inline constexpr int SEUIL_RAFALES_FORTES_DIX = 600;
 
 // ---- pluie ----------------------------------------------------------------------------------------------------------------
 //

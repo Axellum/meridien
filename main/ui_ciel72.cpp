@@ -513,7 +513,7 @@ void dessiner_temperatures(const dz::Pinceau &pc, const Etat &E) {
     }
 }
 
-// Le vent (flèche et vitesse) et l'heure, toutes les trois heures. Une rafale de 60 km/h ou plus se lit en jaune.
+// Le vent (flèche et vitesse) et l'heure, toutes les trois heures. La couleur du vent est celle de sa force (ADR-0050).
 void dessiner_vent_et_heures(const dz::Pinceau &pc, const Etat &E) {
     const visuel::ThemePrincipal &th = *pc.theme;
     const cl::Ciel &c = E.ciel;
@@ -525,16 +525,14 @@ void dessiner_vent_et_heures(const dz::Pinceau &pc, const Etat &E) {
         }
         const int cx = abscisse_heure(E, i);
         if (visuel::connu(h.vent_dix)) {
-            const bool fort = visuel::connu(h.rafales_dix) && h.rafales_dix >= visuel::SEUIL_RAFALES_DIX;
-            const std::uint32_t couleur =
-                fort ? th.avertissement : th.metrique[static_cast<int>(visuel::Metrique::VENT)];
+            const std::uint32_t couleur = visuel::couleur_vent(th, h.vent_dix, th.texte_2);
             char vitesse[12] = {};
             visuel::formater_entier_signe(visuel::arrondi_dix(h.vent_dix), vitesse, sizeof vitesse);
             const int yv = E.Y(532);
             if (h.direction >= 0) {
                 fleche_vent(pc, cx - E.U(9), yv, E.U(13), visuel::angle_fleche_vent(h.direction), couleur);
             }
-            txt(pc, E.p15, vitesse, cx + E.U(6), yv, CENTRE, fort ? th.avertissement : th.texte_2);
+            txt(pc, E.p15, vitesse, cx + E.U(6), yv, CENTRE, couleur);
         }
         char etiquette[12] = {};
         heure::HeureLocale hl;

@@ -240,6 +240,28 @@ void refonte_orage(const banc::Contexte &c) {
     e.bandeau.phenomene = ecran::vigie::Phenomene::Orage;
     afficher(c, e);
 }
+// Les six paliers de la force du vent (ADR-0050), un par case (sous 20 km/h compris) : vents inventés pour les voir tous.
+void vent_paliers(const banc::Contexte &c, ecran::ciel_choix::Vent dessin) {
+    static constexpr int VENT[9] = {12, 15, 23, 31, 42, 54, 66, 80, 28};
+    static constexpr int RAFALE[9] = {22, 18, 36, 47, 60, 72, 90, 110, 110};
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    for (int i = 0; i < s_previsions.nb_heures; ++i) {
+        s_previsions.heures[i].vent_dix_kmh = VENT[i % 9] * 10;
+        s_previsions.heures[i].rafales_dix_kmh = RAFALE[i % 9] * 10;
+    }
+    for (int i = 0; i < s_previsions.nb_jours; ++i) {
+        s_previsions.jours[i].vent_max_dix_kmh = VENT[(i + 2) % 9] * 10;
+    }
+    VueMeteo v = donnees_b::vue(c.instant_utc_s);
+    v.vent_dix_kmh = 120;
+    v.rafales_dix_kmh = 220;
+    ecran::EntreesPrincipal e = entrees(c, 0, v);
+    e.previsions = &s_previsions;
+    e.vent_ciel = dessin;
+    afficher(c, e);
+}
+void vent_en_bande(const banc::Contexte &c) { vent_paliers(c, ecran::ciel_choix::Vent::Bande); }
+void vent_en_pastilles(const banc::Contexte &c) { vent_paliers(c, ecran::ciel_choix::Vent::Pastilles); }
 void refonte_sans_previsions(const banc::Contexte &c) {
     ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
     e.bandeau = donnees_b::alerte(c.instant_utc_s);
@@ -323,6 +345,8 @@ const Scene kScenes[] = {
     {"refonte-alertes", "Accueil B, alertes officielles Orange en cours + Rouge à venir dans les frises",
      refonte_alertes},
     {"refonte-orage", "Accueil B, éclairs AROME sur Maintenant, les heures et les jours", refonte_orage},
+    {"vent-bande", "Accueil B, les six paliers du vent en bande", vent_en_bande},
+    {"vent-pastilles", "Accueil B, les six paliers du vent en pastilles", vent_en_pastilles},
     {"refonte-sans-previsions", "Accueil B, esquisse sans prévisions riches (24 h, 7 jours)", refonte_sans_previsions},
     {"refonte-pastilles", "Accueil B, pastilles : « Auto · Météo » et la normale", refonte_pastilles},
     {"refonte-pastilles-pires", "Accueil B, pastilles : mode en pause, normale, « Exemple », données périmées",

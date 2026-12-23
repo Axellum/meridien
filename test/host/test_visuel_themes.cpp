@@ -150,60 +150,42 @@ constexpr int les_couleurs_du_gel_se_lisent_sur_chaque_theme() {
     return 0;
 }
 
-// La rafale forte écrite en jaune ou en orange (la carte : `gustColour`) se lit à 4,5:1 sur les cartes de chaque thème (l'indice UV,
-// écrit dans la couleur de son niveau, est tenu à 3:1 avec les autres niveaux, plus haut).
-constexpr int les_rafales_fortes_se_lisent_sur_chaque_theme() {
+// Le vent écrit (ADR-0050) se lit à 4,5:1 sur les cartes de chaque thème, à chacun de ses six paliers, et deux paliers voisins n'ont
+// jamais la même teinte.
+constexpr int le_vent_se_lit_a_chaque_palier_sur_chaque_theme() {
     for (const ThemePrincipal *t : THEMES) {
-        VERIFIER(couleur_rafale(*t, 600, 0) != couleur_rafale(*t, 800, 0));
+        for (int i = 1; i < NB_PALIERS_VENT; ++i) {
+            VERIFIER(t->vent_force[i] != t->vent_force[i - 1]);
+        }
         VERIFIER(pour_chaque_arriere_plan(*t, [&](std::uint32_t, std::uint32_t carte) {
-            return contraste(couleur_rafale(*t, 600, 0), carte) >= TEXTE &&
-                   contraste(couleur_rafale(*t, 800, 0), carte) >= TEXTE;
+            for (std::uint32_t c : t->vent_force) {
+                if (contraste(c, carte) < TEXTE)
+                    return false;
+            }
+            return true;
         }));
     }
     return 0;
 }
 
-// Le vent du ciel (ciel_frises.hpp) en pastilles de verre : la rafale grise, jaune dès 60 km/h ou orange dès 80 (la carte :
-// `gustAfter`, ADR-0046) dans sa petite pastille sombre posée sur le verre, à 4,5:1 au moins ; le blanc de la bande sur le verre.
+// Le vent du ciel (ciel_frises.hpp) à 4,5:1 au moins : le blanc sur chaque teinte de la bande et dans la petite pastille sombre de la
+// rafale ; en pastilles de verre, chaque palier (ADR-0050) et le gris d'un vent faible, sur le verre et dans la pastille de la rafale.
 // Et la pluie écrite dans la classe du radar, sur le halo des chiffres du ciel et sur le verre.
 constexpr int les_chiffres_du_vent_et_de_la_pluie_se_lisent_sur_le_ciel() {
     const ecran::ciel_frises::Palette &pal = ecran::ciel_frises::kPalette;
-    const std::uint32_t rafales[3] = {couleur_rafale(kThemeCiel, 500, kThemeCiel.texte_3),
-                                      couleur_rafale(kThemeCiel, 600, kThemeCiel.texte_3),
-                                      couleur_rafale(kThemeCiel, 800, kThemeCiel.texte_3)};
-    VERIFIER(rafales[0] != rafales[1] && rafales[1] != rafales[2]);
-    VERIFIER(contraste(pal.texte_vent, pal.verre_vent) >= TEXTE);
-    const std::uint32_t puce =
-        en_hex(melanger(depuis_hex(pal.verre_vent), depuis_hex(pal.fond_rafale), pal.opa_fond_rafale * 1000 / 255));
-    for (std::uint32_t r : rafales) {
-        VERIFIER(contraste(r, puce) >= TEXTE);
+    const auto puce_sur = [](std::uint32_t fond) {
+        constexpr ecran::ciel_frises::Palette P = ecran::ciel_frises::kPalette;
+        return en_hex(melanger(depuis_hex(fond), depuis_hex(P.fond_rafale), P.opa_fond_rafale * 1000 / 255));
+    };
+    for (std::uint32_t bande : pal.bande_vent) {
+        VERIFIER(contraste(pal.texte_vent, bande) >= TEXTE && contraste(pal.texte_vent, puce_sur(bande)) >= TEXTE);
     }
-    for (std::uint32_t c : pal.chiffre_vent) {
+    const std::uint32_t puce = puce_sur(pal.verre_vent);
+    for (std::uint32_t c : kThemeCiel.vent_force) {
         VERIFIER(contraste(c, pal.verre_vent) >= TEXTE && contraste(c, puce) >= TEXTE);
     }
-    for (int i = 0; i < 3; ++i) {
-        const std::uint32_t puce_ardoise = en_hex(
-            melanger(depuis_hex(pal.vent_force[i]), depuis_hex(pal.fond_rafale), pal.opa_fond_rafale * 1000 / 255));
-        VERIFIER(contraste(pal.chiffre_vent[0], pal.vent_force[i]) >= TEXTE);
-        for (std::uint32_t c : pal.chiffre_vent) {
-            VERIFIER(contraste(c, puce_ardoise) >= TEXTE);
-        }
-    }
-    for (int i = 3; i < 8; ++i) {
-        const std::uint32_t puce_chaude = en_hex(
-            melanger(depuis_hex(pal.vent_force[i]), depuis_hex(pal.fond_rafale), pal.opa_fond_rafale * 1000 / 255));
-        VERIFIER(contraste(couleur_rafale(kThemeCiel, 600, 0), puce_chaude) >= TEXTE &&
-                 contraste(couleur_rafale(kThemeCiel, 800, 0), puce_chaude) >= TEXTE);
-    }
-    for (std::uint32_t fv : pal.fond_vent) {
-        const std::uint32_t puce_fond =
-            en_hex(melanger(depuis_hex(fv), depuis_hex(pal.fond_rafale), pal.opa_fond_rafale * 1000 / 255));
-        VERIFIER(contraste(kThemeCiel.texte, fv) >= TEXTE && contraste(kThemeCiel.texte_2, fv) >= TEXTE &&
-                 contraste(kThemeCiel.texte, puce_fond) >= TEXTE && contraste(kThemeCiel.texte_2, puce_fond) >= TEXTE);
-        for (std::uint32_t c : pal.chiffre_vent) {
-            VERIFIER(contraste(c, fv) >= TEXTE && contraste(c, puce_fond) >= TEXTE);
-        }
-    }
+    VERIFIER(contraste(kThemeCiel.texte_2, pal.verre_vent) >= TEXTE);
+    VERIFIER(contraste(kThemeCiel.texte_3, pal.verre_vent) >= TEXTE && contraste(kThemeCiel.texte_3, puce) >= TEXTE);
     for (std::uint32_t q : pal.quantite) {
         VERIFIER(contraste(q, ecran::ciel72::kPalette.halo) >= TEXTE && contraste(q, pal.verre_vent) >= TEXTE);
     }
@@ -335,12 +317,14 @@ constexpr int les_accesseurs_par_role_lisent_le_bon_tableau() {
     VERIFIER(couleur_alerte(kThemeCiel, Alerte::ORAGE) == kThemeCiel.alerte[5]);
     VERIFIER(couleur_officielle(kThemeCiel, 2) == kThemeCiel.officielle[2]);
     VERIFIER(couleur_officielle(kThemeCiel, 4) == kThemeCiel.officielle[4]);
-    // La rafale : jaune dès 60 km/h écrits, orange dès 80 (la carte : `gustColour`) ; en dessous ou inconnue, la couleur donnée.
-    VERIFIER(couleur_rafale(kThemeCiel, 594, 0x123456) == 0x123456 && couleur_rafale(kThemeCiel, 595, 1) == 0xFFD25C);
-    VERIFIER(couleur_rafale(kThemeCiel, 794, 1) == 0xFFD25C && couleur_rafale(kThemeCiel, 795, 1) == 0xFFA24D);
-    VERIFIER(couleur_rafale(kThemeCiel, 1500, 1) == 0xFFA24D && couleur_rafale(kThemeCiel, INCONNU_DIX, 7) == 7);
-    VERIFIER(couleur_rafale(kThemeClair, 600, 1) == kThemeClair.officielle[2] &&
-             couleur_rafale(kThemeClair, 800, 1) == kThemeClair.officielle[3]);
+    // Le vent et la rafale : un palier par force de Beaufort dès 20 km/h écrits ; en dessous ou inconnus, la couleur donnée.
+    VERIFIER(couleur_vent(kThemeCiel, 194, 7) == 7 && couleur_vent(kThemeCiel, 195, 7) == kThemeCiel.vent_force[0]);
+    VERIFIER(couleur_vent(kThemeCiel, 290, 7) == kThemeCiel.vent_force[1]);
+    VERIFIER(couleur_vent(kThemeCiel, 390, 7) == kThemeCiel.vent_force[2]);
+    VERIFIER(couleur_vent(kThemeCiel, 500, 7) == kThemeCiel.vent_force[3]);
+    VERIFIER(couleur_vent(kThemeCiel, 620, 7) == kThemeCiel.vent_force[4]);
+    VERIFIER(couleur_vent(kThemeClair, 750, 7) == kThemeClair.vent_force[5]);
+    VERIFIER(couleur_vent(kThemeCiel, INCONNU_DIX, 7) == 7 && couleur_vent(kThemeCiel, -10, 7) == 7);
     VERIFIER(couleur_officielle(kThemeCiel, -1) == kThemeCiel.officielle[0]); // hors plage : le neutre
     VERIFIER(couleur_officielle(kThemeCiel, 5) == kThemeCiel.officielle[0]);
     // une carte pleine garde sa teinte, une carte transparente prend celle du fond
@@ -359,7 +343,7 @@ constexpr int les_accesseurs_par_role_lisent_le_bon_tableau() {
     X(chaque_icone_garde_3_pour_1_sur_la_carte_et_sur_le_fond)                                                         \
     X(les_couleurs_des_grandeurs_des_barres_et_des_niveaux_gardent_3_pour_1)                                           \
     X(les_couleurs_du_gel_se_lisent_sur_chaque_theme)                                                                  \
-    X(les_rafales_fortes_se_lisent_sur_chaque_theme)                                                                   \
+    X(le_vent_se_lit_a_chaque_palier_sur_chaque_theme)                                                                 \
     X(le_texte_des_en_tetes_se_lit_sur_le_verre_et_sur_l_or)                                                           \
     X(les_chiffres_du_vent_et_de_la_pluie_se_lisent_sur_le_ciel)                                                       \
     X(le_texte_d_une_alerte_se_lit_sur_sa_pastille_et_la_pastille_sur_le_fond)                                         \
