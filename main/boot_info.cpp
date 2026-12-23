@@ -58,12 +58,11 @@ struct PuceNvs {
         return derniere == ESP_ERR_NVS_NEW_VERSION_FOUND ? nvs_ouverture::Etat::AutreFormat
                                                          : nvs_ouverture::Etat::ErreurAutre;
     }
-    bool effacer() {
+    void effacer() {
         const esp_err_t err = nvs_flash_erase();
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "nvs_flash_erase : %s", esp_err_to_name(err));
         }
-        return err == ESP_OK;
     }
     void attendre(std::uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 };
@@ -77,13 +76,13 @@ BootInfo boot_info_load() {
     PuceNvs puce;
     const nvs_ouverture::Resultat nvs = nvs_ouverture::ouvrir(puce);
     info.reglages_lisibles = nvs.lisible;
-    info.reglages_effaces = nvs.reformatee;
-    if (nvs.reformatee) {
-        ESP_LOGW(TAG, "mémoire des réglages reformatée : les réglages repartent de zéro");
+    info.effacement_tente = nvs.effacement_tente;
+    if (nvs.effacement_tente) {
+        ESP_LOGW(TAG, "effacement de la mémoire des réglages : les réglages repartent de zéro");
     }
     if (!nvs.lisible) {
         ESP_LOGE(TAG, "mémoire des réglages illisible après %d essais (%s) : démarrage sans réglages%s", nvs.essais,
-                 esp_err_to_name(puce.derniere), nvs.reformatee ? "" : ", rien n'est effacé");
+                 esp_err_to_name(puce.derniere), nvs.effacement_tente ? "" : ", rien n'est effacé");
         return info;
     }
 

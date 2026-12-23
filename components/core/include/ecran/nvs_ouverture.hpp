@@ -2,12 +2,13 @@
 //
 // `nvs_flash_init()` peut échouer pour une raison passagère (mémoire vive, lecture de la flash) : effacer alors ferait perdre le Wi-Fi,
 // le lieu et les clés pour rien. ESP-IDF ne demande de reformater que dans deux cas : plus aucune page libre, ou une partition écrite
-// dans un autre format (documentation de `nvs_flash_init`). Une partition vierge s'ouvre sans erreur, il n'y a rien à reformater.
+// dans un autre format (nvs_flash.h et nvs.h). Une partition vierge s'ouvre sans erreur, il n'y a rien à reformater.
 //
-// Règle : un des deux cas prévus, vu DEUX fois de suite : reformater, une seule fois. Toute autre erreur : réessayer, puis démarrer sans
+// Règle : un des deux cas prévus, vu DEUX fois de suite : reformater, une seule tentative, jamais au dernier essai (la mémoire neuve
+// doit être rouverte). Toute autre erreur : réessayer, puis démarrer sans
 // réglages et le dire à l'écran (ui_reglages.h, ui_memoire_illisible_creer), sans rien effacer.
 //
-// La puce est derrière `Plateforme` (main/boot_info.cpp) : init() -> Etat, effacer() -> bool, attendre(ms). C++17 standard, aucun
+// La puce est derrière `Plateforme` (main/boot_info.cpp) : init() -> Etat, effacer(), attendre(ms). C++17 standard, aucun
 // include ESP-IDF.
 #pragma once
 
@@ -27,8 +28,9 @@ inline constexpr std::uint32_t ATTENTE_MS = 100; // entre deux essais : 0,4 s au
 
 struct Resultat {
     bool lisible = false;
-    bool reformatee = false; // les réglages sont repartis de zéro
-    int essais = 0;          // appels à init()
+    // Même un effacement raté a pu vider une partie de la mémoire : on ne dit plus alors que rien n'est effacé.
+    bool effacement_tente = false;
+    int essais = 0; // appels à init()
 };
 
 constexpr bool reformatage_prevu(Etat e) noexcept { return e == Etat::PagesPleines || e == Etat::AutreFormat; }
@@ -46,8 +48,9 @@ template <typename Plateforme> constexpr Resultat ouvrir(Plateforme &p) {
             r.lisible = true;
             return r;
         }
-        if (!r.reformatee && reformatage_prevu(e) && e == precedent) {
-            r.reformatee = p.effacer();
+        if (!r.effacement_tente && r.essais < ESSAIS_MAX && reformatage_prevu(e) && e == precedent) {
+            r.effacement_tente = true;
+            p.effacer();
         }
         precedent = e;
     }

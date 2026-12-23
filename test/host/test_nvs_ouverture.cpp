@@ -27,12 +27,11 @@ struct Puce {
         ++inits;
         return effacements > 0 && effacement_guerit && effacement_reussit ? Etat::Ouverte : suite[i];
     }
-    constexpr bool effacer() {
+    constexpr void effacer() {
         if (effacements == 0) {
             inits_avant_effacement = inits;
         }
         ++effacements;
-        return effacement_reussit;
     }
     constexpr void attendre(std::uint32_t ms) { attendu_ms += ms; }
 };
@@ -48,7 +47,7 @@ constexpr Puce toujours(Etat e) {
 constexpr int une_memoire_saine_ou_vierge_s_ouvre_du_premier_coup() {
     Puce p;
     const no::Resultat r = no::ouvrir(p);
-    VERIFIER(r.lisible && !r.reformatee && r.essais == 1);
+    VERIFIER(r.lisible && !r.effacement_tente && r.essais == 1);
     VERIFIER(p.effacements == 0 && p.attendu_ms == 0);
     return 0;
 }
@@ -58,7 +57,7 @@ constexpr int une_erreur_passagere_ne_fait_rien_perdre() {
     p.suite[0] = Etat::ErreurAutre;
     p.suite[1] = Etat::ErreurAutre;
     const no::Resultat r = no::ouvrir(p);
-    VERIFIER(r.lisible && !r.reformatee && r.essais == 3);
+    VERIFIER(r.lisible && !r.effacement_tente && r.essais == 3);
     VERIFIER(p.effacements == 0 && p.attendu_ms == 200);
     return 0;
 }
@@ -66,7 +65,7 @@ constexpr int une_erreur_passagere_ne_fait_rien_perdre() {
 constexpr int une_erreur_qui_dure_demarre_sans_reglages_et_n_efface_pas() {
     Puce p = toujours(Etat::ErreurAutre);
     const no::Resultat r = no::ouvrir(p);
-    VERIFIER(!r.lisible && !r.reformatee);
+    VERIFIER(!r.lisible && !r.effacement_tente);
     VERIFIER(p.effacements == 0 && p.inits == no::ESSAIS_MAX);
     return 0;
 }
@@ -75,7 +74,7 @@ constexpr int les_deux_cas_prevus_reformatent_une_fois_confirmes() {
     for (const Etat e : {Etat::PagesPleines, Etat::AutreFormat}) {
         Puce p = toujours(e);
         const no::Resultat r = no::ouvrir(p);
-        VERIFIER(r.lisible && r.reformatee);
+        VERIFIER(r.lisible && r.effacement_tente);
         VERIFIER(p.effacements == 1 && p.inits_avant_effacement == 2);
     }
     return 0;
@@ -92,20 +91,33 @@ constexpr int un_cas_prevu_vu_une_seule_fois_n_efface_pas() {
     return 0;
 }
 
-constexpr int jamais_deux_reformatages_reussis() {
+constexpr int jamais_deux_effacements() {
     Puce p = toujours(Etat::PagesPleines);
     p.effacement_guerit = false;
     const no::Resultat r = no::ouvrir(p);
-    VERIFIER(!r.lisible && r.reformatee);
+    VERIFIER(!r.lisible && r.effacement_tente);
     VERIFIER(p.effacements == 1 && p.inits == no::ESSAIS_MAX);
     return 0;
 }
 
-constexpr int un_effacement_refuse_n_est_pas_annonce_comme_fait() {
+constexpr int un_effacement_rate_n_est_pas_retente_mais_il_est_dit() {
     Puce p = toujours(Etat::PagesPleines);
     p.effacement_reussit = false;
     const no::Resultat r = no::ouvrir(p);
-    VERIFIER(!r.lisible && !r.reformatee && p.inits == no::ESSAIS_MAX);
+    VERIFIER(!r.lisible && r.effacement_tente);
+    VERIFIER(p.effacements == 1 && p.inits == no::ESSAIS_MAX);
+    return 0;
+}
+
+constexpr int jamais_d_effacement_au_dernier_essai() {
+    Puce p; // trois erreurs passagères, puis un cas prévu, confirmé seulement au cinquième et dernier essai
+    p.suite[0] = Etat::ErreurAutre;
+    p.suite[1] = Etat::ErreurAutre;
+    p.suite[2] = Etat::ErreurAutre;
+    p.suite[3] = Etat::PagesPleines;
+    const no::Resultat r = no::ouvrir(p);
+    VERIFIER(!r.lisible && !r.effacement_tente);
+    VERIFIER(p.effacements == 0 && p.inits == no::ESSAIS_MAX);
     return 0;
 }
 
@@ -117,8 +129,9 @@ constexpr int un_effacement_refuse_n_est_pas_annonce_comme_fait() {
     X(une_erreur_qui_dure_demarre_sans_reglages_et_n_efface_pas)                                                       \
     X(les_deux_cas_prevus_reformatent_une_fois_confirmes)                                                              \
     X(un_cas_prevu_vu_une_seule_fois_n_efface_pas)                                                                     \
-    X(jamais_deux_reformatages_reussis)                                                                                \
-    X(un_effacement_refuse_n_est_pas_annonce_comme_fait)
+    X(jamais_deux_effacements)                                                                                         \
+    X(un_effacement_rate_n_est_pas_retente_mais_il_est_dit)                                                            \
+    X(jamais_d_effacement_au_dernier_essai)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

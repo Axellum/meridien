@@ -9,7 +9,7 @@ struct BootInfo {
     uint32_t boot_count;      // numéro de ce démarrage (1 au premier), gardé en NVS
     bool counter_persistent;  // faux si la NVS était illisible ou n'a pas pu écrire
     bool reglages_lisibles;   // faux : la NVS ne s'ouvre pas, on démarre sans réglages et l'écran le dit
-    bool reglages_effaces;    // la NVS vient d'être reformatée
+    bool effacement_tente;    // la NVS vient d'être effacée, ou l'effacement a échoué en route
     const char *reset_reason; // cause du redémarrage, en français
 };
 

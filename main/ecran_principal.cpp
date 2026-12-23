@@ -649,7 +649,7 @@ void ecran_principal_creer(const BootInfo &boot) {
     if (boot.reglages_lisibles) {
         ui_installation_ouvrir_si_necessaire();
     } else {
-        ui_memoire_illisible_ouvrir(boot.reglages_effaces);
+        ui_memoire_illisible_ouvrir(boot.effacement_tente);
     }
     g_minuteur = lv_timer_create(rafraichir, kPeriodeMs, nullptr);
 

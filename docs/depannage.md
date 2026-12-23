@@ -802,7 +802,7 @@ Intended: the fake service answers 401 with a body that copies the key, to **pro
 
 **Cause.** `boot_info_load()` called `nvs_flash_erase()` for any error of `nvs_flash_init()`, a choice made when the memory only held a boot counter.
 
-**Solution.** `components/core/include/ecran/nvs_ouverture.hpp`: erase only in the two cases ESP-IDF provides for (`ESP_ERR_NVS_NO_FREE_PAGES`, `ESP_ERR_NVS_NEW_VERSION_FOUND`), seen twice in a row, and once at most. Any other error: five tries, then start without settings, nothing erased, and the screen says so.
+**Solution.** `components/core/include/ecran/nvs_ouverture.hpp`: erase only in the two cases ESP-IDF provides for (`ESP_ERR_NVS_NO_FREE_PAGES`, `ESP_ERR_NVS_NEW_VERSION_FOUND`), seen twice in a row, one attempt at most, never on the last try. Any other error: five tries, then start without settings, nothing erased, and the screen says so. Limits: that message is in French whatever the chosen language, since the language is one of the settings; and if the error never goes away, the only way out is to erase that partition over USB.
 
 **Seen on** the PC only (core tests, rendering, 7B build), 23/12/2026. **Status**: fixed in the code, **not verified on a board**.
 
@@ -1786,7 +1786,7 @@ Voulu : le faux service répond 401 avec un corps qui recopie la clé, pour **pr
 
 **Cause.** `boot_info_load()` appelait `nvs_flash_erase()` pour n'importe quelle erreur de `nvs_flash_init()`, un choix fait quand cette mémoire ne portait qu'un compteur de démarrages.
 
-**Solution.** `components/core/include/ecran/nvs_ouverture.hpp` : effacer seulement dans les deux cas prévus par ESP-IDF (`ESP_ERR_NVS_NO_FREE_PAGES`, `ESP_ERR_NVS_NEW_VERSION_FOUND`), vus deux fois de suite, et une seule fois. Toute autre erreur : cinq essais, puis démarrage sans réglages, rien n'est effacé et l'écran le dit.
+**Solution.** `components/core/include/ecran/nvs_ouverture.hpp` : effacer seulement dans les deux cas prévus par ESP-IDF (`ESP_ERR_NVS_NO_FREE_PAGES`, `ESP_ERR_NVS_NEW_VERSION_FOUND`), vus deux fois de suite, une seule tentative, jamais au dernier essai. Toute autre erreur : cinq essais, puis démarrage sans réglages, rien n'est effacé et l'écran le dit. Limites : ce message est en français quelle que soit la langue choisie, puisque la langue fait partie des réglages ; et si l'erreur ne passe jamais, la seule issue est d'effacer cette partition par l'USB.
 
 **Vu sur** le PC seulement (tests du noyau, rendu, compilation 7B), 23/12/2026. **Statut** : corrigé dans le code, **non vérifié sur une carte**.
 
