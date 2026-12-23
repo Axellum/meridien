@@ -18,6 +18,7 @@
 #include "reseau.h"
 #include "serveur_web.h"
 #include "tache_donnees.h"
+#include "trace_plantage.h"
 #include "vigie_client.h"
 
 #if MERIDIEN_BOITE_NOIRE
@@ -58,6 +59,8 @@ extern "C" void app_main(void) {
 
     ecran::memoire_jalon("début de app_main");
     const ecran::BootInfo boot = ecran::boot_info_load();
+    ecran::trace_plantage_demarrer(
+        boot);                  // après la NVS : range et journalise la trace du plantage qui vient d'avoir lieu
     ecran::reglages_demarrer(); // après la NVS : langue de l'écran et luminosité réglées par la page
     const int t_reglages = maintenant_ms();
     ecran::memoire_jalon("après la NVS et les réglages");

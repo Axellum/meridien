@@ -446,6 +446,18 @@ Opening or closing the USB port can reset the chip. Side effect observed on 06/1
 
 ### Memory and watchdog
 
+#### The screen restarted by itself and nobody was on the serial port: where to read why
+
+*Applies to: this project only (reading addresses with `addr2line` works for any ESP-IDF project).*
+
+**Symptom.** The start counter went up, `cause du redémarrage : plantage (exception)` or `chien de garde`, and the description of the crash is lost.
+
+**Cause.** ESP-IDF only writes it to the serial port, once, before the restart.
+
+**Solution.** The firmware keeps the last crash ([ADR-0051](decisions/0051-trace-d-un-plantage.md)). Read the `PLANTAGE …` line of the start-up log, or type `plantage` on the serial port, or read `dernier_plantage` in `GET /api/system`. `elf=` is the start of the SHA-256 of the ELF that was running (`python -m esptool image-info` with esptool 5, `image_info --version 2` with version 4, on its `.bin`, or the `ELF file SHA256` line of a log); with **that** ELF: `riscv32-esp-elf-addr2line -pfiaC -e meridien.elf <pc> <ra> <pile…>`. A `pc` or `ra` of 0: the register did not hold a code address. The addresses of `pile=` are possible callers, the most recent first; an old one, or one from the neighbouring memory block, can linger. No line: no crash since this version, or the power was cut before the next start-up.
+
+**Seen on** no board: read in the ESP-IDF 5.5.5 code, host tests, build for the 7B (23/12/2026). **Evidence**: `test_trace_plantage.cpp`. **Status**: in the code, **not verified on a board**.
+
 #### Every start-up ends in a restart one second in: `Stack protection fault` in task `main`
 
 *Applies to: this project only (its own code; reading the frames in the ELF works for any ESP-IDF project).*
@@ -1429,6 +1441,18 @@ Ouvrir ou fermer le port USB peut réinitialiser la puce. Effet de bord constat�
 ---
 
 ### Mémoire et chien de garde
+
+#### L'écran a redémarré tout seul et personne n'était sur le port série : où lire pourquoi
+
+*Concerne : ce projet seulement (lire des adresses avec `addr2line` vaut pour tout projet ESP-IDF).*
+
+**Symptôme.** Le compteur de démarrages a avancé, `cause du redémarrage : plantage (exception)` ou `chien de garde`, et la description du plantage est perdue.
+
+**Cause.** ESP-IDF ne l'écrit que sur le port série, une fois, avant le redémarrage.
+
+**Solution.** Le firmware garde le dernier plantage ([ADR-0051](decisions/0051-trace-d-un-plantage.md)). Lire la ligne `PLANTAGE …` du journal de démarrage, ou taper `plantage` sur le port série, ou lire `dernier_plantage` dans `GET /api/system`. `elf=` est le début du SHA-256 de l'ELF qui tournait (`python -m esptool image-info` avec esptool 5, `image_info --version 2` avec la version 4, sur son `.bin`, ou la ligne `ELF file SHA256` d'un journal) ; avec **cet** ELF : `riscv32-esp-elf-addr2line -pfiaC -e meridien.elf <pc> <ra> <pile…>`. Un `pc` ou un `ra` à 0 : le registre ne contenait pas une adresse de code. Les adresses de `pile=` sont des appelants possibles, le plus récent d'abord ; une ancienne, ou celle du bloc de mémoire voisin, peut traîner. Pas de ligne : aucun plantage depuis cette version, ou le courant a été coupé avant le démarrage suivant.
+
+**Vu sur** aucune carte : lu dans le code d'ESP-IDF 5.5.5, tests du noyau, compilation pour la 7B (23/12/2026). **Preuve** : `test_trace_plantage.cpp`. **Statut** : dans le code, **non vérifié sur une carte**.
 
 #### Chaque démarrage finit en redémarrage au bout d'une seconde : `Stack protection fault` dans la tâche `main`
 

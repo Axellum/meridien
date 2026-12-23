@@ -495,10 +495,13 @@ constexpr int systeme_decrit_l_appareil() {
              entier_est(r, "memoire_libre", 123456));
     VERIFIER(entier_est(r, "heure.epoch", 1793960400) && booleen_est(r, "heure.synchronisee", true));
     VERIFIER(texte_est(r, "heure.fuseau", "Europe/Paris") && booleen_est(r, "internet", true));
+    VERIFIER(!existe(r, "dernier_plantage")); // aucun plantage connu : le champ est absent
+    b.hote.sys.dernier_plantage = "genre=abort total=1 detail=assert \"x\"";
     b.hote.sys.compile_le = {};
     b.hote.sys.heure_synchronisee = false;
     b.hote.sys.internet = false;
     r = b.avec_jeton(Methode::Get, "/api/system");
+    VERIFIER(json_ok(r) && texte_est(r, "dernier_plantage", "genre=abort total=1 detail=assert \"x\""));
     VERIFIER(!existe(r, "compile_le") && booleen_est(r, "heure.synchronisee", false) &&
              booleen_est(r, "internet", false));
     return 0;
