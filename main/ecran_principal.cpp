@@ -66,7 +66,8 @@ namespace {
 const char *TAG = "principal";
 
 constexpr uint32_t kPeriodeMs = 500;
-constexpr int kJournalToutesLesN = 120; // une minute à 500 ms
+constexpr uint32_t kMiseAJourLongueMs = 500; // au-delà, une pause et une ligne au journal
+constexpr int kJournalToutesLesN = 120;      // une minute à 500 ms
 
 lv_obj_t *g_ecran_principal = nullptr;
 lv_obj_t *g_ecran_diagnostic = nullptr;
@@ -579,7 +580,15 @@ void rafraichir(lv_timer_t *minuteur) {
     new (p) Passage(); // remis à zéro en place : aucune copie temporaire de 1,8 Ko sur la pile
     composer_passage(*p);
     const EntreesPrincipal &entrees = p->entrees;
+    const std::uint32_t debut_ms = lv_tick_get();
     ui_principal_mettre_a_jour(entrees);
+    const std::uint32_t duree_ms = lv_tick_elaps(debut_ms);
+    if (duree_ms >= kMiseAJourLongueMs) {
+        // Une pause avant le repeint qui suit : la mise à jour et lui, d'une traite, dépassaient les 5 s du chien de garde, dont le
+        // rapport fait flasher la 7B (docs/mesures/flash-blanc-7b.md). Deux tics : au moins un entier.
+        vTaskDelay(2);
+        ESP_LOGI(TAG, "mise à jour de l'accueil : %u ms", static_cast<unsigned>(duree_ms));
+    }
     journaliser_ciel();
     if (minuteur != nullptr) {
         noter_pile_lvgl();
@@ -645,7 +654,12 @@ void ecran_principal_creer(const BootInfo &boot) {
     lv_screen_load(g_ecran_principal);
     // Carte neuve ou redémarrage au milieu de l'installation guidée : elle reprend ici, par-dessus l'écran principal (demande de
     // reglages-ecran ; sans cet appel les réglages marchent mais l'installation ne reprend pas au démarrage).
-    ui_installation_ouvrir_si_necessaire();
+    // Réglages illisibles : on le dit, au lieu de proposer une installation dont rien ne serait gardé.
+    if (boot.reglages_lisibles) {
+        ui_installation_ouvrir_si_necessaire();
+    } else {
+        ui_memoire_illisible_ouvrir(boot.effacement_tente);
+    }
     g_minuteur = lv_timer_create(rafraichir, kPeriodeMs, nullptr);
 
     const CoutEcran cout = ui_principal_cout();

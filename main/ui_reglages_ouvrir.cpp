@@ -98,6 +98,16 @@ void ui_reglages_ouvrir() {
     ESP_LOGI(TAG, "réglages ouverts (%dx%d)", static_cast<int>(ctx.largeur), static_cast<int>(ctx.hauteur));
 }
 
+void ui_memoire_illisible_ouvrir(bool effaces) {
+    ecran::ContexteReglages ctx;
+    if (!ouvrir_ecran(ctx)) {
+        return;
+    }
+    ecran::ui_memoire_illisible_creer(ctx, effaces, board_restart);
+    lv_screen_load(g_ecran);
+    ESP_LOGW(TAG, "réglages illisibles : dit à l'écran");
+}
+
 void ui_installation_ouvrir_si_necessaire() {
     if (ecran::hote_de_l_appareil().progression().terminee) {
         return;

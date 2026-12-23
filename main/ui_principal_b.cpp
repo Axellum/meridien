@@ -28,6 +28,10 @@
 #include "ecran/entete_soleil.hpp"
 #include "ecran/frises_calque.hpp"
 #include "ecran/grandeurs.hpp"
+#include "ecran/souffle.hpp"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "src/core/lv_obj_event_private.h" // le résultat du test de couverture du calque (l'API publique ne sait que l'affaiblir)
 #include "ui_frises.h"
 
@@ -1193,12 +1197,36 @@ std::uint32_t cle_ciel_repos(const EtatB &e, ImageCiel quoi, const cl::Axe &axe,
     return c.h | 1U;
 }
 
+// Rend la main un instant au milieu d'un long dessin (ecran/souffle.hpp) : sans cela la tâche d'inactivité ne tourne plus, et le
+// rapport du chien de garde, écrit dans une interruption, fait flasher la 7B. Deux tics : au moins un entier. Le verrou de LVGL reste
+// pris : personne ne touche aux objets pendant la pause. Toujours appelé sous ce verrou (la tâche
+// d'affichage, ou main au tout premier dessin). L'heure vient de FreeRTOS : le tic de LVGL peut être retenu pendant un toucher.
+void souffler() {
+    static ecran::souffle::Souffle s_souffle;
+    if (s_souffle.il_est_temps(pdTICKS_TO_MS(xTaskGetTickCount()))) {
+        vTaskDelay(2);
+    }
+}
+
+std::uint32_t s_ciels_ms = 0; // temps passé à tramer des ciels depuis le début de la mise à jour en cours (preparer_b)
+
+// Ce que le ciel ajoute (cf::Supplement), et une pause possible après chaque colonne.
+struct SupplementQuiSouffle : cf::Supplement {
+    void apres(int x, std::int64_t t, std::uint8_t *cr, std::uint8_t *cv, std::uint8_t *cb, int h_ciel,
+               int h_tout) const noexcept {
+        cf::Supplement::apres(x, t, cr, cv, cb, h_ciel, h_tout);
+        souffler();
+    }
+};
+
 // Les lignes de l'image d'un ciel, colonnes [x0, x0 + largeur) d'un tampon RGB565 de `pas` pixels par ligne.
 void tramer_ciel(EtatB &e, ImageCiel quoi, const cl::Axe &axe, int colonne_0, int largeur, std::uint16_t *px, int pas) {
     cl::Trame t = trame_ciel(quoi, &axe, colonne_0, largeur);
     t.hauteurs = &e.frises.hauteurs; // la hauteur réelle du soleil et de la Lune (ADR-0044), posée avec les frises
-    const cf::Supplement s = supplement_ciel(e, quoi, axe);
+    const SupplementQuiSouffle s{supplement_ciel(e, quoi, axe)};
+    const std::uint32_t t0 = lv_tick_get();
     cl::dessiner(e.frises.ciel, t, px, pas, palette_ciel(true), e.travail, s); // le sol : celui des cases (ADR-0042)
+    s_ciels_ms += lv_tick_elaps(t0);
 }
 
 // Les cases d'un ciel (ADR-0042) : la bande de sa frise (une seule colonne, toute l'image, pour la case « maintenant »), le pixel de
@@ -1515,6 +1543,9 @@ void rendre_bientot();
 
 } // namespace
 
+// Une préparation plus longue que cela laisse une ligne au journal : l'écran ne répond pas au doigt pendant ce temps.
+constexpr std::uint32_t DUREE_A_NOTER_MS = 500;
+
 void preparer_b(std::uint32_t *neuf) {
     const VueMeteo &m = g.e.meteo;
     EtatB *ep = etat();
@@ -1527,8 +1558,12 @@ void preparer_b(std::uint32_t *neuf) {
         }
     }
     if (ep != nullptr) {
+        s_ciels_ms = 0;
+        const std::uint32_t t0 = lv_tick_get();
         preparer_colonnes(*ep);
         composer_ciel_frises(*ep);
+        souffler();
+        const std::uint32_t t1 = lv_tick_get();
         preparer_entetes(*ep);
         // Ce que montre la bande du calque a changé pendant qu'il est affiché (de nouvelles données, un autre ciel, thème, langue) : il
         // est caché, la frise reprend le chemin d'avant (redessinée sous le doigt, ou immobile à son décalage si elle est lâchée).
@@ -1538,6 +1573,12 @@ void preparer_b(std::uint32_t *neuf) {
             cacher_calque();
         }
         preparer_formes(*ep);
+        const std::uint32_t t2 = lv_tick_get();
+        if (t2 - t0 >= DUREE_A_NOTER_MS) {
+            ESP_LOGI("accueil", "préparation en %u ms (calcul %u, ciels %u, reste %u)", static_cast<unsigned>(t2 - t0),
+                     static_cast<unsigned>(t1 - t0), static_cast<unsigned>(s_ciels_ms),
+                     static_cast<unsigned>(t2 - t1 - s_ciels_ms));
+        }
         if (calque_perime) {
             recuire_frise(*ep, fc);
         }
