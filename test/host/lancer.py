@@ -311,6 +311,7 @@ from mutations_meteo_tendance import MUTATIONS_METEO_TENDANCE  # noqa: E402  (te
 from mutations_nvs_ouverture import MUTATIONS_NVS_OUVERTURE  # noqa: E402  (mémoire des réglages : une erreur passagère n'efface rien)
 from mutations_nvs_securite import MUTATIONS_NVS_SECURITE  # noqa: E402  (sécurité de la NVS : classement, décision, migration)
 from mutations_reglages import MUTATIONS_REGLAGES  # noqa: E402  (page de réglages : JSON, valeurs, appairage, API)
+from mutations_garde_wifi import MUTATIONS_GARDE_WIFI  # noqa: E402  (Wi-Fi : relance d'une connexion muette)
 from mutations_wifi import MUTATIONS_WIFI  # noqa: E402  (Wi-Fi : essai avec retour arrière, classement des réseaux)
 from mutations_sntp import MUTATIONS_SNTP  # noqa: E402  (demande d'heure SNTP : lecture du paquet, relance après une IP ou un échec)
 from mutations_ordonnanceur import MUTATIONS_ORDONNANCEUR  # noqa: E402  (tâche réseau unique : qui passe et quand)
@@ -351,6 +352,7 @@ MUTATIONS += MUTATIONS_ASSISTANT
 MUTATIONS += MUTATIONS_I18N
 MUTATIONS += MUTATIONS_REGLAGES
 MUTATIONS += MUTATIONS_WIFI
+MUTATIONS += MUTATIONS_GARDE_WIFI
 MUTATIONS += MUTATIONS_SNTP
 MUTATIONS += MUTATIONS_ORDONNANCEUR
 MUTATIONS += MUTATIONS_VISUEL
