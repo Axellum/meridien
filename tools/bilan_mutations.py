@@ -26,8 +26,8 @@ LIGNES_MAX = 40  # une base cassée ferait échouer des centaines de mutations :
 
 FINALE = re.compile(r"^(\d+) mutations, (\d+) problème\(s\)$", re.MULTILINE)
 CARTE = re.compile(r"^\d+ mutations de la couche carte 7B, (\d+) problème\(s\)$", re.MULTILINE)
-DEFAUT = re.compile(r"^(?:\[[^\]]+\] (?:MUTATION INAPPLICABLE|NON DÉTECTÉE|DÉTECTÉE PAR AUTRE CHOSE|NON ÉVALUABLE)|BASE NON SAINE).*$",
-                    re.MULTILINE)
+DEFAUT = re.compile(r"^(?:\[[^\]]+\] (?:MUTATION INAPPLICABLE|NON DÉTECTÉE|DÉTECTÉE PAR AUTRE CHOSE|NON ÉVALUABLE|COMPILATEUR EN ÉCHEC)"
+                    r"|BASE NON SAINE).*$", re.MULTILINE)
 
 
 def bilan(journaux, tranches, horloge, attendues):

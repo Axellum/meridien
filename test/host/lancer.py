@@ -24,6 +24,7 @@ import collections
 import concurrent.futures
 import functools
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -41,7 +42,7 @@ DRAPEAU_EXECUTION = "-DMINI_EXECUTION"  # ajouté par --execution, voir mini.hpp
 # Un test `constexpr` y lit des données qui ne le sont plus (LUE) : c'est voulu, d'où l'avertissement coupé.
 DRAPEAUX_EXECUTION = [DRAPEAU_EXECUTION, "-Wno-invalid-constexpr"]
 # Un programme cassé peut tourner sans fin. Le plus long des tests sains, test_roue_balayage, a pris 56 s sous détecteurs en CI
-# (24/12/2026, run 51646950538) ; les mutations tournent sans détecteurs.
+# (24/12/2026, run 51646950538) ; les mutations y tournent sans détecteurs.
 DELAI_MUTATION_S = 300
 
 
@@ -174,7 +175,7 @@ def lancer(cxx, mode, jobs=1, durees=False, controles_seuls=False):
             if mode == "complet" else "  (static_assert évalués à la compilation ; main() NON exécuté)"))
     echecs = 0
     mesures = []
-    drapeaux_constexpr(cxx)  # lu une fois ici, avant de lancer les fils
+    drapeaux_constexpr(cxx, False)  # lu une fois ici, avant de lancer les fils (même forme d'appel que compiler : le cache la distingue)
     debut = time.perf_counter()
     with tempfile.TemporaryDirectory() as tmp, concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         # Les plus gros fichiers partent en premier (ils sont les plus longs à compiler : la file se vide plus régulièrement) ;
@@ -426,6 +427,11 @@ def lancer_programme(exe):
         return subprocess.CompletedProcess([str(exe)], 1, "", f"(arrêté au bout de {DELAI_MUTATION_S} s)")
 
 
+def nomme(attendu, sortie):
+    """Vrai si `sortie` cite ce test-là, en entier : « les_butees » ne doit pas être vu dans « l_ancre_reste_entre_les_butees »."""
+    return re.search(rf"\b{re.escape(attendu)}\b", sortie) is not None
+
+
 def tests_en_echec(p):
     """Les lignes « ECHEC » du programme, et elles seules : le nom d'un test qui PASSE figure aussi dans la sortie (« ok ... »)."""
     return chr(10).join(ligne for ligne in (p.stdout + p.stderr).splitlines() if ligne.lstrip().startswith("ECHEC"))
@@ -464,10 +470,13 @@ def essayer_mutation(cxx, mode, tmp, i, mutation, execution):
         r = compiler(cxx, mode, RACINE / "test" / "host" / test, copie, exe, execution)
         if execution:
             # Une seule réponse suffit ici : le programme a tourné et c'est bien le test attendu qui a échoué.
-            if attendu and r.returncode == 0 and attendu in tests_en_echec(lancer_programme(exe)):
+            if attendu and r.returncode == 0 and nomme(attendu, tests_en_echec(lancer_programme(exe))):
                 return "détectée", f"[{i:2}] détectée par {attendu} : {quoi}"
             return "repli", ""
         sortie = r.stdout + r.stderr
+        if r.returncode != 0 and not re.search(r":\d+:\d+: (fatal )?error:", sortie):
+            # Aucune ligne du code en cause : le compilateur a planté ou manqué de mémoire, ce n'est pas une détection.
+            return "problème", f"[{i:2}] COMPILATEUR EN ÉCHEC (code {r.returncode}, aucune erreur dans le code) : {quoi}"
         if r.returncode == 0 and executee_seulement(test):
             # Un test à méthodes virtuelles (l'hôte de l'appareil) n'est pas évaluable à la compilation : la mutation
             # n'est vue qu'en LANÇANT le programme. En mode « syntaxe » rien ne tourne : on le dit, on ne le prétend pas.
@@ -477,7 +486,7 @@ def essayer_mutation(cxx, mode, tmp, i, mutation, execution):
             sortie = tests_en_echec(r) or "(aucun test en échec : arrêt anormal du programme)"
         if r.returncode == 0:
             return "problème", f"[{i:2}] NON DÉTECTÉE : {quoi}  ({test})"
-        if attendu and attendu not in sortie:
+        if attendu and not nomme(attendu, sortie):
             return "problème", f"[{i:2}] DÉTECTÉE PAR AUTRE CHOSE (le test {attendu} n'est pas en cause) : {quoi}"
         return "détectée", f"[{i:2}] détectée par {attendu or 'une erreur de compilation'} : {quoi}"
     finally:
@@ -495,8 +504,8 @@ def mutations(cxx, mode, jobs=1):
     debut = time.perf_counter()
     mauvais = 0
     numerotees = list(enumerate(MUTATIONS, 1))
-    drapeaux_constexpr(cxx)  # lus une fois ici, avant de lancer les fils
-    drapeaux_constexpr(cxx, True)
+    for execution in (False, True):  # lus une fois ici, avant de lancer les fils
+        drapeaux_constexpr(cxx, execution)
     with tempfile.TemporaryDirectory() as brut, concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         tmp = Path(brut)
 
@@ -523,8 +532,8 @@ def mutations(cxx, mode, jobs=1):
         if not bases_saines(cxx, mode, concernes, tmp, pool, False):
             return 1
         mauvais += passe(reste, False)[0]
+    print(f"durée : {time.perf_counter() - debut:.0f} s, {max(1, jobs)} à la fois")
     print(f"\n{len(MUTATIONS)} mutations, {mauvais} problème(s)")
-    print(f"durée : {time.perf_counter() - debut:.0f} s avec {max(1, jobs)} à la fois", file=sys.stderr)
     return 1 if mauvais else 0
 
 

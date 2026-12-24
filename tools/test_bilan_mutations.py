@@ -38,7 +38,8 @@ def essais():
     yield "mutation oubliée par le découpage", not vert and points == ["4 mutations essayées sur 5"]
 
     for defaut in ("[12] NON DÉTECTÉE : le `gel` est perdu  (test_a.cpp)", "[ 3] MUTATION INAPPLICABLE (0 occurrence(s) de son texte) : x",
-                   "[ 3] DÉTECTÉE PAR AUTRE CHOSE (le test t n'est pas en cause) : x", "[ 3] NON ÉVALUABLE en mode « syntaxe » : x"):
+                   "[ 3] DÉTECTÉE PAR AUTRE CHOSE (le test t n'est pas en cause) : x", "[ 3] NON ÉVALUABLE en mode « syntaxe » : x",
+                   "[ 3] COMPILATEUR EN ÉCHEC (code 254, aucune erreur dans le code) : x"):
         vert, points = bilan({1: f"{defaut}\n\n2 mutations, 1 problème(s)\n"}, 1, "success", 2)
         yield defaut[:24], not vert and points == [f"tranche 1 : `{defaut.replace('`', ' ')}`"]
 

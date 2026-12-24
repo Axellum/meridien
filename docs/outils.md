@@ -72,7 +72,7 @@ The second line of the output gives the **mode**:
 | `--seulement a,b` | only the test files whose name contains one of these pieces |
 | `--jobs N` | N files at a time, or N mutations at a time with `--mutations` (1 by default). Not more than 4: one g++ process has reached 3.2 GB, and the author's PC crashed with six compilations at once |
 | `--durees` | times and longest files, on the error output |
-| `--mutations` | breaks the code on purpose, piece by piece: each break must make the intended test fail. The test is run first (seconds); the compiler evaluates it (minutes) only when that run does not settle it |
+| `--mutations` | breaks the code on purpose, piece by piece: each break must make the intended test fail. The test is run first (seconds); the compiler evaluates it (minutes) only when that run does not settle it. The mutations of the 7B board layer (`mutations_carte_7b.py`) are only compiled, one at a time |
 | `--controles-seuls` | only the Python cross-checks between the core and `main/`, `web/`, `boards/`, `docs/` |
 | `--concerne FILE` | reads a list of changed files (`-`: standard input) and answers whether a C++ test reads one of them; any doubt answers yes |
 
@@ -256,7 +256,7 @@ La deuxième ligne de la sortie donne le **mode** :
 | `--seulement a,b` | seulement les fichiers de test dont le nom contient un de ces morceaux |
 | `--jobs N` | N fichiers à la fois, ou N mutations à la fois avec `--mutations` (1 par défaut). Pas plus de 4 : un processus g++ a atteint 3,2 Go, et le PC de l'auteur a planté à six compilations en même temps |
 | `--durees` | temps et fichiers les plus longs, sur la sortie d'erreur |
-| `--mutations` | casse le code exprès, morceau par morceau : chaque casse doit faire échouer le test prévu. Le test est d'abord exécuté (quelques secondes) ; le compilateur ne l'évalue (des minutes) que si l'exécution ne tranche pas |
+| `--mutations` | casse le code exprès, morceau par morceau : chaque casse doit faire échouer le test prévu. Le test est d'abord exécuté (quelques secondes) ; le compilateur ne l'évalue (des minutes) que si l'exécution ne tranche pas. Les mutations de la couche carte de la 7B (`mutations_carte_7b.py`) sont seulement compilées, une par une |
 | `--controles-seuls` | seulement les contrôles croisés Python entre le noyau et `main/`, `web/`, `boards/`, `docs/` |
 | `--concerne FICHIER` | lit une liste de fichiers modifiés (`-` : entrée standard) et répond si un test C++ lit l'un d'eux ; tout doute répond oui |
 
