@@ -6,7 +6,7 @@
 > is read on the same scale, with its own speed. The exact speed decides, not the rounded figure: 28.6 km/h is written "29" and stays at
 > the first step. Under 20 km/h: the colour of the text. Same steps, tones and rule as the Vigie card for Home Assistant (vigie-api#493,
 > its version 1.8.0). Status: **accepted** (Axel's choice of 2026-12-20, "variant C"; first step grey-blue instead of teal, 2026-12-23);
-> not tested on a board.
+> seen on the Waveshare 7B on 2026-12-24 (`d0312ba`), the six steps not one by one.
 
 - **Statut** : **acceptée**, choix d'Axel du 20/12/2026 (« variante C » d'une planche de trois) ; le premier palier en gris-bleu au lieu du turquoise, choix du 23/12/2026. Vue sur la 7B le 24/12/2026.
 - **Amende** : l'[ADR-0033](0033-page-72-heures-ciel-dessine.md) (rafale jaune dès 60 km/h sur la page « 72 heures »),
