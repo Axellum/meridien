@@ -165,18 +165,17 @@ constexpr int secteur_vent(int degres) noexcept {
 }
 
 // La force du vent, UNE échelle partout où elle a une couleur (choix d'Axel du 20/12/2026, « variante C », ADR-0050) : les forces 4 à 9
-// de Beaufort. Le palier : 0 sous 20 km/h, puis 1 à 6 ; un vent inconnu : 0. La valeur ÉCRITE (arrondie) décide : « 29 » est au
-// palier de 29. Une rafale se lit sur la même échelle, avec son propre chiffre. Les teintes : `couleur_vent` (visuel_themes.hpp) pour un
-// chiffre ou une flèche, `ciel_frises::teinte_vent` pour la bande.
+// de Beaufort. Le palier : 0 sous 20 km/h, puis 1 à 6 ; un vent inconnu : 0. La vitesse EXACTE décide, au dixième, comme la
+// carte de Vigie (`windStep`) : 28,6 km/h s'écrit « 29 » et reste au premier palier. Une rafale se lit sur la même échelle, avec sa propre
+// valeur. Les teintes : `couleur_vent` (visuel_themes.hpp) pour un chiffre ou une flèche, `ciel_frises::teinte_vent` pour la bande.
 inline constexpr int NB_PALIERS_VENT = 6;
 inline constexpr int PALIERS_VENT_KMH[NB_PALIERS_VENT] = {20, 29, 39, 50, 62, 75};
 constexpr int palier_vent(int vitesse_dix_kmh) noexcept {
     if (!connu(vitesse_dix_kmh)) {
         return 0;
     }
-    const int ecrite = arrondi_dix(vitesse_dix_kmh);
     int palier = 0;
-    while (palier < NB_PALIERS_VENT && ecrite >= PALIERS_VENT_KMH[palier]) {
+    while (palier < NB_PALIERS_VENT && vitesse_dix_kmh >= PALIERS_VENT_KMH[palier] * 10) {
         ++palier;
     }
     return palier;

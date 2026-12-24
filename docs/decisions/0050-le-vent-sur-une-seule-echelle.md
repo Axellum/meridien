@@ -3,12 +3,14 @@
 > **English summary.** Wherever the strength of the wind has a colour, it now takes one scale of six steps, forces 4 to 9 of Beaufort
 > (from 20, 29, 39, 50, 62 and 75 km/h), instead of four different rules. The band under the sky takes the darker tones, with white
 > text on it; the glass pills, the days and the "72 hours" and "day" pages take the lighter ones for the figure and its arrow. A gust
-> is read on the same scale, with its own figure. Under 20 km/h: the colour of the text. Same steps and tones as the Vigie card for
-> Home Assistant (vigie-api#493, still a draft on 2026-12-23). Status: **accepted** (Axel's choice of 2026-12-20, "variant C"; first step grey-blue instead of teal, 2026-12-23);
+> is read on the same scale, with its own speed. The exact speed decides, not the rounded figure: 28.6 km/h is written "29" and stays at
+> the first step. Under 20 km/h: the colour of the text. Same steps, tones and rule as the Vigie card for Home Assistant (vigie-api#493,
+> its version 1.8.0). Status: **accepted** (Axel's choice of 2026-12-20, "variant C"; first step grey-blue instead of teal, 2026-12-23);
 > not tested on a board.
 
 - **Statut** : **acceptée**, choix d'Axel du 20/12/2026 (« variante C » d'une planche de trois) ; le premier palier en gris-bleu au lieu du turquoise, choix du 23/12/2026. Pas encore vue sur un écran.
-- **Amende** : l'[ADR-0041](0041-pluie-vent-et-lune-du-ciel.md) (huit paliers de la bande) et
+- **Amende** : l'[ADR-0033](0033-page-72-heures-ciel-dessine.md) (rafale jaune dès 60 km/h sur la page « 72 heures »),
+  l'[ADR-0041](0041-pluie-vent-et-lune-du-ciel.md) (huit paliers de la bande) et
   l'[ADR-0046](0046-report-de-la-carte-du-20-decembre.md) (rafale jaune dès 60 km/h, orange dès 80).
 - **Vu sur** : tests du noyau et rendu sur le PC seulement ; aucune carte.
 
@@ -21,7 +23,9 @@ et « pluie », et rien ne séparait 60 de 90 km/h.
 
 ## Décision
 
-Une échelle, `visuel::PALIERS_VENT_KMH` et `visuel::palier_vent` (`visuel_echelles.hpp`) ; la valeur écrite (arrondie) décide.
+Une échelle, `visuel::PALIERS_VENT_KMH` et `visuel::palier_vent` (`visuel_echelles.hpp`). La vitesse exacte décide, au dixième, et non le chiffre
+arrondi : 28,6 km/h s'écrit « 29 » et reste au premier palier. C'est la règle de la carte, du site et de l'appli de Vigie : la même heure a
+ainsi la même couleur partout.
 
 | km/h | Beaufort | chiffre, thème du ciel | chiffre, thème clair | bande |
 |---|---|---|---|---|
@@ -39,7 +43,7 @@ Une échelle, `visuel::PALIERS_VENT_KMH` et `visuel::palier_vent` (`visuel_echel
    Home Assistant (`readableOn`). Le verre des pastilles est sombre dans tous les thèmes : ses chiffres sont ceux du thème du ciel.
 2. **La bande** (`ciel_frises::teinte_vent`) : les mêmes teintes, assombries, sur le vent ou 60 % de sa rafale quand elle est plus
    forte. Tout ce qui est écrit dessus est blanc (5,9:1 au moins).
-3. **La rafale** se lit sur la même échelle, avec son propre chiffre.
+3. **La rafale** se lit sur la même échelle, avec sa propre valeur.
 4. **Une valeur inconnue** n'a ni texte ni couleur ([ADR-0045](0045-pas-de-tiret-a-l-accueil.md)). Une météo périmée grise le vent écrit sur les cartes, avec le
    thème ; pas la bande, les pastilles ni les pages « 72 heures » et « jour », qui gardent leurs teintes comme le ciel où elles sont posées.
 

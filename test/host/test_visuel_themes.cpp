@@ -317,10 +317,11 @@ constexpr int les_accesseurs_par_role_lisent_le_bon_tableau() {
     VERIFIER(couleur_alerte(kThemeCiel, Alerte::ORAGE) == kThemeCiel.alerte[5]);
     VERIFIER(couleur_officielle(kThemeCiel, 2) == kThemeCiel.officielle[2]);
     VERIFIER(couleur_officielle(kThemeCiel, 4) == kThemeCiel.officielle[4]);
-    // Le vent et la rafale : un palier par force de Beaufort dès 20 km/h écrits ; en dessous ou inconnus, la couleur donnée.
-    VERIFIER(couleur_vent(kThemeCiel, 194, 7) == 7 && couleur_vent(kThemeCiel, 195, 7) == kThemeCiel.vent_force[0]);
-    constexpr int SEUILS_DIX[6] = {195, 285, 385,
-                                   495, 615, 745}; // les plus petits vents écrits 20, 29, 39, 50, 62 et 75
+    // Le vent et la rafale : un palier par force de Beaufort dès 20 km/h ; en dessous ou inconnus, la couleur donnée. La vitesse exacte
+    // décide, comme sur la carte de Vigie : 28,6 km/h s'écrit « 29 » et garde la teinte du premier palier.
+    VERIFIER(couleur_vent(kThemeCiel, 199, 7) == 7 && couleur_vent(kThemeCiel, 200, 7) == kThemeCiel.vent_force[0]);
+    VERIFIER(couleur_vent(kThemeCiel, 286, 7) == kThemeCiel.vent_force[0]);
+    constexpr int SEUILS_DIX[6] = {200, 290, 390, 500, 620, 750};
     for (int i = 0; i < 6; ++i) {
         VERIFIER(palier_vent(SEUILS_DIX[i] - 1) == i && palier_vent(SEUILS_DIX[i]) == i + 1);
         VERIFIER(couleur_vent(kThemeCiel, SEUILS_DIX[i], 7) == kThemeCiel.vent_force[i]);
