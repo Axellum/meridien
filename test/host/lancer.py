@@ -455,7 +455,8 @@ def bases_saines(cxx, mode, tests, tmp, pool, execution):
 
 def essayer_mutation(cxx, mode, tmp, i, mutation, execution):
     """Copie du noyau, une seule modification, test visé. Retourne (verdict, ligne à afficher), verdict = "détectée", "problème" ou
-    "repli" (seulement avec `execution` : le programme n'a pas nommé le test attendu, la preuve longue doit trancher)."""
+    "repli" (seulement avec `execution` : le test attendu, ou n'importe lequel si la mutation n'en attend pas, n'a pas échoué ; la
+    preuve longue doit trancher)."""
     fichier, ancien, nouveau, test, attendu, quoi = mutation
     dossier = tmp / f"m{i}"
     copie = dossier / "noyau"
@@ -473,7 +474,8 @@ def essayer_mutation(cxx, mode, tmp, i, mutation, execution):
             # lequel, pour les mutations qui n'en attendent pas un précis).
             echecs = tests_en_echec(lancer_programme(exe)) if r.returncode == 0 else ""
             if echecs and (attendu is None or nomme(attendu, echecs)):
-                return "détectée", f"[{i:2}] détectée par {attendu or echecs.split()[1]} : {quoi}"
+                nom = attendu or (echecs.split() + ["un test"])[1]  # « ECHEC nom (…) » ; la ligne peut être coupée par un plantage
+                return "détectée", f"[{i:2}] détectée par {nom} : {quoi}"
             return "repli", ""
         sortie = r.stdout + r.stderr
         if r.returncode != 0 and not re.search(r":\d+:\d+: (fatal )?error:", sortie):
@@ -500,8 +502,8 @@ def mutations(cxx, mode, jobs=1):
     message ; le noyau non modifié doit, lui, passer.
 
     Deux temps, du moins cher au plus cher. D'abord le test est compilé sans ses static_assert puis lancé, comme avec --execution :
-    quelques secondes, et si le test attendu échoue la preuve est faite. Sinon, et seulement sinon, la preuve longue : le compilateur
-    évalue lui-même les tests, jusqu'à plusieurs minutes pour une vraie réponse de Vigie. Elle seule peut conclure « NON DÉTECTÉE ».
+    quelques secondes, et si le test attendu échoue (ou un test quelconque, quand aucun n'est attendu) la preuve est faite. Sinon, et
+    seulement sinon, la preuve longue : le compilateur évalue lui-même les tests, jusqu'à plusieurs minutes pour une vraie réponse de Vigie. Elle seule peut conclure « NON DÉTECTÉE ».
     En mode « syntaxe » rien ne s'exécute : tout passe par la preuve longue."""
     debut = time.perf_counter()
     mauvais = 0

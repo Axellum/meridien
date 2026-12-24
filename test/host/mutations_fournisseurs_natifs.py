@@ -1,7 +1,7 @@
 """Mutations des lecteurs de MET Norway et du NWS et de leurs pièces (ADR-0014), lues par lancer.py --mutations.
 
 Même format que MUTATIONS_FOURNISSEURS : (fichier du noyau, texte exact à remplacer — il doit apparaître UNE fois —, remplacement,
-fichier de test qui doit échouer, nom de la fonction de test qui doit être citée (None : n'importe quelle erreur de compilation),
+fichier de test qui doit échouer, nom de la fonction de test qui doit être citée (None : n'importe quel échec),
 ce que la mutation simule). Une mutation « non détectée » ou « détectée par autre chose » fait échouer le lanceur.
 
 Fichiers couverts : iso8601.hpp (dates, durées, dates HTTP), parcours_json.hpp, meteo_rythme_natif.hpp,
