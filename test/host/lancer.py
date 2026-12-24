@@ -9,7 +9,8 @@
     python test/host/lancer.py --jobs 4 [--durees]   # quatre fichiers à la fois (même sortie, même code de retour) ; temps mesurés
 
 --jobs vaut 1 par défaut (le PC d'Axel a déjà planté à six compilations en parallèle) ; la CI en prend quatre, autant que de
-cœurs du runner. Il ne change que la vitesse : la sortie reste dans l'ordre alphabétique des fichiers. Sans effet avec --mutations.
+cœurs du runner. Il ne change que la vitesse : la sortie reste dans l'ordre alphabétique des fichiers. Avec --mutations, c'est
+le nombre de mutations essayées à la fois.
 
 Compilateur : --cxx, sinon la variable CXX, sinon g++ / clang++ / c++ du PATH (mode « complet » : compile,
 lie, EXÉCUTE). À défaut, le g++ croisé RISC-V d'ESP-IDF (dossier donné par tools/local.ps1 ou MERIDIEN_IDF_RACINE,
@@ -37,10 +38,15 @@ INCLUDE_NOYAU = RACINE / "components" / "core" / "include"
 INCLUDES_CARTES = sorted((RACINE / "components").glob("bsp_*/include"))
 DRAPEAUX = ["-std=c++17", "-Wall", "-Wextra", "-Werror", "-pedantic"]
 DRAPEAU_EXECUTION = "-DMINI_EXECUTION"  # ajouté par --execution, voir mini.hpp
+# Un test `constexpr` y lit des données qui ne le sont plus (LUE) : c'est voulu, d'où l'avertissement coupé.
+DRAPEAUX_EXECUTION = [DRAPEAU_EXECUTION, "-Wno-invalid-constexpr"]
+# Un programme cassé peut tourner sans fin. Le plus long des tests sains, test_roue_balayage, a pris 56 s sous détecteurs en CI
+# (24/12/2026, run 51646950538) ; les mutations tournent sans détecteurs.
+DELAI_MUTATION_S = 300
 
 
 @functools.lru_cache(maxsize=None)
-def drapeaux_constexpr(cxx):
+def drapeaux_constexpr(cxx, execution=False):
     """Les tests qui relisent une vraie réponse JSON dépassent la limite par défaut de GCC (33 554 432 opérations
     constexpr) : on la relève. Clang l'appelle autrement (-fconstexpr-steps). Avec --execution elle reste celle de clang : il essaie
     de calculer d'avance chaque condition d'un test, et une limite relevée lui fait refaire à la compilation ce qu'on lui épargne."""
@@ -48,7 +54,7 @@ def drapeaux_constexpr(cxx):
         version = subprocess.run([cxx, "--version"], capture_output=True, text=True, timeout=60).stdout.lower()
     except (OSError, subprocess.SubprocessError):
         version = ""
-    if "clang" in version and DRAPEAU_EXECUTION in DRAPEAUX:
+    if "clang" in version and (execution or DRAPEAU_EXECUTION in DRAPEAUX):
         return []
     return ["-fconstexpr-steps=2000000000"] if "clang" in version else ["-fconstexpr-ops-limit=2000000000"]
 
@@ -77,8 +83,10 @@ def options_inclusion(include_noyau):
     return options
 
 
-def compiler(cxx, mode, source, include_noyau, sortie_exe=None):
-    cmd = [cxx, *DRAPEAUX, *drapeaux_constexpr(cxx), *options_inclusion(include_noyau)]
+def compiler(cxx, mode, source, include_noyau, sortie_exe=None, execution=False):
+    """`execution` : ce seul appel saute les static_assert, comme --execution le fait pour tous."""
+    cmd = [cxx, *DRAPEAUX, *(DRAPEAUX_EXECUTION if execution else []), *drapeaux_constexpr(cxx, execution),
+           *options_inclusion(include_noyau)]
     if mode == "syntaxe":
         cmd += ["-fsyntax-only", str(source)]
     else:
@@ -408,50 +416,115 @@ def executee_seulement(test):
     return DRAPEAU_EXECUTION in DRAPEAUX or "TESTS_A_LA_COMPILATION(" not in (RACINE / "test" / "host" / test).read_text(encoding="utf-8")
 
 
-def mutations(cxx, mode):
-    """Pour chaque mutation : copie du noyau, une seule modification, le test visé DOIT échouer à la compilation
-    et son nom doit figurer dans le message ; la copie non modifiée doit, elle, compiler."""
+def lancer_programme(exe):
+    """Lance un test compilé. Un programme qui ne finit pas (une mutation peut créer une boucle sans fin) compte pour un arrêt
+    anormal : code de retour non nul, et rien qui nomme un test."""
+    try:
+        return subprocess.run([str(exe)], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=DELAI_MUTATION_S)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess([str(exe)], 1, "", f"(arrêté au bout de {DELAI_MUTATION_S} s)")
+
+
+def tests_en_echec(p):
+    """Les lignes « ECHEC » du programme, et elles seules : le nom d'un test qui PASSE figure aussi dans la sortie (« ok ... »)."""
+    return chr(10).join(ligne for ligne in (p.stdout + p.stderr).splitlines() if ligne.lstrip().startswith("ECHEC"))
+
+
+def bases_saines(cxx, mode, tests, tmp, pool, execution):
+    """Vrai si chaque test passe sans mutation : sinon une « détection » pourrait venir d'ailleurs."""
+    def base(t):
+        exe = tmp / f"base_{t.stem}.exe"
+        r = compiler(cxx, mode, t, INCLUDE_NOYAU, exe, execution)
+        if r.returncode != 0:
+            return f"BASE NON SAINE : {t.name} ne compile pas sans mutation\n{r.stderr[:800]}"
+        if mode == "complet" and (p := lancer_programme(exe)).returncode != 0:
+            return f"BASE NON SAINE : {t.name} échoue sans mutation\n{(p.stdout + p.stderr)[-800:]}"
+        return None
+
+    defauts = [d for d in pool.map(base, tests) if d]
+    print(*defauts, sep="\n", end="\n" if defauts else "")
+    return not defauts
+
+
+def essayer_mutation(cxx, mode, tmp, i, mutation, execution):
+    """Copie du noyau, une seule modification, test visé. Retourne (verdict, ligne à afficher), verdict = "détectée", "problème" ou
+    "repli" (seulement avec `execution` : le programme n'a pas nommé le test attendu, la preuve longue doit trancher)."""
+    fichier, ancien, nouveau, test, attendu, quoi = mutation
+    dossier = tmp / f"m{i}"
+    copie = dossier / "noyau"
+    try:
+        shutil.copytree(INCLUDE_NOYAU, copie)
+        cible = copie / "ecran" / fichier
+        texte = cible.read_text(encoding="utf-8")
+        if texte.count(ancien) != 1:
+            return "problème", f"[{i:2}] MUTATION INAPPLICABLE ({texte.count(ancien)} occurrence(s) de son texte) : {quoi}"
+        cible.write_text(texte.replace(ancien, nouveau), encoding="utf-8", newline="\n")
+        exe = dossier / "m.exe"
+        r = compiler(cxx, mode, RACINE / "test" / "host" / test, copie, exe, execution)
+        if execution:
+            # Une seule réponse suffit ici : le programme a tourné et c'est bien le test attendu qui a échoué.
+            if attendu and r.returncode == 0 and attendu in tests_en_echec(lancer_programme(exe)):
+                return "détectée", f"[{i:2}] détectée par {attendu} : {quoi}"
+            return "repli", ""
+        sortie = r.stdout + r.stderr
+        if r.returncode == 0 and executee_seulement(test):
+            # Un test à méthodes virtuelles (l'hôte de l'appareil) n'est pas évaluable à la compilation : la mutation
+            # n'est vue qu'en LANÇANT le programme. En mode « syntaxe » rien ne tourne : on le dit, on ne le prétend pas.
+            if mode != "complet":
+                return "problème", f"[{i:2}] NON ÉVALUABLE en mode « {mode} » (test exécuté seulement) : {quoi}"
+            r = lancer_programme(exe)
+            sortie = tests_en_echec(r) or "(aucun test en échec : arrêt anormal du programme)"
+        if r.returncode == 0:
+            return "problème", f"[{i:2}] NON DÉTECTÉE : {quoi}  ({test})"
+        if attendu and attendu not in sortie:
+            return "problème", f"[{i:2}] DÉTECTÉE PAR AUTRE CHOSE (le test {attendu} n'est pas en cause) : {quoi}"
+        return "détectée", f"[{i:2}] détectée par {attendu or 'une erreur de compilation'} : {quoi}"
+    finally:
+        shutil.rmtree(dossier, ignore_errors=True)
+
+
+def mutations(cxx, mode, jobs=1):
+    """Chaque mutation (une seule modification du noyau) DOIT faire échouer le test qui la vise, et son nom doit figurer dans le
+    message ; le noyau non modifié doit, lui, passer.
+
+    Deux temps, du moins cher au plus cher. D'abord le test est compilé sans ses static_assert puis lancé, comme avec --execution :
+    quelques secondes, et si le test attendu échoue la preuve est faite. Sinon, et seulement sinon, la preuve longue : le compilateur
+    évalue lui-même les tests, jusqu'à plusieurs minutes pour une vraie réponse de Vigie. Elle seule peut conclure « NON DÉTECTÉE ».
+    En mode « syntaxe » rien ne s'exécute : tout passe par la preuve longue."""
+    debut = time.perf_counter()
     mauvais = 0
-    with tempfile.TemporaryDirectory() as tmp:
-        for t in TESTS:  # base saine : sinon une « détection » pourrait venir d'ailleurs
-            r = compiler(cxx, mode, t, INCLUDE_NOYAU, Path(tmp) / (t.stem + ".exe"))
-            if r.returncode != 0:
-                print(f"BASE NON SAINE : {t.name} ne compile pas sans mutation\n{r.stderr[:800]}")
-                return 1
-        for i, (fichier, ancien, nouveau, test, attendu, quoi) in enumerate(MUTATIONS, 1):
-            copie = Path(tmp) / f"noyau_{i}"
-            shutil.copytree(INCLUDE_NOYAU, copie)
-            cible = copie / "ecran" / fichier
-            texte = cible.read_text(encoding="utf-8")
-            if texte.count(ancien) != 1:
-                print(f"[{i:2}] MUTATION INAPPLICABLE ({texte.count(ancien)} occurrence(s) de son texte) : {quoi}")
-                mauvais += 1
-                continue
-            cible.write_text(texte.replace(ancien, nouveau), encoding="utf-8", newline="\n")
-            r = compiler(cxx, mode, RACINE / "test" / "host" / test, copie, Path(tmp) / f"m{i}.exe")
-            sortie = r.stdout + r.stderr
-            if r.returncode == 0 and executee_seulement(test):
-                # Un test à méthodes virtuelles (l'hôte de l'appareil) n'est pas évaluable à la compilation : la mutation
-                # n'est vue qu'en LANÇANT le programme. En mode « syntaxe » rien ne tourne : on le dit, on ne le prétend pas.
-                if mode != "complet":
-                    print(f"[{i:2}] NON ÉVALUABLE en mode « {mode} » (test exécuté seulement) : {quoi}")
-                    mauvais += 1
+    numerotees = list(enumerate(MUTATIONS, 1))
+    drapeaux_constexpr(cxx)  # lus une fois ici, avant de lancer les fils
+    drapeaux_constexpr(cxx, True)
+    with tempfile.TemporaryDirectory() as brut, concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        tmp = Path(brut)
+
+        def passe(liste, execution):
+            """Affiche au fur et à mesure, dans l'ordre ; retourne (nombre de problèmes, mutations à reprendre)."""
+            problemes, reprises = 0, []
+            resultats = pool.map(lambda e: essayer_mutation(cxx, mode, tmp, *e, execution), liste)
+            for element, (verdict, ligne) in zip(liste, resultats):
+                if verdict == "repli":
+                    reprises.append(element)
                     continue
-                r = subprocess.run([str(Path(tmp) / f"m{i}.exe")], capture_output=True, text=True, encoding="utf-8",
-                                   errors="replace")
-                # Seules les lignes « ECHEC » comptent : le nom d'un test qui PASSE figure aussi dans la sortie (« ok ... »).
-                echecs_vus = [ligne for ligne in (r.stdout + r.stderr).splitlines() if ligne.lstrip().startswith("ECHEC")]
-                sortie = chr(10).join(echecs_vus)
-                sortie = sortie or "(aucun test en échec : arrêt anormal du programme)"
-            if r.returncode == 0:
-                print(f"[{i:2}] NON DÉTECTÉE : {quoi}  ({test})")
-                mauvais += 1
-            elif attendu and attendu not in sortie:
-                print(f"[{i:2}] DÉTECTÉE PAR AUTRE CHOSE (le test {attendu} n'est pas en cause) : {quoi}")
-                mauvais += 1
-            else:
-                print(f"[{i:2}] détectée par {attendu or 'une erreur de compilation'} : {quoi}")
+                print(ligne, flush=True)
+                problemes += verdict == "problème"
+            return problemes, reprises
+
+        reste = numerotees
+        if mode == "complet":
+            if not bases_saines(cxx, mode, TESTS, tmp, pool, True):
+                return 1
+            mauvais, reste = passe(numerotees, True)
+            print(f"\nà l'exécution : {len(numerotees) - len(reste)} mutations jugées en {time.perf_counter() - debut:.0f} s ; "
+                  f"{len(reste)} à juger par la preuve à la compilation", flush=True)
+        concernes = [t for t in TESTS if mode != "complet" or t.name in {m[3] for _, m in reste}]
+        if not bases_saines(cxx, mode, concernes, tmp, pool, False):
+            return 1
+        mauvais += passe(reste, False)[0]
     print(f"\n{len(MUTATIONS)} mutations, {mauvais} problème(s)")
+    print(f"durée : {time.perf_counter() - debut:.0f} s avec {max(1, jobs)} à la fois", file=sys.stderr)
     return 1 if mauvais else 0
 
 
@@ -480,7 +553,7 @@ def main():
     ap.add_argument("--mutations", action="store_true", help="prouve que les tests échouent sans le code")
     ap.add_argument("--cxx", help="compilateur à utiliser")
     ap.add_argument("--jobs", "-j", type=int, default=1, help="nombre de fichiers de test compilés et exécutés en même temps "
-                    "(1 par défaut ; sans effet avec --mutations)")
+                    "(1 par défaut) ; avec --mutations, nombre de mutations essayées en même temps")
     ap.add_argument("--execution", action="store_true", help="les tests ne sont vérifiés qu'à l'exécution (mini.hpp, MINI_EXECUTION) : "
                     "pas de static_assert, donc une compilation courte, et la lecture des vraies réponses passe sous les détecteurs. La preuve à la "
                     "compilation reste celle du mode normal, que la CI garde avec g++")
@@ -521,15 +594,13 @@ def main():
         print("Aucun compilateur C++ trouvé (ni g++, ni clang++, ni le g++ croisé d'ESP-IDF).", file=sys.stderr)
         return 2
     if a.execution and a.mutations:
-        # Un code cassé arrête souvent la compilation sur une constante locale, avant que le test visé puisse se nommer.
-        print("--mutations se lance sans --execution : la détection s'appuie sur les static_assert", file=sys.stderr)
+        print("--mutations se lance sans --execution : il exécute déjà d'abord, et garde les static_assert pour trancher", file=sys.stderr)
         return 2
     if a.execution:
         if mode != "complet":
             print("--execution demande un compilateur qui produit un programme pour ce PC (ici rien ne serait vérifié)", file=sys.stderr)
             return 2
-        # Un test `constexpr` y lit des données qui ne le sont plus (LUE) : c'est voulu, d'où l'avertissement coupé.
-        DRAPEAUX.extend([DRAPEAU_EXECUTION, "-Wno-invalid-constexpr"])
+        DRAPEAUX.extend(DRAPEAUX_EXECUTION)
     if a.concerne:
         # Tout doute répond « oui » (on compile) : une erreur de lecture, de préprocesseur ou de chemin ne doit jamais sauter les tests.
         try:
@@ -540,7 +611,7 @@ def main():
         print(verdict or "non : aucun fichier modifié n'est lu par un test C++ (ni test, ni en-tête inclus, ni dossier d'inclusion)")
         return 0
     if a.mutations:
-        resultat = mutations(cxx, mode)
+        resultat = mutations(cxx, mode, a.jobs)
         if any(t.name == "test_carte_7b.cpp" for t in TESTS):  # mutations de la couche carte 7B (leur propre dossier include/)
             from mutations_carte_7b import mutations_carte_7b  # noqa: PLC0415
 
