@@ -47,6 +47,7 @@
 #include "reglages_alertes.h"
 #include "reglages_mer.h"
 #include "reseau.h"
+#include "trace_plantage.h"
 #include "web_fichiers.h"
 
 namespace ecran {
@@ -150,6 +151,9 @@ class HoteAppareil {
             std::snprintf(fuseau_, sizeof(fuseau_), "%s", zone.fuseau);
             s.fuseau = fuseau_;
         }
+        if (trace_plantage_texte(plantage_, sizeof plantage_)) {
+            s.dernier_plantage = plantage_;
+        }
         s.internet = reseau.ip_obtenue && reseau.heure_synchronisee; // l'heure vient d'Internet : preuve d'un accès
         return s;
     }
@@ -209,6 +213,7 @@ class HoteAppareil {
     char compile_[24] = {};
     char partition_[20] = {};
     char fuseau_[40] = {};
+    char plantage_[plantage::LIGNE_MAX] = {};
 };
 
 HoteAppareil g_hote;
