@@ -97,7 +97,6 @@ void capturer(const panic_info_t &info) {
     }
     plantage::sceller(t);
     s_conservee = t; // une première trace valable, au cas où la suite planterait à son tour
-    t.uptime_s = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
 
     const TaskHandle_t tache = xTaskGetCurrentTaskHandleForCore(coeur);
     if (tache != nullptr && esp_ptr_byte_accessible(tache)) {
@@ -117,6 +116,13 @@ void capturer(const panic_info_t &info) {
     }
     plantage::sceller(t);
     s_conservee = t;
+    // L'heure en dernier, et seulement si une tâche tournait : planté avant l'ordonnanceur, l'horloge peut ne pas être prête et sa
+    // lecture attendre sans fin. La trace déjà gardée dit alors 0 s.
+    if (tache != nullptr) {
+        t.uptime_s = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
+        plantage::sceller(t);
+        s_conservee = t;
+    }
 }
 
 bool lire_rangee(plantage::Trace &t) {
