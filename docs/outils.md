@@ -107,6 +107,7 @@ Against a real device, set `URL_APPAREIL` (the address shown on the screen) and 
 | `parcours-web` | the run-through of the settings page; needs an outside service, so only on `main` or by hand | no |
 | `mutations-noyau` | all the mutations of the core, in 20 slices (by hand only) | no |
 | `mutations-horloge` | the mutations of `main/horloge.cpp` (by hand only) | no |
+| `firmware-7b` (separate file, `firmware-7b.yml`) | by hand only, on the branch you choose: builds the 7B firmware and keeps the images for one day, with or without the black box. The repository is public, so anyone signed in to GitHub can download them; no Wi-Fi network is compiled in, and the job checks it | no |
 
 - **What a green CI does not prove**: the screen, the touch, the memory and the speed on the board. Nothing is flashed.
 - Memory leaks are not covered either: the leak detector is off, as on the PC.
@@ -293,6 +294,7 @@ Contre un vrai appareil, définir d'abord `URL_APPAREIL` (l'adresse affichée à
 | `parcours-web` | le parcours de la page de réglages ; il dépend d'un service extérieur, donc seulement sur `main` ou à la main | non |
 | `mutations-noyau` | toutes les mutations du noyau, en 20 tranches (à la main seulement) | non |
 | `mutations-horloge` | les mutations de `main/horloge.cpp` (à la main seulement) | non |
+| `firmware-7b` (fichier à part, `firmware-7b.yml`) | à la main seulement, sur la branche choisie : construit le firmware de la 7B et garde les images un jour, avec ou sans la boîte noire. Le dépôt est public : toute personne connectée à GitHub peut les télécharger ; aucun réseau Wi-Fi n'y est compilé, et le job le vérifie | non |
 
 - **Ce qu'une CI verte ne prouve pas** : l'écran, le tactile, la mémoire et la vitesse sur la carte. Rien n'est flashé.
 - Non couvert : les fuites de mémoire (le détecteur de fuites est coupé, comme sur le PC).

@@ -1,0 +1,67 @@
+# Firmware de la Waveshare 7B construit par GitHub, à la main seulement (onglet Actions, ou `gh workflow run firmware-7b.yml`).
+#
+# Pour quoi : installer un essai quand le PC ne peut pas compiler. Même ESP-IDF et mêmes réglages que le job
+# firmware-waveshare-7b de ci.yml, mais les images sont gardées un jour. On choisit la branche au lancement.
+#
+# À savoir : le dépôt est public, donc toute personne connectée à GitHub peut télécharger ces images pendant ce jour. Elles ne
+# contiennent rien de privé : aucun réseau Wi-Fi n'y est compilé (reglages_locaux.cmake est hors de git, et son absence est
+# vérifiée). Une carte qui a déjà un réseau en mémoire permanente le garde.
+name: Firmware 7B
+
+on:
+  workflow_dispatch:
+    inputs:
+      boite_noire:
+        description: "Avec la boîte noire de la dalle (mesure du flash blanc)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  firmware-7b:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # la version affichée vient des tags
+      - name: Rien de privé dans les sources
+        run: |
+          set -eu
+          test ! -e reglages_locaux.cmake
+          test ! -e tools/local.ps1
+      - name: Compiler la Waveshare 7B (ESP-IDF 5.5.5, esp32p4)
+        uses: espressif/esp-idf-ci-action@e6f5c74232b1ccd4c97ed641f1e48553853f1fd5 # v1.2.0
+        with:
+          esp_idf_version: v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2
+          target: esp32p4
+          command: >-
+            idf.py -DBOARD=waveshare-7b set-target esp32p4 &&
+            idf.py -DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=${{ inputs.boite_noire && 'ON' || 'OFF' }} build &&
+            python tools/pile_statique.py build/meridien.elf
+      - name: Vérifier et rassembler les images
+        run: |
+          set -eu
+          grep -qx 'CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y' sdkconfig
+          grep -qx 'CONFIG_ESP_HOSTED_SDIO_GPIO_RESET_SLAVE=54' sdkconfig
+          git diff --exit-code -- boards/waveshare-7b/dependencies.lock dependencies.lock
+          # Les deux identifiants doivent être des chaînes vides dans l'en-tête généré.
+          entete=$(find build -name identifiants_wifi.h)
+          test "$(grep -cE '^#define MERIDIEN_WIFI_(SSID|MOT_DE_PASSE) ""' "$entete")" = 2
+          mkdir images
+          cp build/bootloader/bootloader.bin build/partition_table/partition-table.bin build/ota_data_initial.bin \
+             build/meridien.bin build/meridien.elf build/flash_args images/
+          python3 -c "import json; d = json.load(open('build/project_description.json')); print(d['project_version'])" > images/VERSION.txt
+          grep -q "g${GITHUB_SHA:0:7}" images/VERSION.txt # sinon l'appareil n'afficherait pas le bon commit
+          echo "commit ${GITHUB_SHA}, boite noire : ${{ inputs.boite_noire }}" >> images/VERSION.txt
+          (cd images && sha256sum -- * > SHA256SUMS)
+          cat images/VERSION.txt images/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meridien-7b-${{ github.sha }}
+          path: images/
+          if-no-files-found: error
+          retention-days: 1
