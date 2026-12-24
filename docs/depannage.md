@@ -584,6 +584,18 @@ Opening or closing the USB port can reset the chip. Side effect observed on 06/1
 
 ### Wi-Fi
 
+#### After a long cut, the screen could stay offline while the Wi-Fi looks joined
+
+*Applies to: this project only (the two silent cases can exist in any ESP-IDF station).*
+
+**Symptom.** Expected, **never observed**: after a long cut the screen is joined to the Wi-Fi without an address, or stays “connecting”, until it is unplugged.
+
+**Cause, read in the code.** An ordinary cut repairs itself: each failed attempt gives a `WIFI_EVENT_STA_DISCONNECTED`, which arms the next one 2 s later, for as long as it takes. A box whose address service comes back late is fine too: lwIP asks again without end, every 4 s at most. Two cases give **no** event, and nothing then left the network to join it again: joined on our side but no longer on the box's side, so no address request gets through; and a connection accepted by the radio that never ends. Also, `IP_EVENT_STA_LOST_IP` was not listened to: after a lease that could not be renewed, the state stayed “online”.
+
+**Solution.** A guard looks every 15 s (`ecran/garde_wifi.hpp`): 90 s without an address and without any sign → leave the network and join it again; the wait doubles up to 10 min and starts again after an IP address, a trial of a new network or a scan. It never cuts a working connection, a trial or a scan, and never restarts the screen. After an expired lease, ESP-IDF reports the loss 120 s later, so the first retry comes after about 3 min 30. Log: `sans nouvelle : connexion relancée`. If the C6 no longer answers, each retry holds the event loop for up to about 10 s (two calls of 5 s); the display does not run there. **Not covered**: the link with the C6 that fails at start-up, and an address kept while the Internet access is down.
+
+**Seen on** no board: host tests (23/12/2026). **Evidence**: `test_garde_wifi.cpp`. **Status**: in the code, **not verified on a board**. Cutting the box's DHCP for a few minutes proves nothing, lwIP recovers alone; the trial must make the box forget the screen without telling it, and fail without the guard.
+
 #### A wrong Wi-Fi password is almost never recognised as such: the radio says 2 and 205
 
 *Applies to: any ESP32 / ESP-IDF project (seen through the ESP32-C6 and esp_hosted).*
@@ -1567,6 +1579,18 @@ Ouvrir ou fermer le port USB peut réinitialiser la puce. Effet de bord constat�
 ---
 
 ### Wi-Fi
+
+#### Après une longue coupure, l'écran pouvait rester hors ligne alors que le Wi-Fi semble relié
+
+*Concerne : ce projet seulement (les deux cas muets peuvent exister dans toute station ESP-IDF).*
+
+**Symptôme.** Prévu, **jamais observé** : après une longue coupure, l'écran est relié au Wi-Fi sans adresse, ou reste en « connexion », jusqu'à ce qu'on le débranche.
+
+**Cause, lue dans le code.** Une coupure ordinaire se répare seule : chaque tentative ratée donne un `WIFI_EVENT_STA_DISCONNECTED`, qui arme la suivante 2 s plus tard, aussi longtemps qu'il le faut. Une box dont le service d'adresses revient tard ne pose pas de problème non plus : lwIP redemande sans fin, toutes les 4 s au plus. Deux cas ne donnent **aucun** événement, et rien ne quittait alors le réseau pour s'y relier de nouveau : relié de notre côté mais plus du côté de la box, donc aucune demande d'adresse n'aboutit ; et une connexion acceptée par la radio qui ne se termine jamais. De plus, `IP_EVENT_STA_LOST_IP` n'était pas écouté : après un bail non renouvelé, l'état restait « en ligne ».
+
+**Solution.** Une garde regarde toutes les 15 s (`ecran/garde_wifi.hpp`) : 90 s sans adresse et sans aucun signe → quitter le réseau et s'y relier de nouveau ; l'attente double jusqu'à 10 min et repart de zéro après une adresse IP, un essai de nouveau réseau ou une recherche. Elle ne coupe jamais une connexion qui marche, un essai ni une recherche, et ne redémarre jamais l'écran. Après un bail expiré, ESP-IDF annonce la perte 120 s plus tard : la première relance vient donc au bout d'environ 3 min 30. Journal : `sans nouvelle : connexion relancée`. Si le C6 ne répond plus, chaque relance retient la boucle d'événements jusqu'à 10 s environ (deux appels de 5 s) ; l'affichage n'y tourne pas. **Pas couvert** : le lien avec le C6 qui échoue au démarrage, et une adresse gardée alors que l'accès à Internet est coupé.
+
+**Vu sur** aucune carte : tests du noyau (23/12/2026). **Preuve** : `test_garde_wifi.cpp`. **Statut** : dans le code, **non vérifié sur une carte**. Couper le DHCP de la box quelques minutes ne prouve rien, lwIP s'en remet seul ; l'essai doit faire oublier l'écran à la box sans le lui dire, et échouer sans la garde.
 
 #### Un mauvais mot de passe Wi-Fi n'est presque jamais reconnu comme tel : la radio dit 2 et 205
 

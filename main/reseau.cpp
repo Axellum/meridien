@@ -21,6 +21,7 @@
 
 #include "commande_serie.h"
 #include "ecran/essai_wifi.hpp"
+#include "ecran/garde_wifi.hpp"
 #include "ecran/points_acces.hpp"
 #include "horloge.h"
 #include "reseau_wifi.h"
@@ -81,6 +82,7 @@ constexpr int32_t kMsgDelaiRetour = 4;
 constexpr int32_t kMsgScanner = 5;
 constexpr int32_t kMsgDelaiScan = 6;
 constexpr int32_t kMsgConnecter = 7;
+constexpr int32_t kMsgGarde = 8;
 // Une « base » d'événements se compare par son adresse : un seul tableau, dans cette unité de compilation.
 const char kBaseReseau[] = "ECRAN_RESEAU";
 
@@ -93,6 +95,7 @@ struct Identifiants {
 Identifiants g_actuels = {}; // réseau en service (sous g_verrou)
 Identifiants g_nouveau = {}; // réseau à l'essai (réclamé sous g_verrou, ensuite la boucle d'événements seule)
 wifi::Essai g_essai = {};    // boucle d'événements seulement
+wifi::Garde g_garde = {};    // boucle d'événements seulement
 bool g_occupe = false;       // sous g_verrou : un essai est réclamé et pas encore terminé
 bool g_wifi_pret = false;    // sous g_verrou : esp_wifi_start() a réussi
 bool g_reconnexion = true;   // sous g_verrou : réessayer le réseau après une coupure (faux après un premier essai raté)
@@ -106,6 +109,7 @@ std::size_t g_nb_resultats = 0;
 esp_timer_handle_t g_minuteur_essai = nullptr;
 esp_timer_handle_t g_minuteur_retour = nullptr;
 esp_timer_handle_t g_minuteur_scan = nullptr;
+esp_timer_handle_t g_minuteur_garde = nullptr;
 
 int32_t maintenant_ms() { return static_cast<int32_t>(esp_timer_get_time() / 1000); }
 
@@ -198,6 +202,9 @@ void sur_minuteur_scan(void *) {
         esp_timer_start_once(g_minuteur_scan, 1000000);
     }
 }
+
+// Périodique : si la file est pleine, le passage suivant suffit.
+void sur_minuteur_garde(void *) { poster(kMsgGarde); }
 
 esp_err_t creer_minuteur(esp_timer_cb_t rappel, const char *nom, esp_timer_handle_t *poignee) {
     const esp_timer_create_args_t args = {.callback = rappel,
@@ -450,6 +457,34 @@ void traiter_recherche() {
     terminer_recherche();
 }
 
+// ---- garde du Wi-Fi ----------------------------------------------------------------------------------------------------------
+
+// Message « garde », toutes les 15 s : une connexion qui ne donne plus aucun signe et n'a pas d'adresse IP est relancée (la décision est
+// dans le noyau, ecran/garde_wifi.hpp). Une coupure ordinaire ne passe pas par ici : sur_evenement_wifi() la reprend en 2 s.
+void passer_la_garde() {
+    const EtatReseau etat = reseau_etat();
+    wifi::VueGarde vue;
+    // reconnexion_permise() ne suffit pas : elle reste vraie pendant un essai, dont les tentatives passent par le même minuteur.
+    portENTER_CRITICAL(&g_verrou);
+    vue.reseau_connu = g_reconnexion && g_actuels.present;
+    vue.occupe = g_occupe || g_scan_en_cours;
+    portEXIT_CRITICAL(&g_verrou);
+    vue.occupe = vue.occupe || wifi::occupe(g_essai);
+    vue.adresse = etat.ip_obtenue;
+    vue.associe = etat.wifi_connecte;
+    vue.coupures = etat.deconnexions;
+    const wifi::SortieGarde s = wifi::garde_passage(g_garde, vue, esp_timer_get_time() / 1000);
+    g_garde = s.etat;
+    if (!s.relancer) {
+        return;
+    }
+    ESP_LOGW(TAG, "Wi-Fi %s sans nouvelle : connexion relancée (prochaine relance dans %d s au plus tôt)",
+             etat.wifi_connecte ? "associé mais sans adresse IP," : "hors ligne,",
+             static_cast<int>(s.etat.silence_ms / 1000));
+    esp_wifi_disconnect(); // sans effet, et c'est normal, si l'on n'était associé à rien
+    armer(g_minuteur_reessai, kDelaiBasculeUs);
+}
+
 // ---- le point d'entrée de tous les messages ----------------------------------------------------------------------------------
 
 void sur_message_reseau(void *, esp_event_base_t, int32_t id, void *) {
@@ -481,6 +516,9 @@ void sur_message_reseau(void *, esp_event_base_t, int32_t id, void *) {
         break;
     case kMsgDelaiScan:
         abandonner_recherche();
+        break;
+    case kMsgGarde:
+        passer_la_garde();
         break;
     default:
         break;
@@ -589,6 +627,20 @@ void demarrer_sntp() {
 }
 
 void sur_evenement_ip(void *, esp_event_base_t, int32_t id, void *donnees) {
+    if (id == IP_EVENT_STA_LOST_IP) {
+        // ESP-IDF le dit 120 s après la perte. Utile quand le bail n'a pas pu être renouvelé : toujours associé, mais plus d'adresse ;
+        // l'état restait « en ligne ». Après une coupure du Wi-Fi il arrive aussi, sans effet : l'adresse est déjà effacée.
+        bool perdue = false;
+        modifier([&perdue](EtatReseau &e) {
+            perdue = e.ip_obtenue;
+            e.ip_obtenue = false;
+            e.ip[0] = '\0';
+        });
+        if (perdue) {
+            ESP_LOGW(TAG, "adresse IP perdue, toujours associé au point d'accès");
+        }
+        return;
+    }
     if (id != IP_EVENT_STA_GOT_IP) {
         return;
     }
@@ -639,6 +691,9 @@ bool demarrer_wifi(const Identifiants &depart) {
     if (err == ESP_OK) {
         err = creer_minuteur(sur_minuteur_scan, "wifi_scan", &g_minuteur_scan);
     }
+    if (err == ESP_OK) {
+        err = creer_minuteur(sur_minuteur_garde, "wifi_garde", &g_minuteur_garde);
+    }
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "minuteurs du Wi-Fi : %s", esp_err_to_name(err));
         return false;
@@ -657,6 +712,9 @@ bool demarrer_wifi(const Identifiants &depart) {
     err = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, sur_evenement_wifi, nullptr);
     if (err == ESP_OK) {
         err = esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, sur_evenement_ip, nullptr);
+    }
+    if (err == ESP_OK) {
+        err = esp_event_handler_register(IP_EVENT, IP_EVENT_STA_LOST_IP, sur_evenement_ip, nullptr);
     }
     if (err == ESP_OK) {
         err = esp_event_handler_register(kBaseReseau, ESP_EVENT_ANY_ID, sur_message_reseau, nullptr);
@@ -686,6 +744,10 @@ bool demarrer_wifi(const Identifiants &depart) {
     portENTER_CRITICAL(&g_verrou);
     g_wifi_pret = true;
     portEXIT_CRITICAL(&g_verrou);
+    err = esp_timer_start_periodic(g_minuteur_garde, wifi::PERIODE_GARDE_MS * 1000);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "garde du Wi-Fi non lancée : %s", esp_err_to_name(err)); // le reste du Wi-Fi marche sans elle
+    }
     return true;
 }
 
