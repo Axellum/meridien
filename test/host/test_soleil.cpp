@@ -126,8 +126,11 @@ constexpr double arc_tangente_entier(double x) { // pour x dans [0, 1], et -0
     return 8.0 * somme;
 }
 
-// Le même double, signe du zéro compris (`==` ne voit pas la différence entre 0 et -0).
-constexpr bool identiques(double a, double b) { return a == b && __builtin_signbit(a) == __builtin_signbit(b); }
+// Le même double, signe du zéro compris (`==` ne voit pas la différence entre 0 et -0). Pas `__builtin_signbit` : clang ne
+// l'évalue à la compilation qu'à partir de sa version 20, et le passage des mutations se fait avec clang 18.
+constexpr bool identiques(double a, double b) {
+    return a == b && __builtin_copysign(1.0, a) == __builtin_copysign(1.0, b);
+}
 
 // S'arrêter dès que rien ne bouge plus ne change pas un bit : l'écran dessine exactement le même ciel.
 constexpr int l_arret_des_boucles_ne_change_pas_un_bit() {
