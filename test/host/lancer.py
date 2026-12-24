@@ -469,9 +469,11 @@ def essayer_mutation(cxx, mode, tmp, i, mutation, execution):
         exe = dossier / "m.exe"
         r = compiler(cxx, mode, RACINE / "test" / "host" / test, copie, exe, execution)
         if execution:
-            # Une seule réponse suffit ici : le programme a tourné et c'est bien le test attendu qui a échoué.
-            if attendu and r.returncode == 0 and nomme(attendu, tests_en_echec(lancer_programme(exe))):
-                return "détectée", f"[{i:2}] détectée par {attendu} : {quoi}"
+            # Une seule réponse suffit ici : le programme a tourné, et c'est bien le test attendu qui a échoué (ou un test, n'importe
+            # lequel, pour les mutations qui n'en attendent pas un précis).
+            echecs = tests_en_echec(lancer_programme(exe)) if r.returncode == 0 else ""
+            if echecs and (attendu is None or nomme(attendu, echecs)):
+                return "détectée", f"[{i:2}] détectée par {attendu or echecs.split()[1]} : {quoi}"
             return "repli", ""
         sortie = r.stdout + r.stderr
         if r.returncode != 0 and not re.search(r":\d+:\d+: (fatal )?error:", sortie):
