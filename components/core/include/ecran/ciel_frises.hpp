@@ -65,20 +65,16 @@ struct Palette {
     // seulement dès 16 mm/h et rouge dès 32, sur les paliers du radar (visuel::PALIERS_RADAR_CENT : 0,1 0,5 1 2 4 8 16 32 mm/h).
     std::uint32_t pluie_ciel[visuel::NB_PALIERS_RADAR] = {0xCFE6FF, 0xA0CCFF, 0x70B0FF, 0x4A94FF,
                                                           0x2F78F2, 0x3A5BDD, 0xFF8C42, 0xEF4452};
-    // Le vent en bande (13/12/2026, la carte, `WIND_FORCE`) : ni vert ni bleu (le bleu est à la pluie) ; ardoise jusqu'à 30 km/h, ocre,
-    // orange, rouge dès 60, cramoisi dès 80 (paliers `PALIERS_VENT_KMH`). Le texte posé dessus : `texte_vent`.
-    std::uint32_t vent_force[8] = {0x2E3A4E, 0x3A4861, 0x4D5A74, 0x7C6C3C, 0xA6732B, 0xBF612F, 0xC24A37, 0xA8305A};
+    // Le vent en bande (la carte, `WIND_BAND`, vigie-api#493 ; ADR-0050) : l'ardoise sous 20 km/h, puis les six paliers du vent
+    // (`visuel::PALIERS_VENT_KMH`) dans les teintes de leurs chiffres, assombries. Le texte posé dessus est blanc : `texte_vent`.
+    std::uint32_t bande_vent[visuel::NB_PALIERS_VENT + 1] = {0x2E3A4E, 0x4C6266, 0x6D6330, 0x845A28,
+                                                             0x9C4D3A, 0xA83E55, 0x99448A};
     std::uint32_t texte_vent = 0xFFFFFF;
     // La pluie écrite en chiffres (la quantité d'une case d'heure, le cumul d'un jour) dans la classe du radar de son intensité (la
     // carte : `stripTone(P, 'rain', v)`, vigie-api#403 ; ADR-0046) : les teintes de `RAIN_SCALE`, éclaircies par la carte jusqu'à
     // 4,5:1 sur ses bandes sombres (test_visuel_themes.cpp : sur le halo et sur le verre).
     std::uint32_t quantite[visuel::NB_PALIERS_RADAR] = {0xA6CEE3, 0x98C5FC, 0xA8C1F7, 0x59D486,
                                                         0xFACC15, 0xFBAB73, 0xF3B3B3, 0xDEB0E3};
-    // Les 5 fonds verre sombre du vent (20/12/2026, paliers HA `SCALES.wind`/`WIND_TONES` : <20, 20, 30, 40, 60 km/h).
-    std::uint32_t fond_vent[5] = {0x22304A, 0x1A384A, 0x1E2F54, 0x2F234E, 0x461E3B};
-    // Les chiffres de vent et rafales (20/12/2026, vigie-api#403, `SCALES.wind`/`SCALES.gust` et Android `StripTones.kt`, paliers
-    // `PALIERS_CHIFFRE_VENT_KMH` : 20, 30, 40, 60 km/h), éclaircis pour lire à >= 4,5:1 sur `verre_vent`, `fond_vent` et la puce sombre.
-    std::uint32_t chiffre_vent[4] = {0x80E6F2, 0x92B8F8, 0xC4A2F5, 0xF28EC2};
     std::uint32_t verre_vent = 0x22304A; // les pastilles de verre du vent (la carte : `SKY.glass`)
     // La petite pastille de la rafale, après la vitesse, sans tiret (ADR-0045 ; la carte : `.gch`, noir à 50 % pour les chiffres colorés).
     std::uint32_t fond_rafale = 0x000000;
@@ -89,61 +85,14 @@ struct Palette {
     std::uint32_t bruine = 0xBFE0FF;
 };
 
-inline constexpr int PALIERS_VENT_KMH[8] = {0, 10, 20, 30, 40, 50, 60, 80};
-inline constexpr int PALIERS_CHIFFRE_VENT_KMH[4] = {20, 30, 40, 60};
-
-// Teinte d'un chiffre de vent ou de rafale selon les paliers de la famille Vigie (20, 30, 40, 60 km/h) ; sous 20 km/h ou inconnu : `defaut`.
-constexpr std::uint32_t teinte_chiffre_vent(const Palette &pal, int vitesse_dix_kmh, std::uint32_t defaut) noexcept {
-    if (!visuel::connu(vitesse_dix_kmh) || vitesse_dix_kmh < 0) {
-        return defaut;
-    }
-    const int kmh = visuel::arrondi_dix(vitesse_dix_kmh);
-    int k = -1;
-    for (int i = 0; i < 4; ++i) {
-        if (kmh >= PALIERS_CHIFFRE_VENT_KMH[i]) {
-            k = i;
-        }
-    }
-    return k < 0 ? defaut : pal.chiffre_vent[k];
-}
-
-// Fond verre sombre de la bande de vent, aligné sur les 5 paliers HA (<20, 20, 30, 40, 60 km/h ; vent ou 60 % de la rafale).
-constexpr std::uint32_t teinte_fond_vent(const Palette &pal, int vent_dix_kmh, int rafales_dix_kmh) noexcept {
-    int v = visuel::connu(vent_dix_kmh) && vent_dix_kmh > 0 ? vent_dix_kmh : 0;
-    if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {
-        v = rafales_dix_kmh * 6 / 10;
-    }
-    const int kmh = visuel::arrondi_dix(v);
-    int k = 0;
-    for (int i = 0; i < 4; ++i) {
-        if (kmh >= PALIERS_CHIFFRE_VENT_KMH[i]) {
-            k = i + 1;
-        }
-    }
-    return pal.fond_vent[k];
-}
-
-// Vrai quand la bande de vent quitte les ardoises (0..29 km/h) pour les tons chauds (kaki, ocre, orange, rouge, cramoisi).
-constexpr bool bande_vent_chaude(int vent_dix_kmh, int rafales_dix_kmh) noexcept {
-    int v = visuel::connu(vent_dix_kmh) && vent_dix_kmh > 0 ? vent_dix_kmh : 0;
-    if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {
-        v = rafales_dix_kmh * 6 / 10;
-    }
-    return v >= PALIERS_VENT_KMH[3] * 10;
-}
-
-// La teinte de la bande du vent : la force du vent, ou de 60 % de sa rafale quand elle est plus forte (la carte) ; rien de connu : le
-// premier palier.
+// La teinte de la bande du vent : le palier du vent, ou de 60 % de sa rafale quand elle est plus forte (la carte : `windBand`) ; rien de
+// connu : l'ardoise.
 constexpr std::uint32_t teinte_vent(const Palette &pal, int vent_dix_kmh, int rafales_dix_kmh) noexcept {
     int v = visuel::connu(vent_dix_kmh) && vent_dix_kmh > 0 ? vent_dix_kmh : 0;
     if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {
         v = rafales_dix_kmh * 6 / 10;
     }
-    int k = 0;
-    for (int i = 0; i < 8; ++i) {
-        k = v >= PALIERS_VENT_KMH[i] * 10 ? i : k;
-    }
-    return pal.vent_force[k];
+    return pal.bande_vent[visuel::palier_vent(v)];
 }
 
 // La teinte d'une pluie écrite : la classe du radar de `milli_mm` tombés en une heure (mm/h × 1000) ; sous 0,1 mm, la première. Le cumul

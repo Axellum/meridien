@@ -650,6 +650,8 @@ constexpr int un_theme_grise_n_a_plus_de_couleur_mais_reste_lisible() {
         // les rôles des frises aussi (accueil B, ADR-0032)
         for (int i = 0; i < 8; ++i)
             VERIFIER(ecart_de_teinte(g.radar[i]) <= 12);
+        for (std::uint32_t c : g.vent_force)
+            VERIFIER(ecart_de_teinte(c) <= 12);
         VERIFIER(ecart_de_teinte(g.pluie_claire) <= 12 && ecart_de_teinte(g.lueur_soleil) <= 12);
         VERIFIER(ecart_de_teinte(g.lueur_nuage) <= 12 && ecart_de_teinte(g.lueur_nuit) <= 12);
         VERIFIER(ecart_de_teinte(g.texte_4) <= 12 && ecart_de_teinte(g.creux) <= 12);

@@ -5,8 +5,7 @@
   the current temperature to one decimal place (colored by the temperature ramp), aligns the "Now" card to the full current hour
   `[HH:00, HH+1:00)` with a stronger past-time dimming (`opa_passe` configurable in `ciel_frises::Supplement`), a moving vertical "now"
   bar, and a smooth rain wave instead of rectangular 5-minute bars. On the hourly frieze, consecutive duplicate temperature labels are
-  hidden (`24 px` with halo), temperature curves are colored segment by segment using the ramp, and wind gusts are colored on the wind
-  band (`>= 60` yellow, `>= 80` orange). The city name is enlarged to `15 px`.
+  hidden (`24 px` with halo), and temperature curves are colored segment by segment using the ramp. The city name is enlarged to `15 px`.
 - **Phenomenon icons in warning badges (`179c2be`)**: adds five `INFO` icon pieces (`eclair_info`, `montagne`, `vagues`, `flamme`,
   `brume_info`) aligned with the Home Assistant / Vigie phenomenon glyphs and regenerates `main/assets/icones_meteo.bin` (`58` pieces,
   `184` images, `373,348` bytes). Adds `visuel::piece_pour_phenomene` (exhaustive over `vigie::Phenomene`), propagates `Phenomene` in

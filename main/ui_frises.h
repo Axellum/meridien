@@ -274,8 +274,8 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
 // Le vent d'une case sous le ciel (13/12/2026, la carte Vigie de Home Assistant : `windBand`, `windPills`). En bande
 // (`pastille` faux) : un rectangle arrondi teinté par la force du vent (ciel_frises::teinte_vent), et dessus, en blanc, d'où il vient,
 // sa vitesse sur la ligne de base `base` et, 5 km/h au moins au-dessus d'elle, sa rafale dans une petite pastille sombre, sans
-// tiret (« 15 [21] », ADR-0045 ; « raf. 21 » dans la case de maintenant). En pastille : une pastille de verre, les mêmes textes
-// en gris, la rafale à sa couleur quand elle est forte. `unite` :
+// tiret (« 15 [21] », ADR-0045 ; « raf. 21 » dans la case de maintenant). En pastille : une pastille de verre, le vent et la
+// rafale chacun dans la couleur de sa force, en gris sous 20 km/h (visuel::couleur_vent, ADR-0050). `unite` :
 // « km/h » après la vitesse (la case de maintenant, les jours), effacé s'il ne tient pas. Rien sans vitesse connue.
 struct VentCase {
     int vent_dix_kmh = visuel::INCONNU_DIX;

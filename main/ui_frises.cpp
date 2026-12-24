@@ -416,7 +416,7 @@ void vent_en_bande(const dz::Pinceau &pc, int x, int w, int base, const VentCase
         dz::rect(pc, x0, base - u(14, k_pm), wb, hb, hb / 2, pal.verre_vent);
     } else {
         dz::rect(pc, x0, base - u(14, k_pm), wb, hb, u(6, k_pm),
-                 ciel_frises::teinte_fond_vent(pal, v.vent_dix_kmh, v.rafales_dix_kmh));
+                 ciel_frises::teinte_vent(pal, v.vent_dix_kmh, v.rafales_dix_kmh));
     }
     if (!visuel::connu(v.vent_dix_kmh) || v.vent_dix_kmh < 0) {
         return; // la bande seule : la case garde sa place
@@ -448,12 +448,16 @@ void vent_en_bande(const dz::Pinceau &pc, int x, int w, int base, const VentCase
     if (total() > wb - u(8, k_pm)) {
         w_kmh = 0; // l'unité s'efface d'abord
     }
-    // Colorimétrie unifiée Home Assistant (SCALES.wind / SCALES.gust = WIND_TONES : 20/30/40/60 km/h) partout, en bande comme en pastilles.
-    const std::uint32_t c_val = ciel_frises::teinte_chiffre_vent(pal, v.vent_dix_kmh, v.pastille ? t.texte_2 : t.texte);
+    // Une seule échelle du vent (ADR-0050) : en bande, la force est dans le fond et tout s'écrit en blanc dessus ; sur le verre neutre des
+    // pastilles, elle est dans les chiffres, le vent et la rafale chacun à son palier. Ce verre est sombre dans tous les thèmes, comme le
+    // ciel : ses chiffres prennent toujours les teintes du thème du ciel.
+    const visuel::ThemePrincipal &ciel = visuel::kThemeCiel;
+    const std::uint32_t c_val = v.pastille ? visuel::couleur_vent(ciel, v.vent_dix_kmh, ciel.texte_2) : pal.texte_vent;
     const std::uint32_t c_fleche =
-        ciel_frises::teinte_chiffre_vent(pal, v.vent_dix_kmh, v.pastille ? t.texte_3 : t.texte_2);
+        v.pastille ? visuel::couleur_vent(ciel, v.vent_dix_kmh, ciel.texte_3) : pal.texte_vent;
     const std::uint32_t c_raf =
-        ciel_frises::teinte_chiffre_vent(pal, v.rafales_dix_kmh, v.pastille ? t.texte_3 : t.texte_2);
+        v.pastille ? visuel::couleur_vent(ciel, v.rafales_dix_kmh, ciel.texte_3) : pal.texte_vent;
+    (void)t; // ni le thème ni la palette : le ciel et son verre sont les mêmes dans tous les thèmes
     (void)p;
     int xx = x0 + (wb - total()) / 2;
     if (fleche) {
@@ -727,9 +731,7 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
             v.pastille = vent_maintenant == VentMaintenant::Pastille;
             vent_en_bande(pc, g.bord[i], cw, y + u(r.vent, k_pm), v, k_pm, t, p, f);
         } else if (visuel::connu(c[i].vent_dix_kmh) && c[i].vent_dix_kmh >= 0) {
-            const bool fort =
-                visuel::connu(c[i].rafales_dix_kmh) && c[i].rafales_dix_kmh >= frises::SEUIL_RAFALES_FORTES_DIX;
-            const std::uint32_t teinte = fort ? p.rafales : p.vent;
+            const std::uint32_t teinte = visuel::couleur_vent(t, c[i].vent_dix_kmh, t.texte_2);
             std::snprintf(s, sizeof s, "%d", visuel::arrondi_dix(c[i].vent_dix_kmh));
             const int base = y + u(r.vent, k_pm);
             const int w_val = dz::largeur_texte(*f.petit, s);
@@ -741,8 +743,7 @@ void dessiner_heures(const dz::Pinceau &pc, const GeoHeures &g, const ColonneHeu
                 fleche_vent(pc, x0 + fleche / 2, base - u(5, k_pm), fleche,
                             visuel::angle_fleche_vent(c[i].direction_deg), teinte);
             }
-            texte_base(pc, *f.petit, s, x0 + fleche + u(3, k_pm), base, w_val + u(4, k_pm), LV_TEXT_ALIGN_LEFT,
-                       fort ? p.rafales : t.texte_2);
+            texte_base(pc, *f.petit, s, x0 + fleche + u(3, k_pm), base, w_val + u(4, k_pm), LV_TEXT_ALIGN_LEFT, teinte);
         }
         texte_centre(pc, *f.petit, etiquette[i], cx, y + u(r.heure, k_pm), cw + u(8, k_pm),
                      nouveau_jour[i] ? p.accent : t.texte_2);
@@ -1011,7 +1012,7 @@ void cumul_jour(const dz::Pinceau &pc, const ColonneJour &c, int cx, int base, i
 
 // Le vent d'un jour, centré sur `cx` : flèche, valeur, unité.
 void vent_jour(const dz::Pinceau &pc, const ColonneJour &c, int cx, int base, int k_pm, const visuel::ThemePrincipal &t,
-               const PaletteFrises &p, const PolicesFrise &f) {
+               const PolicesFrise &f) {
     if (!visuel::connu(c.vent_dix_kmh) || c.vent_dix_kmh < 0) {
         return;
     }
@@ -1024,14 +1025,12 @@ void vent_jour(const dz::Pinceau &pc, const ColonneJour &c, int cx, int base, in
     const int esp = u(3, k_pm);
     const int total = (fleche > 0 ? fleche + esp + u(2, k_pm) : 0) + w_val + esp + w_unite;
     int x = cx - total / 2;
-    const std::uint32_t c_fleche = ciel_frises::teinte_chiffre_vent(ciel_frises::kPalette, c.vent_dix_kmh, p.vent);
-    const std::uint32_t c_val = ciel_frises::teinte_chiffre_vent(ciel_frises::kPalette, c.vent_dix_kmh, t.texte_2);
+    const std::uint32_t teinte = visuel::couleur_vent(t, c.vent_dix_kmh, t.texte_2);
     if (fleche > 0) {
-        fleche_vent(pc, x + fleche / 2, base - u(5, k_pm), fleche, visuel::angle_fleche_vent(c.direction_deg),
-                    c_fleche);
+        fleche_vent(pc, x + fleche / 2, base - u(5, k_pm), fleche, visuel::angle_fleche_vent(c.direction_deg), teinte);
         x += fleche + esp + u(2, k_pm);
     }
-    texte_base(pc, *f.petit, s, x, base, w_val + u(4, k_pm), LV_TEXT_ALIGN_LEFT, c_val);
+    texte_base(pc, *f.petit, s, x, base, w_val + u(4, k_pm), LV_TEXT_ALIGN_LEFT, teinte);
     texte_base(pc, *f.unite, unite, x + w_val + esp, base, w_unite + u(4, k_pm), LV_TEXT_ALIGN_LEFT, t.texte_2);
 }
 
@@ -1108,7 +1107,7 @@ void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour 
                        t.lueur_soleil);
         }
         cumul_jour(pc, c[i], cx, y + h - u(r.bas1_depuis_bas, k_pm), cw, t, f);
-        vent_jour(pc, c[i], cx, y + h - u(r.bas2_depuis_bas, k_pm), k_pm, t, p, f);
+        vent_jour(pc, c[i], cx, y + h - u(r.bas2_depuis_bas, k_pm), k_pm, t, f);
     }
 }
 

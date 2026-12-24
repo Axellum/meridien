@@ -153,38 +153,14 @@ MUTATIONS_CIEL_FRISES = [
         "if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {\n"
         "        v = rafales_dix_kmh * 6 / 10;\n"
         "    }\n"
-        "    int k = 0;\n"
-        "    for (int i = 0; i < 8; ++i) {",
+        "    return pal.bande_vent",
         "if (false) {\n"
         "        v = rafales_dix_kmh * 6 / 10;\n"
         "    }\n"
-        "    int k = 0;\n"
-        "    for (int i = 0; i < 8; ++i) {",
+        "    return pal.bande_vent",
         T,
         "le_vent_prend_la_teinte_de_sa_force",
         "la teinte de la bande du vent oublie sa rafale",
-    ),
-    (
-        C,
-        "if (visuel::connu(rafales_dix_kmh) && rafales_dix_kmh * 6 / 10 > v) {\n"
-        "        v = rafales_dix_kmh * 6 / 10;\n"
-        "    }\n"
-        "    const int kmh = visuel::arrondi_dix(v);",
-        "if (false) {\n"
-        "        v = rafales_dix_kmh * 6 / 10;\n"
-        "    }\n"
-        "    const int kmh = visuel::arrondi_dix(v);",
-        T,
-        "la_teinte_des_chiffres_du_vent_suit_ses_paliers",
-        "le fond de la bande du vent oublie sa rafale",
-    ),
-    (
-        C,
-        "if (kmh >= PALIERS_CHIFFRE_VENT_KMH[i]) {\n            k = i;",
-        "if (kmh > PALIERS_CHIFFRE_VENT_KMH[i]) {\n            k = i;",
-        T,
-        "la_teinte_des_chiffres_du_vent_suit_ses_paliers",
-        "un chiffre de vent pile sur un palier reste dans le palier inférieur",
     ),
     # L'orage : un éclair par jour, à son heure la plus forte (la carte Vigie de Home Assistant, `stormPeakIn`).
     (C, "        if (n > e.niveau) {\n            e.niveau = n;", "        if (n >= e.niveau && n > 0) {\n            e.niveau = n;", T,

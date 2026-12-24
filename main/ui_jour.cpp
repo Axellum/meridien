@@ -566,14 +566,13 @@ void dessiner_vent_et_heures(const dz::Pinceau &pc, const Etat &E) {
             continue;
         }
         const int cx = abscisse(E, debut_heure(E, i) + 1800);
-        const bool fort = visuel::connu(h.rafales_dix) && h.rafales_dix >= visuel::SEUIL_RAFALES_DIX;
-        const std::uint32_t couleur = fort ? th.avertissement : th.metrique[static_cast<int>(visuel::Metrique::VENT)];
+        const std::uint32_t couleur = visuel::couleur_vent(th, h.vent_dix, th.texte_2); // sa force (ADR-0050)
         if (h.direction >= 0) {
             fu::fleche_vent(pc, cx - E.U(9), yv, E.U(13), visuel::angle_fleche_vent(h.direction), couleur);
         }
         char vitesse[12] = {};
         visuel::formater_entier_signe(visuel::arrondi_dix(h.vent_dix), vitesse, sizeof vitesse);
-        txt(pc, E.p15, vitesse, cx + E.U(5), yv, GAUCHE, fort ? th.avertissement : th.texte_2);
+        txt(pc, E.p15, vitesse, cx + E.U(5), yv, GAUCHE, couleur);
     }
     // l'axe : une étiquette au début de chaque heure ronde multiple de 3, et « 24h » au bout
     const int ye = E.y_hor + E.Y(kHeures);

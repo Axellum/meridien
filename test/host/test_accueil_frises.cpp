@@ -544,7 +544,6 @@ constexpr int la_palette_suit_le_fond_du_theme() {
     VERIFIER(&palette_de(ecran::visuel::kThemeCiel) == &PALETTE_SOMBRE);
     VERIFIER(&palette_de(ecran::visuel::kThemeTableauSombre) == &PALETTE_SOMBRE);
     VERIFIER(&palette_de(ecran::visuel::kThemeClair) == &PALETTE_CLAIRE);
-    VERIFIER(SEUIL_RAFALES_FORTES_DIX == 600);
     return 0;
 }
 
