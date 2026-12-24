@@ -141,6 +141,11 @@ if(MERIDIEN_AUTOTEST_REGLAGES)
     target_sources(${COMPONENT_LIB} PRIVATE "autotest_reglages.cpp")
     target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,-u,autotest_reglages_ancre")
 endif()
+# Trace du dernier plantage (ADR-0051) : le gestionnaire de plantage d'ESP-IDF passe d'abord par __wrap_esp_panic_handler
+# (trace_plantage.cpp), qui note les adresses utiles, puis reprend son cours. "-u" : personne d'autre ne reference ce symbole au
+# moment ou libmain.a est lue.
+target_sources(${COMPONENT_LIB} PRIVATE "trace_plantage.cpp")
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler" "-Wl,-u,__wrap_esp_panic_handler")
 # Client HTTPS commun (http_commun.cpp : GET, gzip par tinfl de la ROM, verrou TLS, tampons en PSRAM), appele par meteo_client.cpp.
 # Ajoute par target_sources() et non dans la liste SRCS, pour ne pas toucher a la ligne que les autres sessions modifient aussi.
 target_sources(${COMPONENT_LIB} PRIVATE "http_commun.cpp")

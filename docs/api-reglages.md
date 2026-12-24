@@ -66,7 +66,7 @@ A request to a protected route without a valid token gets its `401` **without it
   "internet": true
 }
 ```
-`validee` is false until the new version has passed its self-test (§11). `internet` is true once the device has an IP address **and** has received the time from the network (SNTP): that is the proof of access it uses, not the success of the last request (a weather service failing for hours leaves it `true`; a late SNTP answer leaves it `false` even when the weather already arrived). `memoire_libre` is the free **internal** RAM in bytes (`heap_caps_get_free_size(MALLOC_CAP_INTERNAL)`), not the PSRAM: a few hundred kilobytes on a real device, not the 5 MB of the example.
+`validee` is false until the new version has passed its self-test (§11). `internet` is true once the device has an IP address **and** has received the time from the network (SNTP): that is the proof of access it uses, not the success of the last request (a weather service failing for hours leaves it `true`; a late SNTP answer leaves it `false` even when the weather already arrived). `memoire_libre` is the free **internal** RAM in bytes (`heap_caps_get_free_size(MALLOC_CAP_INTERNAL)`), not the PSRAM: a few hundred kilobytes on a real device, not the 5 MB of the example. `dernier_plantage` (text) is present only if the firmware has crashed at least once: the trace of the last crash in one line: registers, code addresses, task name and the text of an `abort` ([ADR-0051](decisions/0051-trace-d-un-plantage.md)).
 
 ## 4. Wi-Fi
 
@@ -426,7 +426,7 @@ Une requête vers une route protégée sans jeton valide reçoit son `401` **san
   "internet": true
 }
 ```
-`validee` est faux tant que la nouvelle version n'a pas passé son auto-test (§11). `internet` est vrai dès que l'appareil a une adresse IP **et** a reçu l'heure du réseau (SNTP) : c'est sa preuve d'accès, pas le succès de la dernière requête (un service météo en échec depuis des heures le laisse à `true` ; une heure SNTP tardive le laisse à `false` alors que la météo est déjà arrivée). `memoire_libre` est la RAM **interne** libre en octets (`heap_caps_get_free_size(MALLOC_CAP_INTERNAL)`), pas la PSRAM : quelques centaines de kilo-octets sur un vrai appareil, pas les 5 Mo de l'exemple.
+`validee` est faux tant que la nouvelle version n'a pas passé son auto-test (§11). `internet` est vrai dès que l'appareil a une adresse IP **et** a reçu l'heure du réseau (SNTP) : c'est sa preuve d'accès, pas le succès de la dernière requête (un service météo en échec depuis des heures le laisse à `true` ; une heure SNTP tardive le laisse à `false` alors que la météo est déjà arrivée). `memoire_libre` est la RAM **interne** libre en octets (`heap_caps_get_free_size(MALLOC_CAP_INTERNAL)`), pas la PSRAM : quelques centaines de kilo-octets sur un vrai appareil, pas les 5 Mo de l'exemple. `dernier_plantage` (texte) n'est présent que si le firmware a planté au moins une fois : la trace du dernier plantage en une ligne : registres, adresses de code, nom de la tâche et texte d'un `abort` ([ADR-0051](decisions/0051-trace-d-un-plantage.md)).
 
 ## 4. Wi-Fi
 

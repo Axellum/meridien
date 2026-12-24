@@ -499,6 +499,7 @@ async function api(req, res, url) {
   if (m === 'GET' && p === '/api/system') {
     return json(res, 200, { nom: etat.nom, modele: 'M5Stack Tab5 (faux appareil)', version: etat.version, compile_le: '2026-11-06T11:20:00Z', partition: 'ota_0', validee: true,
       depuis_secondes: Math.floor((Date.now() - etat.demarre) / 1000), memoire_libre: 5120000,
+      dernier_plantage: 'genre=exception total=1 demarrage=12 uptime_s=86400 tache=main coeur=0 cause=0x00000005 acces=0x00000000 sp=0x4ff80010 elf=0a1b2c3d pc=0x48012344 ra=0x4801abcc pile=0x48000100',
       heure: { epoch: Math.floor(Date.now() / 1000), synchronisee: true, fuseau: etat.zone ? etat.zone.fuseau : 'UTC' }, internet: true });
   }
   /* Wi-Fi */
