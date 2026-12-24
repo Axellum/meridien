@@ -446,6 +446,18 @@ Opening or closing the USB port can reset the chip. Side effect observed on 06/1
 
 ### Memory and watchdog
 
+#### The screen restarted by itself and nobody was on the serial port: where to read why
+
+*Applies to: this project only (reading addresses with `addr2line` works for any ESP-IDF project).*
+
+**Symptom.** The start counter went up, `cause du redémarrage : plantage (exception)` or `chien de garde`, and the description of the crash is lost.
+
+**Cause.** ESP-IDF only writes it to the serial port, once, before the restart.
+
+**Solution.** The firmware keeps the last crash ([ADR-0051](decisions/0051-trace-d-un-plantage.md)). Read the `PLANTAGE …` line of the start-up log, or type `plantage` on the serial port, or read `dernier_plantage` in `GET /api/system`. `elf=` is the start of the SHA-256 of the ELF that was running (`python -m esptool image-info` with esptool 5, `image_info --version 2` with version 4, on its `.bin`, or the `ELF file SHA256` line of a log); with **that** ELF: `riscv32-esp-elf-addr2line -pfiaC -e meridien.elf <pc> <ra> <pile…>`. A `pc` or `ra` of 0: the register did not hold a code address. The addresses of `pile=` are possible callers, the most recent first; an old one, or one from the neighbouring memory block, can linger. No line: no crash since this version, or the power was cut before the next start-up.
+
+**Seen on** no board: read in the ESP-IDF 5.5.5 code, host tests, build for the 7B (23/12/2026). **Evidence**: `test_trace_plantage.cpp`. **Status**: in the code, **not verified on a board**.
+
 #### Every start-up ends in a restart one second in: `Stack protection fault` in task `main`
 
 *Applies to: this project only (its own code; reading the frames in the ELF works for any ESP-IDF project).*
@@ -583,6 +595,18 @@ Opening or closing the USB port can reset the chip. Side effect observed on 06/1
 ---
 
 ### Wi-Fi
+
+#### After a long cut, the screen could stay offline while the Wi-Fi looks joined
+
+*Applies to: this project only (the two silent cases can exist in any ESP-IDF station).*
+
+**Symptom.** Expected, **never observed**: after a long cut the screen is joined to the Wi-Fi without an address, or stays “connecting”, until it is unplugged.
+
+**Cause, read in the code.** An ordinary cut repairs itself: each failed attempt gives a `WIFI_EVENT_STA_DISCONNECTED`, which arms the next one 2 s later, for as long as it takes. A box whose address service comes back late is fine too: lwIP asks again without end, every 4 s at most. Two cases give **no** event, and nothing then left the network to join it again: joined on our side but no longer on the box's side, so no address request gets through; and a connection accepted by the radio that never ends. Also, `IP_EVENT_STA_LOST_IP` was not listened to: after a lease that could not be renewed, the state stayed “online”.
+
+**Solution.** A guard looks every 15 s (`ecran/garde_wifi.hpp`): 90 s without an address and without any sign → leave the network and join it again; the wait doubles up to 10 min and starts again after an IP address, a trial of a new network or a scan. It never cuts a working connection, a trial or a scan, and never restarts the screen. After an expired lease, ESP-IDF reports the loss 120 s later, so the first retry comes after about 3 min 30. Log: `sans nouvelle : connexion relancée`. If the C6 no longer answers, each retry holds the event loop for up to about 10 s (two calls of 5 s); the display does not run there. **Not covered**: the link with the C6 that fails at start-up, and an address kept while the Internet access is down.
+
+**Seen on** no board: host tests (23/12/2026). **Evidence**: `test_garde_wifi.cpp`. **Status**: in the code, **not verified on a board**. Cutting the box's DHCP for a few minutes proves nothing, lwIP recovers alone; the trial must make the box forget the screen without telling it, and fail without the guard.
 
 #### A wrong Wi-Fi password is almost never recognised as such: the radio says 2 and 205
 
@@ -1430,6 +1454,18 @@ Ouvrir ou fermer le port USB peut réinitialiser la puce. Effet de bord constat�
 
 ### Mémoire et chien de garde
 
+#### L'écran a redémarré tout seul et personne n'était sur le port série : où lire pourquoi
+
+*Concerne : ce projet seulement (lire des adresses avec `addr2line` vaut pour tout projet ESP-IDF).*
+
+**Symptôme.** Le compteur de démarrages a avancé, `cause du redémarrage : plantage (exception)` ou `chien de garde`, et la description du plantage est perdue.
+
+**Cause.** ESP-IDF ne l'écrit que sur le port série, une fois, avant le redémarrage.
+
+**Solution.** Le firmware garde le dernier plantage ([ADR-0051](decisions/0051-trace-d-un-plantage.md)). Lire la ligne `PLANTAGE …` du journal de démarrage, ou taper `plantage` sur le port série, ou lire `dernier_plantage` dans `GET /api/system`. `elf=` est le début du SHA-256 de l'ELF qui tournait (`python -m esptool image-info` avec esptool 5, `image_info --version 2` avec la version 4, sur son `.bin`, ou la ligne `ELF file SHA256` d'un journal) ; avec **cet** ELF : `riscv32-esp-elf-addr2line -pfiaC -e meridien.elf <pc> <ra> <pile…>`. Un `pc` ou un `ra` à 0 : le registre ne contenait pas une adresse de code. Les adresses de `pile=` sont des appelants possibles, le plus récent d'abord ; une ancienne, ou celle du bloc de mémoire voisin, peut traîner. Pas de ligne : aucun plantage depuis cette version, ou le courant a été coupé avant le démarrage suivant.
+
+**Vu sur** aucune carte : lu dans le code d'ESP-IDF 5.5.5, tests du noyau, compilation pour la 7B (23/12/2026). **Preuve** : `test_trace_plantage.cpp`. **Statut** : dans le code, **non vérifié sur une carte**.
+
 #### Chaque démarrage finit en redémarrage au bout d'une seconde : `Stack protection fault` dans la tâche `main`
 
 *Concerne : ce projet seulement (son propre code ; la lecture des trames dans l'ELF vaut pour tout projet ESP-IDF).*
@@ -1567,6 +1603,18 @@ Ouvrir ou fermer le port USB peut réinitialiser la puce. Effet de bord constat�
 ---
 
 ### Wi-Fi
+
+#### Après une longue coupure, l'écran pouvait rester hors ligne alors que le Wi-Fi semble relié
+
+*Concerne : ce projet seulement (les deux cas muets peuvent exister dans toute station ESP-IDF).*
+
+**Symptôme.** Prévu, **jamais observé** : après une longue coupure, l'écran est relié au Wi-Fi sans adresse, ou reste en « connexion », jusqu'à ce qu'on le débranche.
+
+**Cause, lue dans le code.** Une coupure ordinaire se répare seule : chaque tentative ratée donne un `WIFI_EVENT_STA_DISCONNECTED`, qui arme la suivante 2 s plus tard, aussi longtemps qu'il le faut. Une box dont le service d'adresses revient tard ne pose pas de problème non plus : lwIP redemande sans fin, toutes les 4 s au plus. Deux cas ne donnent **aucun** événement, et rien ne quittait alors le réseau pour s'y relier de nouveau : relié de notre côté mais plus du côté de la box, donc aucune demande d'adresse n'aboutit ; et une connexion acceptée par la radio qui ne se termine jamais. De plus, `IP_EVENT_STA_LOST_IP` n'était pas écouté : après un bail non renouvelé, l'état restait « en ligne ».
+
+**Solution.** Une garde regarde toutes les 15 s (`ecran/garde_wifi.hpp`) : 90 s sans adresse et sans aucun signe → quitter le réseau et s'y relier de nouveau ; l'attente double jusqu'à 10 min et repart de zéro après une adresse IP, un essai de nouveau réseau ou une recherche. Elle ne coupe jamais une connexion qui marche, un essai ni une recherche, et ne redémarre jamais l'écran. Après un bail expiré, ESP-IDF annonce la perte 120 s plus tard : la première relance vient donc au bout d'environ 3 min 30. Journal : `sans nouvelle : connexion relancée`. Si le C6 ne répond plus, chaque relance retient la boucle d'événements jusqu'à 10 s environ (deux appels de 5 s) ; l'affichage n'y tourne pas. **Pas couvert** : le lien avec le C6 qui échoue au démarrage, et une adresse gardée alors que l'accès à Internet est coupé.
+
+**Vu sur** aucune carte : tests du noyau (23/12/2026). **Preuve** : `test_garde_wifi.cpp`. **Statut** : dans le code, **non vérifié sur une carte**. Couper le DHCP de la box quelques minutes ne prouve rien, lwIP s'en remet seul ; l'essai doit faire oublier l'écran à la box sans le lui dire, et échouer sans la garde.
 
 #### Un mauvais mot de passe Wi-Fi n'est presque jamais reconnu comme tel : la radio dit 2 et 205
 

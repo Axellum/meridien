@@ -21,7 +21,7 @@ Mise à jour par le réseau, réglages chiffrés ([étude](recherche/07-chiffrem
 ## À arrêter
 
 - Les sondes du rétroéclairage : cette piste est écartée.
-- Le passage complet des mutations : seulement celles des tests touchés.
+- Le passage complet des mutations sur le PC : GitHub le fait chaque semaine ; ici, seulement celles des tests touchés.
 - Les longs récits datés dans la documentation : un fait, sa preuve, sa date.
 
 ## Décisions à prendre par Axel

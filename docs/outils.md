@@ -70,13 +70,13 @@ The second line of the output gives the **mode**:
 | Option | Effect |
 |---|---|
 | `--seulement a,b` | only the test files whose name contains one of these pieces |
-| `--jobs N` | N files at a time (1 by default; no effect with `--mutations`). Not more than 4: one g++ process has reached 3.2 GB, and the author's PC crashed with six compilations at once |
+| `--jobs N` | N files at a time, or N mutations at a time with `--mutations` (1 by default). Not more than 4: one g++ process has reached 3.2 GB, and the author's PC crashed with six compilations at once |
 | `--durees` | times and longest files, on the error output |
-| `--mutations` | breaks the code on purpose, piece by piece: each break must make the intended test fail |
+| `--mutations` | breaks the code on purpose, piece by piece: each break must make the intended test fail. The test is run first (seconds); the compiler evaluates it (minutes) only when that run does not settle it. The mutations of the 7B board layer (`mutations_carte_7b.py`) are only compiled, one at a time |
 | `--controles-seuls` | only the Python cross-checks between the core and `main/`, `web/`, `boards/`, `docs/` |
 | `--concerne FILE` | reads a list of changed files (`-`: standard input) and answers whether a C++ test reads one of them; any doubt answers yes |
 
-**Mutations: only those of the tests you touched.** The complete pass (`verifier.ps1 -Mutations`) takes hours and is never required. The mutations of `main/horloge.cpp`, outside the core, have their own command: `python test/host/mutations_horloge.py`.
+**Mutations: only those of the tests you touched.** The complete pass is never required: GitHub runs it on `main` every Monday at 2:23 a.m., Paris time ([`mutations.yml`](../.github/workflows/mutations.yml)), or by hand with `gh workflow run mutations.yml`. When it is not green it opens an issue, or adds to the one already open, and the next green pass closes it. A mutation reported `NON DÉTECTÉE` is either a missing test (add it) or a change with no effect (replace the mutation). GitHub turns a scheduled workflow off after 60 days without activity on the repository: turn it on again in the Actions tab. The mutations of `main/horloge.cpp`, outside the core, have their own command: `python test/host/mutations_horloge.py`.
 
 ### Settings page
 
@@ -105,8 +105,6 @@ Against a real device, set `URL_APPAREIL` (the address shown on the screen) and 
 | `firmware-waveshare-7b` | the same with `-DBOARD=waveshare-7b`, plus the settings of the 7B in `sdkconfig` | no |
 | `controles-independants` | `controles_independants.py --exiger-tout` | no |
 | `parcours-web` | the run-through of the settings page; needs an outside service, so only on `main` or by hand | no |
-| `mutations-noyau` | all the mutations of the core, in 20 slices (by hand only) | no |
-| `mutations-horloge` | the mutations of `main/horloge.cpp` (by hand only) | no |
 
 - **What a green CI does not prove**: the screen, the touch, the memory and the speed on the board. Nothing is flashed.
 - Memory leaks are not covered either: the leak detector is off, as on the PC.
@@ -256,13 +254,13 @@ La deuxième ligne de la sortie donne le **mode** :
 | Option | Effet |
 |---|---|
 | `--seulement a,b` | seulement les fichiers de test dont le nom contient un de ces morceaux |
-| `--jobs N` | N fichiers à la fois (1 par défaut ; sans effet avec `--mutations`). Pas plus de 4 : un processus g++ a atteint 3,2 Go, et le PC de l'auteur a planté à six compilations en même temps |
+| `--jobs N` | N fichiers à la fois, ou N mutations à la fois avec `--mutations` (1 par défaut). Pas plus de 4 : un processus g++ a atteint 3,2 Go, et le PC de l'auteur a planté à six compilations en même temps |
 | `--durees` | temps et fichiers les plus longs, sur la sortie d'erreur |
-| `--mutations` | casse le code exprès, morceau par morceau : chaque casse doit faire échouer le test prévu |
+| `--mutations` | casse le code exprès, morceau par morceau : chaque casse doit faire échouer le test prévu. Le test est d'abord exécuté (quelques secondes) ; le compilateur ne l'évalue (des minutes) que si l'exécution ne tranche pas. Les mutations de la couche carte de la 7B (`mutations_carte_7b.py`) sont seulement compilées, une par une |
 | `--controles-seuls` | seulement les contrôles croisés Python entre le noyau et `main/`, `web/`, `boards/`, `docs/` |
 | `--concerne FICHIER` | lit une liste de fichiers modifiés (`-` : entrée standard) et répond si un test C++ lit l'un d'eux ; tout doute répond oui |
 
-**Mutations : seulement celles des tests touchés.** Le passage complet (`verifier.ps1 -Mutations`) prend des heures et n'est jamais exigé. Les mutations de `main/horloge.cpp`, hors du noyau, ont leur propre commande : `python test/host/mutations_horloge.py`.
+**Mutations : seulement celles des tests touchés.** Le passage complet n'est jamais exigé : GitHub le fait sur `main` chaque lundi à 2 h 23 du matin, heure de Paris ([`mutations.yml`](../.github/workflows/mutations.yml)), ou à la main par `gh workflow run mutations.yml`. S'il n'est pas vert, il ouvre une issue ou complète celle qui est ouverte, et le passage vert suivant la ferme. Une mutation `NON DÉTECTÉE` est soit un test qui manque (l'ajouter), soit un changement sans effet (remplacer la mutation). GitHub coupe un passage programmé après 60 jours sans activité sur le dépôt : le réactiver dans l'onglet Actions. Les mutations de `main/horloge.cpp`, hors du noyau, ont leur propre commande : `python test/host/mutations_horloge.py`.
 
 ### Page de réglages
 
@@ -291,8 +289,6 @@ Contre un vrai appareil, définir d'abord `URL_APPAREIL` (l'adresse affichée à
 | `firmware-waveshare-7b` | pareil avec `-DBOARD=waveshare-7b`, plus les réglages de la 7B dans `sdkconfig` | non |
 | `controles-independants` | `controles_independants.py --exiger-tout` | non |
 | `parcours-web` | le parcours de la page de réglages ; il dépend d'un service extérieur, donc seulement sur `main` ou à la main | non |
-| `mutations-noyau` | toutes les mutations du noyau, en 20 tranches (à la main seulement) | non |
-| `mutations-horloge` | les mutations de `main/horloge.cpp` (à la main seulement) | non |
 
 - **Ce qu'une CI verte ne prouve pas** : l'écran, le tactile, la mémoire et la vitesse sur la carte. Rien n'est flashé.
 - Non couvert : les fuites de mémoire (le détecteur de fuites est coupé, comme sur le PC).

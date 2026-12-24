@@ -93,6 +93,59 @@ constexpr int les_lignes_de_reference_sont_la() {
 
 // ---- 1. les fonctions écrites à la main -------------------------------------------------------------------------------------
 
+// Les mêmes fonctions sans arrêt anticipé, tous leurs tours faits : le témoin de l'égalité au bit près.
+constexpr double racine_entiere(double x) {
+    double g = x > 1.0 ? x * 0.5 : 1.0;
+    for (int i = 0; i < 80; ++i) {
+        g = 0.5 * (g + x / g);
+    }
+    return g;
+}
+constexpr double sinus_entier(double x) {
+    x = detail::ramener(x);
+    const double x2 = x * x;
+    double terme = x;
+    double somme = x;
+    for (int k = 1; k <= 14; ++k) {
+        terme *= -x2 / ((2.0 * k) * (2.0 * k + 1.0));
+        somme += terme;
+    }
+    return somme;
+}
+constexpr double arc_tangente_entier(double x) { // pour x dans [0, 1], et -0
+    for (int i = 0; i < 3; ++i) {
+        x = x / (1.0 + racine_entiere(1.0 + x * x));
+    }
+    const double x2 = x * x;
+    double terme = x;
+    double somme = x;
+    for (int k = 1; k <= 12; ++k) {
+        terme *= -x2;
+        somme += terme / (2.0 * k + 1.0);
+    }
+    return 8.0 * somme;
+}
+
+// Le même double, signe du zéro compris (`==` ne voit pas la différence entre 0 et -0).
+constexpr bool identiques(double a, double b) { return a == b && __builtin_signbit(a) == __builtin_signbit(b); }
+
+// S'arrêter dès que rien ne bouge plus ne change pas un bit : l'écran dessine exactement le même ciel.
+constexpr int l_arret_des_boucles_ne_change_pas_un_bit() {
+    for (int i = 0; i <= 60; ++i) {
+        const double x = static_cast<double>(i) * 0.0173;
+        VERIFIER(identiques(detail::racine(1.0 + x * x), racine_entiere(1.0 + x * x)));
+        VERIFIER(i == 0 || identiques(detail::racine(x), racine_entiere(x)));
+        VERIFIER(identiques(detail::sinus(x * 6.3 - 3.2), sinus_entier(x * 6.3 - 3.2)));
+        VERIFIER(identiques(detail::sinus(x * 700.0), sinus_entier(x * 700.0)));
+        VERIFIER(i > 57 || identiques(detail::arc_tangente(x), arc_tangente_entier(x)));
+    }
+    VERIFIER(detail::racine(1e-12) == racine_entiere(1e-12)); // la convergence la plus lente
+    VERIFIER(detail::racine(1e12) == racine_entiere(1e12));
+    VERIFIER(identiques(detail::sinus(-0.0), sinus_entier(-0.0)));
+    VERIFIER(identiques(detail::arc_tangente(-0.0), arc_tangente_entier(-0.0)));
+    return 0;
+}
+
 constexpr int la_racine_carree() {
     VERIFIER(proche(detail::racine(2.0), 1.4142135623730951, 1e-14));
     VERIFIER(proche(detail::racine(0.25), 0.5, 1e-15));
@@ -510,6 +563,7 @@ constexpr int les_jours_s_allongent_vers_l_ete_et_se_raccourcissent_vers_l_hiver
 
 #define LISTE(X)                                                                                                       \
     X(les_lignes_de_reference_sont_la)                                                                                 \
+    X(l_arret_des_boucles_ne_change_pas_un_bit)                                                                        \
     X(la_racine_carree)                                                                                                \
     X(le_sinus_et_le_cosinus)                                                                                          \
     X(les_arcs)                                                                                                        \
