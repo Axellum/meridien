@@ -125,7 +125,7 @@
     ADR-0007), table des phrases en sept langues pour les dix `Raison`.
   - Changer un seuil = changer l'en-tête, ce tableau et `mutations_accueil_auto.py` ensemble ; un test échoue si l'un diverge.
   - Les mutations de ce noyau sont dans `test/host/mutations_accueil_auto.py`, lues par `lancer.py --mutations` (donc par le job
-    `mutations-noyau` de la CI, lancé à la main).
+    `mutations-noyau` de `.github/workflows/mutations.yml`, chaque semaine).
   - Ligne à l'index `docs/decisions/README.md` : `0015 — Accueil : le mode automatique choisit le profil et dit pourquoi`.
   - À garder en tête : **les règles et les seuils sont une proposition jamais jugée sur un écran ; aucune ne vient d'une source
     officielle ; la fonction est testée, pas branchée.**

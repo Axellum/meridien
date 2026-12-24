@@ -1,0 +1,122 @@
+# Toutes les mutations du noyau, une fois par semaine et à la main. Une mutation est une erreur mise exprès dans le code : un test
+# doit la voir. À part de ci.yml pour ne rien coûter aux pull requests : ni contrôle de plus, ni file d'attente partagée.
+#
+# Limites de GitHub pour un dépôt public et un compte gratuit (documentation lue le 24/12/2026) : minutes non comptées sur les
+# runners standard, 6 h au plus par job, 20 jobs à la fois pour tout le compte. D'où quatre tranches à la fois, une nuit creuse,
+# une minute qui n'est pas ronde (les départs à l'heure pile sont retardés ou abandonnés).
+# GitHub désactive un passage programmé après 60 jours sans activité sur le dépôt : le réactiver dans l'onglet Actions.
+name: Mutations
+
+on:
+  schedule:
+    - cron: "23 2 * * 1" # lundi, 2 h 23
+      timezone: "Europe/Paris"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutations-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.13"
+  TRANCHES: 8 # le même nombre que dans la liste `tranche` de mutations-noyau
+
+jobs:
+  # Découpage calculé par lancer.py --tranche (aucune liste à la main). La tranche la plus longue est celle de test_vigie_point :
+  # 53 min pour lui seul le 24/12/2026. La limite de temps laisse plus du double : le 09/12/2026, une seule tranche coupée par la
+  # sienne a laissé tout le passage sans verdict.
+  mutations-noyau:
+    name: mutations-noyau (${{ matrix.tranche }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        tranche: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Mutations du noyau, tranche ${{ matrix.tranche }}
+        env:
+          TRANCHE: ${{ matrix.tranche }}
+        run: |
+          set -o pipefail
+          clang++-18 --version | head -n 1
+          # -u : sortie sans tampon, un job coupé montre où il en était.
+          python -u test/host/lancer.py --mutations --jobs 4 --tranche "${TRANCHE}/${TRANCHES}" --cxx "$(command -v clang++-18)" \
+            | tee "mutations-${TRANCHE}.log"
+      - name: Garder le journal
+        if: always() # une tranche en échec ou coupée est justement celle que le bilan doit lire
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutations-${{ matrix.tranche }}
+          path: mutations-${{ matrix.tranche }}.log
+          retention-days: 30
+
+  # Les mutations de main/horloge.cpp (hors du noyau, donc hors de lancer.py --mutations), compilées avec les détecteurs.
+  mutations-horloge:
+    name: mutations-horloge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ASAN_OPTIONS: detect_leaks=0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Mutations de main/horloge.cpp, clang++-18 avec ASan et UBSan
+        run: |
+          sudo tee /usr/local/bin/clang++-san > /dev/null <<'EOT'
+          #!/bin/sh
+          exec clang++-18 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer "$@"
+          EOT
+          sudo chmod +x /usr/local/bin/clang++-san
+          CXX=/usr/local/bin/clang++-san python -u test/host/mutations_horloge.py
+
+  # Vert seulement si le compte y est (chaque mutation du dépôt essayée, aucune passée à travers). Sur `main`, un échec ouvre une
+  # issue, ou complète celle qui est ouverte ; un passage vert la ferme. Ailleurs, le bilan seul : une branche n'y touche pas.
+  # Un passage de `main` annulé à la main compte pour un échec : rien ne prouve qu'il aurait été vert.
+  bilan:
+    name: bilan
+    needs: [mutations-noyau, mutations-horloge]
+    if: always() # aussi quand une tranche a été coupée : c'est là qu'il faut parler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true # sans journaux, le bilan doit quand même parler : il dira « aucun journal »
+        with:
+          pattern: mutations-*
+          path: journaux
+      - name: Bilan, et issue sur main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOYAU: ${{ needs.mutations-noyau.result }}
+          HORLOGE: ${{ needs.mutations-horloge.result }}
+        run: |
+          mkdir -p journaux
+          publier=""
+          if [ "${GITHUB_REF}" = refs/heads/main ]; then publier=--publier; fi
+          python tools/bilan_mutations.py --journaux journaux --tranches "${TRANCHES}" --noyau "${NOYAU}" \
+            --horloge "${HORLOGE}" ${publier}
