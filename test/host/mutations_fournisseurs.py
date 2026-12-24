@@ -2,8 +2,8 @@
 lancer.py --mutations.
 
 Même format que MUTATIONS_METEO_APPAREIL : (fichier du noyau, texte exact à remplacer — il doit apparaître UNE fois —,
-remplacement, test qui doit échouer, nom de la fonction de test qui doit être citée (None : n'importe quelle erreur de
-compilation, par exemple le static_assert de la table), ce que la mutation simule). Une mutation « non détectée » ou « détectée
+remplacement, test qui doit échouer, nom de la fonction de test qui doit être citée (None : n'importe quel échec, par
+exemple le static_assert de la table), ce que la mutation simule). Une mutation « non détectée » ou « détectée
 par autre chose » fait échouer le lanceur.
 
 Écartées volontairement (mutations équivalentes : aucun comportement observable ne change) : `if (i >= NOMBRE) return false;`

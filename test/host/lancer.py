@@ -447,7 +447,7 @@ def bases_saines(cxx, mode, tests, tmp, pool, execution):
         exe = tmp / f"base_{t.stem}.exe"
         r = compiler(cxx, mode, t, INCLUDE_NOYAU, exe, execution)
         if r.returncode != 0:
-            return f"BASE NON SAINE : {t.name} ne compile pas sans mutation\n{r.stderr[:800]}"
+            return f"BASE NON SAINE : {t.name} ne compile pas sans mutation\n{r.stderr[:4000]}"
         if mode == "complet" and (p := lancer_programme(exe)).returncode != 0:
             return f"BASE NON SAINE : {t.name} échoue sans mutation\n{(p.stdout + p.stderr)[-800:]}"
         return None
@@ -459,7 +459,8 @@ def bases_saines(cxx, mode, tests, tmp, pool, execution):
 
 def essayer_mutation(cxx, mode, tmp, i, mutation, execution):
     """Copie du noyau, une seule modification, test visé. Retourne (verdict, ligne à afficher), verdict = "détectée", "problème" ou
-    "repli" (seulement avec `execution` : le programme n'a pas nommé le test attendu, la preuve longue doit trancher)."""
+    "repli" (seulement avec `execution` : le test attendu, ou n'importe lequel si la mutation n'en attend pas, n'a pas échoué ; la
+    preuve longue doit trancher)."""
     fichier, ancien, nouveau, test, attendu, quoi = mutation
     dossier = tmp / f"m{i}"
     copie = dossier / "noyau"
@@ -473,9 +474,12 @@ def essayer_mutation(cxx, mode, tmp, i, mutation, execution):
         exe = dossier / "m.exe"
         r = compiler(cxx, mode, RACINE / "test" / "host" / test, copie, exe, execution)
         if execution:
-            # Une seule réponse suffit ici : le programme a tourné et c'est bien le test attendu qui a échoué.
-            if attendu and r.returncode == 0 and nomme(attendu, tests_en_echec(lancer_programme(exe))):
-                return "détectée", f"[{i:2}] détectée par {attendu} : {quoi}"
+            # Une seule réponse suffit ici : le programme a tourné, et c'est bien le test attendu qui a échoué (ou un test, n'importe
+            # lequel, pour les mutations qui n'en attendent pas un précis).
+            echecs = tests_en_echec(lancer_programme(exe)) if r.returncode == 0 else ""
+            if echecs and (attendu is None or nomme(attendu, echecs)):
+                nom = attendu or (echecs.split() + ["un test"])[1]  # « ECHEC nom (…) » ; la ligne peut être coupée par un plantage
+                return "détectée", f"[{i:2}] détectée par {nom} : {quoi}"
             return "repli", ""
         sortie = r.stdout + r.stderr
         if r.returncode != 0 and not re.search(r":\d+:\d+: (fatal )?error:", sortie):
@@ -502,8 +506,8 @@ def mutations(cxx, mode, jobs=1):
     message ; le noyau non modifié doit, lui, passer.
 
     Deux temps, du moins cher au plus cher. D'abord le test est compilé sans ses static_assert puis lancé, comme avec --execution :
-    quelques secondes, et si le test attendu échoue la preuve est faite. Sinon, et seulement sinon, la preuve longue : le compilateur
-    évalue lui-même les tests, jusqu'à plusieurs minutes pour une vraie réponse de Vigie. Elle seule peut conclure « NON DÉTECTÉE ».
+    quelques secondes, et si le test attendu échoue (ou un test quelconque, quand aucun n'est attendu) la preuve est faite. Sinon, et
+    seulement sinon, la preuve longue : le compilateur évalue lui-même les tests, jusqu'à plusieurs minutes pour une vraie réponse de Vigie. Elle seule peut conclure « NON DÉTECTÉE ».
     En mode « syntaxe » rien ne s'exécute : tout passe par la preuve longue."""
     debut = time.perf_counter()
     mauvais = 0
