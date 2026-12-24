@@ -8,11 +8,11 @@
 > its version 1.8.0). Status: **accepted** (Axel's choice of 2026-12-20, "variant C"; first step grey-blue instead of teal, 2026-12-23);
 > not tested on a board.
 
-- **Statut** : **acceptée**, choix d'Axel du 20/12/2026 (« variante C » d'une planche de trois) ; le premier palier en gris-bleu au lieu du turquoise, choix du 23/12/2026. Pas encore vue sur un écran.
+- **Statut** : **acceptée**, choix d'Axel du 20/12/2026 (« variante C » d'une planche de trois) ; le premier palier en gris-bleu au lieu du turquoise, choix du 23/12/2026. Vue sur la 7B le 24/12/2026.
 - **Amende** : l'[ADR-0033](0033-page-72-heures-ciel-dessine.md) (rafale jaune dès 60 km/h sur la page « 72 heures »),
   l'[ADR-0041](0041-pluie-vent-et-lune-du-ciel.md) (huit paliers de la bande) et
   l'[ADR-0046](0046-report-de-la-carte-du-20-decembre.md) (rafale jaune dès 60 km/h, orange dès 80).
-- **Vu sur** : tests du noyau et rendu sur le PC seulement ; aucune carte.
+- **Vu sur** : Waveshare 7B, `d0312ba`, 24/12/2026 : affichage approuvé par Axel ; la force du vent ce soir-là n'a pas été relevée, donc les six paliers n'ont été vus un par un que sur le rendu du PC. Tests du noyau.
 
 ## Contexte
 
