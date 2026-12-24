@@ -205,7 +205,7 @@ jobs:
             exit 1
           fi
 
-  # Chaque mutation du noyau doit faire échouer le test qui la vise. Compilation seule : pas besoin des détecteurs.
+  # Chaque mutation du noyau doit faire échouer le test qui la vise. Sans détecteurs : c'est noyau-clang qui en a.
   # clang++-18 comme sur le PC d'Axel. La liste compte 2 487 mutations du noyau et 33 de la couche carte 7B (12/11/2026) :
   # un seul runner ne finit pas (08/11/2026 : coupé par la limite de 150 min à environ 32 s par mutation).
   # Découpée en 20 tranches calculées par lancer.py --tranche (coût estimé par fichier de test, aucune liste à la main : les
