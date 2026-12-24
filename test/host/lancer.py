@@ -447,7 +447,7 @@ def bases_saines(cxx, mode, tests, tmp, pool, execution):
         exe = tmp / f"base_{t.stem}.exe"
         r = compiler(cxx, mode, t, INCLUDE_NOYAU, exe, execution)
         if r.returncode != 0:
-            return f"BASE NON SAINE : {t.name} ne compile pas sans mutation\n{r.stderr[:800]}"
+            return f"BASE NON SAINE : {t.name} ne compile pas sans mutation\n{r.stderr[:4000]}"
         if mode == "complet" and (p := lancer_programme(exe)).returncode != 0:
             return f"BASE NON SAINE : {t.name} échoue sans mutation\n{(p.stdout + p.stderr)[-800:]}"
         return None
