@@ -235,7 +235,7 @@ jobs:
           set -o pipefail
           clang++-18 --version | head -n 1
           # -u : sortie sans tampon, un job coupé montre où il en était.
-          python -u test/host/lancer.py --mutations --tranche "${TRANCHE}/20" --cxx "$(command -v clang++-18)" | tee mutations.log
+          python -u test/host/lancer.py --mutations --jobs 4 --tranche "${TRANCHE}/20" --cxx "$(command -v clang++-18)" | tee mutations.log
           grep -E '^[0-9]+ mutations, 0 problème\(s\)$' mutations.log
 
   # Les mutations de main/horloge.cpp (hors du noyau, donc hors de lancer.py --mutations), compilées avec les détecteurs.
