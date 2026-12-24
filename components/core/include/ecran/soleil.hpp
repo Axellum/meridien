@@ -51,14 +51,24 @@ constexpr double plancher(double x) noexcept {
 // la compilation). En ligne, les séries déroulées de chaque appel gardaient leurs doubles sur la pile (l'ESP32-P4 calcule les
 // doubles par logiciel) : 1 776 o de trame pour `position_du_soleil`, 864 o pour `hauteur_deg`, 800 o pour `evenement`, de quoi
 // faire déborder la pile de 8 Ko de la tâche main sous l'accueil B (docs/depannage.md, 09/12/2026). Appelées : 512 o pour
-// `position_du_soleil`, 128 o pour `sinus`, 192 o pour `arc_tangente`, 96 o pour `racine` (GCC 14.2, -O2, ESP32-P4).
+// `position_du_soleil`, 160 o pour `sinus`, 192 o pour `arc_tangente`, 96 o pour `racine` (GCC 14.2, -O2, ESP32-P4).
+//
+// Leurs boucles s'arrêtent dès que le résultat ne peut plus changer : le même double, au bit près, que tous les tours. Une
+// mise à jour de l'accueil demande ainsi environ 4,5 fois moins de divisions (compté sur le PC, 23/12/2026 ; gain à
+// mesurer sur la carte).
+inline constexpr int TOURS_RACINE = 80;
+
 [[gnu::noinline]] constexpr double racine(double x) noexcept {
     if (!(x > 0.0)) {
         return 0.0;
     }
     double g = x > 1.0 ? x * 0.5 : 1.0;
-    for (int i = 0; i < 80; ++i) { // Newton : la convergence est quadratique, 80 tours couvrent largement 1e-12 … 1e12
-        g = 0.5 * (g + x / g);
+    for (int i = 0; i < TOURS_RACINE; ++i) { // Newton : 80 tours couvrent largement 1e-12 … 1e12
+        const double suivant = 0.5 * (g + x / g);
+        if (suivant == g) { // point fixe : les tours restants ne changeraient plus rien
+            return g;
+        }
+        g = suivant;
     }
     return g;
 }
@@ -77,7 +87,11 @@ constexpr double ramener(double x) noexcept {
     double somme = x;
     for (int k = 1; k <= 14; ++k) { // x^29 / 29! < 1e-16 pour |x| <= pi
         terme *= -x2 / ((2.0 * k) * (2.0 * k + 1.0));
-        somme += terme;
+        const double suivante = somme + terme;
+        if (k >= 2 && suivante == somme) { // le terme suivant vaut moins du quart ; k = 1 garde le signe de zéro
+            break;
+        }
+        somme = suivante;
     }
     return somme;
 }
@@ -104,7 +118,11 @@ constexpr double tangente(double x) noexcept { return sinus(x) / cosinus(x); }
     double somme = x;
     for (int k = 1; k <= 12; ++k) { // x <= tan(pi/32) = 0,098 : le terme 12 vaut moins de 1e-26
         terme *= -x2;
-        somme += terme / (2.0 * k + 1.0);
+        const double suivante = somme + terme / (2.0 * k + 1.0);
+        if (k >= 2 && suivante == somme) { // le terme suivant est cent fois plus petit ; k = 1 garde le signe de zéro
+            break;
+        }
+        somme = suivante;
     }
     double angle = 8.0 * somme;
     if (inverse) {
@@ -136,8 +154,10 @@ constexpr Astre position_du_soleil(double jd) noexcept {
     const double l0 = (280.46646 + t * (36000.76983 + t * 0.0003032)) * RAD;
     const double m = (357.52911 + t * (35999.05029 - 0.0001537 * t)) * RAD;
     const double e = 0.016708634 - t * (0.000042037 + 0.0000001267 * t);
-    const double equation_du_centre = sinus(m) * (1.914602 - t * (0.004817 + 0.000014 * t)) +
-                                      sinus(2.0 * m) * (0.019993 - 0.000101 * t) + sinus(3.0 * m) * 0.000289;
+    const double sinus_m = sinus(m);
+    const double sinus_2m = sinus(2.0 * m);
+    const double equation_du_centre = sinus_m * (1.914602 - t * (0.004817 + 0.000014 * t)) +
+                                      sinus_2m * (0.019993 - 0.000101 * t) + sinus(3.0 * m) * 0.000289;
     const double longitude_vraie = 280.46646 + t * (36000.76983 + t * 0.0003032) + equation_du_centre;
     const double omega = (125.04 - 1934.136 * t) * RAD;
     const double longitude_apparente = (longitude_vraie - 0.00569 - 0.00478 * sinus(omega)) * RAD;
@@ -148,8 +168,8 @@ constexpr Astre position_du_soleil(double jd) noexcept {
     a.declinaison = arc_sinus(sinus(obliquite) * sinus(longitude_apparente));
     const double u = tangente(obliquite / 2.0);
     const double y = u * u;
-    const double eq = y * sinus(2.0 * l0) - 2.0 * e * sinus(m) + 4.0 * e * y * sinus(m) * cosinus(2.0 * l0) -
-                      0.5 * y * y * sinus(4.0 * l0) - 1.25 * e * e * sinus(2.0 * m);
+    const double eq = y * sinus(2.0 * l0) - 2.0 * e * sinus_m + 4.0 * e * y * sinus_m * cosinus(2.0 * l0) -
+                      0.5 * y * y * sinus(4.0 * l0) - 1.25 * e * e * sinus_2m;
     a.equation_min = 4.0 * eq / RAD;
     return a;
 }
