@@ -81,9 +81,11 @@ int pas_d_alerte_pas_de_pastille() {
     b = composer_bandeau(g_a, composer(g_a, HAMBOURG_S, HAMBOURG_S, NiveauMin::Jaune), Langue::Fr);
     VERIFIER(!b.present && b.texte[0] == '\0');
 
-    // Une réponse trop ancienne, ou une heure inconnue : rien.
+    // Sept heures sans nouvelles : l'alerte d'Oslo, dont la fin est connue, garde sa pastille. Finie, ou à une heure inconnue : rien.
     VERIFIER(lire(OSLO, Langue::En));
     b = composer_bandeau(g_a, composer(g_a, OSLO_S + 7 * 3600, OSLO_S, NiveauMin::Jaune), Langue::En);
+    VERIFIER(b.present && b.niveau == Niveau::Jaune);
+    b = composer_bandeau(g_a, composer(g_a, OSLO_S + 30 * 86400, OSLO_S, NiveauMin::Jaune), Langue::En);
     VERIFIER(!b.present);
     b = composer_bandeau(g_a, composer(g_a, 0, OSLO_S, NiveauMin::Jaune), Langue::En);
     VERIFIER(!b.present);
@@ -356,7 +358,7 @@ int les_rubans_des_frises_incluent_les_alertes_a_venir() {
     VERIFIER(niveau_max_sur(f, 8000, 10000) == Niveau::Inconnu); // trou entre les deux
     VERIFIER(niveau_max_sur(f, 10000, 11000) == Niveau::Orange);
     VERIFIER(niveau_max_sur(f, 20000, 21000) == Niveau::Inconnu);
-    // Réponse trop ancienne (> 6 h) : rien.
+    // Toutes finies : rien.
     VERIFIER(composer_frises(g_a, 5000 + 7 * 3600, 5000, NiveauMin::Jaune).nombre == 0);
     // Niveau minimal Orange : seule l'alerte orange reste.
     const AlertesFrises fo = composer_frises(g_a, 5000, 4990, NiveauMin::Orange);
@@ -368,6 +370,22 @@ int les_rubans_des_frises_incluent_les_alertes_a_venir() {
     const AlertesFrises fb = depuis_bandeau(b);
     VERIFIER(fb.nombre == 1 && fb.alertes[0].niveau == Niveau::Jaune && fb.alertes[0].phenomene == Phenomene::Pluie &&
              fb.alertes[0].debut_s == 1000 && fb.alertes[0].fin_s == 8000);
+    return 0;
+}
+
+int les_rubans_gardent_apres_six_heures_l_alerte_dont_la_fin_est_connue() {
+    Alerte longue = alerte(Niveau::Orange, Phenomene::Vent, "Vent");
+    longue.debut = 1000;
+    longue.fin = 100000;
+    Alerte sans_fin = alerte(Niveau::Jaune, Phenomene::Pluie, "Pluie");
+    sans_fin.debut = 1000;
+    sans_fin.fin.reset();
+    sans_fin.expire.reset();
+    a_la_main({longue, sans_fin});
+    VERIFIER(composer_frises(g_a, 5000 + AGE_MAX_S, 5000, NiveauMin::Jaune).nombre == 2);
+    const AlertesFrises f = composer_frises(g_a, 5000 + AGE_MAX_S + 1, 5000, NiveauMin::Jaune);
+    VERIFIER(f.nombre == 1 && f.alertes[0].niveau == Niveau::Orange && f.alertes[0].fin_s == 100000);
+    VERIFIER(composer_frises(g_a, 4999, 5000, NiveauMin::Jaune).nombre == 0); // reçue « dans le futur »
     return 0;
 }
 
@@ -441,6 +459,7 @@ int les_pistes_et_alertes_actives_gerent_plusieurs_alertes() {
     X(l_empreinte_de_la_pastille_suit_la_fenetre_meme_quand_la_page_ne_la_voit_pas)                                    \
     X(la_pastille_ne_depasse_jamais_son_tampon)                                                                        \
     X(les_rubans_des_frises_incluent_les_alertes_a_venir)                                                              \
+    X(les_rubans_gardent_apres_six_heures_l_alerte_dont_la_fin_est_connue)                                             \
     X(les_pistes_et_alertes_actives_gerent_plusieurs_alertes)
 
 int main() {

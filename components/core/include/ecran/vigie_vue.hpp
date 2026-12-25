@@ -2,13 +2,13 @@
 // allocation, évaluable à la compilation. S'appuie sur vigie_alertes.hpp (la lecture de la réponse de Vigie).
 //
 // « En vigueur » (ADR-0009) : une alerte est montrée seulement si, à `maintenant_s`,
-//   - la réponse qui la porte a moins de AGE_MAX_S (6 h) : au-delà on ne sait plus si l'avertissement tient encore, l'écran se tait ;
 //   - elle n'est pas annulée (`Etat::Annule`) et son niveau n'est pas « vert » ;
 //   - son début est passé : `debut` (onset), à défaut `effectif` ; un début inconnu compte comme « déjà commencée » (l'émetteur la
-//     publie dans son flux) ; une alerte qui commence DANS LE FUTUR n'est pas montrée (l'écran ne parle que de ce qui est là) ;
+//     publie dans son flux) ; une alerte qui commence DANS LE FUTUR est « à venir » : la page la montre à part (`composer_a_venir`) ;
 //   - sa fin n'est pas passée : `fin` (ends), à défaut `expire` (expires), la fin étant EXCLUE sauf à « hh:59:59 » (voir
-//     `fin_exclue_s`) ; une fin inconnue la laisse en vigueur, tant que la réponse reste fraîche (condition du premier point : une
-//     alerte sans fin ne reste jamais plus de 6 h sans nouvelle de Vigie).
+//     `fin_exclue_s`). Une alerte dont la fin est connue tient jusqu'à cette fin, même sans nouvelle de Vigie : une tempête qui coupe
+//     la box ne doit pas l'effacer ; la page dit alors quand elle a été reçue ;
+//   - sans fin connue, la réponse qui la porte a moins de AGE_MAX_S (6 h) : au-delà on ne sait plus si elle tient encore.
 // Le niveau doit atteindre le niveau minimal du réglage ; un niveau INCONNU (absent ou hors de la table de Vigie) n'est montré que
 // pour le réglage « Jaune » (le plus bas), en couleur neutre : on ne le classe pas à la place de l'émetteur.
 //
@@ -53,19 +53,31 @@ constexpr bool niveau_suffisant(Niveau n, NiveauMin minimum) noexcept {
 // pastille disparaît puis revient). Toute autre fin reste exclue : on ne prolonge pas une alerte au-delà de ce que l'émetteur a écrit.
 constexpr std::int64_t fin_exclue_s(std::int64_t fin) noexcept { return (fin + 1) % 3600 == 0 ? fin + 1 : fin; }
 
-// L'alerte est-elle en vigueur à `maintenant_s` (secondes UTC), la réponse qui la porte ayant `age_s` secondes ?
-constexpr bool en_vigueur(const Alerte &a, std::int64_t maintenant_s, std::int64_t age_s) noexcept {
-    if (age_s < 0 || age_s > AGE_MAX_S)
+// Début et fin d'une alerte, avec leurs replis (voir l'en-tête) ; vides : inconnus.
+constexpr std::optional<std::int64_t> debut_de(const Alerte &a) noexcept { return a.debut ? a.debut : a.effectif; }
+constexpr std::optional<std::int64_t> fin_de(const Alerte &a) noexcept { return a.fin ? a.fin : a.expire; }
+
+// L'alerte tient-elle encore à `maintenant_s` (secondes UTC), qu'elle ait commencé ou non, la réponse qui la porte ayant `age_s` secondes ?
+constexpr bool pas_finie(const Alerte &a, std::int64_t maintenant_s, std::int64_t age_s) noexcept {
+    if (age_s < 0)
         return false;
     if (a.etat == Etat::Annule || a.niveau == Niveau::Vert)
         return false;
-    const std::optional<std::int64_t> debut = a.debut ? a.debut : a.effectif;
-    if (debut && maintenant_s < *debut)
-        return false;
-    const std::optional<std::int64_t> fin = a.fin ? a.fin : a.expire;
-    if (fin && maintenant_s >= fin_exclue_s(*fin))
-        return false;
-    return true;
+    const std::optional<std::int64_t> fin = fin_de(a);
+    return fin ? maintenant_s < fin_exclue_s(*fin) : age_s <= AGE_MAX_S;
+}
+
+constexpr bool commencee(const Alerte &a, std::int64_t maintenant_s) noexcept {
+    const std::optional<std::int64_t> debut = debut_de(a);
+    return !debut || maintenant_s >= *debut;
+}
+
+// En vigueur : commencée et pas finie. À venir : pas encore commencée, et pas finie.
+constexpr bool en_vigueur(const Alerte &a, std::int64_t maintenant_s, std::int64_t age_s) noexcept {
+    return pas_finie(a, maintenant_s, age_s) && commencee(a, maintenant_s);
+}
+constexpr bool a_venir(const Alerte &a, std::int64_t maintenant_s, std::int64_t age_s) noexcept {
+    return pas_finie(a, maintenant_s, age_s) && !commencee(a, maintenant_s);
 }
 
 struct Vue {
@@ -76,16 +88,18 @@ struct Vue {
     constexpr bool vide() const noexcept { return nombre == 0; }
 };
 
-// Les alertes de `a` à montrer à `maintenant_s` (secondes UTC ; 0 ou moins : l'heure n'est pas connue, rien n'est montré), la réponse
-// ayant été reçue à `recu_s` (même horloge). `a.statut` autre que Ok : rien.
-constexpr Vue composer(const Alertes &a, std::int64_t maintenant_s, std::int64_t recu_s, NiveauMin minimum) noexcept {
+namespace detail {
+
+// Les alertes de `a` retenues par `garder` (en_vigueur ou a_venir), triées. Voir `composer`.
+constexpr Vue composer_si(const Alertes &a, std::int64_t maintenant_s, std::int64_t recu_s, NiveauMin minimum,
+                          bool (*garder)(const Alerte &, std::int64_t, std::int64_t) noexcept) noexcept {
     Vue v;
     if (a.statut != Statut::Ok || maintenant_s <= 0 || recu_s <= 0)
         return v;
     const std::int64_t age = maintenant_s - recu_s;
     for (std::size_t i = 0; i < a.nombre && i < ALERTES_MAX; ++i) {
         const Alerte &x = a.alertes[i];
-        if (!niveau_suffisant(x.niveau, minimum) || !en_vigueur(x, maintenant_s, age))
+        if (!niveau_suffisant(x.niveau, minimum) || !garder(x, maintenant_s, age))
             continue;
         // Insertion stable : plus grave d'abord, puis début le plus ancien (inconnu = le plus ancien), puis l'ordre de la réponse.
         std::size_t place = v.nombre;
@@ -104,6 +118,80 @@ constexpr Vue composer(const Alertes &a, std::int64_t maintenant_s, std::int64_t
     if (v.nombre > 0)
         v.pire = a.alertes[v.indices[0]].niveau;
     return v;
+}
+
+} // namespace detail
+
+// Les alertes de `a` à montrer à `maintenant_s` (secondes UTC ; 0 ou moins : l'heure n'est pas connue, rien n'est montré), la réponse
+// ayant été reçue à `recu_s` (même horloge). `a.statut` autre que Ok : rien.
+constexpr Vue composer(const Alertes &a, std::int64_t maintenant_s, std::int64_t recu_s, NiveauMin minimum) noexcept {
+    return detail::composer_si(a, maintenant_s, recu_s, minimum, en_vigueur);
+}
+
+// Celles qui n'ont pas encore commencé, même tri : avec `composer`, exactement les alertes des frises (vigie_bandeau.hpp).
+constexpr Vue composer_a_venir(const Alertes &a, std::int64_t maintenant_s, std::int64_t recu_s,
+                               NiveauMin minimum) noexcept {
+    return detail::composer_si(a, maintenant_s, recu_s, minimum, a_venir);
+}
+
+// Ce que vaut la réponse en mémoire : une liste vide ne veut dire « aucune alerte » que si elle est `Lue`.
+enum class Lecture : std::uint8_t {
+    NonLue = 0, // rien à croire : pas de réponse, réponse de plus de 6 h, ou aucune source officielle lue pour ce lieu
+    Incomplete, // une partie seulement : une source muette ou ancienne, des avertissements impossibles à rattacher au lieu
+    Lue,
+};
+
+// `a` nul : aucune réponse en mémoire.
+constexpr Lecture lecture_de(const Alertes *a, std::int64_t maintenant_s, std::int64_t recu_s) noexcept {
+    if (a == nullptr || a->statut != Statut::Ok || maintenant_s <= 0 || recu_s <= 0 || maintenant_s < recu_s)
+        return Lecture::NonLue;
+    if (maintenant_s - recu_s > AGE_MAX_S || a->couverture.sources_lues == 0)
+        return Lecture::NonLue;
+    return a->couverture.complete() ? Lecture::Lue : Lecture::Incomplete;
+}
+
+// Tout ce que la page des alertes montre à un instant donné.
+struct VuePage {
+    Lecture lecture = Lecture::NonLue;
+    bool ancienne = false; // la réponse a plus de 6 h : chaque alerte gardée dit quand elle a été reçue
+    Vue en_vigueur;
+    Vue a_venir;
+    // Clés de la table commune (i18n/*.yaml) ; vides : rien à dire.
+    std::string_view phrase; // en tête de page
+    std::string_view raison; // sous la phrase, seulement quand rien n'a été lu
+};
+
+constexpr VuePage composer_page(const Alertes *a, std::int64_t maintenant_s, std::int64_t recu_s,
+                                NiveauMin minimum) noexcept {
+    VuePage p;
+    p.lecture = lecture_de(a, maintenant_s, recu_s);
+    if (a != nullptr) {
+        p.en_vigueur = composer(*a, maintenant_s, recu_s, minimum);
+        p.a_venir = composer_a_venir(*a, maintenant_s, recu_s, minimum);
+        p.ancienne = a->statut == Statut::Ok && recu_s > 0 && maintenant_s - recu_s > AGE_MAX_S;
+    }
+    switch (p.lecture) {
+    case Lecture::NonLue:
+        p.phrase = "Vigilances non disponibles";
+        if (p.ancienne)
+            p.raison = "Pas de nouvelles de Vigie depuis plus de 6 heures.";
+        else if (a == nullptr || a->statut != Statut::Ok || maintenant_s <= 0 || recu_s <= 0 || maintenant_s < recu_s)
+            p.raison = "Pas encore de réponse de Vigie.";
+        else if (a->couverture.source_absente)
+            p.raison = "Les sources officielles n'ont pas répondu.";
+        else
+            p.raison = "Vigie ne lit aucune source officielle pour ce lieu.";
+        break;
+    case Lecture::Incomplete:
+        if (p.en_vigueur.vide())
+            p.phrase = "Aucune alerte reçue, mais la liste est incomplète";
+        break;
+    case Lecture::Lue:
+        if (p.en_vigueur.vide())
+            p.phrase = "Aucune alerte en vigueur";
+        break;
+    }
+    return p;
 }
 
 // Le texte de l'émetteur à montrer pour `langue` (« fr ») : celui de la langue de l'écran, sinon l'anglais, sinon le premier ;

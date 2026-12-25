@@ -53,6 +53,13 @@ constexpr std::string_view MOTS[] = {
     "Ceci n'est pas un service d'alerte officiel. Suivez les avis de vos autorités nationales.",
     "Certains avertissements de ce lieu ne peuvent pas être rattachés à un point : la liste peut être incomplète.",
     "Des données de cette source ne sont pas à jour.",
+    "À venir",
+    "Vigilances non disponibles",
+    "Aucune alerte reçue, mais la liste est incomplète",
+    "Pas encore de réponse de Vigie.",
+    "Pas de nouvelles de Vigie depuis plus de 6 heures.",
+    "Les sources officielles n'ont pas répondu.",
+    "Vigie ne lit aucune source officielle pour ce lieu.",
 };
 constexpr std::size_t NOMBRE_MOTS = sizeof(MOTS) / sizeof(MOTS[0]);
 

@@ -147,17 +147,13 @@ constexpr AlertesFrises composer_frises(const Alertes &a, std::int64_t maintenan
     if (a.statut != Statut::Ok || maintenant_s <= 0 || recu_s <= 0)
         return f;
     const std::int64_t age = maintenant_s - recu_s;
-    if (age < 0 || age > AGE_MAX_S)
-        return f;
     for (std::size_t i = 0; i < a.nombre && i < ALERTES_MAX; ++i) {
         const Alerte &x = a.alertes[i];
-        if (!niveau_suffisant(x.niveau, minimum) || x.etat == Etat::Annule || x.niveau == Niveau::Vert)
+        if (!niveau_suffisant(x.niveau, minimum) || !pas_finie(x, maintenant_s, age))
             continue;
-        const std::optional<std::int64_t> fin_opt = x.fin ? x.fin : x.expire;
+        const std::optional<std::int64_t> fin_opt = fin_de(x);
         const std::int64_t fin_s = fin_opt ? fin_exclue_s(*fin_opt) : 0;
-        if (fin_s != 0 && fin_s <= maintenant_s)
-            continue; // déjà terminée
-        const std::optional<std::int64_t> deb_opt = x.debut ? x.debut : x.effectif;
+        const std::optional<std::int64_t> deb_opt = debut_de(x);
         const std::int64_t debut_s = deb_opt ? *deb_opt : 0;
         RubanAlerte r{x.niveau, x.phenomene, debut_s, fin_s};
         std::size_t place = f.nombre;

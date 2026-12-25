@@ -33,15 +33,15 @@ struct ContexteAlertes {
     bool (*heure_locale)(std::int64_t instant_s, heure::HeureLocale &sortie) = nullptr;
 };
 
-// Ce que la page montre : la réponse lue, quelles alertes sont en vigueur (vigie::composer), quand la réponse est arrivée. Les pointeurs
-// ne servent que pendant l'appel : tout est copié dans les objets de la page.
+// Ce que la page montre : la réponse lue (nulle : aucune en mémoire, la page le dit), ce qu'il faut en montrer (vigie::composer_page),
+// quand elle est arrivée. Les pointeurs ne servent que pendant l'appel : tout est copié dans les objets de la page.
 struct DonneesAlertes {
     const vigie::Alertes *alertes = nullptr;
-    const vigie::Vue *vue = nullptr;
+    vigie::VuePage page;
     std::int64_t recu_s = 0; // instant UTC où la réponse est arrivée (0 : inconnu)
 };
 
-// Construit la page sur `ctx.racine`. Rend faux si une police n'a pas pu être créée ou si les données manquent.
+// Construit la page sur `ctx.racine`. Rend faux si une police n'a pas pu être créée.
 bool ui_alertes_creer(const ContexteAlertes &ctx, const DonneesAlertes &donnees);
 // Les trois polices de la page sont créées à la première ouverture et gardées (TinyTTF se libère mal : même choix que la page des
 // réglages) ; la page ne rend donc rien à « Fermer » à part ses objets, qui partent avec la suppression de `racine`.

@@ -51,6 +51,16 @@ constexpr sv EBERSWALDE =
 #include "../../../test/host/donnees/vigie_eberswalde.inc"
     ;
 
+constexpr sv TOKYO =
+#include "../../../test/host/donnees/vigie_tokyo.inc"
+    ;
+constexpr sv FUNCHAL =
+#include "../../../test/host/donnees/vigie_funchal.inc"
+    ;
+constexpr sv HAMBOURG =
+#include "../../../test/host/donnees/vigie_hambourg.inc"
+    ;
+
 constexpr int64_t kOsloS = 1794041558;       // server_utc de la capture : l'avertissement jaune y est en vigueur
 constexpr int64_t kEberswaldeS = 1794041555; // idem
 constexpr int64_t kLaPalmaS =
@@ -61,16 +71,22 @@ vigie::Alertes g_alertes; // ≈ 70 Ko : hors pile
 struct Lu {
     bool ok = false;
     vigie::Vue vue;
+    vigie::VuePage page;
     int64_t maintenant_s = 0;
+    int64_t recu_s = 0;
 };
 
-Lu lire(const banc::Contexte &c, sv json, int64_t maintenant_s, vigie::NiveauMin minimum = vigie::NiveauMin::Jaune) {
+// `age_s` : depuis combien de temps la réponse est arrivée. `json` vide : aucune réponse.
+Lu lire(const banc::Contexte &c, sv json, int64_t maintenant_s, vigie::NiveauMin minimum = vigie::NiveauMin::Jaune,
+        int64_t age_s = 0) {
     Lu l;
     l.maintenant_s = maintenant_s;
+    l.recu_s = json.empty() ? 0 : maintenant_s - age_s;
     l.ok = vigie::analyser(json, ecran::i18n::code(c.langue), g_alertes) == vigie::Statut::Ok;
     if (l.ok) {
-        l.vue = vigie::composer(g_alertes, maintenant_s, maintenant_s, minimum);
+        l.vue = vigie::composer(g_alertes, maintenant_s, l.recu_s, minimum);
     }
+    l.page = vigie::composer_page(l.ok ? &g_alertes : nullptr, maintenant_s, l.recu_s, minimum);
     return l;
 }
 
@@ -102,10 +118,10 @@ void page(const banc::Contexte &c, const Lu &l) {
     ctx.hauteur = c.hauteur;
     ctx.heure_locale = ecran::horloge_heure_locale;
     ecran::DonneesAlertes d;
-    d.alertes = &g_alertes;
-    d.vue = &l.vue;
-    d.recu_s = l.maintenant_s;
-    if (!l.ok || !ecran::ui_alertes_creer(ctx, d)) {
+    d.alertes = l.ok ? &g_alertes : nullptr;
+    d.page = l.page;
+    d.recu_s = l.recu_s;
+    if (!ecran::ui_alertes_creer(ctx, d)) {
         return;
     }
     lv_screen_load(racine);
@@ -124,8 +140,16 @@ void sans_alerte(const banc::Contexte &c) { ecran_principal(c, lire(c, LA_PALMA,
 void page_oslo(const banc::Contexte &c) { page(c, lire(c, OSLO, kOsloS)); }
 void page_la_palma(const banc::Contexte &c) { page(c, lire(c, LA_PALMA, kLaPalmaS)); }
 void page_eberswalde(const banc::Contexte &c) { page(c, lire(c, EBERSWALDE, kEberswaldeS)); }
-// La page ouverte au moment où la dernière alerte vient de finir : « Aucune alerte en vigueur » et la carte des sources.
-void page_vide(const banc::Contexte &c) { page(c, lire(c, OSLO, kOsloS + 30 * 86400)); }
+// Tout a été lu et il n'y a rien : « Aucune alerte en vigueur » et la carte des sources.
+void page_vide(const banc::Contexte &c) { page(c, lire(c, HAMBOURG, kOsloS)); }
+// Ce qu'on ne sait pas se dit : liste incomplète, pays sans source, aucune réponse encore.
+void page_incomplete(const banc::Contexte &c) { page(c, lire(c, FUNCHAL, kOsloS)); }
+void page_sans_source(const banc::Contexte &c) { page(c, lire(c, TOKYO, kOsloS)); }
+void page_sans_reponse(const banc::Contexte &c) { page(c, lire(c, {}, kOsloS)); }
+// Coupure de plus de 6 h : l'alerte dont la fin est connue reste, avec l'heure où elle a été reçue.
+void page_coupure(const banc::Contexte &c) { page(c, lire(c, OSLO, kOsloS + 25200, vigie::NiveauMin::Jaune, 25200)); }
+// La veille : rien en cours à La Palma, tout est « À venir ».
+void page_a_venir(const banc::Contexte &c) { page(c, lire(c, LA_PALMA, kOsloS)); }
 
 } // namespace
 
@@ -142,7 +166,12 @@ const Scene kScenes[] = {
     {"page-oslo", "Page des alertes : un avertissement (Oslo)", page_oslo},
     {"page-la-palma", "Page des alertes : quatre avertissements (La Palma)", page_la_palma},
     {"page-eberswalde", "Page des alertes : Eberswalde", page_eberswalde},
-    {"page-vide", "Page des alertes : rien en vigueur", page_vide},
+    {"page-vide", "Page des alertes : tout lu, rien en vigueur (Hambourg)", page_vide},
+    {"page-incomplete", "Page des alertes : liste incomplète (Funchal)", page_incomplete},
+    {"page-sans-source", "Page des alertes : pays sans source (Tokyo)", page_sans_source},
+    {"page-sans-reponse", "Page des alertes : aucune réponse de Vigie", page_sans_reponse},
+    {"page-coupure", "Page des alertes : 7 h sans nouvelles, alerte gardée (Oslo)", page_coupure},
+    {"page-a-venir", "Page des alertes : la veille (La Palma)", page_a_venir},
 };
 const std::size_t kNombreScenes = sizeof(kScenes) / sizeof(kScenes[0]);
 

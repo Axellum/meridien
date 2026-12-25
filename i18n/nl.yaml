@@ -582,6 +582,13 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Ceci n'est pas un service d'alerte officiel. Suivez les avis de vos autorités nationales.": "Dit is geen officiële waarschuwingsdienst. Volg de waarschuwingen van je nationale autoriteiten."
 "Certains avertissements de ce lieu ne peuvent pas être rattachés à un point : la liste peut être incomplète.": "Sommige waarschuwingen voor deze plaats kunnen niet aan een punt worden gekoppeld: de lijst is mogelijk onvolledig."
 "Des données de cette source ne sont pas à jour.": "Gegevens van deze bron zijn niet actueel."
+"À venir": "Op komst"
+"Vigilances non disponibles": "Waarschuwingen niet beschikbaar"
+"Aucune alerte reçue, mais la liste est incomplète": "Geen waarschuwing ontvangen, maar de lijst is onvolledig"
+"Pas encore de réponse de Vigie.": "Nog geen antwoord van Vigie."
+"Pas de nouvelles de Vigie depuis plus de 6 heures.": "Al meer dan 6 uur geen nieuws van Vigie."
+"Les sources officielles n'ont pas répondu.": "De officiële bronnen hebben niet geantwoord."
+"Vigie ne lit aucune source officielle pour ce lieu.": "Vigie leest geen officiële bron voor deze plaats."
 
 # --- Écran : la page mer (ex-mer_textes.hpp, 11/11/2026) ---
 "trop petite": "te klein"

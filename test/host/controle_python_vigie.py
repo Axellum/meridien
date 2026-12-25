@@ -200,7 +200,7 @@ def analyser_py(corps: bytes, langue: str):
 
 
 def en_vigueur(a, maintenant, age):
-    if age < 0 or age > AGE_MAX_S or a["etat"] == 3 or a["niveau"] == 1:
+    if age < 0 or a["etat"] == 3 or a["niveau"] == 1:
         return False
     debut = a["debut"] if a["debut"] >= 0 else a["effectif"]
     if debut >= 0 and maintenant < debut:
@@ -208,7 +208,7 @@ def en_vigueur(a, maintenant, age):
     fin = a["fin"] if a["fin"] >= 0 else a["expire"]
     if fin >= 0 and (fin + 1) % 3600 == 0:  # « hh:59:59 » : la dernière seconde de l'heure fait encore partie de l'alerte
         fin += 1
-    return not (fin >= 0 and maintenant >= fin)
+    return maintenant < fin if fin >= 0 else age <= AGE_MAX_S
 
 
 def suffisant(niveau, minimum):

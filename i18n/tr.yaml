@@ -582,6 +582,13 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Ceci n'est pas un service d'alerte officiel. Suivez les avis de vos autorités nationales.": "Bu resmî bir uyarı hizmeti değildir. Ulusal makamlarının uyarılarını izle."
 "Certains avertissements de ce lieu ne peuvent pas être rattachés à un point : la liste peut être incomplète.": "Bu yerdeki bazı uyarılar bir noktayla eşleştirilemiyor: liste eksik olabilir."
 "Des données de cette source ne sont pas à jour.": "Bu kaynağın verileri güncel değil."
+"À venir": "Yaklaşan"
+"Vigilances non disponibles": "Uyarılar kullanılamıyor"
+"Aucune alerte reçue, mais la liste est incomplète": "Uyarı alınmadı, ancak liste eksik"
+"Pas encore de réponse de Vigie.": "Vigie'den henüz yanıt yok."
+"Pas de nouvelles de Vigie depuis plus de 6 heures.": "6 saatten uzun süredir Vigie'den haber yok."
+"Les sources officielles n'ont pas répondu.": "Resmî kaynaklar yanıt vermedi."
+"Vigie ne lit aucune source officielle pour ce lieu.": "Vigie bu yer için hiçbir resmî kaynak okumuyor."
 
 # --- Écran : la page mer (ex-mer_textes.hpp, 11/11/2026) ---
 "trop petite": "çok küçük"

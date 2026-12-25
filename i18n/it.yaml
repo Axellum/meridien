@@ -582,6 +582,13 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Ceci n'est pas un service d'alerte officiel. Suivez les avis de vos autorités nationales.": "Questo non è un servizio ufficiale di allerta. Segui le allerte delle autorità nazionali."
 "Certains avertissements de ce lieu ne peuvent pas être rattachés à un point : la liste peut être incomplète.": "Alcune allerte per questo luogo non si possono associare a un punto: l'elenco potrebbe essere incompleto."
 "Des données de cette source ne sont pas à jour.": "I dati di questa fonte non sono aggiornati."
+"À venir": "In arrivo"
+"Vigilances non disponibles": "Allerte non disponibili"
+"Aucune alerte reçue, mais la liste est incomplète": "Nessuna allerta ricevuta, ma l'elenco è incompleto"
+"Pas encore de réponse de Vigie.": "Ancora nessuna risposta da Vigie."
+"Pas de nouvelles de Vigie depuis plus de 6 heures.": "Nessuna notizia da Vigie da più di 6 ore."
+"Les sources officielles n'ont pas répondu.": "Le fonti ufficiali non hanno risposto."
+"Vigie ne lit aucune source officielle pour ce lieu.": "Vigie non legge alcuna fonte ufficiale per questo luogo."
 
 # --- Écran : la page mer (ex-mer_textes.hpp, 11/11/2026) ---
 "trop petite": "troppo piccola"

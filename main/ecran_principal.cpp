@@ -202,12 +202,8 @@ void ouvrir_alertes() {
         return;
     }
     const reglages::Alertes ra = reglages_alertes();
-    const VigieLecture lecture;
-    if (!lecture.valide()) {
-        return; // la réponse a été oubliée entre le dernier dessin et l'appui : la pastille disparaît au prochain passage
-    }
+    const VigieLecture lecture; // sans réponse en mémoire, la page s'ouvre quand même : elle dit que rien n'a été lu
     const int64_t instant = static_cast<int64_t>(std::time(nullptr));
-    const vigie::Vue vue = vigie::composer(lecture.alertes(), instant, lecture.recu_s(), ra.niveau_min);
     lv_obj_t *ecran = lv_obj_create(nullptr);
     ContexteAlertes ctx;
     ctx.racine = ecran;
@@ -219,9 +215,9 @@ void ouvrir_alertes() {
     ctx.fermer = fermer_alertes;
     ctx.heure_locale = horloge_heure_locale;
     DonneesAlertes donnees;
-    donnees.alertes = &lecture.alertes();
-    donnees.vue = &vue;
-    donnees.recu_s = lecture.recu_s();
+    donnees.alertes = lecture.valide() ? &lecture.alertes() : nullptr;
+    donnees.recu_s = lecture.valide() ? lecture.recu_s() : 0;
+    donnees.page = vigie::composer_page(donnees.alertes, instant, donnees.recu_s, ra.niveau_min);
     if (!ui_alertes_creer(ctx, donnees)) {
         ESP_LOGE(TAG, "page des alertes non créée (police TrueType) : l'écran principal reste affiché");
         lv_obj_delete(ecran);
@@ -229,7 +225,9 @@ void ouvrir_alertes() {
     }
     g_ecran_alertes = ecran;
     lv_screen_load(ecran);
-    ESP_LOGI(TAG, "page des alertes ouverte : %u alerte(s) en vigueur", static_cast<unsigned>(vue.nombre));
+    ESP_LOGI(TAG, "page des alertes ouverte : %u alerte(s) en vigueur, %u à venir, lecture %u",
+             static_cast<unsigned>(donnees.page.en_vigueur.nombre), static_cast<unsigned>(donnees.page.a_venir.nombre),
+             static_cast<unsigned>(donnees.page.lecture));
 }
 
 // « Sources » de la roue (ADR-0029) : la page des sources et des crédits de ce que l'écran affiche à cet instant. Les mentions viennent du
@@ -297,18 +295,9 @@ void ouvrir_sources() {
     ESP_LOGI(TAG, "page des sources ouverte : %u mention(s)", static_cast<unsigned>(liste.n));
 }
 
-// La page des alertes existe-t-elle à cet instant ? Comme la pastille : alertes activées, heure sûre, une réponse de Vigie en mémoire.
-bool alertes_atteignables() {
-    if (!reglages_alertes().actives) {
-        return false;
-    }
-    const int64_t instant = static_cast<int64_t>(std::time(nullptr));
-    if (!rtc::heure_affichable(reseau_etat().heure_synchronisee, instant)) {
-        return false;
-    }
-    const VigieLecture lecture;
-    return lecture.valide();
-}
+// La page des alertes existe dès que les alertes sont activées : sans réponse de Vigie ou sans heure sûre, elle dit que les vigilances
+// ne sont pas disponibles, au lieu de disparaître de la roue comme s'il n'y avait rien à craindre.
+bool alertes_atteignables() { return reglages_alertes().actives; }
 
 // « Profil » de la roue (ADR-0023) : toucher un profil écrit le réglage « Profil » (NVS, comme la page de réglages et la page web), puis
 // le passage de l'accueil est déclenché tout de suite : épingler Météo ou revenir à Auto se voit à l'instant, sans attendre les 500 ms.

@@ -1840,6 +1840,18 @@ Voulu : le faux service répond 401 avec un corps qui recopie la clé, pour **pr
 
 ### Écran principal
 
+#### Vigilances : « Aucune alerte en vigueur » alors que rien n'a été lu
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Trois défauts trouvés à la lecture du code (audit du 25/12/2026), pas vécus : la page des alertes disait « Aucune alerte en vigueur » pour un pays dont Vigie ne lit aucune source, ou quand les sources n'avaient pas répondu, et n'était plus joignable sans réponse ; une alerte encore valable disparaissait après 6 h sans réseau ; une alerte de demain, dessinée sur les frises, n'était pas sur la page et son ruban n'ouvrait rien d'autre que la fenêtre du jour.
+
+**Cause.** La page ne regardait que le nombre d'alertes en cours, pas la couverture annoncée par Vigie. `en_vigueur` jugeait l'âge de la réponse avant la fin de l'alerte. L'appui sur le ruban exigeait une pastille, qui n'existe que pour une alerte commencée.
+
+**Solution.** `vigie::composer_page` (`vigie_vue.hpp`) rend l'état de lecture (lue, incomplète, non lue), la phrase, les alertes en cours et celles à venir ; la limite de 6 h ne vaut plus que pour une alerte sans fin ; l'appui est jugé sur les alertes des frises ([ADR-0009](decisions/0009-alertes-officielles-par-vigie.md), amendée).
+
+**Vu sur** : PC seulement, 25/12/2026, aucune carte. **Preuve** : `test_vigie_bandeau` échoue sur `10278c8` et passe ensuite ; scène `toucher-heures`, variante `alerte-demain` : échec sur `10278c8`, réussite ensuite ; scène `alertes`, six variantes de la page. **Statut** : corrigé, non vérifié sur une carte.
+
 #### Pas d'heure et un ciel presque noir pendant les 13 premières secondes
 
 *Concerne : ce projet seulement (son code, ses outils, ses services).*
