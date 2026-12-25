@@ -33,7 +33,7 @@ using ecran::visuel::ThemePrincipal;
 
 constexpr int64_t kDouzeHeures = 12 * 3600;
 
-void afficher(const banc::Contexte &contexte, const ThemePrincipal &theme, const Cas &cas, int64_t decalage) {
+void afficher(const banc::Contexte &contexte, const ThemePrincipal &theme, const VueMeteo &meteo, int64_t decalage) {
     lv_obj_t *ecran_lvgl = lv_obj_create(nullptr);
     const ecran::RessourcesPrincipal ressources = {roboto_700_start,
                                                    static_cast<std::size_t>(roboto_700_end - roboto_700_start)};
@@ -41,8 +41,12 @@ void afficher(const banc::Contexte &contexte, const ThemePrincipal &theme, const
     if (!ecran::ui_principal_creer(ecran_lvgl, ressources, contexte.largeur, contexte.hauteur, theme)) {
         return;
     }
-    ecran::ui_principal_mettre_a_jour(entrees(contexte, decalage, vue(cas, contexte.instant_utc_s + decalage)));
+    ecran::ui_principal_mettre_a_jour(entrees(contexte, decalage, meteo));
     lv_screen_load(ecran_lvgl);
+}
+
+void afficher(const banc::Contexte &contexte, const ThemePrincipal &theme, const Cas &cas, int64_t decalage) {
+    afficher(contexte, theme, vue(cas, contexte.instant_utc_s + decalage), decalage);
 }
 
 // Bascule à chaud (ui_principal_changer_theme) : l'écran est construit et rendu avec `depart`, puis passe à `arrivee`. Le PNG doit
@@ -90,6 +94,22 @@ VARIANTES(tableau, ecran::visuel::kThemeTableauSombre)
 VARIANTES(horloge, ecran::visuel::kThemeHorloge)
 VARIANTES(clair, ecran::visuel::kThemeClair)
 
+// Une coupure de 30 h (ADR-0052) : la prévision de l'heure, et la date des données dans la barre.
+void horloge_coupure(const banc::Contexte &c) {
+    VueMeteo v = vue(SOLEIL, c.instant_utc_s);
+    v.perimee = true;
+    v.instant_s = c.instant_utc_s - 30 * 3600;
+    afficher(c, ecran::visuel::kThemeHorloge, v, 0);
+}
+
+// La même coupure un jour de canicule : la mention courte, pour laisser le milieu de la barre à l'alerte.
+void horloge_coupure_alerte(const banc::Contexte &c) {
+    VueMeteo v = vue(CHALEUR, c.instant_utc_s);
+    v.perimee = true;
+    v.instant_s = c.instant_utc_s - 30 * 3600;
+    afficher(c, ecran::visuel::kThemeHorloge, v, 0);
+}
+
 } // namespace
 
 namespace banc {
@@ -118,6 +138,8 @@ const Scene kScenes[] = {
     {"horloge-brouillard", "Horloge : brouillard", horloge_brouillard},
     {"horloge-nuit", "Horloge : nuit froide", horloge_nuit},
     {"horloge-chaleur", "Horloge : canicule", horloge_chaleur},
+    {"horloge-coupure", "Horloge : coupure de 30 h", horloge_coupure},
+    {"horloge-coupure-alerte", "Horloge : coupure de 30 h et canicule", horloge_coupure_alerte},
     {"horloge-pires", "Horloge : textes les plus longs", horloge_pires},
     {"clair-soleil", "Clair : soleil", clair_soleil},
     {"clair-pluie", "Clair : pluie", clair_pluie},

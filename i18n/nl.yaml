@@ -551,6 +551,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "fin dans %d min": "stopt over %d min"
 "ressenti %s": "voelt als %s"
 "Données de %s · périmées": "Data van %s · verouderd"
+"Données du %s · périmées": "Data van %s · verouderd"
 "Rien à signaler dans les prochaines heures": "Niets te melden de komende uren"
 "puis plus forte vers %s": "daarna zwaarder rond %s"
 "environ %d h": "ongeveer %d u"

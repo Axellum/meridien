@@ -163,7 +163,8 @@ constexpr bool commence_par(std::string_view texte, std::string_view debut) noex
 // pour son secours MET Norway, « (stale cache) » quand elle sert un cache périmé (lus dans le code de vigie_api le 09/12/2026,
 // app/collectors/weather.py). Des mots techniques : jamais montrés. Les parenthèses qui nomment des modèles restent
 // (« Météo-France (AROME, ARPEGE) », « Météo-France (AROME Outre-mer) », « Open-Meteo (DWD ICON-D2) »).
-inline constexpr std::string_view SUFFIXES_TECHNIQUES_VIGIE[] = {" (fallback)", " (stale cache)"};
+inline constexpr std::string_view SUFFIXE_VIGIE_ANCIENNE = " (stale cache)";
+inline constexpr std::string_view SUFFIXES_TECHNIQUES_VIGIE[] = {" (fallback)", SUFFIXE_VIGIE_ANCIENNE};
 
 // Le nom du service relayé tel qu'on le montre : `fournisseur` sans ses suffixes techniques, quels que soient leur ordre et leur
 // nombre (« MET Norway (fallback) (stale cache) » -> « MET Norway »). Une vue sur le début de `fournisseur`.
@@ -178,6 +179,12 @@ constexpr std::string_view nom_relaye_affiche(std::string_view fournisseur) noex
         }
     }
     return fournisseur;
+}
+
+// Vigie dit-elle que cette météo est vieille ? Elle le fait dans le nom du service (`as_stale_bundle`), nulle part ailleurs. À lire
+// AVANT nom_relaye_affiche, qui efface la mention.
+constexpr bool vigie_dit_ancienne(std::string_view fournisseur) noexcept {
+    return fournisseur.find(SUFFIXE_VIGIE_ANCIENNE) != std::string_view::npos;
 }
 
 // Vigie relaie la météo d'un service qu'elle nomme dans sa réponse (`weather_provider` : « Météo-France (AROME, ARPEGE) »,

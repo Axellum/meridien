@@ -168,7 +168,7 @@ struct Previsions {
     std::uint32_t version = 0;
     SourcePrevisions source = SourcePrevisions::Aucune;
     char source_texte[PREV_SOURCE_MAX] = {}; // crédit court tel que la source le donne (« Météo-France »), UTF-8
-    std::int64_t recu_s = 0;                 // instant de la réponse, UTC
+    std::int64_t recu_s = 0;                 // de quand datent les données, UTC (la réponse ; 0 : inconnu)
     bool perimee = false;                    // même règle que VueMeteo::perimee
 
     // Maintenant, en plus de VueMeteo : les trois étages de nuages (tuile « nuages ») et la qualité de l'air.

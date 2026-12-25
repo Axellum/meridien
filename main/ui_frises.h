@@ -176,8 +176,10 @@ struct EnTetePage {
     const dz::Police *titre = nullptr;    // le titre (22)
     std::uint32_t accent = 0, couleur_titre = 0, couleur_lieu = 0, couleur_avertissement = 0;
 };
+// `avertissement_court` : à la place de l'autre quand il toucherait le titre.
 void dessiner_entete_page(const dz::Pinceau &pc, const EnTetePage &e, const char *titre, const char *lieu,
-                          std::int64_t maintenant_s, const heure::Fuseau &fuseau, const char *avertissement);
+                          std::int64_t maintenant_s, const heure::Fuseau &fuseau, const char *avertissement,
+                          const char *avertissement_court = nullptr);
 
 // ---- frises ---------------------------------------------------------------------------------------------------------------------
 

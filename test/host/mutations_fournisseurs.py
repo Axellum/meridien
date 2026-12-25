@@ -100,8 +100,8 @@ MUTATIONS_FOURNISSEURS = [
     (F, '{"auto",        "Automatique",              true,', '{"auto",        "Automatique",              false,',
      FOURNISSEURS, "automatique_ne_demande_aucun_modele", "« Automatique » n'est plus traduit"),
     # --- Vigie : le nom montré n'a pas les mots techniques de Vigie ; MET Norway relayé garde son site (ADR-0031) ---
-    (F, 'inline constexpr std::string_view SUFFIXES_TECHNIQUES_VIGIE[] = {" (fallback)", " (stale cache)"};',
-     'inline constexpr std::string_view SUFFIXES_TECHNIQUES_VIGIE[] = {" (stale cache)"};',
+    (F, 'inline constexpr std::string_view SUFFIXES_TECHNIQUES_VIGIE[] = {" (fallback)", SUFFIXE_VIGIE_ANCIENNE};',
+     'inline constexpr std::string_view SUFFIXES_TECHNIQUES_VIGIE[] = {SUFFIXE_VIGIE_ANCIENNE};',
      FOURNISSEURS, "le_nom_relaye_montre_n_a_pas_de_mot_technique", "« (fallback) » reste dans le nom montré"),
     (F, "                retire = true;\n", "\n",
      FOURNISSEURS, "le_nom_relaye_montre_n_a_pas_de_mot_technique",

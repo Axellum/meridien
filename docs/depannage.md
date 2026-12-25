@@ -832,6 +832,18 @@ Intended: the fake service answers 401 with a body that copies the key, to **pro
 
 ### Main screen
 
+#### Old weather shown as the current one
+
+*Applies to: this project only (its code, tools or services).*
+
+**Symptom.** Four defects found by reading the code (audit of 2026-12-25), not experienced: weather that Vigie calls old was shown as fresh; without Wi-Fi the weather stayed “current” for 2 h instead of 30 min; after a long cut the last measured temperature stayed in large next to the time, without saying when it was from; “Rain in 10 min” could come from a 45-minute-old forecast.
+
+**Cause.** The “(stale cache)” suffix of the source name was erased without being read. The 30-minute limit counted failed requests, and without a network no request leaves. The home screen drew the short form of the mention, without the time, and kept the measurement. The age of the near rain of the forecasts was not looked at.
+
+**Solution.** `Releve::ancienne`, `meteo::AttenteReseau`, `frises::actualiser_moment`, `frises::pluie_prochaine` and a single sentence, `age_meteo::phrase_perimee` ([ADR-0052](decisions/0052-une-meteo-qui-a-vieilli-le-dit.md)).
+
+**Seen on**: PC only, 2026-12-25, no board. **Evidence**: `test_age_meteo`, `test_vigie_point` and `test_accueil_frises`, and their mutations, which put the defects of the core back (the wiring in `main/` has no test); scene `principal`, variants `coupure-30h` and `pluie-ancienne`, rendered before and after. **Status**: fixed, not verified on a board.
+
 #### No time and a near-black sky for the first 13 seconds after a start
 
 *Applies to: this project only (its code, tools or services).*
@@ -1851,6 +1863,18 @@ Voulu : le faux service répond 401 avec un corps qui recopie la clé, pour **pr
 **Solution.** `vigie::composer_page` (`vigie_vue.hpp`) rend l'état de lecture (lue, incomplète, non lue), la phrase, les alertes en cours et celles à venir ; la limite de 6 h ne vaut plus que pour une alerte sans fin ; l'appui est jugé sur les alertes des frises ([ADR-0009](decisions/0009-alertes-officielles-par-vigie.md), amendée).
 
 **Vu sur** : PC seulement, 25/12/2026, aucune carte. **Preuve** : `test_vigie_bandeau` échoue sur `10278c8` et passe ensuite ; scène `toucher-heures`, variante `alerte-demain` : échec sur `10278c8`, réussite ensuite ; scène `alertes`, six variantes de la page. **Statut** : corrigé, non vérifié sur une carte.
+
+#### Une vieille météo affichée comme celle du moment
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Quatre défauts trouvés à la lecture du code (audit du 25/12/2026), pas vécus : une météo que Vigie dit ancienne s'affichait comme fraîche ; Wi-Fi coupé, la météo restait « actuelle » 2 h au lieu de 30 min ; après une longue coupure, la dernière température mesurée restait en grand à côté de l'heure, sans dire de quand elle datait ; « Pluie dans 10 min » pouvait venir d'une prévision de 45 min.
+
+**Cause.** Le suffixe « (stale cache) » du nom de la source était effacé sans être lu. La limite de 30 min comptait des requêtes ratées, et sans réseau aucune requête ne part. L'accueil dessinait la forme courte de la mention, sans l'heure, et gardait la mesure. L'âge de la pluie proche des prévisions n'était pas regardé.
+
+**Solution.** `Releve::ancienne`, `meteo::AttenteReseau`, `frises::actualiser_moment`, `frises::pluie_prochaine` et une seule phrase, `age_meteo::phrase_perimee` ([ADR-0052](decisions/0052-une-meteo-qui-a-vieilli-le-dit.md)).
+
+**Vu sur** : PC seulement, 25/12/2026, aucune carte. **Preuve** : `test_age_meteo`, `test_vigie_point` et `test_accueil_frises`, et leurs mutations, qui remettent les défauts du noyau (le branchement dans `main/` n'a pas de test) ; scène `principal`, variantes `coupure-30h` et `pluie-ancienne`, rendues avant et après. **Statut** : corrigé, non vérifié sur une carte.
 
 #### Pas d'heure et un ciel presque noir pendant les 13 premières secondes
 

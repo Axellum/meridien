@@ -1114,11 +1114,12 @@ void dessiner_jours(const dz::Pinceau &pc, const GeoJours &g, const ColonneJour 
 // ---- en-tête des pages pleines -------------------------------------------------------------------------------------------------
 
 void dessiner_entete_page(const dz::Pinceau &pc, const EnTetePage &e, const char *titre, const char *lieu,
-                          std::int64_t maintenant_s, const heure::Fuseau &fuseau, const char *avertissement) {
+                          std::int64_t maintenant_s, const heure::Fuseau &fuseau, const char *avertissement,
+                          const char *avertissement_court) {
     const auto X = [&](float v) { return static_cast<int>(std::lround(v * e.sx)); };
     const auto U = [&](float v) { return static_cast<int>(std::lround(v * e.u)); };
     const int yc = static_cast<int>(std::lround(26.0F * e.sy));
-    constexpr int boite = 360; // large : un texte de l'en-tête ne passe jamais à la ligne
+    constexpr int boite = 720; // large : un texte de l'en-tête ne passe jamais à la ligne
     const auto ligne = [&](const dz::Police &p, const char *s, int x, lv_text_align_t a, std::uint32_t rgb) {
         const int bx = a == LV_TEXT_ALIGN_LEFT ? x : (a == LV_TEXT_ALIGN_CENTER ? x - boite / 2 : x - boite);
         dz::texte(pc, p, s, bx, yc - dz::hauteur_ligne(p) / 2, boite, a, rgb);
@@ -1140,10 +1141,14 @@ void dessiner_entete_page(const dz::Pinceau &pc, const EnTetePage &e, const char
     }
     ligne(*e.texte, droite, X(1006), LV_TEXT_ALIGN_RIGHT, e.couleur_lieu);
     if (avertissement != nullptr && avertissement[0] != '\0') {
-        char avant[64];
+        const int x = X(1006) - dz::largeur_texte(*e.texte, droite);
+        const int dispo = x - (X(512) + dz::largeur_texte(*e.titre, titre) / 2) - X(8);
+        char avant[96];
         std::snprintf(avant, sizeof avant, "%s \xC2\xB7 ", avertissement);
-        ligne(*e.texte, avant, X(1006) - dz::largeur_texte(*e.texte, droite), LV_TEXT_ALIGN_RIGHT,
-              e.couleur_avertissement);
+        if (avertissement_court != nullptr && dz::largeur_texte(*e.texte, avant) > dispo) {
+            std::snprintf(avant, sizeof avant, "%s \xC2\xB7 ", avertissement_court);
+        }
+        ligne(*e.texte, avant, x, LV_TEXT_ALIGN_RIGHT, e.couleur_avertissement);
     }
 }
 

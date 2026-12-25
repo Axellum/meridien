@@ -104,8 +104,6 @@ MUTATIONS_GRANDEURS = [
      "les heures du soleil s'écrivent « 07:12 » en français et « 7 h 12 » en anglais"),
     (G, "langue == Langue::Fr, dest, N);", "true, dest, N);", T, "le_soleil_ordinaire",
      "« 7 h 12 » dans toutes les langues"),
-    (G, "if (instant_s > 0)\n        accueil::formater_heure_phrase", "if (true)\n        accueil::formater_heure_phrase", T,
-     "une_meteo_perimee_garde_ses_valeurs_grisees_et_dit_l_heure_du_releve", "un relevé sans heure est daté de 1970"),
     # --- lune ---
     (G, "if (maintenant_s <= 0)\n        return t;", "if (false)\n        return t;", T,
      "sans_heure_sure_la_lune_est_masquee_et_n_a_pas_d_image", "la lune est calculée sur l'année 1970"),
@@ -121,7 +119,7 @@ MUTATIONS_GRANDEURS = [
      "sans_meteo_toutes_les_grandeurs_meteo_sont_masquees_et_la_lune_reste", "« périmée » sans météo grise des valeurs masquées"),
     (G, "} else if (m.perimee) {", "} else if (false) {", T,
      "une_meteo_perimee_garde_ses_valeurs_grisees_et_dit_l_heure_du_releve", "une météo périmée ne le dit pas"),
-    (G, "detail::heure_du_lieu(heure, m.instant_s, fuseau, langue);", "detail::heure_du_lieu(heure, maintenant_s, fuseau, langue);", T,
+    (G, "sizeof p.mention, m.instant_s,", "sizeof p.mention, maintenant_s,", T,
      "une_meteo_perimee_garde_ses_valeurs_grisees_et_dit_l_heure_du_releve", "la mention donne l'heure d'ici et pas celle du relevé"),
     (G, "p.tuile[i].grisee = p.perimee && i != static_cast<int>(Metrique::LUNE);", "p.tuile[i].grisee = p.perimee;", T,
      "une_meteo_perimee_garde_ses_valeurs_grisees_et_dit_l_heure_du_releve", "la lune, calculée sur place, est grisée"),

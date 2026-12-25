@@ -45,10 +45,10 @@ struct JourPrevu {
 };
 
 struct VueMeteo {
-    bool connue = false;  // une météo exploitable existe ; faux : « Météo indisponible »
-    bool perimee = false; // reçue il y a trop longtemps : l'écran la garde et le dit
-    bool exemple = false; // valeurs d'un bouchon : l'écran le dit
-    std::int64_t instant_s = 0;
+    bool connue = false;        // une météo exploitable existe ; faux : « Météo indisponible »
+    bool perimee = false;       // reçue il y a trop longtemps : l'écran la garde et le dit
+    bool exemple = false;       // valeurs d'un bouchon : l'écran le dit
+    std::int64_t instant_s = 0; // de quand datent les données (0 : inconnu)
     int decalage_utc_s = 0;
     char ville[VUE_VILLE_MAX] = {};
     // maintenant
@@ -102,7 +102,7 @@ constexpr VueMeteo vue_depuis_releve(const meteo::Releve &r, std::int64_t mainte
                                      const char *ville = nullptr) noexcept {
     VueMeteo v{};
     v.connue = true;
-    v.instant_s = r.instant_s;
+    v.instant_s = r.ancienne ? r.donnees_s : r.instant_s;
     v.decalage_utc_s = r.decalage_utc_s;
     detail::copier_ville(v.ville, ville);
     v.code = r.code_wmo;

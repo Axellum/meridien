@@ -28,6 +28,7 @@
 #include <string_view>
 
 #include "ecran/accueil.hpp"
+#include "ecran/age_meteo.hpp"
 #include "ecran/heure_fr.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ecran/i18n.hpp"
@@ -392,13 +393,7 @@ constexpr Page composer(const VueMeteo &m, std::int64_t maintenant_s, const heur
     if (!m.connue) {
         detail::copier(p.mention, texte("Météo indisponible", langue));
     } else if (m.perimee) {
-        char heure[CAP_VALEUR] = {};
-        detail::heure_du_lieu(heure, m.instant_s, fuseau, langue);
-        if (heure[0] != '\0') {
-            detail::remplir(p.mention, texte("Données de %s · périmées", langue), 0, std::string_view(heure));
-        } else {
-            detail::copier(p.mention, texte("Données périmées", langue));
-        }
+        age_meteo::phrase_perimee(p.mention, sizeof p.mention, m.instant_s, maintenant_s, fuseau, langue);
     }
     p.tuile[static_cast<int>(Metrique::VENT)] = tuile_vent(m, langue);
     p.tuile[static_cast<int>(Metrique::PLUIE)] = tuile_pluie(m, langue);

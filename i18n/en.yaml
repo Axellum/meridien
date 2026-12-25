@@ -551,6 +551,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "fin dans %d min": "ends in %d min"
 "ressenti %s": "feels like %s"
 "Données de %s · périmées": "Data from %s · outdated"
+"Données du %s · périmées": "Data from %s · outdated"
 "Rien à signaler dans les prochaines heures": "Nothing to report in the next hours"
 "puis plus forte vers %s": "then heavier around %s"
 "environ %d h": "about %d h"

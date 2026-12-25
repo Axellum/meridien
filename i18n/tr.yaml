@@ -551,6 +551,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "fin dans %d min": "%d dk sonra biter"
 "ressenti %s": "hissedilen %s"
 "Données de %s · périmées": "%s verileri · eski"
+"Données du %s · périmées": "%s verileri · eski"
 "Rien à signaler dans les prochaines heures": "Önümüzdeki saatlerde bildirilecek bir şey yok"
 "puis plus forte vers %s": "sonra %s'de şiddetlenir"
 "environ %d h": "yaklaşık %d sa"

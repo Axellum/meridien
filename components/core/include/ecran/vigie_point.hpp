@@ -1105,6 +1105,29 @@ constexpr void lire_lune(const json::Valeur &racine, const Lieu &lieu, visuel::P
 
 } // namespace detail
 
+// Vigie sert une météo de cache périmé et le dit dans le nom du service : le relevé est marqué `ancienne`, et daté si la réponse le
+// permet. Elle ne donne pas l'âge ; mais la pluie d'un modèle commence un quart d'heure avant celui où la source a répondu
+// (RainNowcast.start_utc de vigie_api, app/models/schemas.py ; jusqu'à 60 min avant la réponse de Vigie, donc 45 pour le quart
+// suivant). Un quart d'heure trop récent pour être périmé ne date que la pluie : c'est une autre partie qui est vieille, et on ne sait pas de quand. La pluie du radar ne date rien.
+constexpr std::int64_t AGE_NORMAL_D_UN_QUART_S = 45 * 60;
+
+constexpr void dater_les_donnees(const json::Valeur &fournisseur, meteo::Releve &r, visuel::Previsions &p) noexcept {
+    char nom[128] = {}; // plus long que `source_texte` : la mention est à la fin du nom
+    if (fournisseur.genre() != json::Genre::Chaine)
+        return;
+    const std::size_t n = fournisseur.copier_texte(nom, sizeof nom);
+    if (!meteo::fournisseurs::vigie_dit_ancienne(std::string_view(nom, n)))
+        return;
+    r.ancienne = true;
+    r.donnees_s = 0;
+    if (p.proche_source == visuel::SourcePluieProche::Modele && p.nb_proche > 0) {
+        const std::int64_t quart = p.proche_debut_s + p.proche_pas_s;
+        if (r.recu_a_s - quart > AGE_NORMAL_D_UN_QUART_S)
+            r.donnees_s = quart;
+    }
+    p.recu_s = r.donnees_s;
+}
+
 // Analyse la réponse. `recu_a_s` : heure (UNIX) de réception, lue sur l'horloge réglée de l'appareil. `lieu` : la ville choisie.
 // Remplit `meteo` et `prev` sur place (version des prévisions à 0 : c'est la publication qui la pose).
 constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, const Lieu &lieu, Travail &w,
@@ -1453,6 +1476,7 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
 
     // ---- pluie proche (et quarts d'heure de l'écran actuel) ----
     detail::lire_proche(racine, q, prev, a.diag_quarts, a.diag_proche);
+    dater_les_donnees(fournisseur, r, prev);
 
     // ---- l'orage d'AROME ----
     detail::lire_orage(racine, prev);

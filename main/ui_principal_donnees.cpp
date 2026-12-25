@@ -77,7 +77,9 @@ Ambiance ambiance_observee() {
 // fois par passage (empreinte du ciel, appliquer_ciel) : le résultat ne change pas d'un appel à l'autre avec la même météo.
 Ambiance ambiance_du_moment() {
     const VueMeteo &m = g.e.meteo;
-    return stabiliser_ciel(g.ciel_stable, m.connue, ambiance_observee(), m.instant_s);
+    // Périmée, plus aucun relevé n'arrive : c'est l'heure prévue suivante qui confirme (actualiser_moment).
+    const std::int64_t releve_s = m.perimee ? g.e.maintenant_s / 3600 : m.instant_s;
+    return stabiliser_ciel(g.ciel_stable, m.connue, ambiance_observee(), releve_s);
 }
 
 Alerte alerte_du_jour() {

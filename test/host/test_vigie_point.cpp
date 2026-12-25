@@ -728,12 +728,14 @@ constexpr Resultat lire_relaye(sv fournisseur) {
 
 constexpr int le_service_relaye_ne_change_pas_la_lecture() {
     // Toutes les sources de Vigie sont datées par le début de l'heure (ADR 0080 de vigie_api), son secours MET Norway comme
-    // Open-Meteo et Météo-France, servies fraîches ou depuis un cache périmé : le nom du service ne change que le crédit.
+    // Open-Meteo et Météo-France : le nom du service ne change que le crédit, et l'âge quand il le dit vieux (ADR-0052).
     const Plat attendu = aplatir(lire_mini(Morceaux{}));
     VERIFIER(!attendu.trop && attendu.n > 100);
     for (const sv f : {sv("MET Norway (fallback)"), sv("MET Norway (fallback) (stale cache)"),
                        sv("Open-Meteo (stale cache)"), sv("Météo-France (AROME Outre-mer)"), sv("")}) {
-        const Plat lu = aplatir(lire_relaye(f));
+        Resultat r = lire_relaye(f);
+        r.prev.recu_s = RECU; // l'âge : une_vieille_meteo_de_vigie_est_dite_perimee
+        const Plat lu = aplatir(r);
         VERIFIER(lu.n == attendu.n);
         for (std::size_t i = 0; i < lu.n; ++i)
             VERIFIER(lu.v[i] == attendu.v[i]);
@@ -754,6 +756,46 @@ constexpr int le_nom_montre_n_a_pas_de_mot_technique() {
     VERIFIER(nom_montre("Météo-France (AROME Outre-mer) (stale cache)", "Météo-France (AROME Outre-mer)"));
     VERIFIER(nom_montre("Météo-France (AROME, ARPEGE)", "Météo-France (AROME, ARPEGE)"));
     VERIFIER(nom_montre(" (stale cache)", "Vigie")); // il ne reste rien : Vigie elle-même
+    return 0;
+}
+
+// Vigie ne dit qu'une météo est vieille que dans le nom du service ; ce nom est effacé à l'écran, l'âge doit rester (ADR-0052).
+constexpr int une_vieille_meteo_de_vigie_est_dite_perimee() {
+    constexpr long long QUART =
+        1796806500 + 900; // la pluie du modèle commence un quart d'heure avant la réponse de la source
+    const auto lire_vieille = [](sv nom, sv proche, long long recu) {
+        char racine[200] = {};
+        std::size_t n = 0;
+        for (const sv s : {sv(R"J("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":")J"), nom, sv("\",")})
+            for (const char c : s)
+                racine[n++] = c;
+        Morceaux m;
+        m.racine = sv(racine, n);
+        m.proche = proche;
+        return lire_mini(m, "Europe/Paris", recu);
+    };
+    const sv vieille = "Open-Meteo (stale cache)";
+    // Fraîche : datée de sa réception.
+    const Resultat f = lire_relaye("Open-Meteo");
+    VERIFIER(!f.meteo.releve.ancienne && f.prev.recu_s == RECU);
+    VERIFIER(!ecran::meteo::est_perime(f.meteo.releve, RECU + 60, 0));
+    // Vieille de deux heures : périmée tout de suite, datée du quart d'heure de la source.
+    const Resultat r = lire_vieille(vieille, PROCHE, QUART + 7200);
+    VERIFIER(r.lecture.ok() && r.meteo.releve.ancienne && ecran::meteo::est_perime(r.meteo.releve, QUART + 7201, 0));
+    VERIFIER(r.meteo.releve.donnees_s == QUART && r.prev.recu_s == QUART);
+    VERIFIER(ecran::meteo::synthetiser(r.meteo.releve, QUART + 7201, 0).maj_s == QUART);
+    // La pluie est récente (45 min pile) : c'est une autre partie qui est vieille, l'heure reste inconnue.
+    VERIFIER(lire_vieille(vieille, PROCHE, QUART + 2700).meteo.releve.donnees_s == 0);
+    VERIFIER(lire_vieille(vieille, PROCHE, QUART + 2700).meteo.releve.ancienne);
+    VERIFIER(lire_vieille(vieille, PROCHE, QUART + 2701).meteo.releve.donnees_s == QUART);
+    // La pluie du radar ne date pas le modèle.
+    constexpr sv RADAR = R"({"interval_minutes":15,"horizon_minutes":60,"start_utc":1796806500,)"
+                         R"("mm_per_step":[0.16,0.0,0.25,0.0],"rate_5m_mm_h":[1.0,1.0,1.0,1.0,1.0,1.0]})";
+    const Resultat p = lire_vieille(vieille, RADAR, QUART + 7200);
+    VERIFIER(p.prev.proche_source == vis::SourcePluieProche::Radar && p.meteo.releve.ancienne);
+    VERIFIER(p.meteo.releve.donnees_s == 0 && p.prev.recu_s == 0);
+    // Un nom trop long pour le crédit (48 octets) garde sa mention.
+    VERIFIER(lire_relaye("Météo-France (AROME, ARPEGE), Open-Meteo, MET Norway (stale cache)").meteo.releve.ancienne);
     return 0;
 }
 
@@ -1972,6 +2014,7 @@ constexpr int une_lune_mal_formee_vide_sa_section_seulement() {
     X(une_reponse_minimale_se_lit_en_entier)                                                                           \
     X(les_valeurs_de_l_heure_sont_lues_a_leur_etiquette)                                                               \
     X(le_service_relaye_ne_change_pas_la_lecture)                                                                      \
+    X(une_vieille_meteo_de_vigie_est_dite_perimee)                                                                     \
     X(le_nom_montre_n_a_pas_de_mot_technique)                                                                          \
     X(les_heures_finies_sont_sautees)                                                                                  \
     X(un_null_reste_inconnu_jamais_zero)                                                                               \

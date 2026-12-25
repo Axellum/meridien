@@ -78,7 +78,7 @@ constexpr void remplir_detail(const Meteo &m, std::uint32_t version, std::int64_
 
     d.valide = true;
     d.perime = est_perime(r, maintenant_s, echecs);
-    d.maj_epoch_s = r.recu_a_s;
+    d.maj_epoch_s = instant_des_donnees(r);
     d.decalage_utc_s = r.decalage_utc_s;
     {
         std::size_t n = 0;
@@ -168,7 +168,7 @@ constexpr void remplir_detail(const Meteo &m, std::uint32_t version, std::int64_
     d.quart_courant = quart_courant(q, maintenant_s);
     for (std::size_t i = 0; i < q.nb_quarts; ++i)
         d.quarts_precipitation_mm[i] = detail::vers_float(q.quarts_dixiemes[i]);
-    const PluieProche p = pluie_proche(q, r.recu_a_s, maintenant_s);
+    const PluieProche p = pluie_proche(q, instant_des_donnees(r), maintenant_s);
     d.pluie.connue = p.connue;
     d.pluie.perimee = p.perimee;
     d.pluie.en_cours = p.en_cours;

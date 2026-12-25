@@ -551,6 +551,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "fin dans %d min": "finisce tra %d min"
 "ressenti %s": "percepita %s"
 "Données de %s · périmées": "Dati delle %s · vecchi"
+"Données du %s · périmées": "Dati del %s · vecchi"
 "Rien à signaler dans les prochaines heures": "Niente da segnalare nelle prossime ore"
 "puis plus forte vers %s": "poi più forte verso le %s"
 "environ %d h": "circa %d h"

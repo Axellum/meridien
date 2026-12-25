@@ -162,6 +162,8 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
     g.e.date = g.date;
     g.e.date_attente = g.date_attente;
 
+    // Périmée : la prévision de l'heure en cours à la place d'une vieille mesure (ADR-0052).
+    frises::actualiser_moment(g.e.meteo, g.e.previsions, g.e.maintenant_s);
     const VueMeteo &m = g.e.meteo;
     // La pluie à annoncer : les cumuls horaires, recalés sur la pluie proche au quart d'heure, bornés aux 12 prochaines heures.
     g.pluie = accueil::dans_l_horizon(
@@ -174,8 +176,8 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
     const Alerte al_jour = alerte_du_jour();
     const accueil::ContenuBandeau cb =
         accueil::composer_bandeau(m.connue, m.perimee, g.pluie.genre, g.e.bandeau.present, al_jour != Alerte::AUCUNE);
-    // La bande de pluie de la ligne centrale (ADR-0027) : les quarts d'heure ne couvrent le moment que si la météo n'est pas périmée.
-    g.bande = (m.connue && !m.perimee)
+    // La bande de pluie de la ligne centrale (ADR-0027) : des quarts d'heure de moins de 30 minutes, d'une météo à jour.
+    g.bande = (m.connue && !m.perimee && frises::pluie_proche_sure(m.instant_s, g.e.maintenant_s))
                   ? accueil::composer_bande_pluie(m.quarts_debut_s, m.quarts_dix_mm, m.nb_quarts, g.e.maintenant_s)
                   : accueil::BandePluie{};
     accueil::Composition composition = accueil::composition_de(g.mode);
@@ -218,6 +220,7 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
             Empreinte e;
             base(e);
             e.s(m.ville);
+            e.s(phrase_perimee_du_moment());
             e.u(m.exemple);
             e.u(static_cast<std::uint32_t>(g.mode.raison)); // la pastille du mode : sa phrase, sa teinte
             e.u(static_cast<std::uint32_t>(g.mode.profil));
@@ -288,7 +291,7 @@ void ui_principal_mettre_a_jour(const EntreesPrincipal &entrees) {
                     e.u(static_cast<std::uint32_t>(g.bande.barre[i].dix_mm));
                 }
             }
-            e.i(m.perimee ? m.instant_s / 60 : 0); // « Données de 07:52 »
+            e.s(phrase_perimee_du_moment()); // « Données de 7 h 52 · périmées »
             e.u(static_cast<std::uint32_t>(alerte_du_jour()));
             e.u(g.e.bandeau.present);
             e.u(g.e.bandeau.empreinte);

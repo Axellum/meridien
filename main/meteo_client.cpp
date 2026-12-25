@@ -861,6 +861,8 @@ int64_t pas_meteo(bool reveillee) {
         et.en_attente = false;
     }
     if (et.en_attente) {
+        // Le délai peut durer plus d'une heure (NWS, MET Norway) : une coupure se voit sans attendre l'essai suivant.
+        meteo_etat_reseau(reseau_et_heure_pretes(), monotone_s(), false);
         MeteoEtat e = {};
         if (meteo_etat_lire(&e) && e.perime != et.dernier_perime) {
             et.dernier_perime = e.perime;
@@ -872,7 +874,9 @@ int64_t pas_meteo(bool reveillee) {
         }
         et.en_attente = false; // le délai est écoulé
     }
-    if (!reseau_et_heure_pretes()) {
+    const bool pret = reseau_et_heure_pretes();
+    meteo_etat_reseau(pret, monotone_s(), true);
+    if (!pret) {
         return kPasAttenteMs;
     }
 
@@ -973,7 +977,12 @@ int64_t pas_meteo(bool reveillee) {
             ESP_LOGE(TAG, "réponse lue mais non publiée : pas de place pour l'état de la météo");
             meteo_etat_compter_echec();
         } else {
-            enregistrer_cache(tr->meteo, position, origine, previsions != nullptr ? previsions->source_texte : nullptr);
+            if (tr->meteo.releve.ancienne) { // le cache garde le dernier relevé à jour, avec sa vraie heure
+                ESP_LOGW(TAG, "Vigie dit sa météo ancienne : affichée comme périmée, pas écrite dans le cache");
+            } else {
+                enregistrer_cache(tr->meteo, position, origine,
+                                  previsions != nullptr ? previsions->source_texte : nullptr);
+            }
             journaliser_releve(zone, tr->meteo.releve, e, origine);
             journaliser_contrat("après la réponse");
             journaliser_detail("après la réponse");
