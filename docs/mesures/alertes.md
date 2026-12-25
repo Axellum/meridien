@@ -58,9 +58,9 @@ Rythme de réessai (noyau pur, testé) : après un échec 1, 2, 4 min… plafonn
 
 Règles de [ADR-0009](../decisions/0009-alertes-officielles-par-vigie.md), points 3 et 4, appliquées par `vigie_vue.hpp` :
 
-- réponse de moins de 6 h ; sinon l'écran se tait (on ne sait plus si l'avertissement tient) ;
 - ni annulée, ni « verte » ; le niveau atteint le minimum du réglage ; un niveau inconnu seulement pour « jaune » ;
-- début passé (`onset`, à défaut `effective` ; inconnu = commencée) ; fin non passée (`ends`, à défaut `expires` ; **exclue**, sauf à `hh:59:59` qui reste la dernière seconde de l'alerte ; inconnue = en vigueur tant que la réponse est fraîche) ;
+- début passé (`onset`, à défaut `effective` ; inconnu = commencée) ; fin non passée (`ends`, à défaut `expires` ; **exclue**, sauf à `hh:59:59` qui reste la dernière seconde de l'alerte ; inconnue = en vigueur tant que la réponse a moins de 6 h ; depuis le 25/12/2026 une fin connue tient même sans nouvelles de Vigie) ;
+- début pas encore passé : « à venir », sur la page et les frises, jamais dans la pastille (25/12/2026) ;
 - tri : gravité décroissante, puis la plus ancienne.
 
 Constaté sur les réponses réelles : des avertissements qui se suivent à la seconde près (une fin à `hh:59:59` chez AEMET, un début à `hh:00:00` chez DWD). Avec une fin strictement exclue, **l'écran se taisait une seconde** à ce changement d'heure (instant 1794085199 de La Palma : plus aucun avertissement en vigueur, alors que les trois orangés commencent à ...200). **Corrigé le 07/11/2026** par `fin_exclue_s` (`vigie_vue.hpp`) : une fin écrite à `hh:59:59` compte comme la dernière seconde de l'alerte, toute autre fin reste exclue (`hh:00:00` du DWD, `hh:39:59`…). À 1794085199 le jaune « vent » est donc encore montré, à ...200 les orangés prennent le relais ; la seconde lecture en Python applique la même règle et quatre instants de contrôle de La Palma ont changé en conséquence (les autres lieux : aucun changement). Une hystérésis (garder la pastille 2 s de plus) n'a pas été choisie : elle aurait gardé toute alerte deux secondes après sa fin. Limite : si un émetteur écrivait un `hh:59:59` voulu comme fin exclue, son alerte resterait une seconde de trop ; aucun cas vu dans les dix réponses. **Non vu sur la carte** (PC : tests du noyau, ADR-0009). Chaque lieu du tableau de la section 1 donne un cas que les tests du noyau rejouent à plusieurs instants (`attendu_vigie_*.inc`, calculés à part par un second lecteur écrit en Python seul).
@@ -99,14 +99,15 @@ Copies, avec les `.elf` (pour décoder un plantage), dans le dossier de notes pa
 1. Voir la pastille et la page sur la dalle (Tab5 ST7121), à 2 m : couleurs des quatre niveaux dans les quatre thèmes, lisibilité, appui sur la pastille, retour par « Fermer ». Les rendus du PC ne sont pas une photo de la carte.
 2. Recevoir une vraie alerte : choisir une ville qui en a une (La Palma ou Oslo à la date des captures ; les alertes changent d'une heure à l'autre) et lire, sur le journal série, `alertes : …` à chaque réponse.
 3. Mesurer la RAM interne libre avant et après la poignée de main TLS de Vigie, et la plus basse marge de la pile de la tâche (12 288 octets).
-4. Couper le Wi-Fi : la pastille doit disparaître quand la réponse a plus de 6 h, pas avant ; la remettre : la requête repart dans la minute, pas plus tôt.
+4. Couper le Wi-Fi plus de 6 h : une alerte dont la fin est connue doit garder sa pastille jusqu'à cette fin, la page dire « Vigilances non disponibles » et « Reçu à » sur l'alerte ; une alerte sans fin disparaît à 6 h ; la remettre : la requête repart dans la minute, pas plus tôt.
 5. Régler le niveau minimal, la période et l'adresse depuis l'écran **et** depuis la page du téléphone, vérifier qu'ils se voient des deux côtés et que la requête change (journal série).
 6. La 7B : compilée seulement (section 7). **Rien n'est dit de son comportement.**
 
 ## 6. Décisions à valider par Axel
 
 - La pastille remplace la pastille météo dérivée de la barre du haut quand une alerte est en vigueur ; elle ne dit que la plus grave, avec « +N » pour les autres.
-- Pas d'alerte « à venir » : seulement ce qui est en vigueur.
+- Alertes « à venir » : sur la page et les frises, pas de pastille (25/12/2026 ; avant : jamais montrées sur la page).
+- Une alerte dont la fin est connue reste jusqu'à cette fin, même après 6 h sans nouvelles (25/12/2026).
 - 15 min par défaut (96 requêtes par jour et par adresse IP).
 - Les mots de l'émetteur ne sont jamais réécrits ; un texte avec un caractère que la police ne dessine pas est écarté en entier.
 - Rouge pastel (`0xFF9A90`) pour le niveau rouge du thème « ciel » (un rouge franc tombait à 2,29:1).

@@ -11,7 +11,9 @@
 #include "ecran/vigie_textes.hpp"
 #include "ui_ressources.h"
 
-// Page des alertes officielles. Une carte par alerte en vigueur (la plus grave d'abord), puis une carte « Sources » qui est TOUJOURS là :
+// Page des alertes officielles. Une carte par alerte en vigueur (la plus grave d'abord), puis « À venir » pour celles qui n'ont pas
+// commencé, puis une carte « Sources » qui est TOUJOURS là. Une réponse absente, trop vieille ou sans source lue se dit en tête de page :
+// jamais « Aucune alerte » quand on ne sait pas. La carte des sources :
 // Vigie, les sources qu'elle a lues, la mention qu'elles demandent, ce qui peut manquer à la liste, et la phrase fixe qui dit que ce
 // n'est pas un service d'alerte officiel. Tout se lit, rien ne se règle ici : un seul bouton, « Fermer ».
 //
@@ -119,7 +121,8 @@ void instant(char *sortie, std::size_t n, const std::optional<std::int64_t> &s) 
 // Le texte d'un champ de l'émetteur, ou rien. Les retours à la ligne de l'émetteur sont gardés (une description en a souvent).
 bool plein(const char *s) { return s != nullptr && s[0] != '\0'; }
 
-void carte_alerte(lv_obj_t *corps, const vigie::Alerte &a) {
+// `recu_s` : instant de réception à écrire sur la carte, quand la réponse date (0 : rien).
+void carte_alerte(lv_obj_t *corps, const vigie::Alerte &a, std::int64_t recu_s) {
     const visuel::ThemePrincipal &t = *p.ctx.theme;
     lv_obj_t *c = carte(corps);
 
@@ -167,10 +170,15 @@ void carte_alerte(lv_obj_t *corps, const vigie::Alerte &a) {
     }
     char debut[96] = {};
     char fin[96] = {};
-    instant(debut, sizeof debut, a.debut ? a.debut : a.effectif);
-    instant(fin, sizeof fin, a.fin ? a.fin : a.expire);
+    instant(debut, sizeof debut, vigie::debut_de(a));
+    instant(fin, sizeof fin, vigie::fin_de(a));
     rangee(c, M("Début"), debut);
     rangee(c, M("Fin"), fin);
+    if (recu_s > 0) {
+        char quand[96] = {};
+        instant(quand, sizeof quand, recu_s);
+        rangee(c, M("Reçu à"), quand);
+    }
     if (plein(a.zone)) {
         rangee(c, M("Zone"), a.zone);
     }
@@ -191,25 +199,40 @@ void carte_alerte(lv_obj_t *corps, const vigie::Alerte &a) {
     }
 }
 
-void carte_sources(lv_obj_t *corps, const vigie::Alertes &a, std::int64_t recu_s) {
+void cartes_alertes(lv_obj_t *corps, const vigie::Alertes &a, const vigie::Vue &v, std::int64_t recu_s) {
+    for (std::size_t i = 0; i < v.nombre && v.indices[i] < a.nombre; ++i) {
+        carte_alerte(corps, a.alertes[v.indices[i]], recu_s);
+    }
+}
+
+// `a` nul : aucune réponse en mémoire ; restent Vigie et la phrase fixe.
+void carte_sources(lv_obj_t *corps, const vigie::Alertes *alertes, std::int64_t recu_s) {
     const visuel::ThemePrincipal &t = *p.ctx.theme;
     lv_obj_t *c = carte(corps);
     etiquette(c, M("Sources"), p.texte, t.texte);
     etiquette(c, M("Alertes relayées par Vigie"), p.petite, t.texte_2);
-    if (plein(a.attribution)) {
-        etiquette(c, a.attribution, p.petite, t.texte_2);
+    static const vigie::Couverture kRien;
+    const vigie::Couverture &couverture = alertes != nullptr ? alertes->couverture : kRien;
+    if (alertes != nullptr && plein(alertes->attribution)) {
+        etiquette(c, alertes->attribution, p.petite, t.texte_2);
     }
-    if (plein(a.avertissement)) {
-        etiquette(c, a.avertissement, p.petite, t.texte_3);
+    if (alertes != nullptr && plein(alertes->avertissement)) {
+        etiquette(c, alertes->avertissement, p.petite, t.texte_3);
     }
     // Ce qui peut manquer à la liste : dit en une phrase, jamais passé sous silence.
-    if (a.couverture.non_rattachables) {
+    if (couverture.non_rattachables) {
         etiquette(c,
                   M("Certains avertissements de ce lieu ne peuvent pas être rattachés à un point : la liste peut être "
                     "incomplète."),
                   p.petite, t.avertissement);
     }
-    if (a.couverture.source_perimee || a.couverture.source_absente) {
+    if (couverture.pays_sans_source && couverture.sources_lues > 0) { // aucune source du tout : dit en tête de page
+        etiquette(c, M("Vigie ne lit aucune source officielle pour une partie de ce lieu."), p.petite, t.avertissement);
+    }
+    if (alertes != nullptr && alertes->omises > 0) {
+        etiquette(c, M("Trop d'alertes à la fois : seules les plus graves sont gardées."), p.petite, t.avertissement);
+    }
+    if (couverture.source_perimee || couverture.source_absente) {
         etiquette(c, M("Des données de cette source ne sont pas à jour."), p.petite, t.avertissement);
     }
     if (recu_s > 0) {
@@ -237,8 +260,7 @@ lv_font_t *creer_police(const ContexteAlertes &ctx, int32_t reference) {
 } // namespace
 
 bool ui_alertes_creer(const ContexteAlertes &ctx, const DonneesAlertes &donnees) {
-    if (ctx.racine == nullptr || ctx.ttf == nullptr || ctx.theme == nullptr || ctx.largeur <= 0 || ctx.hauteur <= 0 ||
-        donnees.alertes == nullptr || donnees.vue == nullptr) {
+    if (ctx.racine == nullptr || ctx.ttf == nullptr || ctx.theme == nullptr || ctx.largeur <= 0 || ctx.hauteur <= 0) {
         return false;
     }
     p.ctx = ctx;
@@ -306,16 +328,23 @@ bool ui_alertes_creer(const ContexteAlertes &ctx, const DonneesAlertes &donnees)
     lv_obj_set_style_bg_color(corps, couleur(t.texte_3), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(corps, LV_OPA_COVER, LV_PART_SCROLLBAR);
 
-    const vigie::Alertes &a = *donnees.alertes;
-    const vigie::Vue &v = *donnees.vue;
-    if (v.nombre == 0) {
+    const vigie::VuePage &v = donnees.page;
+    if (!v.phrase.empty()) {
         lv_obj_t *c = carte(corps);
-        etiquette(c, M("Aucune alerte en vigueur"), p.texte, t.texte);
+        etiquette(c, M(v.phrase), p.texte, v.lecture == vigie::Lecture::Lue ? t.texte : t.avertissement);
+        if (!v.raison.empty()) {
+            etiquette(c, M(v.raison), p.petite, t.texte_2);
+        }
     }
-    for (std::size_t i = 0; i < v.nombre && v.indices[i] < a.nombre; ++i) {
-        carte_alerte(corps, a.alertes[v.indices[i]]);
+    if (donnees.alertes != nullptr) {
+        const std::int64_t a_dater = v.ancienne ? donnees.recu_s : 0;
+        cartes_alertes(corps, *donnees.alertes, v.en_vigueur, a_dater);
+        if (!v.a_venir.vide()) {
+            etiquette(corps, M("À venir"), p.texte, t.texte);
+            cartes_alertes(corps, *donnees.alertes, v.a_venir, a_dater);
+        }
     }
-    carte_sources(corps, a, donnees.recu_s);
+    carte_sources(corps, donnees.alertes, donnees.recu_s);
     return true;
 }
 
