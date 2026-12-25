@@ -439,6 +439,35 @@ int les_pistes_et_alertes_actives_gerent_plusieurs_alertes() {
     return 0;
 }
 
+int un_niveau_inconnu_a_son_ruban_et_son_badge() {
+    // Au réglage « jaune », un niveau que Vigie n'a pas reconnu est gardé, après tous les autres.
+    a_la_main({alerte(Niveau::Inconnu, Phenomene::Vent, "Vent"), alerte(Niveau::Jaune, Phenomene::Pluie, "Pluie")});
+    for (std::size_t i = 0; i < 2; ++i) {
+        g_a.alertes[i].debut = 1000;
+        g_a.alertes[i].fin = 5000;
+    }
+    AlertesFrises f = composer_frises(g_a, 2000, 2000, NiveauMin::Jaune);
+    VERIFIER(f.nombre == 2 && f.alertes[1].niveau == Niveau::Inconnu);
+    std::uint8_t act[ALERTES_MAX] = {};
+    VERIFIER(alertes_actives_sur(f, 2000, 3000, act, ALERTES_MAX) == 2 && act[1] == 1);
+    const PistesAlertes p = pistes_alertes(f, 0, 9000);
+    VERIFIER(p.nb_pistes == 2 && p.visible[1] && p.piste[1] == 1);
+    // Aux réglages « orange » et « rouge », il ne passe pas.
+    VERIFIER(composer_frises(g_a, 2000, 2000, NiveauMin::Orange).nombre == 0);
+    // Seul, on peut le toucher pendant sa fenêtre, et seulement là ; un niveau vert ne se dessine jamais.
+    f = AlertesFrises{};
+    f.nombre = 1;
+    f.alertes[0] = {Niveau::Inconnu, Phenomene::Vent, 100, 300};
+    VERIFIER(alerte_sur(f, 0, 101) && alerte_sur(f, 299, 400) && niveau_max_sur(f, 0, 400) == Niveau::Inconnu);
+    VERIFIER(!alerte_sur(f, 0, 100) && !alerte_sur(f, 300, 400) && !alerte_sur(f, 200, 200));
+    f.alertes[0] = {Niveau::Inconnu, Phenomene::Vent, 0, 0}; // début et fin inconnus : partout
+    VERIFIER(alerte_sur(f, 5000, 6000));
+    f.alertes[0] = {Niveau::Vert, Phenomene::Vent, 100, 300};
+    VERIFIER(!alerte_sur(f, 0, 400) && pistes_alertes(f, 0, 400).nb_pistes == 0);
+    VERIFIER(alertes_actives_sur(f, 0, 400, act, ALERTES_MAX) == 0 && !alerte_sur(AlertesFrises{}, 0, 400));
+    return 0;
+}
+
 } // namespace
 
 #define LISTE(X)                                                                                                       \
@@ -460,7 +489,8 @@ int les_pistes_et_alertes_actives_gerent_plusieurs_alertes() {
     X(la_pastille_ne_depasse_jamais_son_tampon)                                                                        \
     X(les_rubans_des_frises_incluent_les_alertes_a_venir)                                                              \
     X(les_rubans_gardent_apres_six_heures_l_alerte_dont_la_fin_est_connue)                                             \
-    X(les_pistes_et_alertes_actives_gerent_plusieurs_alertes)
+    X(les_pistes_et_alertes_actives_gerent_plusieurs_alertes)                                                          \
+    X(un_niveau_inconnu_a_son_ruban_et_son_badge)
 
 int main() {
     static const Cas cas[] = {LISTE(CAS)};

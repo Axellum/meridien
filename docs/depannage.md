@@ -846,6 +846,18 @@ Intended: the fake service answers 401 with a body that copies the key, to **pro
 
 **Seen on**: PC only, 2026-12-25, no board. **Evidence**: `test_age_meteo`, `test_vigie_point_service` and `test_accueil_frises`, and their mutations, which put the defects of the core back (the wiring in `main/` has no test); scene `principal`, variants `coupure-30h` and `pluie-ancienne`, rendered before and after. **Status**: fixed, not verified on a board.
 
+#### The Alerts and Sea pages stayed at the time they were opened; an alert of unknown level was missing from the home screen
+
+*Applies to: this project only (its code, tools or services).*
+
+**Symptom.** Two defects found by reading the code (audit of 2026-12-25), not experienced: left open, the alerts page kept a finished alert and did not show a new one, and the sea page showed "now" at the time it was opened; an alert whose level Vigie did not recognise was on the page but not on the home screen.
+
+**Cause.** Both pages were drawn once, without a timer. Ribbons and badges only kept levels from yellow up.
+
+**Solution.** A timer while the page is open: the alert cards are rebuilt when `vigie::meme_page` says that what they show has changed, the sea when its data change and every five minutes; nothing under a finger. `vigie::a_dessiner` only drops green.
+
+**Seen on**: PC only, 2026-12-25, no board. **Evidence**: `test_vigie_alertes` and `test_vigie_bandeau`, and their mutations; scenes `alertes` and `mer`, variant `page-suit`, pixel-identical to the page opened on the new data; scene `principal`, variant `refonte-niveau-inconnu`. The timers in `main/` and the kept scroll position have no test. **Status**: fixed, not checked on a board.
+
 #### No time and a near-black sky for the first 13 seconds after a start
 
 *Applies to: this project only (its code, tools or services).*
@@ -1879,6 +1891,18 @@ Voulu : le faux service répond 401 avec un corps qui recopie la clé, pour **pr
 **Solution.** `Releve::ancienne`, `meteo::AttenteReseau`, `frises::actualiser_moment`, `frises::pluie_prochaine` et une seule phrase, `age_meteo::phrase_perimee` ([ADR-0052](decisions/0052-une-meteo-qui-a-vieilli-le-dit.md)).
 
 **Vu sur** : PC seulement, 25/12/2026, aucune carte. **Preuve** : `test_age_meteo`, `test_vigie_point_service` et `test_accueil_frises`, et leurs mutations, qui remettent les défauts du noyau (le branchement dans `main/` n'a pas de test) ; scène `principal`, variantes `coupure-30h` et `pluie-ancienne`, rendues avant et après. **Statut** : corrigé, non vérifié sur une carte.
+
+#### Les pages Alertes et Mer restaient à l'heure de leur ouverture ; une alerte de niveau inconnu manquait sur l'accueil
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Deux défauts trouvés à la lecture du code (audit du 25/12/2026), pas vécus : laissée ouverte, la page des alertes gardait une alerte finie et n'affichait pas une nouvelle, et la page mer montrait « maintenant » à l'heure de l'ouverture ; une alerte dont Vigie n'a pas reconnu le niveau était sur la page, pas sur l'accueil.
+
+**Cause.** Les deux pages étaient dessinées une fois, sans minuteur. Les rubans et les badges ne gardaient que les niveaux à partir du jaune.
+
+**Solution.** Un minuteur tant que la page est ouverte : les cartes des alertes sont refaites quand `vigie::meme_page` dit que ce qu'elles montrent a changé, la mer quand la trame change et toutes les cinq minutes ; rien sous un doigt posé. `vigie::a_dessiner` ne retire que le vert.
+
+**Vu sur** : PC seulement, 25/12/2026, aucune carte. **Preuve** : `test_vigie_alertes` et `test_vigie_bandeau`, et leurs mutations ; scènes `alertes` et `mer`, variante `page-suit`, identiques au pixel à la page ouverte sur les nouvelles données ; scène `principal`, variante `refonte-niveau-inconnu`. Les minuteurs de `main/` et le défilement gardé n'ont pas de test. **Statut** : corrigé, non vérifié sur une carte.
 
 #### Pas d'heure et un ciel presque noir pendant les 13 premières secondes
 

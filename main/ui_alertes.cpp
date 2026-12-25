@@ -34,6 +34,9 @@ struct Page {
     lv_font_t *texte = nullptr;
     lv_font_t *petite = nullptr; // les trois : celles du registre partagé (ui_ressources.h)
     i18n::Langue langue = i18n::Langue::Fr;
+    lv_obj_t *corps = nullptr; // les cartes, refaites par ui_alertes_mettre_a_jour ; nul : aucune page
+    vigie::VuePage montree;    // ce qu'elles montrent
+    std::int64_t recu_s = 0;
 };
 
 Page p;
@@ -253,6 +256,39 @@ void sur_fermer(lv_event_t *e) {
     }
 }
 
+// Les cartes, de haut en bas, dans `p.corps` vide.
+void remplir(const DonneesAlertes &donnees) {
+    const visuel::ThemePrincipal &t = *p.ctx.theme;
+    lv_obj_t *corps = p.corps;
+    const vigie::VuePage &v = donnees.page;
+    if (!v.phrase.empty()) {
+        lv_obj_t *c = carte(corps);
+        etiquette(c, M(v.phrase), p.texte, v.lecture == vigie::Lecture::Lue ? t.texte : t.avertissement);
+        if (!v.raison.empty()) {
+            etiquette(c, M(v.raison), p.petite, t.texte_2);
+        }
+    }
+    if (donnees.alertes != nullptr) {
+        const std::int64_t a_dater = v.ancienne ? donnees.recu_s : 0;
+        cartes_alertes(corps, *donnees.alertes, v.en_vigueur, a_dater);
+        if (!v.a_venir.vide()) {
+            etiquette(corps, M("À venir"), p.texte, t.texte);
+            cartes_alertes(corps, *donnees.alertes, v.a_venir, a_dater);
+        }
+    }
+    carte_sources(corps, donnees.alertes, donnees.recu_s);
+    p.montree = v;
+    p.recu_s = donnees.recu_s;
+}
+
+// La page est supprimée. Seulement si c'est LE corps de la page courante : une page fermée (lv_obj_delete_async) peut partir après
+// l'ouverture de la suivante, qu'elle ne doit pas éteindre.
+void sur_suppression(lv_event_t *e) {
+    if (lv_event_get_target_obj(e) == p.corps) {
+        p.corps = nullptr;
+    }
+}
+
 lv_font_t *creer_police(const ContexteAlertes &ctx, int32_t reference) {
     return ressources::police(ctx.ttf, ctx.ttf_taille, S(reference));
 }
@@ -328,23 +364,23 @@ bool ui_alertes_creer(const ContexteAlertes &ctx, const DonneesAlertes &donnees)
     lv_obj_set_style_bg_color(corps, couleur(t.texte_3), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(corps, LV_OPA_COVER, LV_PART_SCROLLBAR);
 
-    const vigie::VuePage &v = donnees.page;
-    if (!v.phrase.empty()) {
-        lv_obj_t *c = carte(corps);
-        etiquette(c, M(v.phrase), p.texte, v.lecture == vigie::Lecture::Lue ? t.texte : t.avertissement);
-        if (!v.raison.empty()) {
-            etiquette(c, M(v.raison), p.petite, t.texte_2);
-        }
+    lv_obj_add_event_cb(corps, sur_suppression, LV_EVENT_DELETE, nullptr);
+    p.corps = corps;
+    remplir(donnees);
+    return true;
+}
+
+bool ui_alertes_mettre_a_jour(const DonneesAlertes &donnees) {
+    if (p.corps == nullptr || vigie::meme_page(p.montree, p.recu_s, donnees.page, donnees.recu_s)) {
+        return false;
     }
-    if (donnees.alertes != nullptr) {
-        const std::int64_t a_dater = v.ancienne ? donnees.recu_s : 0;
-        cartes_alertes(corps, *donnees.alertes, v.en_vigueur, a_dater);
-        if (!v.a_venir.vide()) {
-            etiquette(corps, M("À venir"), p.texte, t.texte);
-            cartes_alertes(corps, *donnees.alertes, v.a_venir, a_dater);
-        }
-    }
-    carte_sources(corps, donnees.alertes, donnees.recu_s);
+    const int32_t y = lv_obj_get_scroll_y(p.corps);
+    lv_obj_clean(p.corps);
+    remplir(donnees);
+    // Le même défilement en pixels, ou la fin si la page a raccourci. Une carte partie ou arrivée AU-DESSUS décale donc le texte lu.
+    lv_obj_update_layout(p.corps);
+    const int32_t bas = lv_obj_get_scroll_y(p.corps) + lv_obj_get_scroll_bottom(p.corps); // le défilement le plus bas
+    lv_obj_scroll_to_y(p.corps, std::clamp<int32_t>(y, 0, std::max<int32_t>(0, bas)), LV_ANIM_OFF);
     return true;
 }
 

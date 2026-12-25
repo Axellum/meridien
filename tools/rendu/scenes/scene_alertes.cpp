@@ -155,6 +155,18 @@ void page_sans_reponse(const banc::Contexte &c) { page(c, lire(c, {}, kOsloS)); 
 void page_coupure(const banc::Contexte &c) { page(c, lire(c, OSLO, kOsloS + 25200, vigie::NiveauMin::Jaune, 25200)); }
 // La veille : rien en cours à La Palma, tout est « À venir ».
 void page_a_venir(const banc::Contexte &c) { page(c, lire(c, LA_PALMA, kOsloS)); }
+// La page restée ouverte : bâtie sur « rien en vigueur », puis la réponse de La Palma arrive. La même image que « page-la-palma ».
+void page_suit(const banc::Contexte &c) {
+    page(c, lire(c, HAMBOURG, kOsloS));
+    const Lu l = lire(c, LA_PALMA, kLaPalmaS);
+    ecran::DonneesAlertes d;
+    d.alertes = &g_alertes;
+    d.page = l.page;
+    d.recu_s = l.recu_s;
+    if (!ecran::ui_alertes_mettre_a_jour(d) || ecran::ui_alertes_mettre_a_jour(d)) { // refaite une fois, pas deux
+        lv_obj_clean(lv_screen_active());                                            // l'image vide se voit
+    }
+}
 
 } // namespace
 
@@ -178,6 +190,7 @@ const Scene kScenes[] = {
     {"page-sans-source", "Page des alertes : pays sans source (Tokyo)", page_sans_source},
     {"page-sans-reponse", "Page des alertes : aucune réponse de Vigie", page_sans_reponse},
     {"page-coupure", "Page des alertes : 7 h sans nouvelles, alerte gardée (Oslo)", page_coupure},
+    {"page-suit", "Page des alertes : restée ouverte, une nouvelle réponse arrive (La Palma)", page_suit},
     {"page-a-venir", "Page des alertes : la veille (La Palma)", page_a_venir},
 };
 const std::size_t kNombreScenes = sizeof(kScenes) / sizeof(kScenes[0]);

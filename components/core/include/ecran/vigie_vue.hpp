@@ -238,6 +238,22 @@ constexpr VuePage composer_page(const Alertes *a, std::int64_t maintenant_s, std
     return p;
 }
 
+// La page ouverte montre-t-elle encore la même chose ? Faux : elle est à refaire. Une nouvelle réponse se reconnaît à son heure
+// d'arrivée (`recu_s`), écrite sur la page ; le reste change avec l'heure ou le réglage du niveau.
+constexpr bool meme_page(const VuePage &a, std::int64_t recu_a_s, const VuePage &b, std::int64_t recu_b_s) noexcept {
+    const auto meme_vue = [](const Vue &x, const Vue &y) {
+        if (x.nombre != y.nombre)
+            return false;
+        for (std::size_t i = 0; i < x.nombre && i < ALERTES_MAX; ++i) {
+            if (x.indices[i] != y.indices[i])
+                return false;
+        }
+        return true;
+    };
+    return recu_a_s == recu_b_s && a.lecture == b.lecture && a.ancienne == b.ancienne && a.phrase == b.phrase &&
+           a.raison == b.raison && meme_vue(a.en_vigueur, b.en_vigueur) && meme_vue(a.a_venir, b.a_venir);
+}
+
 // Le texte de l'émetteur à montrer pour `langue` (« fr ») : celui de la langue de l'écran, sinon l'anglais, sinon le premier ;
 // nullptr si l'alerte n'a aucun texte dessinable.
 constexpr const Texte *choisir_texte(const Alerte &a, std::string_view langue) noexcept {

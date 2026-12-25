@@ -603,7 +603,7 @@ bool alerte_sous_b(int x, int y) {
     const std::int64_t m = g.e.maintenant_s;
     const auto &col = g.b.colonne;
     if (col.w > 0 && x >= col.x && x < col.x + col.w && y >= col.y && y < col.y + ub(60)) {
-        if (vigie::niveau_max_sur(e->alertes, m, m + fr::HEURE_S) >= vigie::Niveau::Jaune) {
+        if (vigie::alerte_sur(e->alertes, m, m + fr::HEURE_S)) {
             return true;
         }
     }
@@ -613,7 +613,7 @@ bool alerte_sous_b(int x, int y) {
         const int c = gl::colonne_sous(b, g.decalage_frise[0], x - fr_r.x);
         if (c >= 0 && c < e->nh) {
             const std::int64_t t0 = e->instant_h[c];
-            if (vigie::niveau_max_sur(e->alertes, t0, t0 + fr::HEURE_S) >= vigie::Niveau::Jaune) {
+            if (vigie::alerte_sur(e->alertes, t0, t0 + fr::HEURE_S)) {
                 return true;
             }
         }
@@ -624,7 +624,7 @@ bool alerte_sous_b(int x, int y) {
         const int c = gl::colonne_sous(b, g.decalage_frise[1], x - jr.x);
         if (c >= 0 && c < e->nj) {
             const std::int64_t t0 = e->instant_j[c];
-            if (vigie::niveau_max_sur(e->alertes, t0, t0 + 24 * fr::HEURE_S) >= vigie::Niveau::Jaune) {
+            if (vigie::alerte_sur(e->alertes, t0, t0 + 24 * fr::HEURE_S)) {
                 return true;
             }
         }

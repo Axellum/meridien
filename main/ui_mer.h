@@ -8,8 +8,8 @@
 // lecture sont dans le noyau pur (ecran/mer_page.hpp : quoi montrer ; ecran/mer_textes.hpp : les mots en sept langues ;
 // ecran/mer_geometrie.hpp : où), TESTÉS sur le PC ; ce fichier-ci ne fait que dessiner ce qu'ils décident.
 //
-// La page est une IMAGE de la mer au moment de l'ouverture : elle ne se redessine pas si une trame plus récente arrive pendant qu'elle est
-// ouverte (on la ferme et on la rouvre), comme la page des alertes. Pas de fondu : l'écran change d'un coup (AGENTS.md, préférences du
+// Ouverte, la page suit l'heure et la dernière trame : ui_mer_ouvrir.cpp lui repasse les données (ui_mer_mettre_a_jour) quand la mer change
+// et toutes les cinq minutes. Pas de fondu : l'écran change d'un coup (AGENTS.md, préférences du
 // produit). Elle s'ouvre par la roue d'appui long (entrée « Mer » du premier anneau, quand un spot est choisi : ADR-0024).
 #pragma once
 
@@ -45,6 +45,10 @@ struct DonneesMer {
 // Les quatre polices sont créées à la première ouverture (et à chaque changement de taille d'écran) et gardées : TinyTTF se libère mal,
 // même choix que les pages des alertes et des réglages.
 bool ui_mer_creer(const ContexteMer &ctx, const DonneesMer &donnees);
+
+// Remplace la mer et l'instant montrés par la page ouverte, puis la redessine en entier ; rien sans page. Un détail ouvert le reste, sauf
+// si son activité n'a plus rien à détailler.
+void ui_mer_mettre_a_jour(const DonneesMer &donnees);
 
 // Ouvre le détail de l'activité `activite` (0 à 3) comme le ferait un appui sur sa carte, ou le referme (-1). Sert au rendu PC, qui n'a
 // pas de doigt ; rend faux si la page n'est pas construite ou si cette carte n'a rien à détailler.
