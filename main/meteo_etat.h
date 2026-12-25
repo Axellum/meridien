@@ -35,7 +35,9 @@
 struct MeteoEtat {
     bool valide; // une météo exploitable existe (reçue ou relue du cache) ; faux : ne rien afficher d'autre que « — »
     bool perime; // la dernière réponse date de plus de 2 h, ou les essais échouent depuis longtemps
-    int64_t maj_epoch_s; // instant UNIX (UTC) de la dernière réponse reçue ; 0 si aucune
+    int64_t
+        maj_epoch_s; // instant UNIX (UTC) de la dernière réponse reçue ; 0 si aucune. Météo que la source dit vieille :
+                     // l'instant de ses données, 0 si inconnu
     float temperature_c; // °C, un chiffre après la virgule
     int code_wmo;        // code météo WMO d'Open-Meteo
     bool jour;           // is_day d'Open-Meteo (soleil ou lune pour les codes 0 à 2)
@@ -147,7 +149,7 @@ struct MeteoDetail {
     uint32_t version; // augmente à chaque nouvelle réponse reçue ou relue : l'interface ne redessine que si elle change
     bool valide;      // une météo détaillée existe ; faux : tout le reste est à zéro (indices à -1)
     bool perime;      // même règle que MeteoEtat::perime
-    int64_t maj_epoch_s;    // instant UNIX (UTC) de la réponse
+    int64_t maj_epoch_s;    // instant UNIX (UTC) de la réponse, ou des données que la source dit vieilles (0 : inconnu)
     int32_t decalage_utc_s; // décalage du fuseau du lieu à la réception (3600 en hiver à Paris)
     char fuseau[48];        // nom IANA du lieu (« Europe/Paris »), terminé par un zéro
     MeteoCourant courant;

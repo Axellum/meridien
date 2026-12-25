@@ -15,6 +15,7 @@
 #include <new>
 
 #include "ecran/accueil.hpp"
+#include "ecran/age_meteo.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ecran/i18n.hpp"
 #include "ecran/visuel_ciel72.hpp"
@@ -44,7 +45,6 @@ constexpr const char *kNuagesBas = "ciel|bas";
 constexpr const char *kNuages =
     "nuages"; // la couverture totale d'une source sans étages : la clé de la tuile « nuages » de l'accueil
 constexpr const char *kIndisponible = "Météo indisponible";
-constexpr const char *kPerimee = "Données périmées";
 
 const char *t(const char *francais) { return visuel::texte_c(francais); }
 
@@ -79,7 +79,7 @@ struct Etat {
     std::uint32_t version = 0;    // version des prévisions dont le ciel est tiré
     bool sans_previsions = true;  // le ciel a été composé sans prévisions
     std::uint32_t cle_fuseau = 0; // empreinte du fuseau, pour recalculer les jours et les heures s'il change
-    bool previsions_perimees = false;
+    char phrase_perimee[age_meteo::CAP_PHRASE] = {}; // de quand elles datent (ecran/age_meteo.hpp) ; vide : à jour
     float sx =
         1.0F; // pixels par unité du dessin de référence (1024 x 600) : en largeur, en hauteur, et le plus petit (formes rondes)
     float sy = 1.0F;
@@ -179,7 +179,11 @@ void copier_donnees(Etat &E, const DonneesCiel72 &d) {
     E.latitude_e5 = d.latitude_e5;
     E.longitude_e5 = d.longitude_e5;
     E.maintenant_s = d.maintenant_s;
-    E.previsions_perimees = d.previsions != nullptr && d.previsions->perimee;
+    E.phrase_perimee[0] = '\0';
+    if (d.previsions != nullptr && d.previsions->perimee) {
+        age_meteo::phrase_perimee(E.phrase_perimee, sizeof E.phrase_perimee, d.previsions->recu_s, d.maintenant_s,
+                                  E.fuseau, i18n::langue_courante());
+    }
     std::snprintf(E.lieu, sizeof E.lieu, "%s", d.lieu != nullptr ? d.lieu : "");
 }
 
@@ -193,7 +197,7 @@ void txt(const dz::Pinceau &pc, const dz::Police &p, const char *s, int x, int y
     if (s == nullptr || s[0] == '\0') {
         return;
     }
-    constexpr int w = 360;
+    constexpr int w = 720;
     const int bx = a == GAUCHE ? x : (a == CENTRE ? x - w / 2 : x - w);
     const lv_text_align_t al =
         a == GAUCHE ? LV_TEXT_ALIGN_LEFT : (a == CENTRE ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_RIGHT);
@@ -294,6 +298,17 @@ void dessiner_entete(const dz::Pinceau &pc, const Etat &E) {
         std::snprintf(droite, sizeof droite, "%s", E.lieu);
     }
     txt(pc, E.p18, droite, E.X(1006), yc, DROITE, th.texte_3);
+    if (E.phrase_perimee[0] != '\0') {
+        // De quand datent les prévisions, avant le lieu, comme la page « 14 jours » ; la forme courte si la place manque.
+        const int x = E.X(1006) - dz::largeur_texte(E.p18, droite);
+        const int dispo = x - (E.X(512) + dz::largeur_texte(E.p22, titre) / 2) - E.X(8);
+        char avant[age_meteo::CAP_PHRASE + 8];
+        std::snprintf(avant, sizeof avant, "%s \xC2\xB7 ", E.phrase_perimee);
+        if (dz::largeur_texte(E.p18, avant) > dispo) {
+            std::snprintf(avant, sizeof avant, "%s \xC2\xB7 ", t(age_meteo::PHRASE_COURTE.data()));
+        }
+        txt(pc, E.p18, avant, x, yc, DROITE, th.avertissement);
+    }
 }
 
 // Le ciel de la page quand il n'y a pas de prévisions : la carte vide et une phrase, jamais de ciel inventé.
@@ -561,9 +576,6 @@ void sur_dessin(lv_event_t *evenement) {
     dessiner_pluie(pc, *E);
     dessiner_temperatures(pc, *E);
     dessiner_vent_et_heures(pc, *E);
-    if (E->previsions_perimees) {
-        txt(pc, E->p15, t(kPerimee), E->x1 - E->U(14), E->y_bas - E->Y(12), DROITE, pc.theme->avertissement);
-    }
 }
 
 void sur_evenement_retour(lv_event_t *evenement) {
@@ -686,10 +698,11 @@ void ui_ciel72_mettre_a_jour(const DonneesCiel72 &donnees) {
     const std::int64_t minute_avant = E->maintenant_s / 60;
     char lieu_avant[sizeof E->lieu];
     std::memcpy(lieu_avant, E->lieu, sizeof lieu_avant);
-    const bool perimee_avant = E->previsions_perimees;
+    char phrase_avant[sizeof E->phrase_perimee]; // vide quand les prévisions sont à jour
+    std::memcpy(phrase_avant, E->phrase_perimee, sizeof phrase_avant);
     copier_donnees(*E, donnees);
     const bool texte_change = (E->maintenant_s / 60) != minute_avant || std::strcmp(lieu_avant, E->lieu) != 0 ||
-                              perimee_avant != E->previsions_perimees;
+                              std::strcmp(phrase_avant, E->phrase_perimee) != 0;
     if (ciel_change) {
         composer_ciel(*E, donnees);
         construire_image(*E);

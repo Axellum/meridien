@@ -242,11 +242,12 @@ void outre_mer(const banc::Contexte &c) {
     montrer(c, &p);
 }
 
-// Les prévisions ont plus de trois heures : « Données périmées » en bas à droite.
+// Les prévisions ont trente heures : « Données du … · périmées » dans l'en-tête (ADR-0052).
 void perimee(const banc::Contexte &c) {
     visuel::Previsions &p = previsions();
     remplir(p);
     p.perimee = true;
+    p.recu_s = kMaintenantS - 30 * 3600;
     montrer(c, &p);
 }
 

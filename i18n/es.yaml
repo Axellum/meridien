@@ -551,6 +551,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "fin dans %d min": "termina en %d min"
 "ressenti %s": "sensación %s"
 "Données de %s · périmées": "Datos de %s · antiguos"
+"Données du %s · périmées": "Datos del %s · antiguos"
 "Rien à signaler dans les prochaines heures": "Nada que señalar en las próximas horas"
 "puis plus forte vers %s": "luego más fuerte hacia las %s"
 "environ %d h": "unas %d h"

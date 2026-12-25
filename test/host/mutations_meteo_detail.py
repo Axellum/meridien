@@ -33,7 +33,7 @@ MUTATIONS_METEO_DETAIL = [
     (H, "d.courant.proba_precip_pct = static_cast<decltype(d.courant.proba_precip_pct)>(proba_courante(q, maintenant_s));",
      "d.courant.proba_precip_pct = static_cast<decltype(d.courant.proba_precip_pct)>(r.proba_precip_pct);",
      DETAIL, "seattle_le_libelle_est_en_francais", "la probabilité du moment est celle du relevé de base (une heure d'écart)"),
-    (H, "d.maj_epoch_s = r.recu_a_s;", "d.maj_epoch_s = r.instant_s;",
+    (H, "d.maj_epoch_s = instant_des_donnees(r);", "d.maj_epoch_s = r.instant_s;",
      DETAIL, None, "la date de mise à jour est celle de la mesure (jusqu'à 15 min d'écart)"),
     # --- tendance de pression sur 3 h ---
     (H, "t.connue ? detail::vers_float(t.dixiemes_hpa) : std::numeric_limits<float>::quiet_NaN();",
@@ -69,7 +69,7 @@ MUTATIONS_METEO_DETAIL = [
      DETAIL, "les_indices_suivent_l_heure_de_l_appareil", "l'heure en cours est celle de la réception, pas celle de l'appareil"),
     (H, "d.quart_courant = quart_courant(q, maintenant_s);", "d.quart_courant = heure_courante(q, maintenant_s);",
      DETAIL, None, "le quart d'heure en cours est cherché dans les heures"),
-    (H, "const PluieProche p = pluie_proche(q, r.recu_a_s, maintenant_s);",
+    (H, "const PluieProche p = pluie_proche(q, instant_des_donnees(r), maintenant_s);",
      "const PluieProche p = pluie_proche(q, maintenant_s, maintenant_s);",
      DETAIL, "la_pluie_proche_est_recalculee_a_chaque_lecture", "la pluie proche n'est jamais périmée (âge toujours nul)"),
     (H, "d.pluie.fin_dans_min = p.fin_dans_min;", "d.pluie.fin_dans_min = p.dans_min;",

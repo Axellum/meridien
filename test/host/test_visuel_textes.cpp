@@ -98,6 +98,7 @@ constexpr std::string_view PHRASES[] = {
     "fin dans %d min",
     "ressenti %s",
     "Données de %s · périmées",
+    "Données du %s · périmées",
     "Rien à signaler dans les prochaines heures",
     "puis plus forte vers %s",
     "environ %d h",

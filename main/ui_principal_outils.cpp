@@ -51,12 +51,17 @@ ecran::heure::HeureLocale heure_du(std::int64_t instant_s) {
     return ecran::heure::en_heure_locale(instant_s, fuseau());
 }
 
-// « 7 h 12 », « 8 h » en français, « 07:12 » ailleurs, à l'heure du lieu (comme la carte Vigie, ADR-0048) ; vide quand l'instant est
-// inconnu (masqué, ADR-0045).
-void fmt_heure(char *sortie, std::size_t n, std::int64_t epoch_s) {
-    if ((epoch_s <= 0 || accueil::formater_heure_phrase(heure_du(epoch_s), en_francais(), sortie, n) == 0) && n > 0) {
-        sortie[0] = '\0';
+void phrase_perimee(char *sortie, std::size_t n) {
+    age_meteo::phrase_perimee(sortie, n, g.e.meteo.instant_s, g.e.maintenant_s, fuseau(), i18n::langue_courante());
+}
+
+const char *phrase_perimee_du_moment() {
+    static char phrase[age_meteo::CAP_PHRASE];
+    phrase[0] = '\0';
+    if (g.e.meteo.connue && g.e.meteo.perimee) {
+        phrase_perimee(phrase, sizeof phrase);
     }
+    return phrase;
 }
 
 // Libellé météo de l'instant, dans la langue de l'écran (le code WMO est la source, jamais un libellé déjà traduit).

@@ -346,14 +346,8 @@ void textes_pastilles(TextesPastilles *t) {
         t->normale[0] = '\0';
     }
     if (m.perimee) {
-        char heure[16];
-        fmt_heure(heure, sizeof heure, m.instant_s);
         t->courte = texte_principal::t(texte_principal::kPerimee);
-        if (heure[0] != '\0') {
-            std::snprintf(t->perimee, sizeof t->perimee, texte_principal::t("Données de %s · périmées"), heure);
-        } else { // l'heure de la réponse est inconnue : la phrase courte, sans trou (ADR-0045)
-            std::snprintf(t->perimee, sizeof t->perimee, "%s", t->courte);
-        }
+        phrase_perimee(t->perimee, sizeof t->perimee);
     }
     t->exemple = m.exemple ? texte_principal::t(texte_principal::kExemple) : "";
     t->m.w[accueil_b::P_MODE] = largeur_pilule(t->mode);
@@ -678,52 +672,10 @@ bool lever_coucher_du_jour(std::int64_t *lever_s, std::int64_t *coucher_s) {
     return true;
 }
 
-// La pluie de l'heure : la pluie proche des prévisions (radar par 5 min ou modèle par 15 min), sinon les quarts d'heure de la météo
-// (un cumul de 15 min fois 4 : la même intensité). Rien de connu : genre Inconnu.
-fr::PluieHeure pluie_de_l_heure_sans_neige() {
-    const visuel::Previsions *p = g.e.previsions;
-    const VueMeteo &m = g.e.meteo;
-    const std::int64_t maintenant = g.e.maintenant_s;
-    // Ce que le radar a mesuré au lieu (`wet_now`, ADR-0046) passe devant la prévision du pas en cours.
-    const fr::Mesure mesure = p != nullptr ? fr::mesure_de(*p, maintenant) : fr::Mesure{};
-    if (p != nullptr && p->nb_proche > 0 && p->proche_pas_s > 0) {
-        return fr::pluie_de_l_heure(p->proche_cent_mm_h, p->nb_proche, p->proche_debut_s, p->proche_pas_s, maintenant,
-                                    mesure);
-    }
-    if (m.connue && !m.perimee && m.nb_quarts > 0) {
-        std::int16_t v[visuel::VUE_QUARTS_MAX];
-        const int n = std::min(m.nb_quarts, visuel::VUE_QUARTS_MAX);
-        for (int i = 0; i < n; ++i) {
-            v[i] = static_cast<std::int16_t>(fr::quart_en_cent_mm_h(m.quarts_dix_mm[i]));
-        }
-        const fr::PluieHeure r = fr::pluie_de_l_heure(v, n, m.quarts_debut_s, 900, maintenant, mesure);
-        if (r.genre != fr::Genre::Inconnu) {
-            return r;
-        }
-    }
-    if (m.connue && !m.perimee) {
-        // Ni radar ni quarts d'heure : la phrase de l'appareil (« il pleut », « dans 25 min », « rien dans 2 h ») et la force de
-        // l'heure en cours, sans bâtonnets.
-        int heure = INCONNU_DIX;
-        for (int i = 0; i < m.nb_heures && i < visuel::VUE_HEURES_MAX; ++i) {
-            const visuel::HeurePrevue &h = m.heures[i];
-            if (h.instant_s <= maintenant && maintenant < h.instant_s + fr::HEURE_S) {
-                heure = connu(h.pluie_dix_mm) && h.pluie_dix_mm >= 0 ? h.pluie_dix_mm * 10 : INCONNU_DIX;
-                break;
-            }
-        }
-        return fr::pluie_sans_pas(m.pluie_dans_min, heure, mesure);
-    }
-    if (mesure.etat == 1) {
-        return fr::pluie_sans_pas(-2, INCONNU_DIX, mesure);
-    }
-    return {};
-}
-
 // La pluie de l'heure, et si ce qui tombe est de la neige (« Il neige », « Neige dans 20 min » ; la carte : `kindAt`).
 fr::PluieHeure pluie_de_l_heure() {
-    fr::PluieHeure r = pluie_de_l_heure_sans_neige();
     const visuel::Previsions *p = g.e.previsions;
+    fr::PluieHeure r = fr::pluie_prochaine(p, g.e.meteo, g.e.maintenant_s);
     if (p != nullptr && (r.genre == fr::Genre::EnCours || r.genre == fr::Genre::Bientot)) {
         const std::int64_t quand =
             g.e.maintenant_s + (r.genre == fr::Genre::Bientot ? static_cast<std::int64_t>(r.dans_min) * 60 : 0);
@@ -1606,7 +1558,7 @@ void preparer_b(std::uint32_t *neuf) {
         e.u(static_cast<std::uint32_t>(g.e.normale.etat));
         e.u(static_cast<std::uint32_t>(g.e.normale.ecart_dix));
         e.u(m.exemple);
-        e.i(m.perimee ? m.instant_s / 60 : 0);
+        e.s(phrase_perimee_du_moment()); // la phrase passe de l'heure à la date au bout d'un jour
     };
     {
         Empreinte e;
@@ -2411,7 +2363,7 @@ void dessiner_tuiles(const Ctx &c) {
             break;
         }
         case accueil_b::T_NUAGES: {
-            const visuel::Previsions *pr = g.e.previsions;
+            const visuel::Previsions *pr = m.perimee ? nullptr : g.e.previsions; // ceux du relevé : pas d'hier
             const int etages[3] = {pr != nullptr ? pr->nuages_hauts_pct : INCONNU,
                                    pr != nullptr ? pr->nuages_moyens_pct : INCONNU,
                                    pr != nullptr ? pr->nuages_bas_pct : INCONNU};
@@ -2899,7 +2851,13 @@ void dessiner_pluie(const Ctx &c) {
     TextesPastilles tx;
     textes_pastilles(&tx);
     mini_pilule(tx.normale, tx.teinte_normale);
-    mini_pilule(tx.courte, t.avertissement);
+    // De quand datent les données ; la forme courte plutôt qu'une heure coupée, ou qu'une pastille suivante coupée à sa place.
+    const auto large = [&](const char *txt) {
+        return txt[0] != '\0' ? dz::largeur_texte(g.mini, txt) + 2 * ub(7) + ub(6) : 0;
+    };
+    const int suite = large(tx.exemple) + (g.mode.epingle ? large(tx.pause) : 0);
+    const bool entiere = large(tx.perimee) + suite <= limite - gx;
+    mini_pilule(entiere ? tx.perimee : tx.courte, t.avertissement);
     mini_pilule(tx.exemple, t.avertissement, true);
     if (g.mode.epingle) {
         mini_pilule(tx.pause, t.texte_3);

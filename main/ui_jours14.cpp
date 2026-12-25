@@ -17,6 +17,7 @@
 
 #include "ecran/accueil.hpp"
 #include "ecran/accueil_frises.hpp"
+#include "ecran/age_meteo.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ecran/soleil.hpp"
 #include "ecran/visuel_ciel72.hpp"
@@ -41,7 +42,6 @@ namespace {
 constexpr const char *kTitre = "14 jours";
 constexpr const char *kTitreCourt = "%d jours"; // le repli d'Open-Meteo ne donne que 7 jours : le titre dit la vérité
 constexpr const char *kIndisponible = "Météo indisponible";
-constexpr const char *kPerimee = "Données périmées";
 
 const char *t(const char *francais) { return visuel::texte_c(francais); }
 
@@ -65,10 +65,11 @@ struct Etat {
     std::int64_t maintenant_s = 0;
     std::int32_t latitude_e5 = 0;
     std::int32_t longitude_e5 = 0;
-    std::uint32_t version = 0;     // version des prévisions dont les colonnes sont tirées
-    bool sans_previsions = true;   // les colonnes ont été composées sans prévisions
-    bool perimee = false;          // prévisions périmées : les colonnes sont grisées, l'en-tête le dit
-    std::uint32_t cle_fuseau = 0;  // empreinte du fuseau : un autre fuseau, d'autres jours locaux
+    std::uint32_t version = 0;   // version des prévisions dont les colonnes sont tirées
+    bool sans_previsions = true; // les colonnes ont été composées sans prévisions
+    bool perimee = false;        // prévisions périmées : les colonnes sont grisées, l'en-tête le dit
+    char phrase_perimee[age_meteo::CAP_PHRASE] = {}; // de quand elles datent (ecran/age_meteo.hpp) ; vide : à jour
+    std::uint32_t cle_fuseau = 0;                    // empreinte du fuseau : un autre fuseau, d'autres jours locaux
     std::int64_t jour_compose = 0; // le jour local de la composition : à minuit, « Auj. » passe au jour suivant
     // les colonnes et leur dessin
     visuel::VueMeteo
@@ -114,6 +115,11 @@ void copier_donnees(Etat &E, const DonneesJours14 &d) {
     E.latitude_e5 = d.latitude_e5;
     E.longitude_e5 = d.longitude_e5;
     E.perimee = d.previsions != nullptr && d.previsions->perimee;
+    E.phrase_perimee[0] = '\0';
+    if (E.perimee) {
+        age_meteo::phrase_perimee(E.phrase_perimee, sizeof E.phrase_perimee, d.previsions->recu_s, d.maintenant_s,
+                                  E.fuseau, i18n::langue_courante());
+    }
     std::snprintf(E.lieu, sizeof E.lieu, "%s", d.lieu != nullptr ? d.lieu : "");
 }
 
@@ -194,7 +200,8 @@ void dessiner_entete(const dz::Pinceau &pc, const Etat &E) {
     e.couleur_titre = visuel::kThemeCiel.texte;
     e.couleur_lieu = visuel::kThemeCiel.texte_3;
     e.couleur_avertissement = visuel::kThemeCiel.avertissement;
-    fu::dessiner_entete_page(pc, e, titre, E.lieu, E.maintenant_s, E.fuseau, E.perimee ? t(kPerimee) : nullptr);
+    fu::dessiner_entete_page(pc, e, titre, E.lieu, E.maintenant_s, E.fuseau, E.phrase_perimee,
+                             t(age_meteo::PHRASE_COURTE.data()));
 }
 
 fu::PolicesFrise polices(const Etat &E) {
@@ -350,6 +357,8 @@ void ui_jours14_mettre_a_jour(const DonneesJours14 &donnees) {
     char lieu_avant[sizeof E->lieu];
     std::memcpy(lieu_avant, E->lieu, sizeof lieu_avant);
     const bool perimee_avant = E->perimee;
+    char phrase_avant[sizeof E->phrase_perimee];
+    std::memcpy(phrase_avant, E->phrase_perimee, sizeof phrase_avant);
     const bool lieu_change = donnees.latitude_e5 != E->latitude_e5 || donnees.longitude_e5 != E->longitude_e5;
     copier_donnees(*E, donnees);
     const std::uint32_t version = donnees.previsions != nullptr ? donnees.previsions->version : 0;
@@ -361,7 +370,8 @@ void ui_jours14_mettre_a_jour(const DonneesJours14 &donnees) {
         lv_obj_invalidate(E->fond);
         return;
     }
-    if ((E->maintenant_s / 60) != minute_avant || std::strcmp(lieu_avant, E->lieu) != 0) {
+    if ((E->maintenant_s / 60) != minute_avant || std::strcmp(lieu_avant, E->lieu) != 0 ||
+        std::strcmp(phrase_avant, E->phrase_perimee) != 0) {
         // seul l'en-tête change : les colonnes ne sont pas repeintes
         const lv_area_t entete = {0, 0, static_cast<int32_t>(E->ctx.largeur - 1),
                                   static_cast<int32_t>(E->Y(kFriseY0) - 1)};

@@ -128,7 +128,7 @@ constexpr void previsions_depuis_meteo(const Meteo &m, fournisseurs::Famille ori
             --n;
     }
     p.source_texte[n] = '\0';
-    p.recu_s = r.recu_a_s;
+    p.recu_s = instant_des_donnees(r);
     p.nuages_total_pct = entier(q.nuages_pct);
 
     const int nb_heures = q.nb_heures < visuel::PREV_HEURES_MAX ? q.nb_heures : visuel::PREV_HEURES_MAX;

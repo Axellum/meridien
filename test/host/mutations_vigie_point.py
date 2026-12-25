@@ -9,6 +9,7 @@ séries alignées, la direction dominante, la requête au millième de degré et
 """
 
 T = "test_vigie_point.cpp"
+S = "test_vigie_point_service.cpp"
 V = "vigie_point.hpp"
 Q = "vigie_point_requete.hpp"
 P = "previsions_repli.hpp"
@@ -22,7 +23,7 @@ MUTATIONS_VIGIE_POINT = [
      T, "strasbourg_identique_a_python", "la pluie de la frise est encore recalée"),
     (V, "f.pluie_cent_mm = h.pluie_cent;",
      "f.pluie_cent_mm = prev.source_texte[0] == 'O' && i + 1 < w.nb_heures ? w.heures[i + 1].pluie_cent : h.pluie_cent;",
-     T, "le_service_relaye_ne_change_pas_la_lecture", "Open-Meteo est encore recalé d'une heure, pas les autres services"),
+     S, "le_service_relaye_ne_change_pas_la_lecture", "Open-Meteo est encore recalé d'une heure, pas les autres services"),
     (V, "p.serie_pluie_cent_mm[k] = c;", "if (k > 0)\n            p.serie_pluie_cent_mm[k - 1] = c;",
      T, "les_valeurs_de_l_heure_sont_lues_a_leur_etiquette", "la série de pluie de 14 jours est encore recalée"),
     (V, "    if (diag.ok() && k == 0)\n        diag = echec(Erreur::ChampAbsent, \"rain_hourly.mm_per_step\");\n", "",
@@ -139,7 +140,7 @@ MUTATIONS_VIGIE_POINT = [
     (V, "    if (long_nom == 0) {", "    if (true) {",
      T, "le_credit_est_celui_que_vigie_donne", "le crédit de la source réelle (Météo-France…) est remplacé par « Vigie »"),
     (V, "    long_nom = meteo::fournisseurs::nom_relaye_affiche(std::string_view(prev.source_texte, long_nom)).size();\n", "",
-     T, "le_nom_montre_n_a_pas_de_mot_technique", "« MET Norway (fallback) » est montré tel quel"),
+     S, "le_nom_montre_n_a_pas_de_mot_technique", "« MET Norway (fallback) » est montré tel quel"),
     # --- requête et rythme ---
     (Q, 'inline constexpr std::string_view REQUETE_FIN = "&compact=false";', 'inline constexpr std::string_view REQUETE_FIN = "";',
      T, "requete_lorient", "la réponse compacte (sans 72 heures ni 14 jours) est demandée"),

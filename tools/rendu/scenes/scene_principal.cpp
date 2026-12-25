@@ -292,6 +292,41 @@ void refonte_pastilles_pires(const banc::Contexte &c) {
     afficher(c, e);
 }
 
+// La météo qui vieillit (ADR-0052). Une coupure de `age_s` : le relevé garde ses 21,5° sous un ciel clair, l'écran doit dire la prévision
+// de l'heure et de quand datent les données.
+void coupure(const banc::Contexte &c, std::int64_t age_s, bool heures) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    s_previsions.perimee = true;
+    s_previsions.recu_s = c.instant_utc_s - age_s;
+    s_previsions.pluie_mesuree = -1;
+    VueMeteo v = donnees_b::vue(c.instant_utc_s);
+    v.perimee = true;
+    v.instant_s = c.instant_utc_s - age_s;
+    v.temp_dix = 215;
+    v.code = 0;
+    if (!heures) { // une coupure plus longue que les prévisions : plus aucune heure ne couvre le moment
+        s_previsions.nb_heures = 0;
+        v.nb_heures = 0;
+    }
+    ecran::EntreesPrincipal e = entrees(c, 0, v);
+    e.previsions = &s_previsions;
+    afficher(c, e);
+}
+void coupure_3h(const banc::Contexte &c) { coupure(c, 3 * 3600, true); }
+void coupure_30h(const banc::Contexte &c) { coupure(c, 30 * 3600, true); }
+void coupure_4j(const banc::Contexte &c) { coupure(c, 4 * 86400, false); }
+// La météo est à jour, mais sa pluie proche a 45 minutes : plus de « Pluie dans 10 min ».
+void pluie_ancienne(const banc::Contexte &c) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    s_previsions.recu_s = c.instant_utc_s - 45 * 60;
+    s_previsions.pluie_mesuree = -1;
+    VueMeteo v = donnees_b::vue(c.instant_utc_s);
+    v.instant_s = s_previsions.recu_s;
+    ecran::EntreesPrincipal e = entrees(c, 0, v);
+    e.previsions = &s_previsions;
+    afficher(c, e);
+}
+
 void normale_aucune(const banc::Contexte &c) { afficher(c, avec_normale(c, ecran::climat::Etat::Aucun, 0)); }
 // Pire cas de place : la ville la plus longue, la pastille du mode épinglée (« Auto en pause »), « Exemple » et la normale la plus longue.
 void normale_pires_cas(const banc::Contexte &c) {
@@ -351,6 +386,10 @@ const Scene kScenes[] = {
     {"refonte-pastilles", "Accueil B, pastilles : « Auto · Météo » et la normale", refonte_pastilles},
     {"refonte-pastilles-pires", "Accueil B, pastilles : mode en pause, normale, « Exemple », données périmées",
      refonte_pastilles_pires},
+    {"coupure-3h", "Accueil B, coupure de 3 h : la prévision de l'heure, « Données de … »", coupure_3h},
+    {"coupure-30h", "Accueil B, coupure de 30 h : « Données du 8 décembre »", coupure_30h},
+    {"coupure-4j", "Accueil B, coupure plus longue que les prévisions : la température est masquée", coupure_4j},
+    {"pluie-ancienne", "Accueil B, pluie proche lue il y a 45 minutes : elle ne s'annonce plus", pluie_ancienne},
 };
 const std::size_t kNombreScenes = sizeof(kScenes) / sizeof(kScenes[0]);
 

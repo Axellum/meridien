@@ -247,6 +247,8 @@ The safeguard of the author's AI session tool refuses any command containing a `
 
 **Seen on** GitHub Actions, ubuntu-24.04, #97, 21/12/2026. **Evidence**: run 50766062532, jobs 156657043900 (exit code 143), 156665984769 (20-minute limit) and 156682033123 (passes); #97 merged as `c390e87`. **Status**: not resolved: the job can still fail on `test_vigie_point.cpp`, re-running it is the remedy seen.
 
+**Measured on 25/12/2026: g++ fills the memory.** `lancer.py --durees` prints the physical memory reached by the biggest compiler process: 15,085 MB on `main` (`bb1ad7a`), on a runner with 15,983 MB, with `test_vigie_point.cpp` by far the longest to compile (392 s). [#123](https://github.com/Axellum/meridien/pull/123) added eight full readings to that file, and the job stopped with exit code 143. **Remedy**: the three tests about the name of the relayed service (20 full readings, those eight included) moved, unchanged, to `test_vigie_point_service.cpp`; what both files share is in `commun_vigie_point.hpp`. A new test with full readings goes into the small file or a third one, not into the big one. **Evidence**: run 51769656973 (`main`, passes, memory above), run 51778324027 (#123, exit code 143), run 51781297386 (#123 after the split, passes). **Status**: not resolved. After the split the biggest process still reaches 15,095 MB, with twelve readings fewer than on `main`: that figure is the ceiling of the machine, not what g++ would need, so the job stays fragile. To try: a real cut of the big file, or g++'s garbage collector settings (`--param ggc-min-expand`), not tested.
+
 ---
 
 ### Chip, display and touch
@@ -832,6 +834,18 @@ Intended: the fake service answers 401 with a body that copies the key, to **pro
 
 ### Main screen
 
+#### Old weather shown as the current one
+
+*Applies to: this project only (its code, tools or services).*
+
+**Symptom.** Four defects found by reading the code (audit of 2026-12-25), not experienced: weather that Vigie calls old was shown as fresh; without Wi-Fi the weather stayed “current” for 2 h instead of 30 min; after a long cut the last measured temperature stayed in large next to the time, without saying when it was from; “Rain in 10 min” could come from a 45-minute-old forecast.
+
+**Cause.** The “(stale cache)” suffix of the source name was erased without being read. The 30-minute limit counted failed requests, and without a network no request leaves. The home screen drew the short form of the mention, without the time, and kept the measurement. The age of the near rain of the forecasts was not looked at.
+
+**Solution.** `Releve::ancienne`, `meteo::AttenteReseau`, `frises::actualiser_moment`, `frises::pluie_prochaine` and a single sentence, `age_meteo::phrase_perimee` ([ADR-0052](decisions/0052-une-meteo-qui-a-vieilli-le-dit.md)).
+
+**Seen on**: PC only, 2026-12-25, no board. **Evidence**: `test_age_meteo`, `test_vigie_point_service` and `test_accueil_frises`, and their mutations, which put the defects of the core back (the wiring in `main/` has no test); scene `principal`, variants `coupure-30h` and `pluie-ancienne`, rendered before and after. **Status**: fixed, not verified on a board.
+
 #### No time and a near-black sky for the first 13 seconds after a start
 
 *Applies to: this project only (its code, tools or services).*
@@ -1254,6 +1268,8 @@ Le garde-fou de l'outil de session IA de l'auteur refuse toute commande contenan
 **De nouveau le 21/12/2026 : le correctif ci-dessus n'a pas suffi** (`280ee26`, dans #91 ; décrit par #92). Sur [#97](https://github.com/Axellum/meridien/pull/97) (`claude/cadre-courbe-gel`, tête `46215b4`), dont l'en-tête modifié, `courbe_jours.hpp`, n'entre que dans `test_courbe_jours.cpp` (passé sous g++ avant la première panne), `noyau-gpp` est tombé deux fois de suite pendant la compilation de `test_vigie_point.cpp` : d'abord le code 143 au bout de 3 min 56 s, le journal arrêté après `test_surf_vent.cpp` comme plus haut, sur un runner de 4 cœurs et 15 701 Mo ; puis, relancé, `The job has exceeded the maximum execution time of 20m0s` (GitHub n'a gardé aucun journal de cette tentative). La troisième tentative passe en 5 min 5 s. Les runs réussis depuis le correctif (`main`, #91 et #93 à #96) duraient 4,7 à 7,6 min, presque tout pour compiler `test_vigie_point.cpp` (341,9 s et 425,6 s dans les runs 50754501284 et 50758532389). **Remède constaté** : relancer `noyau-gpp` (`gh run rerun <run> --failed`, lancé ici une fois le run fini), après avoir vérifié que le changement n'atteint pas `test_vigie_point.cpp`. **Cause** : non établie ; la lecture ci-dessus (la mémoire de g++) n'est toujours pas mesurée, et une panne des runners de GitHub n'est pas exclue.
 
 **Vu sur** GitHub Actions, ubuntu-24.04, #97, 21/12/2026. **Preuve** : run 50766062532, jobs 156657043900 (code 143), 156665984769 (limite de 20 minutes) et 156682033123 (passe) ; #97 fusionnée en `c390e87`. **Statut** : non résolu : le job peut encore tomber sur `test_vigie_point.cpp`, le relancer est le remède constaté.
+
+**Mesuré le 25/12/2026 : g++ remplit la mémoire.** `lancer.py --durees` écrit la mémoire physique atteinte par le plus gros processus de compilation : 15 085 Mo sur `main` (`bb1ad7a`), sur un runner de 15 983 Mo, avec `test_vigie_point.cpp` de loin le plus long à compiler (392 s). La [#123](https://github.com/Axellum/meridien/pull/123) ajoutait huit lectures complètes à ce fichier, et le job s'est arrêté sur le code 143. **Remède** : les trois tests sur le nom du service relayé (20 lectures complètes, ces huit comprises) sont passés, inchangés, dans `test_vigie_point_service.cpp` ; ce que les deux fichiers partagent est dans `commun_vigie_point.hpp`. Un nouveau test à lectures complètes va dans le petit fichier ou dans un troisième, pas dans le gros. **Preuve** : run 51769656973 (`main`, passe, mémoire ci-dessus), run 51778324027 (#123, code 143), run 51781297386 (#123 après la coupe, passe). **Statut** : non résolu. Après la coupe, le plus gros processus atteint encore 15 095 Mo, avec douze lectures de moins que sur `main` : ce chiffre est le plafond de la machine, pas ce que g++ demanderait, et le job reste fragile. À essayer : une vraie coupe du gros fichier, ou les réglages du ramasse-miettes de g++ (`--param ggc-min-expand`), non testés.
 
 ---
 
@@ -1851,6 +1867,18 @@ Voulu : le faux service répond 401 avec un corps qui recopie la clé, pour **pr
 **Solution.** `vigie::composer_page` (`vigie_vue.hpp`) rend l'état de lecture (lue, incomplète, non lue), la phrase, les alertes en cours et celles à venir ; la limite de 6 h ne vaut plus que pour une alerte sans fin ; l'appui est jugé sur les alertes des frises ([ADR-0009](decisions/0009-alertes-officielles-par-vigie.md), amendée).
 
 **Vu sur** : PC seulement, 25/12/2026, aucune carte. **Preuve** : `test_vigie_bandeau` échoue sur `10278c8` et passe ensuite ; scène `toucher-heures`, variante `alerte-demain` : échec sur `10278c8`, réussite ensuite ; scène `alertes`, six variantes de la page. **Statut** : corrigé, non vérifié sur une carte.
+
+#### Une vieille météo affichée comme celle du moment
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Quatre défauts trouvés à la lecture du code (audit du 25/12/2026), pas vécus : une météo que Vigie dit ancienne s'affichait comme fraîche ; Wi-Fi coupé, la météo restait « actuelle » 2 h au lieu de 30 min ; après une longue coupure, la dernière température mesurée restait en grand à côté de l'heure, sans dire de quand elle datait ; « Pluie dans 10 min » pouvait venir d'une prévision de 45 min.
+
+**Cause.** Le suffixe « (stale cache) » du nom de la source était effacé sans être lu. La limite de 30 min comptait des requêtes ratées, et sans réseau aucune requête ne part. L'accueil dessinait la forme courte de la mention, sans l'heure, et gardait la mesure. L'âge de la pluie proche des prévisions n'était pas regardé.
+
+**Solution.** `Releve::ancienne`, `meteo::AttenteReseau`, `frises::actualiser_moment`, `frises::pluie_prochaine` et une seule phrase, `age_meteo::phrase_perimee` ([ADR-0052](decisions/0052-une-meteo-qui-a-vieilli-le-dit.md)).
+
+**Vu sur** : PC seulement, 25/12/2026, aucune carte. **Preuve** : `test_age_meteo`, `test_vigie_point_service` et `test_accueil_frises`, et leurs mutations, qui remettent les défauts du noyau (le branchement dans `main/` n'a pas de test) ; scène `principal`, variantes `coupure-30h` et `pluie-ancienne`, rendues avant et après. **Statut** : corrigé, non vérifié sur une carte.
 
 #### Pas d'heure et un ciel presque noir pendant les 13 premières secondes
 
