@@ -4,7 +4,7 @@ qui doit échouer, fonction citée ou None, ce que la mutation simule).
 """
 
 T = "test_age_meteo.cpp"
-P = "test_vigie_point.cpp"
+P = "test_vigie_point_service.cpp"
 F = "test_accueil_frises.cpp"
 A = "age_meteo.hpp"
 S = "meteo_synthese.hpp"
