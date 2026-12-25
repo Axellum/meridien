@@ -16,7 +16,7 @@ Firmware natif ESP-IDF + LVGL 9 pour ESP32-P4 : écran météo, heure/date, rég
 
 ## Compiler
 
-PowerShell, jamais Git Bash. `.\tools\idf.ps1 build` utilise l'ESP-IDF 5.5.5 dont le dossier est donné dans `tools/local.ps1` (copie de `tools/local.example.ps1`, non suivie par git) ; chez Axel c'est l'installation d'ESPHome : ne jamais la modifier. `CMAKE_BUILD_PARALLEL_LEVEL=4` (le PC a planté à 6). Une seule compilation à la fois sur le PC : vérifier qu'aucune autre session ne compile (`ninja`, `esphome`). Un `.\tools\idf.ps1 build` qui réussit ne prouve pas que ça marche : voir « Fait ».
+PowerShell, jamais Git Bash. `.\tools\idf.ps1 build` utilise l'ESP-IDF 5.5.5 dont le dossier est donné dans `tools/local.ps1` (copie de `tools/local.example.ps1`, non suivie par git) ; chez Axel c'est l'installation d'ESPHome : ne jamais la modifier. `CMAKE_BUILD_PARALLEL_LEVEL=4` (le PC a planté à 6). Une seule compilation à la fois par dossier de build : vérifier qu'aucun `ninja` n'y travaille. Un `.\tools\idf.ps1 build` qui réussit ne prouve pas que ça marche : voir « Fait ».
 
 **Tests du noyau sur le PC** : `. <dossier des outils hôte>\env_hote.ps1 -Sanitizers` puis `python test/host/lancer.py` (mutations d'un sujet : `--mutations --seulement <test_a,test_b>`). Le lanceur doit afficher le mode « complet (compilé + exécuté) » ; en mode « syntaxe » rien n'a été exécuté. Outils installés, emplacement, ce qui manque : [docs/outils.md](docs/outils.md).
 
