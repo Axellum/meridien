@@ -86,6 +86,7 @@ struct InfoSysteme {
     std::string_view version{};
     std::string_view compile_le{}; // « 2026-11-06T11:20:00Z », ou vide si inconnu
     std::string_view partition{};
+    std::string_view dernier_plantage{}; // la ligne de ecran/trace_plantage.hpp ; vide : aucun plantage connu
     bool validee = true;
     std::int64_t depuis_secondes = 0;
     std::int64_t memoire_libre = 0;
@@ -415,6 +416,8 @@ template <class Hote> class Api {
             e.champ("fuseau", s.fuseau);
             e.fermer_objet();
             e.champ_booleen("internet", s.internet);
+            if (!s.dernier_plantage.empty())
+                e.champ("dernier_plantage", s.dernier_plantage);
             e.fermer_objet();
         });
     }

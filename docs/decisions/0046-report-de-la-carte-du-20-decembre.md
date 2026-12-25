@@ -62,7 +62,8 @@ la carte était encore à 1 et 3 ce jour-là, alignée sur 2 et 8 depuis le 21/1
    et un petit éclair après le nom du jour.
 3. **Les chiffres par palier.**
    - La bande du vent ne change pas : les huit paliers du ciel dessiné, le vent ou 60 % de sa rafale (ADR-0041 ; la carte :
-     `WIND_FORCE`, `windBand`), la rafale en blanc dessus.
+     `WIND_FORCE`, `windBand`), la rafale en blanc dessus. *Remplacé le 23/12/2026 par l'[ADR-0050](0050-le-vent-sur-une-seule-echelle.md) : six paliers partout, la bande
+     comme les chiffres et les rafales.*
    - En pastilles de verre (réglage `vent_ciel`), la rafale écrite est jaune dès 60 km/h et maintenant orange dès 80 (la carte :
      `gustColour`, `gustAfter` ; `visuel::couleur_rafale`, les teintes des alertes officielles), à 4,5:1 sur sa petite pastille
      sombre ; la valeur écrite décide (« 60 » est jaune).

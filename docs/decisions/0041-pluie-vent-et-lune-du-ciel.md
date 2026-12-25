@@ -56,7 +56,7 @@ deux réglages pour garder les autres dessins. Vigie sert déjà tous les champs
      leur hauteur et 85 % d'opacité.
 2. **Le vent en bande colorée par sa force**, dans la frise des heures, celle des jours et la colonne « maintenant » :
    - **La couleur** : celle du palier de sa force (0, 10, 20, 30, 40, 50, 60, 80 km/h), ou de 60 % de sa rafale quand c'est plus fort
-     (`teinte_vent`).
+     (`teinte_vent`). *Depuis le 23/12/2026 : les six paliers de l'[ADR-0050](0050-le-vent-sur-une-seule-echelle.md).*
    - **La rafale** se dit après la vitesse dès qu'elle la dépasse de 5 km/h (`rafale_a_dire`) : « 25–45 », et « raf. 45 » dans la
      colonne « maintenant ».
    - **Un autre dessin** (réglage `vent_ciel`) : `pastilles`, un verre neutre, la rafale en couleur quand elle est forte.

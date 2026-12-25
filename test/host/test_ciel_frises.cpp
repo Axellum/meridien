@@ -1141,52 +1141,19 @@ constexpr int le_voile_de_la_pluie_suit_ses_blocs() {
 // La bande du vent prend la teinte de sa force, ou de 60 % de sa rafale quand elle est plus forte ; la rafale se dit 5 km/h au-dessus.
 constexpr int le_vent_prend_la_teinte_de_sa_force() {
     constexpr int INC = visuel::INCONNU_DIX;
-    VERIFIER(teinte_vent(kPalette, INC, INC) == kPalette.vent_force[0]);
-    VERIFIER(teinte_vent(kPalette, 90, INC) == kPalette.vent_force[0]);
-    VERIFIER(teinte_vent(kPalette, 100, INC) == kPalette.vent_force[1]);
-    VERIFIER(teinte_vent(kPalette, 290, 300) == kPalette.vent_force[2]);
-    VERIFIER(teinte_vent(kPalette, 120, 500) == kPalette.vent_force[3]); // 60 % de 50 km/h : 30
-    VERIFIER(teinte_vent(kPalette, 610, INC) == kPalette.vent_force[6]);
-    VERIFIER(teinte_vent(kPalette, 900, 1200) == kPalette.vent_force[7]);
-    VERIFIER(teinte_vent(kPalette, INC, 1000) == kPalette.vent_force[6]); // vent inconnu : sa rafale seule
+    VERIFIER(teinte_vent(kPalette, INC, INC) == kPalette.bande_vent[0]);
+    VERIFIER(teinte_vent(kPalette, 0, INC) == 0x2E3A4E && teinte_vent(kPalette, 199, INC) == 0x2E3A4E);
+    VERIFIER(teinte_vent(kPalette, 200, INC) == 0x4C6266 && teinte_vent(kPalette, 289, INC) == 0x4C6266);
+    VERIFIER(teinte_vent(kPalette, 290, 300) == 0x6D6330 && teinte_vent(kPalette, 390, INC) == 0x845A28);
+    VERIFIER(teinte_vent(kPalette, 500, INC) == 0x9C4D3A && teinte_vent(kPalette, 620, INC) == 0xA83E55);
+    VERIFIER(teinte_vent(kPalette, 750, INC) == 0x99448A && teinte_vent(kPalette, 2000, INC) == 0x99448A);
+    VERIFIER(teinte_vent(kPalette, 120, 480) == kPalette.bande_vent[1]);  // 60 % de 48 km/h : 28,8
+    VERIFIER(teinte_vent(kPalette, 120, 500) == kPalette.bande_vent[2]);  // 60 % de 50 km/h : 30
+    VERIFIER(teinte_vent(kPalette, 230, 1100) == kPalette.bande_vent[5]); // 60 % de 110 km/h : 66
+    VERIFIER(teinte_vent(kPalette, 900, 1200) == kPalette.bande_vent[6]); // le vent, plus fort que 60 % de 120 km/h
+    VERIFIER(teinte_vent(kPalette, INC, 1000) == kPalette.bande_vent[4]); // vent inconnu : sa rafale seule
     VERIFIER(rafale_a_dire(100, 150) && !rafale_a_dire(100, 149) && !rafale_a_dire(INC, 300) &&
              !rafale_a_dire(100, INC));
-    for (int i = 1; i < 4; ++i) {
-        VERIFIER(PALIERS_VENT_KMH[i] > PALIERS_VENT_KMH[i - 1]);
-    }
-    return 0;
-}
-
-// Les chiffres de vent/rafales suivent les paliers 20/30/40/60 km/h (arrondis à l'unité comme l'affichage) et le seuil de bande chaude.
-constexpr int la_teinte_des_chiffres_du_vent_suit_ses_paliers() {
-    constexpr int INC = visuel::INCONNU_DIX;
-    constexpr std::uint32_t DEF = 0x123456;
-    VERIFIER(teinte_chiffre_vent(kPalette, INC, DEF) == DEF);
-    VERIFIER(teinte_chiffre_vent(kPalette, -10, DEF) == DEF);
-    VERIFIER(teinte_chiffre_vent(kPalette, 0, DEF) == DEF);
-    VERIFIER(teinte_chiffre_vent(kPalette, 194, DEF) == DEF);
-    VERIFIER(teinte_chiffre_vent(kPalette, 195, DEF) == kPalette.chiffre_vent[0]);
-    VERIFIER(teinte_chiffre_vent(kPalette, 294, DEF) == kPalette.chiffre_vent[0]);
-    VERIFIER(teinte_chiffre_vent(kPalette, 295, DEF) == kPalette.chiffre_vent[1]);
-    VERIFIER(teinte_chiffre_vent(kPalette, 394, DEF) == kPalette.chiffre_vent[1]);
-    VERIFIER(teinte_chiffre_vent(kPalette, 395, DEF) == kPalette.chiffre_vent[2]);
-    VERIFIER(teinte_chiffre_vent(kPalette, 594, DEF) == kPalette.chiffre_vent[2]);
-    VERIFIER(teinte_chiffre_vent(kPalette, 595, DEF) == kPalette.chiffre_vent[3]);
-    VERIFIER(teinte_chiffre_vent(kPalette, 1200, DEF) == kPalette.chiffre_vent[3]);
-    VERIFIER(!bande_vent_chaude(INC, INC));
-    VERIFIER(!bande_vent_chaude(290, 300));
-    VERIFIER(bande_vent_chaude(300, INC));
-    VERIFIER(bande_vent_chaude(120, 500));
-    VERIFIER(!bande_vent_chaude(INC, 490));
-    VERIFIER(bande_vent_chaude(INC, 500));
-    VERIFIER(teinte_fond_vent(kPalette, INC, INC) == kPalette.fond_vent[0]);
-    VERIFIER(teinte_fond_vent(kPalette, 190, INC) == kPalette.fond_vent[0]);
-    VERIFIER(teinte_fond_vent(kPalette, 200, INC) == kPalette.fond_vent[1]);
-    VERIFIER(teinte_fond_vent(kPalette, 300, INC) == kPalette.fond_vent[2]);
-    VERIFIER(teinte_fond_vent(kPalette, 120, 500) == kPalette.fond_vent[2]); // 60 % de 50 km/h : 30
-    VERIFIER(teinte_fond_vent(kPalette, 400, INC) == kPalette.fond_vent[3]);
-    VERIFIER(teinte_fond_vent(kPalette, 600, INC) == kPalette.fond_vent[4]);
-    VERIFIER(teinte_fond_vent(kPalette, INC, 1000) == kPalette.fond_vent[4]);
     return 0;
 }
 
@@ -1235,7 +1202,6 @@ constexpr int la_pluie_ecrite_prend_la_classe_du_radar() {
     X(les_blocs_tiennent_dans_la_place)                                                                                \
     X(le_voile_de_la_pluie_suit_ses_blocs)                                                                             \
     X(le_vent_prend_la_teinte_de_sa_force)                                                                             \
-    X(la_teinte_des_chiffres_du_vent_suit_ses_paliers)                                                                 \
     X(la_pluie_ecrite_prend_la_classe_du_radar)
 
 TESTS_A_LA_COMPILATION(LISTE)

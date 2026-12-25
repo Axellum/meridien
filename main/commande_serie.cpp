@@ -15,6 +15,7 @@
 #include "freertos/task.h"
 #include "lvgl_memoire.h"
 #include "mesure_frises.h"
+#include "trace_plantage.h"
 
 #if MERIDIEN_BANC_ESSAI
 #include "banc_wifi.h"
@@ -36,9 +37,10 @@ constexpr const char *kCommandeRedemarrer = "redemarrer";
 constexpr const char *kCommandeMemoire = "memoire";
 constexpr const char *kCommandeBlocs = "blocs";
 constexpr const char *kCommandePiles = "piles";
-constexpr const char *kCommandeFrises = "frises";    // coût d'un mouvement des frises de l'accueil (mesure_frises.h)
-constexpr const char *kCommandeGlisseA = "glisse_a"; // le calque du glissé : l'échelle dans la bande (mesure_frises.h)
-constexpr const char *kCommandeGlisseB = "glisse_b"; // le calque du glissé : l'échelle en direct (au démarrage)
+constexpr const char *kCommandePlantage = "plantage"; // la trace du dernier plantage (trace_plantage.h)
+constexpr const char *kCommandeFrises = "frises";     // coût d'un mouvement des frises de l'accueil (mesure_frises.h)
+constexpr const char *kCommandeGlisseA = "glisse_a";  // le calque du glissé : l'échelle dans la bande (mesure_frises.h)
+constexpr const char *kCommandeGlisseB = "glisse_b";  // le calque du glissé : l'échelle en direct (au démarrage)
 #if MERIDIEN_BANC_ESSAI
 constexpr const char *kCommandeTourner3 = "tourner3";
 constexpr const char *kCommandeTourner0 = "tourner0";
@@ -228,6 +230,15 @@ void traiter(const char *ligne) {
 #endif
     if (std::strcmp(ligne, kCommandePiles) == 0) {
         journaliser_piles();
+        return;
+    }
+    if (std::strcmp(ligne, kCommandePlantage) == 0) {
+        static char trace[plantage::LIGNE_MAX];
+        if (trace_plantage_texte(trace, sizeof trace)) {
+            ESP_LOGW(TAG, "PLANTAGE %s", trace);
+        } else {
+            ESP_LOGI(TAG, "aucun plantage connu");
+        }
         return;
     }
     if (std::strcmp(ligne, kCommandeMemoire) == 0) {
