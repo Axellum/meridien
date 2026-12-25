@@ -1,6 +1,7 @@
-// Ce que partagent les tests de la météo de Vigie (test_vigie_point.cpp, test_vigie_point_service.cpp) : lire une réponse, la mettre à
-// plat, en écrire une petite à la main. Deux fichiers et non un : g++ évalue chaque lecture à la compilation et garde tout en mémoire,
-// jusqu'à remplir la machine de GitHub avec le plus gros des deux (docs/depannage.md).
+// Ce que partagent les tests de la météo de Vigie (test_vigie_point.cpp et test_vigie_point_*.cpp) : lire une réponse, la mettre à plat,
+// en écrire une petite à la main. Plusieurs fichiers et non un : g++ évalue chaque lecture à la compilation et garde environ 0,1 Go
+// pour chacune jusqu'à la fin du fichier. En un seul fichier il en demandait 16,2 Go, plus que la machine de GitHub (docs/depannage.md).
+// Un nouveau test va dans le fichier de son sujet ; si ce fichier passe 4 Go (`lancer.py --durees` donne le plus gros processus), le couper.
 #pragma once
 
 #include <cstddef>
