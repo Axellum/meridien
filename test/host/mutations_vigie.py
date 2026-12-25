@@ -293,7 +293,7 @@ MUTATIONS_VIGIE = [
      "une liste incomplète passe pour complète"),
     ("vigie_vue.hpp", "a->couverture.complete() && a->omises == 0", "a->couverture.complete()", ALERTES, "la_page_ne_nie_jamais_une_alerte_recue",
      "des alertes jetées faute de place passent pour une liste complète"),
-    ("vigie_vue.hpp", "p.sous_le_niveau = true;", "", ALERTES, "la_page_ne_nie_jamais_une_alerte_recue", "le niveau choisi cache une alerte sans que la page le dise"),
+    ("vigie_vue.hpp", "p.sous_le_niveau = true;", "p.sous_le_niveau = false;", ALERTES, "la_page_ne_nie_jamais_une_alerte_recue", "le niveau choisi cache une alerte sans que la page le dise"),
     ("vigie_vue.hpp", "&& pas_finie(x, maintenant_s, maintenant_s - recu_s)", "", ALERTES, "la_page_ne_nie_jamais_une_alerte_recue", "une alerte finie compte encore comme cachée"),
     ("vigie_alertes.hpp", 'statut.texte_egal("ok") || statut.texte_egal("stale")', 'statut.texte_egal("ok")', ALERTES, "la_page_ne_dit_aucune_alerte_que_si_tout_a_ete_lu",
      "une source servie de mémoire ne compte plus comme lue"),

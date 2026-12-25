@@ -58,7 +58,7 @@ constexpr std::string_view MOTS[] = {
     "Liste des alertes incomplète",
     "Aucune n'est en vigueur parmi celles reçues.",
     "Aucune alerte en vigueur au niveau choisi",
-    "Des alertes de niveau plus bas ne sont pas montrées.",
+    "Des alertes hors du niveau choisi ne sont pas montrées.",
     "Vigie ne lit aucune source officielle pour une partie de ce lieu.",
     "Trop d'alertes à la fois : seules les plus graves sont gardées.",
     "Pas encore de réponse de Vigie.",

@@ -163,7 +163,7 @@ struct VuePage {
     std::string_view raison; // sous la phrase : pourquoi, ou ce qu'elle ne dit pas
 };
 
-inline constexpr std::string_view SOUS_LE_NIVEAU = "Des alertes de niveau plus bas ne sont pas montrées.";
+inline constexpr std::string_view SOUS_LE_NIVEAU = "Des alertes hors du niveau choisi ne sont pas montrées.";
 
 constexpr VuePage composer_page(const Alertes *a, std::int64_t maintenant_s, std::int64_t recu_s,
                                 NiveauMin minimum) noexcept {

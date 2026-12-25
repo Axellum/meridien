@@ -587,7 +587,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Liste des alertes incomplète": "Uyarı listesi eksik"
 "Aucune n'est en vigueur parmi celles reçues.": "Alınan uyarıların hiçbiri yürürlükte değil."
 "Aucune alerte en vigueur au niveau choisi": "Seçilen seviyede yürürlükte uyarı yok"
-"Des alertes de niveau plus bas ne sont pas montrées.": "Daha düşük seviyedeki uyarılar gösterilmiyor."
+"Des alertes hors du niveau choisi ne sont pas montrées.": "Seçilen seviyenin dışındaki uyarılar gösterilmiyor."
 "Vigie ne lit aucune source officielle pour une partie de ce lieu.": "Vigie bu yerin bir bölümü için hiçbir resmî kaynak okumuyor."
 "Trop d'alertes à la fois : seules les plus graves sont gardées.": "Aynı anda çok fazla uyarı var: yalnızca en ciddileri tutulur."
 "Pas encore de réponse de Vigie.": "Vigie'den henüz yanıt yok."

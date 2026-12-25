@@ -587,7 +587,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Liste des alertes incomplète": "Lista de avisos incompleta"
 "Aucune n'est en vigueur parmi celles reçues.": "Ninguno de los recibidos está en vigor."
 "Aucune alerte en vigueur au niveau choisi": "Ningún aviso en vigor en el nivel elegido"
-"Des alertes de niveau plus bas ne sont pas montrées.": "Los avisos de nivel inferior no se muestran."
+"Des alertes hors du niveau choisi ne sont pas montrées.": "Los avisos fuera del nivel elegido no se muestran."
 "Vigie ne lit aucune source officielle pour une partie de ce lieu.": "Vigie no lee ninguna fuente oficial para una parte de este lugar."
 "Trop d'alertes à la fois : seules les plus graves sont gardées.": "Demasiados avisos a la vez: solo se guardan los más graves."
 "Pas encore de réponse de Vigie.": "Todavía sin respuesta de Vigie."

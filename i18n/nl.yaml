@@ -587,7 +587,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Liste des alertes incomplète": "Lijst met waarschuwingen onvolledig"
 "Aucune n'est en vigueur parmi celles reçues.": "Geen van de ontvangen waarschuwingen is van kracht."
 "Aucune alerte en vigueur au niveau choisi": "Geen waarschuwing van kracht op het gekozen niveau"
-"Des alertes de niveau plus bas ne sont pas montrées.": "Waarschuwingen van een lager niveau worden niet getoond."
+"Des alertes hors du niveau choisi ne sont pas montrées.": "Waarschuwingen buiten het gekozen niveau worden niet getoond."
 "Vigie ne lit aucune source officielle pour une partie de ce lieu.": "Vigie leest geen officiële bron voor een deel van deze plaats."
 "Trop d'alertes à la fois : seules les plus graves sont gardées.": "Te veel waarschuwingen tegelijk: alleen de ernstigste worden bewaard."
 "Pas encore de réponse de Vigie.": "Nog geen antwoord van Vigie."

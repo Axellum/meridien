@@ -836,7 +836,7 @@ int une_alerte_a_venir_est_dans_sa_propre_liste_jamais_dans_celle_en_cours() {
 int la_page_ne_nie_jamais_une_alerte_recue() {
     const sv OK = ",\"coverage\":[{\"status\":\"ok\"}]";
     const sv MUETTE = ",\"coverage\":[{\"status\":\"ok\"},{\"status\":\"unavailable\"}]";
-    const sv PLUS_BAS = "Des alertes de niveau plus bas ne sont pas montrées.";
+    const sv PLUS_BAS = "Des alertes hors du niveau choisi ne sont pas montrées.";
     const string demain = alerte_json("ORANGE", "rain", T0 + 10 * H, T0 + 20 * H);
     const string orange = alerte_json("ORANGE", "wind", T0 - H, T0 + H);
     // Liste incomplète et une alerte reçue pour demain : on ne dit pas « aucune alerte reçue ».
