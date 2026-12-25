@@ -838,6 +838,12 @@ int l_accueil_dit_non_lues_seulement_quand_rien_n_a_ete_lu() {
     // Pas de réponse : on attend cinq minutes après le démarrage avant de le dire.
     VERIFIER(!accueil_dit_non_lues(nullptr, T0, 0, ATTENTE_PREMIERE_REPONSE_S - 1));
     VERIFIER(accueil_dit_non_lues(nullptr, T0, 0, ATTENTE_PREMIERE_REPONSE_S));
+    // Ville changée après une heure de marche : la réponse est oubliée, l'attente repart de là ; elle compte dès le démarrage sinon.
+    AttenteReponse attente;
+    VERIFIER(attente.avancer(false, 200) == 200);
+    VERIFIER(attente.avancer(true, VIEUX) == 0);
+    VERIFIER(!accueil_dit_non_lues(nullptr, T0, 0, attente.avancer(false, VIEUX + 10)));
+    VERIFIER(accueil_dit_non_lues(nullptr, T0, 0, attente.avancer(false, VIEUX + ATTENTE_PREMIERE_REPONSE_S)));
     VERIFIER(accueil_dit_non_lues(nullptr, 0, 0, VIEUX)); // sans réseau depuis le démarrage : pas d'heure non plus
     // Une réponse lue, même vide ou incomplète : rien sur l'accueil. Plus de 6 h, ou aucune source : il le dit, sans attendre.
     VERIFIER(analyser(HAMBOURG, "fr", g_a) == Statut::Ok);

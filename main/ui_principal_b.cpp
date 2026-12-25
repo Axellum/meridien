@@ -2858,13 +2858,14 @@ void dessiner_pluie(const Ctx &c) {
         gx += wv + ub(12);
     }
     // Rien n'a pu être lu des vigilances : dit en toutes lettres, avant les pastilles d'état (ADR-0009). Coupé, il ne dirait plus rien :
-    // sans la place entière, il n'est pas écrit.
+    // sans la place entière, il n'est pas écrit. La couleur reste vive
+    // quand la météo périmée grise le reste : c'est pendant une coupure qu'il sert.
     if (g.e.vigilances_non_lues) {
         const char *mots = texte_principal::t("Vigilances non lues");
         const Police &police = dz::largeur_texte(g.petit, mots) <= limite - gx ? g.petit : g.mini;
         const int wm = dz::largeur_texte(police, mots);
         if (wm <= limite - gx) {
-            texte_base(c.pc, police, mots, gx, base, wm + ub(4), LV_TEXT_ALIGN_LEFT, t.avertissement);
+            texte_base(c.pc, police, mots, gx, base, wm + ub(4), LV_TEXT_ALIGN_LEFT, g.theme->avertissement);
             gx += wm + ub(12);
         }
     }

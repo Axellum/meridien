@@ -151,14 +151,27 @@ constexpr Lecture lecture_de(const Alertes *a, std::int64_t maintenant_s, std::i
     return a->couverture.complete() && a->omises == 0 ? Lecture::Lue : Lecture::Incomplete;
 }
 
-// Au démarrage, le temps que la première réponse arrive (premier essai 60 à 120 s après le réseau) : l'accueil ne dit rien encore.
+// Le temps que la première réponse arrive (premier essai 60 à 120 s après le réseau, puis à chaque changement de ville, de langue ou
+// d'adresse, qui oublie la réponse) : l'accueil ne dit rien encore.
 inline constexpr std::int64_t ATTENTE_PREMIERE_REPONSE_S = 5 * 60;
 
+// Depuis combien de secondes on attend une réponse. `horloge_s` : secondes depuis le démarrage de l'appareil (jamais l'heure du monde).
+struct AttenteReponse {
+    std::int64_t depuis_s = 0; // 0 : le démarrage
+
+    // `rien_a_attendre` : une réponse est en mémoire, ou les alertes sont désactivées.
+    constexpr std::int64_t avancer(bool rien_a_attendre, std::int64_t horloge_s) noexcept {
+        if (rien_a_attendre)
+            depuis_s = horloge_s;
+        return horloge_s - depuis_s;
+    }
+};
+
 // L'accueil dit-il « Vigilances non lues » à côté de la ville ? Seulement quand rien n'a été lu ; une liste incomplète se dit sur la
-// page. `depuis_demarrage_s` : âge du démarrage de l'appareil.
+// page. `attente_s` : voir AttenteReponse.
 constexpr bool accueil_dit_non_lues(const Alertes *a, std::int64_t maintenant_s, std::int64_t recu_s,
-                                    std::int64_t depuis_demarrage_s) noexcept {
-    if (a == nullptr && depuis_demarrage_s < ATTENTE_PREMIERE_REPONSE_S)
+                                    std::int64_t attente_s) noexcept {
+    if (a == nullptr && attente_s < ATTENTE_PREMIERE_REPONSE_S)
         return false;
     return lecture_de(a, maintenant_s, recu_s) == Lecture::NonLue;
 }
