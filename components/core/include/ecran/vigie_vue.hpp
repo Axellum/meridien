@@ -137,7 +137,8 @@ constexpr Vue composer_a_venir(const Alertes &a, std::int64_t maintenant_s, std:
 // Ce que vaut la réponse en mémoire : une liste vide ne veut dire « aucune alerte » que si elle est `Lue`.
 enum class Lecture : std::uint8_t {
     NonLue = 0, // rien à croire : pas de réponse, réponse de plus de 6 h, ou aucune source officielle lue pour ce lieu
-    Incomplete, // une partie seulement : une source muette ou ancienne, des avertissements impossibles à rattacher au lieu
+    Incomplete, // une partie seulement : une source muette ou ancienne, des avertissements impossibles à rattacher au lieu, plus
+                // d'alertes que la mémoire n'en garde (`omises`)
     Lue,
 };
 
@@ -147,19 +148,22 @@ constexpr Lecture lecture_de(const Alertes *a, std::int64_t maintenant_s, std::i
         return Lecture::NonLue;
     if (maintenant_s - recu_s > AGE_MAX_S || a->couverture.sources_lues == 0)
         return Lecture::NonLue;
-    return a->couverture.complete() ? Lecture::Lue : Lecture::Incomplete;
+    return a->couverture.complete() && a->omises == 0 ? Lecture::Lue : Lecture::Incomplete;
 }
 
 // Tout ce que la page des alertes montre à un instant donné.
 struct VuePage {
     Lecture lecture = Lecture::NonLue;
-    bool ancienne = false; // la réponse a plus de 6 h : chaque alerte gardée dit quand elle a été reçue
+    bool ancienne = false;       // la réponse a plus de 6 h : chaque alerte gardée dit quand elle a été reçue
+    bool sous_le_niveau = false; // des alertes tiennent, mais le niveau minimal du réglage les écarte
     Vue en_vigueur;
     Vue a_venir;
     // Clés de la table commune (i18n/*.yaml) ; vides : rien à dire.
     std::string_view phrase; // en tête de page
-    std::string_view raison; // sous la phrase, seulement quand rien n'a été lu
+    std::string_view raison; // sous la phrase : pourquoi, ou ce qu'elle ne dit pas
 };
+
+inline constexpr std::string_view SOUS_LE_NIVEAU = "Des alertes de niveau plus bas ne sont pas montrées.";
 
 constexpr VuePage composer_page(const Alertes *a, std::int64_t maintenant_s, std::int64_t recu_s,
                                 NiveauMin minimum) noexcept {
@@ -168,6 +172,11 @@ constexpr VuePage composer_page(const Alertes *a, std::int64_t maintenant_s, std
     if (a != nullptr) {
         p.en_vigueur = composer(*a, maintenant_s, recu_s, minimum);
         p.a_venir = composer_a_venir(*a, maintenant_s, recu_s, minimum);
+        for (std::size_t i = 0; i < a->nombre && a->statut == Statut::Ok; ++i) {
+            const Alerte &x = a->alertes[i];
+            if (!niveau_suffisant(x.niveau, minimum) && pas_finie(x, maintenant_s, maintenant_s - recu_s))
+                p.sous_le_niveau = true;
+        }
         p.ancienne = a->statut == Statut::Ok && recu_s > 0 && maintenant_s - recu_s > AGE_MAX_S;
     }
     switch (p.lecture) {
@@ -175,7 +184,9 @@ constexpr VuePage composer_page(const Alertes *a, std::int64_t maintenant_s, std
         p.phrase = "Vigilances non disponibles";
         if (p.ancienne)
             p.raison = "Pas de nouvelles de Vigie depuis plus de 6 heures.";
-        else if (a == nullptr || a->statut != Statut::Ok || maintenant_s <= 0 || recu_s <= 0 || maintenant_s < recu_s)
+        else if (a != nullptr && a->statut == Statut::Ok && (maintenant_s <= 0 || maintenant_s < recu_s))
+            break; // l'horloge n'est pas à l'heure : rien à expliquer, la réponse est là
+        else if (a == nullptr || a->statut != Statut::Ok || recu_s <= 0)
             p.raison = "Pas encore de réponse de Vigie.";
         else if (a->couverture.source_absente)
             p.raison = "Les sources officielles n'ont pas répondu.";
@@ -183,12 +194,20 @@ constexpr VuePage composer_page(const Alertes *a, std::int64_t maintenant_s, std
             p.raison = "Vigie ne lit aucune source officielle pour ce lieu.";
         break;
     case Lecture::Incomplete:
-        if (p.en_vigueur.vide())
-            p.phrase = "Aucune alerte reçue, mais la liste est incomplète";
+        if (!p.en_vigueur.vide())
+            break; // l'alerte parle ; la carte des sources dit ce qui manque
+        p.phrase = "Liste des alertes incomplète";
+        if (p.sous_le_niveau)
+            p.raison = SOUS_LE_NIVEAU;
+        else if (a->omises == 0)
+            p.raison = "Aucune n'est en vigueur parmi celles reçues.";
         break;
     case Lecture::Lue:
-        if (p.en_vigueur.vide())
-            p.phrase = "Aucune alerte en vigueur";
+        if (!p.en_vigueur.vide())
+            break;
+        p.phrase = p.sous_le_niveau ? "Aucune alerte en vigueur au niveau choisi" : "Aucune alerte en vigueur";
+        if (p.sous_le_niveau)
+            p.raison = SOUS_LE_NIVEAU;
         break;
     }
     return p;

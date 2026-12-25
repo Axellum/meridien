@@ -833,9 +833,42 @@ int une_alerte_a_venir_est_dans_sa_propre_liste_jamais_dans_celle_en_cours() {
     return 0;
 }
 
+int la_page_ne_nie_jamais_une_alerte_recue() {
+    const sv OK = ",\"coverage\":[{\"status\":\"ok\"}]";
+    const sv MUETTE = ",\"coverage\":[{\"status\":\"ok\"},{\"status\":\"unavailable\"}]";
+    const sv PLUS_BAS = "Des alertes de niveau plus bas ne sont pas montrées.";
+    const string demain = alerte_json("ORANGE", "rain", T0 + 10 * H, T0 + 20 * H);
+    const string orange = alerte_json("ORANGE", "wind", T0 - H, T0 + H);
+    // Liste incomplète et une alerte reçue pour demain : on ne dit pas « aucune alerte reçue ».
+    VERIFIER(analyser(reponse_json({demain}, MUETTE), "fr", g_a) == Statut::Ok);
+    VuePage p = composer_page(&g_a, T0, T0, NiveauMin::Jaune);
+    VERIFIER(p.a_venir.nombre == 1 && p.phrase == "Liste des alertes incomplète" &&
+             p.raison == "Aucune n'est en vigueur parmi celles reçues." && !p.sous_le_niveau);
+    // Le réglage « rouge » écarte une orange en cours : la page le dit.
+    VERIFIER(analyser(reponse_json({orange}, OK), "fr", g_a) == Statut::Ok);
+    p = composer_page(&g_a, T0, T0, NiveauMin::Rouge);
+    VERIFIER(p.lecture == Lecture::Lue && p.sous_le_niveau && p.raison == PLUS_BAS &&
+             p.phrase == "Aucune alerte en vigueur au niveau choisi");
+    p = composer_page(&g_a, T0 + 2 * H, T0, NiveauMin::Rouge); // finie : plus rien à en dire
+    VERIFIER(!p.sous_le_niveau && p.phrase == "Aucune alerte en vigueur" && p.raison.empty());
+    VERIFIER(analyser(reponse_json({orange}, MUETTE), "fr", g_a) == Statut::Ok);
+    p = composer_page(&g_a, T0, T0, NiveauMin::Rouge);
+    VERIFIER(p.phrase == "Liste des alertes incomplète" && p.raison == PLUS_BAS);
+    // Douze orange pour demain chassent de la mémoire une jaune en cours : la liste n'est plus complète.
+    string douze = "{\"version\":\"1.0\",\"vigilances\":[";
+    for (int i = 0; i < 12; ++i)
+        douze += alerte_json("ORANGE", "rain", T0 + (i + 1) * H, T0 + 20 * H) + ",";
+    douze += alerte_json("YELLOW", "fog", T0 - H, T0 + H) + "]" + string(OK) + "}";
+    VERIFIER(analyser(douze, "fr", g_a) == Statut::Ok && g_a.omises == 1);
+    p = composer_page(&g_a, T0, T0, NiveauMin::Jaune);
+    VERIFIER(p.lecture == Lecture::Incomplete && p.a_venir.nombre == 12);
+    VERIFIER(p.phrase == "Liste des alertes incomplète" && p.raison.empty());
+    return 0;
+}
+
 int la_page_ne_dit_aucune_alerte_que_si_tout_a_ete_lu() {
     const sv NON = "Vigilances non disponibles", AUCUNE = "Aucune alerte en vigueur";
-    const sv PARTIEL = "Aucune alerte reçue, mais la liste est incomplète";
+    const sv PARTIEL = "Liste des alertes incomplète";
     const auto page = [](sv json, std::int64_t age = 60) {
         const bool ok = analyser(json, "fr", g_a) == Statut::Ok;
         return ok ? composer_page(&g_a, T0, T0 - age, NiveauMin::Jaune) : VuePage{};
@@ -845,7 +878,8 @@ int la_page_ne_dit_aucune_alerte_que_si_tout_a_ete_lu() {
              page(HAMBOURG).raison.empty());
     VERIFIER(page(VALENCE).phrase == AUCUNE);
     // Incomplet : Funchal et Ancône, des avertissements existent sans pouvoir être rattachés au lieu.
-    VERIFIER(page(FUNCHAL).lecture == Lecture::Incomplete && page(FUNCHAL).phrase == PARTIEL);
+    VERIFIER(page(FUNCHAL).lecture == Lecture::Incomplete && page(FUNCHAL).phrase == PARTIEL &&
+             page(FUNCHAL).raison == "Aucune n'est en vigueur parmi celles reçues.");
     VERIFIER(page(ANCONA).phrase == PARTIEL);
     // Non lu : Tokyo, pays sans source.
     VERIFIER(page(TOKYO).lecture == Lecture::NonLue && page(TOKYO).phrase == NON &&
@@ -855,7 +889,7 @@ int la_page_ne_dit_aucune_alerte_que_si_tout_a_ete_lu() {
     VERIFIER(p.lecture == Lecture::NonLue && p.phrase == NON &&
              p.raison == "Les sources officielles n'ont pas répondu.");
     p = page(reponse_json({}, ",\"coverage\":[{\"status\":\"ok\"},{\"status\":\"unavailable\"}]"));
-    VERIFIER(p.lecture == Lecture::Incomplete && p.phrase == PARTIEL && p.raison.empty());
+    VERIFIER(p.lecture == Lecture::Incomplete && p.phrase == PARTIEL && !p.raison.empty());
     p = page(reponse_json({}, ",\"coverage\":[{\"status\":\"stale\"}]"));
     VERIFIER(p.lecture == Lecture::Incomplete && p.phrase == PARTIEL);
     p = page(reponse_json({})); // aucune couverture annoncée : on ne sait pas
@@ -864,8 +898,8 @@ int la_page_ne_dit_aucune_alerte_que_si_tout_a_ete_lu() {
     p = composer_page(nullptr, T0, 0, NiveauMin::Jaune);
     VERIFIER(p.lecture == Lecture::NonLue && p.phrase == NON && p.raison == "Pas encore de réponse de Vigie.");
     VERIFIER(!p.ancienne && p.en_vigueur.vide() && p.a_venir.vide());
-    VERIFIER(page(HAMBOURG, -1).lecture == Lecture::NonLue &&
-             page(HAMBOURG, -1).raison == "Pas encore de réponse de Vigie.");
+    VERIFIER(page(HAMBOURG, -1).lecture == Lecture::NonLue && page(HAMBOURG, -1).phrase == NON &&
+             page(HAMBOURG, -1).raison.empty());
     VERIFIER(page(HAMBOURG, AGE_MAX_S).phrase == AUCUNE && !page(HAMBOURG, AGE_MAX_S).ancienne);
     p = page(HAMBOURG, AGE_MAX_S + 1);
     VERIFIER(p.lecture == Lecture::NonLue && p.phrase == NON && p.ancienne &&
@@ -1279,6 +1313,7 @@ int l_empreinte_voit_chaque_champ_montre() {
     X(sans_fin_connue_l_alerte_tient_tant_que_la_reponse_est_fraiche)                                                  \
     X(une_alerte_dont_la_fin_est_connue_tient_jusqu_a_sa_fin_meme_sans_nouvelles)                                      \
     X(une_alerte_a_venir_est_dans_sa_propre_liste_jamais_dans_celle_en_cours)                                          \
+    X(la_page_ne_nie_jamais_une_alerte_recue)                                                                          \
     X(la_page_ne_dit_aucune_alerte_que_si_tout_a_ete_lu)                                                               \
     X(une_horloge_inconnue_ou_qui_recule_ne_montre_rien)                                                               \
     X(une_alerte_annulee_ou_verte_n_est_jamais_montree)                                                                \

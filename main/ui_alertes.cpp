@@ -226,6 +226,12 @@ void carte_sources(lv_obj_t *corps, const vigie::Alertes *alertes, std::int64_t 
                     "incomplète."),
                   p.petite, t.avertissement);
     }
+    if (couverture.pays_sans_source && couverture.sources_lues > 0) { // aucune source du tout : dit en tête de page
+        etiquette(c, M("Vigie ne lit aucune source officielle pour une partie de ce lieu."), p.petite, t.avertissement);
+    }
+    if (alertes != nullptr && alertes->omises > 0) {
+        etiquette(c, M("Trop d'alertes à la fois : seules les plus graves sont gardées."), p.petite, t.avertissement);
+    }
     if (couverture.source_perimee || couverture.source_absente) {
         etiquette(c, M("Des données de cette source ne sont pas à jour."), p.petite, t.avertissement);
     }
