@@ -1,6 +1,6 @@
 // Ce que partagent les tests de la météo de Vigie (test_vigie_point.cpp, test_vigie_point_service.cpp) : lire une réponse, la mettre à
 // plat, en écrire une petite à la main. Deux fichiers et non un : g++ évalue chaque lecture à la compilation et garde tout en mémoire,
-// 15 Go pour un seul fichier le 25/12/2026, la taille de la machine de GitHub (docs/depannage.md).
+// jusqu'à remplir la machine de GitHub avec le plus gros des deux (docs/depannage.md).
 #pragma once
 
 #include <cstddef>
