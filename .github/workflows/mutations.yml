@@ -25,8 +25,8 @@ env:
   TRANCHES: 8 # le même nombre que dans la liste `tranche` de mutations-noyau
 
 jobs:
-  # Découpage calculé par lancer.py --tranche (aucune liste à la main). La tranche la plus longue est celle de test_vigie_point :
-  # 53 min pour lui seul le 24/12/2026. La limite de temps laisse plus du double : le 09/12/2026, une seule tranche coupée par la
+  # Découpage calculé par lancer.py --tranche (aucune liste à la main). La tranche la plus longue était celle de test_vigie_point :
+  # 53 min pour lui seul le 24/12/2026, avant sa coupe en plusieurs fichiers. La limite de temps laisse plus du double : le 09/12/2026, une seule tranche coupée par la
   # sienne a laissé tout le passage sans verdict.
   mutations-noyau:
     name: mutations-noyau (${{ matrix.tranche }})
