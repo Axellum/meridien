@@ -68,6 +68,9 @@ struct EntreesPrincipal {
     ciel_choix::Vent vent_ciel;
     // Vigilances officielles non terminées (en cours et à venir), dessinées en ruban dans les frises (ADR-0049).
     vigie::AlertesFrises alertes_frises;
+    // Rien n'a pu être lu des vigilances (vigie::accueil_dit_non_lues) : « Vigilances non lues » à côté de la ville (choix d'Axel du
+    // 25/12/2026, ADR-0009).
+    bool vigilances_non_lues;
 };
 
 // Données du jeu d'icônes et de la police : octets embarqués, qui doivent vivre aussi longtemps que l'écran.

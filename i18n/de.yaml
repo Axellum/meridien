@@ -584,6 +584,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Des données de cette source ne sont pas à jour.": "Daten dieser Quelle sind nicht aktuell."
 "À venir": "Bevorstehend"
 "Vigilances non disponibles": "Warnungen nicht verfügbar"
+"Vigilances non lues": "Warnungen nicht empfangen"
 "Liste des alertes incomplète": "Liste der Warnungen unvollständig"
 "Aucune n'est en vigueur parmi celles reçues.": "Keine der empfangenen Warnungen ist in Kraft."
 "Aucune alerte en vigueur au niveau choisi": "Keine Warnung der gewählten Stufe in Kraft"

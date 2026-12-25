@@ -584,6 +584,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Des données de cette source ne sont pas à jour.": "Los datos de esta fuente no están al día."
 "À venir": "Próximamente"
 "Vigilances non disponibles": "Avisos no disponibles"
+"Vigilances non lues": "Avisos no recibidos"
 "Liste des alertes incomplète": "Lista de avisos incompleta"
 "Aucune n'est en vigueur parmi celles reçues.": "Ninguno de los recibidos está en vigor."
 "Aucune alerte en vigueur au niveau choisi": "Ningún aviso en vigor en el nivel elegido"

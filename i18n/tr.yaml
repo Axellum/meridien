@@ -584,6 +584,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Des données de cette source ne sont pas à jour.": "Bu kaynağın verileri güncel değil."
 "À venir": "Yaklaşan"
 "Vigilances non disponibles": "Uyarılar kullanılamıyor"
+"Vigilances non lues": "Uyarılar alınamadı"
 "Liste des alertes incomplète": "Uyarı listesi eksik"
 "Aucune n'est en vigueur parmi celles reçues.": "Alınan uyarıların hiçbiri yürürlükte değil."
 "Aucune alerte en vigueur au niveau choisi": "Seçilen seviyede yürürlükte uyarı yok"

@@ -584,6 +584,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Des données de cette source ne sont pas à jour.": "Data from this source is not up to date."
 "À venir": "Upcoming"
 "Vigilances non disponibles": "Warnings not available"
+"Vigilances non lues": "Warnings not received"
 "Liste des alertes incomplète": "Incomplete list of warnings"
 "Aucune n'est en vigueur parmi celles reçues.": "None of those received is in force."
 "Aucune alerte en vigueur au niveau choisi": "No warning in force at the chosen level"

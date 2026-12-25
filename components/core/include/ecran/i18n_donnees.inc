@@ -504,6 +504,7 @@
 {"Vigilance côtière {niveau} · jusqu'à {heure}", {"Coastal warning: {niveau} · until {heure}", "Küstenwarnung: {niveau} · bis {heure}", "Kustwaarschuwing: {niveau} · tot {heure}", "Aviso costero: {niveau} · hasta las {heure}", "Allerta costiera: {niveau} · fino alle {heure}", "Kıyı uyarısı: {niveau} · {heure} saatine kadar"}},
 {"Vigilances côtières indisponibles", {"Coastal warnings unavailable", "Küstenwarnungen nicht verfügbar", "Kustwaarschuwingen niet beschikbaar", "Avisos costeros no disponibles", "Allerte costiere non disponibili", "Kıyı uyarıları yok"}},
 {"Vigilances non disponibles", {"Warnings not available", "Warnungen nicht verfügbar", "Waarschuwingen niet beschikbaar", "Avisos no disponibles", "Allerte non disponibili", "Uyarılar kullanılamıyor"}},
+{"Vigilances non lues", {"Warnings not received", "Warnungen nicht empfangen", "Waarschuwingen niet ontvangen", "Avisos no recibidos", "Allerte non ricevute", "Uyarılar alınamadı"}},
 {"Ville", {"City", "Stadt", "Stad", "Ciudad", "Città", "Şehir"}},
 {"Ville enregistrée\302\240: {ville}", {"City saved: {ville}", "Stadt gespeichert: {ville}", "Stad opgeslagen: {ville}", "Ciudad guardada: {ville}", "Città salvata: {ville}", "Şehir kaydedildi: {ville}"}},
 {"Voile", {"Veil", "Schleier", "Sluier", "Velo", "Velo", "Örtü"}},

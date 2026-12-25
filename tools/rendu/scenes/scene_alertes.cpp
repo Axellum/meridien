@@ -101,6 +101,7 @@ void ecran_principal(const banc::Contexte &c, const Lu &l, bool perimee = false,
     v.perimee = perimee;
     v.exemple = exemple;
     ecran::EntreesPrincipal e = entrees(c, l.maintenant_s - c.instant_utc_s, v);
+    e.vigilances_non_lues = l.page.lecture == vigie::Lecture::NonLue;
     if (l.ok) {
         e.bandeau = vigie::composer_bandeau(g_alertes, l.vue, c.langue);
     }
@@ -136,6 +137,10 @@ void pastille_et_etats(const banc::Contexte &c) { ecran_principal(c, lire(c, LA_
 // Rien n'est en vigueur (le niveau minimal est trop haut pour La Palma) : l'écran principal est celui des autres scènes, sans pastille.
 void sans_alerte(const banc::Contexte &c) { ecran_principal(c, lire(c, LA_PALMA, kLaPalmaS, vigie::NiveauMin::Rouge)); }
 
+// Rien n'a pu être lu : « Vigilances non lues » à côté de la ville ; puis avec « périmée » et « Exemple » sur la même ligne.
+void accueil_non_lues(const banc::Contexte &c) { ecran_principal(c, lire(c, TOKYO, kOsloS)); }
+void accueil_non_lues_et_etats(const banc::Contexte &c) { ecran_principal(c, lire(c, {}, kOsloS), true, true); }
+
 // La page des alertes.
 void page_oslo(const banc::Contexte &c) { page(c, lire(c, OSLO, kOsloS)); }
 void page_la_palma(const banc::Contexte &c) { page(c, lire(c, LA_PALMA, kLaPalmaS)); }
@@ -163,6 +168,8 @@ const Scene kScenes[] = {
      pastille_eberswalde},
     {"pastille-et-etats", "Pastille avec « Exemple » et météo périmée", pastille_et_etats},
     {"sans-alerte", "Rien en vigueur : aucune pastille", sans_alerte},
+    {"accueil-non-lues", "Accueil : vigilances non lues", accueil_non_lues},
+    {"accueil-non-lues-etats", "Accueil : vigilances non lues, météo périmée, exemple", accueil_non_lues_et_etats},
     {"page-oslo", "Page des alertes : un avertissement (Oslo)", page_oslo},
     {"page-la-palma", "Page des alertes : quatre avertissements (La Palma)", page_la_palma},
     {"page-eberswalde", "Page des alertes : Eberswalde", page_eberswalde},

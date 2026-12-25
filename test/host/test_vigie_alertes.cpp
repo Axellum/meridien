@@ -833,6 +833,21 @@ int une_alerte_a_venir_est_dans_sa_propre_liste_jamais_dans_celle_en_cours() {
     return 0;
 }
 
+int l_accueil_dit_non_lues_seulement_quand_rien_n_a_ete_lu() {
+    const std::int64_t VIEUX = 3600; // démarré depuis une heure
+    // Pas de réponse : on attend cinq minutes après le démarrage avant de le dire.
+    VERIFIER(!accueil_dit_non_lues(nullptr, T0, 0, ATTENTE_PREMIERE_REPONSE_S - 1));
+    VERIFIER(accueil_dit_non_lues(nullptr, T0, 0, ATTENTE_PREMIERE_REPONSE_S));
+    VERIFIER(accueil_dit_non_lues(nullptr, 0, 0, VIEUX)); // sans réseau depuis le démarrage : pas d'heure non plus
+    // Une réponse lue, même vide ou incomplète : rien sur l'accueil. Plus de 6 h, ou aucune source : il le dit, sans attendre.
+    VERIFIER(analyser(HAMBOURG, "fr", g_a) == Statut::Ok);
+    VERIFIER(!accueil_dit_non_lues(&g_a, T0, T0 - AGE_MAX_S, VIEUX));
+    VERIFIER(accueil_dit_non_lues(&g_a, T0, T0 - AGE_MAX_S - 1, VIEUX));
+    VERIFIER(analyser(FUNCHAL, "fr", g_a) == Statut::Ok && !accueil_dit_non_lues(&g_a, T0, T0, VIEUX));
+    VERIFIER(analyser(TOKYO, "fr", g_a) == Statut::Ok && accueil_dit_non_lues(&g_a, T0, T0, 0));
+    return 0;
+}
+
 int la_page_ne_nie_jamais_une_alerte_recue() {
     const sv OK = ",\"coverage\":[{\"status\":\"ok\"}]";
     const sv MUETTE = ",\"coverage\":[{\"status\":\"ok\"},{\"status\":\"unavailable\"}]";
@@ -1313,6 +1328,7 @@ int l_empreinte_voit_chaque_champ_montre() {
     X(sans_fin_connue_l_alerte_tient_tant_que_la_reponse_est_fraiche)                                                  \
     X(une_alerte_dont_la_fin_est_connue_tient_jusqu_a_sa_fin_meme_sans_nouvelles)                                      \
     X(une_alerte_a_venir_est_dans_sa_propre_liste_jamais_dans_celle_en_cours)                                          \
+    X(l_accueil_dit_non_lues_seulement_quand_rien_n_a_ete_lu)                                                          \
     X(la_page_ne_nie_jamais_une_alerte_recue)                                                                          \
     X(la_page_ne_dit_aucune_alerte_que_si_tout_a_ete_lu)                                                               \
     X(une_horloge_inconnue_ou_qui_recule_ne_montre_rien)                                                               \

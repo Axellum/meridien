@@ -1,3 +1,8 @@
+### Added
+
+- **"Warnings not received" next to the town on the home screen** when no official warning could be read; it goes away as soon as an
+  answer arrives. Nothing is said during the first five minutes after a start. Tested on: not tested on board.
+
 ### Changed
 
 - **A warning whose end is known now stays on screen until that end, even without news from Vigie.** Before, every warning vanished

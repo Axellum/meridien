@@ -151,6 +151,18 @@ constexpr Lecture lecture_de(const Alertes *a, std::int64_t maintenant_s, std::i
     return a->couverture.complete() && a->omises == 0 ? Lecture::Lue : Lecture::Incomplete;
 }
 
+// Au démarrage, le temps que la première réponse arrive (premier essai 60 à 120 s après le réseau) : l'accueil ne dit rien encore.
+inline constexpr std::int64_t ATTENTE_PREMIERE_REPONSE_S = 5 * 60;
+
+// L'accueil dit-il « Vigilances non lues » à côté de la ville ? Seulement quand rien n'a été lu ; une liste incomplète se dit sur la
+// page. `depuis_demarrage_s` : âge du démarrage de l'appareil.
+constexpr bool accueil_dit_non_lues(const Alertes *a, std::int64_t maintenant_s, std::int64_t recu_s,
+                                    std::int64_t depuis_demarrage_s) noexcept {
+    if (a == nullptr && depuis_demarrage_s < ATTENTE_PREMIERE_REPONSE_S)
+        return false;
+    return lecture_de(a, maintenant_s, recu_s) == Lecture::NonLue;
+}
+
 // Tout ce que la page des alertes montre à un instant donné.
 struct VuePage {
     Lecture lecture = Lecture::NonLue;

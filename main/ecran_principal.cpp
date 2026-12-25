@@ -10,6 +10,7 @@
 #include "board.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
@@ -502,9 +503,12 @@ void noter_pile_lvgl() {
     // pastille quand les alertes sont désactivées, que l'heure n'est pas sûre (on ne sait pas ce qui est « en vigueur »), qu'aucune
     // réponse n'est en mémoire ou que rien n'est en vigueur : jamais de bandeau permanent.
     const reglages::Alertes alertes = reglages_alertes();
-    if (alertes.actives && heure_vraie) {
+    if (alertes.actives) {
         const VigieLecture lecture;
-        if (lecture.valide()) {
+        entrees.vigilances_non_lues =
+            vigie::accueil_dit_non_lues(lecture.valide() ? &lecture.alertes() : nullptr, entrees.maintenant_s,
+                                        lecture.valide() ? lecture.recu_s() : 0, esp_timer_get_time() / 1'000'000);
+        if (heure_vraie && lecture.valide()) {
             const vigie::Vue vue = vigie::composer(lecture.alertes(), instant, lecture.recu_s(), alertes.niveau_min);
             entrees.bandeau = vigie::composer_bandeau(lecture.alertes(), vue, i18n::langue_courante());
             entrees.alertes_frises =

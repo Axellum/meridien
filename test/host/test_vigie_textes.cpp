@@ -55,6 +55,7 @@ constexpr std::string_view MOTS[] = {
     "Des données de cette source ne sont pas à jour.",
     "À venir",
     "Vigilances non disponibles",
+    "Vigilances non lues",
     "Liste des alertes incomplète",
     "Aucune n'est en vigueur parmi celles reçues.",
     "Aucune alerte en vigueur au niveau choisi",
