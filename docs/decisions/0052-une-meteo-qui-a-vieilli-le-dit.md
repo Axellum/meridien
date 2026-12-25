@@ -39,7 +39,8 @@ Quatre façons d'afficher une vieille météo comme celle du moment :
 4. **La pluie proche se tait après 30 minutes** (`frises::pluie_proche_sure`). « Pluie vers 14 h », tirée des heures, reste ; la pluie que
    le radar vient de mesurer aussi.
 5. **Une phrase, une fonction** : `age_meteo::phrase_perimee`. « Données de 7 h 52 · périmées » ; à partir de 24 heures, « Données du 24
-   décembre · périmées » ; « Données périmées » sans heure connue, ou quand la place manque.
+   décembre · périmées » ; « Données périmées » sans heure connue, ou quand la place manque ; dans le
+   thème horloge, aussi dès qu'une alerte occupe le milieu de la barre.
 
 ## Écarté
 
