@@ -159,6 +159,17 @@ CHEMINS = (
         "lvgl",
         ("lvgl_port_task", "lv_timer_handler", "ecran::(anonymous namespace)::rafraichir_page(_lv_timer_t*)"),
     ),
+    # Les minuteurs des pages Alertes et Mer (deux fois par seconde) : relire, comparer, refaire les cartes ou reposer la mer.
+    Chemin(
+        "tâche LVGL, minuteur de la page des alertes",
+        "lvgl",
+        ("lvgl_port_task", "lv_timer_handler", "ecran::(anonymous namespace)::rafraichir_alertes(_lv_timer_t*)"),
+    ),
+    Chemin(
+        "tâche LVGL, minuteur de la page mer",
+        "lvgl",
+        ("lvgl_port_task", "lv_timer_handler", "ecran::(anonymous namespace)::rafraichir_mer(_lv_timer_t*)"),
+    ),
     # Le glissé des frises de l'accueil B (ADR-0035) : le doigt bouge (au début du glissé, les formes refaites et la carte de la frise
     # recuite sans elle ; ensuite, la frise reposée à son décalage), le doigt se lève (alignée, recuite avec elle).
     Chemin(

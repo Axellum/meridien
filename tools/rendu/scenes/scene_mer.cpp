@@ -207,6 +207,16 @@ void sans_maree(const banc::Contexte &c) {
     page(c, m, m.genere_s + APRES_S);
 }
 
+// La page restée ouverte, détail du surf compris : bâtie sur Hossegor, puis la mer de La Torche arrive. La même image que « detail-surf ».
+void page_suit(const banc::Contexte &c) {
+    fraiche(c, HOSSEGOR, 0);
+    ecran::DonneesMer d;
+    d.mer = &lire(LA_TORCHE);
+    d.maintenant_s = d.mer->genere_s + APRES_S;
+    d.decalage_s = DECALAGE_S;
+    ecran::ui_mer_mettre_a_jour(d);
+}
+
 } // namespace
 
 namespace banc {
@@ -233,6 +243,7 @@ const Scene kScenes[] = {
     {"donnees-anciennes", "Données de 7 heures : plus aucun verdict", donnees_anciennes},
     {"sans-donnees", "Aucune donnée de mer", sans_donnees},
     {"sans-horloge", "Heure non réglée : ni âge, ni prochaine marée, ni repère", sans_horloge},
+    {"page-suit", "La page restée ouverte, une nouvelle mer arrive (détail du surf)", page_suit},
     {"sans-maree", "Aucun modèle de marée ici : pêche à pied indisponible", sans_maree},
 };
 const std::size_t kNombreScenes = sizeof(kScenes) / sizeof(kScenes[0]);

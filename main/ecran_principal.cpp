@@ -185,9 +185,37 @@ const visuel::ThemePrincipal &theme_du_reglage() {
     return visuel::kThemeCiel;
 }
 
+lv_timer_t *g_minuteur_alertes = nullptr; // la mise à jour de la page des alertes, le temps de l'ouverture
+
+// Ce que la page des alertes montre à cet instant. `lecture` doit vivre tant que `DonneesAlertes` sert.
+DonneesAlertes donnees_alertes(const VigieLecture &lecture) {
+    DonneesAlertes d;
+    d.alertes = lecture.valide() ? &lecture.alertes() : nullptr;
+    d.recu_s = lecture.valide() ? lecture.recu_s() : 0;
+    d.page = vigie::composer_page(d.alertes, static_cast<std::int64_t>(std::time(nullptr)), d.recu_s,
+                                  reglages_alertes().niveau_min);
+    return d;
+}
+
+// Deux fois par seconde tant que la page est ouverte : une alerte finie s'en va, une nouvelle arrive. Jamais sous un doigt posé.
+void rafraichir_alertes(lv_timer_t *) {
+    if (doigt_pose()) {
+        return;
+    }
+    const VigieLecture lecture;
+    const std::uint32_t debut_ms = lv_tick_get();
+    if (ui_alertes_mettre_a_jour(donnees_alertes(lecture))) {
+        ESP_LOGI(TAG, "page des alertes refaite : %u ms", static_cast<unsigned>(lv_tick_elaps(debut_ms)));
+    }
+}
+
 // « Fermer » de la page des alertes : l'écran principal revient d'un coup, la page est supprimée (ses polices sont gardées pour la
 // prochaine ouverture : ui_alertes.cpp).
 void fermer_alertes() {
+    if (g_minuteur_alertes != nullptr) {
+        lv_timer_delete(g_minuteur_alertes);
+        g_minuteur_alertes = nullptr;
+    }
     vers_principal();
     if (g_ecran_alertes != nullptr) {
         lv_obj_delete_async(g_ecran_alertes);
@@ -195,16 +223,14 @@ void fermer_alertes() {
     }
 }
 
-// Appui sur la pastille de l'alerte officielle : la page des alertes, bâtie sur la réponse de Vigie au moment de l'appui (une image :
-// elle ne se met pas à jour si une réponse plus récente arrive pendant qu'elle est ouverte).
+// Appui sur la pastille de l'alerte officielle : la page des alertes, bâtie sur la dernière réponse de Vigie et tenue à jour par
+// `rafraichir_alertes` jusqu'à « Fermer ».
 void ouvrir_alertes() {
     const board_info_t *carte = board_get_info();
     if (g_ecran_alertes != nullptr || g_ecran_principal == nullptr || carte == nullptr) {
         return;
     }
-    const reglages::Alertes ra = reglages_alertes();
     const VigieLecture lecture; // sans réponse en mémoire, la page s'ouvre quand même : elle dit que rien n'a été lu
-    const int64_t instant = static_cast<int64_t>(std::time(nullptr));
     lv_obj_t *ecran = lv_obj_create(nullptr);
     ContexteAlertes ctx;
     ctx.racine = ecran;
@@ -215,10 +241,7 @@ void ouvrir_alertes() {
     ctx.theme = &theme_du_reglage();
     ctx.fermer = fermer_alertes;
     ctx.heure_locale = horloge_heure_locale;
-    DonneesAlertes donnees;
-    donnees.alertes = lecture.valide() ? &lecture.alertes() : nullptr;
-    donnees.recu_s = lecture.valide() ? lecture.recu_s() : 0;
-    donnees.page = vigie::composer_page(donnees.alertes, instant, donnees.recu_s, ra.niveau_min);
+    const DonneesAlertes donnees = donnees_alertes(lecture);
     if (!ui_alertes_creer(ctx, donnees)) {
         ESP_LOGE(TAG, "page des alertes non créée (police TrueType) : l'écran principal reste affiché");
         lv_obj_delete(ecran);
@@ -226,6 +249,7 @@ void ouvrir_alertes() {
     }
     g_ecran_alertes = ecran;
     lv_screen_load(ecran);
+    g_minuteur_alertes = lv_timer_create(rafraichir_alertes, kPeriodeMs, nullptr);
     ESP_LOGI(TAG, "page des alertes ouverte : %u alerte(s) en vigueur, %u à venir, lecture %u",
              static_cast<unsigned>(donnees.page.en_vigueur.nombre), static_cast<unsigned>(donnees.page.a_venir.nombre),
              static_cast<unsigned>(donnees.page.lecture));

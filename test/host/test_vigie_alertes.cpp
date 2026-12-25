@@ -833,6 +833,42 @@ int une_alerte_a_venir_est_dans_sa_propre_liste_jamais_dans_celle_en_cours() {
     return 0;
 }
 
+int la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change() {
+    const string r = reponse_json({alerte_json("YELLOW", "wind", T0 - H, T0 + H, "En cours"),
+                                   alerte_json("ORANGE", "rain", T0 + 2 * H, T0 + 9 * H, "Demain")},
+                                  ",\"coverage\":[{\"status\":\"ok\"}]");
+    VERIFIER(analyser(r, "fr", g_a) == Statut::Ok);
+    const auto a = [](std::int64_t t, NiveauMin m = NiveauMin::Jaune) { return composer_page(&g_a, t, T0, m); };
+    const VuePage p = a(T0);
+    VERIFIER(meme_page(p, T0, a(T0 + H - 1), T0)); // le temps passe, rien ne change
+    VERIFIER(!meme_page(p, T0, p, T0 + 900));      // une nouvelle réponse, même identique : son heure est écrite
+    VERIFIER(!meme_page(p, T0, a(T0 + H), T0));    // la première est finie
+    VERIFIER(!meme_page(a(T0 + H), T0, a(T0 + 2 * H), T0));         // la seconde commence
+    VERIFIER(!meme_page(a(T0 + 6 * H), T0, a(T0 + 6 * H + 1), T0)); // sans nouvelles depuis six heures
+    VERIFIER(!meme_page(p, T0, a(T0, NiveauMin::Orange), T0));      // le réglage du niveau
+    VERIFIER(!meme_page(p, T0, VuePage{}, 0));                      // la réponse est oubliée (autre ville)
+    // Chaque champ compte à lui seul.
+    VuePage q = p;
+    q.lecture = Lecture::Incomplete;
+    VERIFIER(!meme_page(p, T0, q, T0));
+    q = p;
+    q.ancienne = !p.ancienne;
+    VERIFIER(!meme_page(p, T0, q, T0));
+    q = p;
+    q.phrase = "autre";
+    VERIFIER(!meme_page(p, T0, q, T0));
+    q = p;
+    q.raison = "autre";
+    VERIFIER(!meme_page(p, T0, q, T0));
+    q = p;
+    q.en_vigueur.indices[0] = 7;
+    VERIFIER(!meme_page(p, T0, q, T0));
+    q = p;
+    q.a_venir.nombre = 0;
+    VERIFIER(!meme_page(p, T0, q, T0));
+    return 0;
+}
+
 int l_accueil_dit_non_lues_seulement_quand_rien_n_a_ete_lu() {
     const std::int64_t VIEUX = 3600; // démarré depuis une heure
     // Pas de réponse : on attend cinq minutes après le démarrage avant de le dire.
@@ -1300,6 +1336,7 @@ int l_empreinte_voit_chaque_champ_montre() {
     X(tokyo_est_montre_comme_python)                                                                                   \
     X(valence_est_lu_comme_python)                                                                                     \
     X(valence_est_montre_comme_python)                                                                                 \
+    X(la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change)                                                      \
     X(une_reponse_illisible_ne_donne_aucune_alerte)                                                                    \
     X(une_reponse_qui_n_est_pas_celle_attendue_est_refusee)                                                            \
     X(une_version_inconnue_est_refusee_sans_rien_deviner)                                                              \

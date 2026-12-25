@@ -543,4 +543,16 @@ MUTATIONS_VIGIE = [
     ("reglages_alertes.hpp", "    r.valeur = actuel;\n    Alertes n = actuel;\n    if (saisie_blanche(saisie)) {",
      "    Alertes n = actuel;\n    if (saisie_blanche(saisie)) {", REGLAGES, "l_adresse_saisie_sur_l_ecran_suit_les_regles_de_l_api",
      "après un refus, l'état rendu n'est plus l'état actuel : les autres réglages sont remis à zéro"),
+    # --- constats 7 et 9 de l'audit du 25/12/2026 ---
+    ('vigie_bandeau.hpp', 'return n != Niveau::Vert;', 'return n >= Niveau::Jaune;', BANDEAU, 'un_niveau_inconnu_a_son_ruban_et_son_badge', "une alerte de niveau inconnu disparaît de l'accueil"),
+    ('vigie_bandeau.hpp', 'return n != Niveau::Vert;', 'return n <= Niveau::Rouge;', BANDEAU, 'un_niveau_inconnu_a_son_ruban_et_son_badge', 'un niveau vert se dessine'),
+    ('vigie_bandeau.hpp', '(r.debut_s == 0 || r.debut_s < t1) &&', '(r.debut_s == 0 || r.debut_s <= t1) &&', BANDEAU, 'un_niveau_inconnu_a_son_ruban_et_son_badge', 'on touche une alerte une case avant son début'),
+    ('vigie_bandeau.hpp', '(r.fin_s == 0 || r.fin_s > t0))', '(r.fin_s > t0))', BANDEAU, 'un_niveau_inconnu_a_son_ruban_et_son_badge', 'une alerte sans fin connue ne se touche pas'),
+    ('vigie_vue.hpp', 'return recu_a_s == recu_b_s && a.lecture', 'return recu_a_s <= recu_b_s && a.lecture', ALERTES, 'la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change', "la page garde l'ancienne réponse"),
+    ('vigie_vue.hpp', 'meme_vue(a.en_vigueur, b.en_vigueur) && ', '', ALERTES, 'la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change', 'une alerte finie reste sur la page ouverte'),
+    ('vigie_vue.hpp', ' && meme_vue(a.a_venir, b.a_venir)', '', ALERTES, 'la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change', '« À venir » ne bouge plus'),
+    ('vigie_vue.hpp', 'a.lecture == b.lecture && ', '', ALERTES, 'la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change', 'une lecture devenue incomplète ne se voit pas'),
+    ('vigie_vue.hpp', 'a.ancienne == b.ancienne && ', '', ALERTES, 'la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change', "l'âge de la réponse ne s'écrit pas"),
+    ('vigie_vue.hpp', 'a.phrase == b.phrase &&\n', 'true &&\n', ALERTES, 'la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change', 'la phrase de tête ne suit pas'),
+    ('vigie_vue.hpp', 'a.raison == b.raison && ', '', ALERTES, 'la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change', 'la raison ne suit pas'),
 ]

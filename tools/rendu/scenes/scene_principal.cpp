@@ -221,6 +221,22 @@ void refonte_alertes(const banc::Contexte &c) {
     e.alertes_frises = f;
     afficher(c, e);
 }
+// Une alerte dont Vigie n'a pas reconnu le niveau : ruban et badge neutres, à côté d'une jaune.
+void refonte_niveau_inconnu(const banc::Contexte &c) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.previsions = &s_previsions;
+    e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    ecran::vigie::AlertesFrises f = {};
+    f.nombre = 2;
+    f.alertes[0] = {ecran::vigie::Niveau::Jaune, ecran::vigie::Phenomene::Pluie, c.instant_utc_s + 3 * 3600,
+                    c.instant_utc_s + 30 * 3600};
+    f.alertes[1] = {ecran::vigie::Niveau::Inconnu, ecran::vigie::Phenomene::Vent, c.instant_utc_s - 3600,
+                    c.instant_utc_s + 5 * 3600};
+    f.empreinte = 0x9A15u;
+    e.alertes_frises = f;
+    afficher(c, e);
+}
 void refonte_orage(const banc::Contexte &c) {
     donnees_b::previsions(c.instant_utc_s, s_previsions);
     const std::int64_t h0 = c.instant_utc_s - (c.instant_utc_s % 3600);
@@ -379,6 +395,7 @@ const Scene kScenes[] = {
     {"refonte", "Accueil B, esquisse : Lorient, mercredi 10 h 40 (-Instant 2026-12-09T09:40:00Z)", refonte},
     {"refonte-alertes", "Accueil B, alertes officielles Orange en cours + Rouge à venir dans les frises",
      refonte_alertes},
+    {"refonte-niveau-inconnu", "Accueil B, une alerte de niveau inconnu (neutre) et une jaune", refonte_niveau_inconnu},
     {"refonte-orage", "Accueil B, éclairs AROME sur Maintenant, les heures et les jours", refonte_orage},
     {"vent-bande", "Accueil B, les six paliers du vent en bande", vent_en_bande},
     {"vent-pastilles", "Accueil B, les six paliers du vent en pastilles", vent_en_pastilles},
