@@ -411,6 +411,18 @@ inline void mer_liste_fictive() {
     }
 }
 
+// La même liste portée à `total` spots (Vigie en a 171 le 26/12/2026) : « Plage 17 » à « Plage 171 », dans une commune inventée.
+inline void mer_liste_longue(std::size_t total) {
+    mer_liste_fictive();
+    ecran::mer::liste::Liste &l = g_hote.liste_vigie;
+    while (l.nombre < total && l.nombre < ecran::mer::liste::SPOTS_MAX) {
+        ecran::mer::liste::SpotVigie &d = l.spots[l.nombre++];
+        std::snprintf(d.id, sizeof d.id, "plage-%u", static_cast<unsigned>(l.nombre));
+        std::snprintf(d.nom, sizeof d.nom, "Plage %u", static_cast<unsigned>(l.nombre));
+        std::snprintf(d.lieu, sizeof d.lieu, "%s", l.nombre > 160 ? "Port-du-Sud" : "Cap-Houle");
+    }
+}
+
 // Les spots gardés par l'appareil : les `n` premiers de la liste inventée, `choisi` affiché.
 inline void mer_spots_gardes(std::size_t n, std::size_t choisi) {
     g_hote.registre_mer = {};

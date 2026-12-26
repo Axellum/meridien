@@ -23,7 +23,7 @@ constexpr sv REPONSE = R"({"count":3,"built_utc":"2026-11-08T00:00:00Z","spots":
 
 // Tampon de texte d'essai : permet de construire une réponse de n spots à la compilation.
 struct Texte {
-    char t[16384] = {};
+    char t[32768] = {};
     std::size_t n = 0;
     constexpr void ajoute(sv s) {
         for (const char c : s)
@@ -272,14 +272,19 @@ constexpr int une_nouvelle_lecture_remplace_la_precedente() {
     return 0;
 }
 
-constexpr int soixante_quatre_spots_passent_le_soixante_cinquieme_est_ignore() {
+constexpr int deux_cent_cinquante_spots_passent_le_suivant_est_ignore() {
     Liste l;
     const Texte juste = reponse_de(SPOTS_MAX);
+    VERIFIER(SPOTS_MAX >= 171); // ce que Vigie donnait le 26/12/2026
     VERIFIER(analyser(juste.vue(), l) == Issue::Ok && l.nombre == SPOTS_MAX && !l.tronquee);
-    VERIFIER(id_du_spot(l.spots[SPOTS_MAX - 1]) == "spot-63");
+    VERIFIER(id_du_spot(l.spots[SPOTS_MAX - 1]) == "spot-249");
+    // Le dernier de la liste se trouve en cherchant, même s'il n'est pas parmi les premiers montrés.
+    std::uint8_t r[RESULTATS_MAX + 1] = {};
+    VERIFIER(chercher(l, "", r, RESULTATS_MAX + 1) == RESULTATS_MAX + 1);
+    VERIFIER(chercher(l, "lieu 249", r, RESULTATS_MAX + 1) == 1 && r[0] == 249);
     const Texte trop = reponse_de(SPOTS_MAX + 1);
     VERIFIER(analyser(trop.vue(), l) == Issue::Ok && l.nombre == SPOTS_MAX && l.tronquee);
-    VERIFIER(id_du_spot(l.spots[SPOTS_MAX - 1]) == "spot-63"); // le 65e n'a pas pris la place du 64e
+    VERIFIER(id_du_spot(l.spots[SPOTS_MAX - 1]) == "spot-249"); // le 251e n'a pas pris la place du 250e
     return 0;
 }
 
@@ -463,7 +468,7 @@ constexpr int ajouter_deux_fois_le_meme_spot_ou_un_treizieme_est_refuse() {
     X(une_reponse_qui_n_est_pas_une_liste_de_spots_est_illisible)                                                      \
     X(une_liste_sans_spot_utilisable_est_vide)                                                                         \
     X(une_nouvelle_lecture_remplace_la_precedente)                                                                     \
-    X(soixante_quatre_spots_passent_le_soixante_cinquieme_est_ignore)                                                  \
+    X(deux_cent_cinquante_spots_passent_le_suivant_est_ignore)                                                         \
     X(la_recherche_ne_tient_compte_ni_des_majuscules_ni_des_accents)                                                   \
     X(une_recherche_vide_donne_tous_les_spots_dans_l_ordre)                                                            \
     X(les_espaces_autour_de_la_recherche_sont_ignores)                                                                 \
