@@ -6,7 +6,7 @@ Shared in case it is useful. **No ready-made firmware is published yet**: today 
 
 ## What you need
 
-- A **Waveshare ESP32-P4-WIFI6-Touch-LCD-7B** (the board the author uses every day), with an ESP32-P4 chip of revision **v3.1 or later** (`esptool` shows it and refuses an older one), or an **M5Stack Tab5** **with the ST7121 display only** (the current version is compiled for it, but has not been started on one; the other Tab5 displays get no picture).
+- A **Waveshare ESP32-P4-WIFI6-Touch-LCD-7B** (the board the author uses every day), with an ESP32-P4 chip of revision **v3.1 or later** (`esptool` shows it and refuses any other), or an **M5Stack Tab5** **with the ST7121 display only** (the current version is compiled for it, but has not been started on one; the other Tab5 displays get no picture).
 - A **2.4 GHz** Wi-Fi network (WPA2 or open). The board's Wi-Fi chip has no 5 GHz.
 - A computer with Python and esptool 5 (`pip install esptool`), and a USB data cable.
 - To build: [ESP-IDF 5.5.5](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32p4/get-started/index.html), target `esp32p4`.
@@ -53,7 +53,7 @@ Partagé au cas où cela servirait. **Aucun firmware tout prêt n'est publié po
 
 ### Ce qu'il faut
 
-- Une **Waveshare ESP32-P4-WIFI6-Touch-LCD-7B** (la carte dont l'auteur se sert tous les jours), avec une puce ESP32-P4 de révision **v3.1 ou plus récente** (`esptool` l'affiche et refuse une plus ancienne), ou un **M5Stack Tab5** **à écran ST7121 seulement** (la version actuelle est compilée pour lui, mais n'y a pas été démarrée ; les autres écrans du Tab5 n'ont pas d'image).
+- Une **Waveshare ESP32-P4-WIFI6-Touch-LCD-7B** (la carte dont l'auteur se sert tous les jours), avec une puce ESP32-P4 de révision **v3.1 ou plus récente** (`esptool` l'affiche et refuse toute autre puce), ou un **M5Stack Tab5** **à écran ST7121 seulement** (la version actuelle est compilée pour lui, mais n'y a pas été démarrée ; les autres écrans du Tab5 n'ont pas d'image).
 - Un réseau Wi-Fi en **2,4 GHz** (WPA2 ou ouvert). La puce Wi-Fi de la carte ne connaît pas le 5 GHz.
 - Un ordinateur avec Python et esptool 5 (`pip install esptool`), et un câble USB de données.
 - Pour compiler : [ESP-IDF 5.5.5](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32p4/get-started/index.html), cible `esp32p4`.

@@ -8,6 +8,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -42,7 +43,7 @@ class Emballer(unittest.TestCase):
         cache = f"meridien_IS_TOP_LEVEL:STATIC=ON\nMERIDIEN_MIRE_GRIS:BOOL=OFF\nMERIDIEN_BOITE_NOIRE:BOOL={'ON' if b'boite_noire' in suite else 'OFF'}\n"
         (self.build / "CMakeCache.txt").write_text(cache, encoding="utf-8")
         (self.build / "config").mkdir(exist_ok=True)
-        (self.build / "config" / "sdkconfig.json").write_text('{"ESP32P4_REV_MIN_FULL": 301}', encoding="utf-8")
+        (self.build / "config" / "sdkconfig.json").write_text('{"ESP32P4_REV_MIN_FULL": 301, "ESP32P4_REV_MAX_FULL": 399}', encoding="utf-8")
 
     def decrire(self, version, carte="bsp_waveshare_7b"):
         projet = {"target": "esp32p4", "project_version": version, "project_path": ".", "build_components": [carte]}
@@ -151,7 +152,7 @@ class Emballer(unittest.TestCase):
             noms = {Path(n).name for n in z.namelist()}
             mode = z.read("meridien-v9.9.9-waveshare-7b/FLASH.txt").decode("utf-8")
         self.assertEqual(noms, {*emballer.IMAGES, "FLASH.txt", "LICENCES.txt", "THIRD_PARTY.md"})
-        self.assertIn("v3.1", mode)
+        self.assertIn("v3.1 to v3.99", mode)
         for nom, (_, adresse) in emballer.IMAGES.items():
             self.assertIn(f"0x{adresse:x} {nom}", mode)
 
@@ -162,9 +163,20 @@ class Emballer(unittest.TestCase):
 
     def test_version_du_depot(self):
         self.assertIsNone(emballer.version_du_depot(self.build / "absent"))
+        fichier = self.build / "source"
+        fichier.write_text("a", encoding="utf-8")
+        identite = ["-c", "user.name=essai", "-c", "user.email=essai@example.org", "-c", "commit.gpgsign=false"]
+        # Dans un crochet de commit, git impose son dépôt par des variables GIT_* : elles ne doivent pas atteindre celui-ci.
+        propre = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        with mock.patch.dict(os.environ, propre, clear=True):
+            for suite in (["init", "-q"], ["add", "source"], [*identite, "commit", "-q", "-m", "a"], ["tag", "v9.9.9"]):
+                subprocess.run(["git", "-C", str(self.build), *suite], check=True, capture_output=True)
+            self.assertEqual(emballer.version_du_depot(self.build), "v9.9.9")
+            fichier.write_text("b", encoding="utf-8")
+            self.assertEqual(emballer.version_du_depot(self.build), "v9.9.9-dirty")
 
     def test_firmware_d_essai(self):
-        for option in ("MERIDIEN_MIRE_GRIS:BOOL=ON", "MERIDIEN_BANC_TLS:UNINITIALIZED=1", "WS7B_ESSAI_AUDIO:STRING=1"):
+        for option in ("MERIDIEN_MIRE_GRIS:BOOL=ON", "MERIDIEN_BANC_TLS:UNINITIALIZED=1", "WS7B_ESSAI_AUDIO:STRING=1", "TAB5_AUTOTEST_EXPANDEUR:X=2"):
             self.fabriquer()
             (self.build / "CMakeCache.txt").write_text(f"X:BOOL=ON\n{option}\n", encoding="utf-8")
             self.refuse(option.split(":")[0])

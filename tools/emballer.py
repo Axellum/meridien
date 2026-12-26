@@ -34,8 +34,10 @@ IMAGES = {
 }
 MOTIF_LICENCE = re.compile(r"^(licen[cs]e|copying|notice|copyright)([._-].*)?$", re.IGNORECASE)
 MOTIF_DOSSIER_PERSONNEL = re.compile(rb"(?:[A-Za-z]:[\\/]+Users[\\/]|/home/|/Users/)[^\\/\x00]+[\\/]", re.IGNORECASE)
-# Options de compilation réservées aux essais (main/CMakeLists.txt, components/bsp_waveshare_7b/CMakeLists.txt).
-MOTIF_ESSAI = re.compile(r"^(MERIDIEN_\w+|WS7B_(?:AUTOTEST|ESSAI)\w*):\w+=(?i:ON|1|TRUE|YES|Y)$", re.MULTILINE)
+# Options de compilation réservées aux essais (main/ et components/bsp_*/CMakeLists.txt), à toute valeur que CMake ne lit pas « faux ».
+MOTIF_ESSAI = re.compile(
+    r"^(MERIDIEN_\w+|(?:WS7B|TAB5)_(?:AUTOTEST|ESSAI)\w*):\w+=(?!(?i:0|OFF|NO|FALSE|N|IGNORE|(?:.*-)?NOTFOUND)?$)", re.MULTILINE
+)
 A_NOUS = {"main", "core", "board_api", "bsp_tab5", "bsp_waveshare_7b"}
 
 
@@ -168,14 +170,14 @@ def notices(sources):
 def mode_d_emploi(version, nom_carte, build):
     options = (build / "flash_args").read_text(encoding="utf-8").splitlines()[0].replace("_", "-").strip()
     reglages = json.loads((build / "config" / "sdkconfig.json").read_text(encoding="utf-8"))
-    puce = "v{}.{}".format(*divmod(reglages["ESP32P4_REV_MIN_FULL"], 100))
+    puce_min, puce_max = ("v{}.{}".format(*divmod(reglages[f"ESP32P4_REV_{m}_FULL"], 100)) for m in ("MIN", "MAX"))
     images = " ".join(f"0x{adresse:x} {nom}" for nom, (_, adresse) in IMAGES.items())
     commande = f"python -m esptool --chip esp32p4 --port PORT write-flash {options} {images}"
     sauvegarde = "python -m esptool --chip esp32p4 --port PORT read-flash 0 ALL backup.bin"
     return f"""Meridien {version}, {nom_carte}
 
-EN  For an ESP32-P4 chip of revision {puce} or later; esptool shows the revision and refuses an older chip.
-FR  Pour une puce ESP32-P4 de revision {puce} ou plus recente ; esptool l'affiche et refuse une puce plus ancienne.
+EN  For an ESP32-P4 chip of revision {puce_min} to {puce_max}; esptool shows the revision and refuses any other.
+FR  Pour une puce ESP32-P4 de revision {puce_min} a {puce_max} ; esptool l'affiche et refuse toute autre puce.
 
 EN  Needs esptool 5 (pip install esptool). Replace PORT with your serial port. Run from this folder.
     Back up the board first. On some boards this reading stops halfway: then keep at hand the
