@@ -57,7 +57,7 @@ These button steps come from the two manufacturers' pages. The author has never 
 
 ## First start
 
-The screen asks for, in order: the language, the Wi-Fi, the town, the display, the assistant (not working yet: choose “Later”), the phone page, then shows a summary. Only the language and the Wi-Fi are needed to go on. The town is Lyon, France, until you choose one.
+The screen asks for, in order: the language, the Wi-Fi, the town, the display, the phone page, then shows a summary. Only the language and the Wi-Fi are needed to go on. The town is Lyon, France, until you choose one.
 
 **What leaves the device**: the network's address and a rounded position (about 5 km) go to Vigie, the author's own weather service, for the weather and the official warnings. You can pick another source or switch the warnings off in the settings. Details: [README](../README.md#licence-and-credits).
 
@@ -127,7 +127,7 @@ Ces gestes avec les boutons viennent des pages des deux fabricants. L'auteur n'e
 
 ### Premier démarrage
 
-L'écran demande, dans l'ordre : la langue, le Wi-Fi, la ville, l'affichage, l'assistant (ne marche pas encore : choisir « Plus tard »), la page pour téléphone, puis montre un résumé. Seuls la langue et le Wi-Fi sont nécessaires pour avancer. La ville est Lyon tant que vous n'en avez pas choisi une.
+L'écran demande, dans l'ordre : la langue, le Wi-Fi, la ville, l'affichage, la page pour téléphone, puis montre un résumé. Seuls la langue et le Wi-Fi sont nécessaires pour avancer. La ville est Lyon tant que vous n'en avez pas choisi une.
 
 **Ce qui sort de l'appareil** : l'adresse de votre connexion et une position arrondie (environ 5 km) partent vers Vigie, le service météo de l'auteur, pour la météo et les vigilances. On peut choisir une autre source ou couper les vigilances dans les réglages. Détail : [README](../README.md#licence-et-crédits).
 

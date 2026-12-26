@@ -28,13 +28,13 @@ using ecran::registre::Etape;
 
 int etape_courante() { return static_cast<int>(g_hote.progression().etape); }
 
-// « Étape 3 sur 7 » dans la langue courante.
-bool affiche_etape(int n) {
+// « Étape 3 sur 6 » dans la langue courante (sur 7 quand l'étape « assistant » est montrée).
+bool affiche_etape(int n, bool assistant = false) {
     char a[8];
     char b[8];
     char texte[96];
     std::snprintf(a, sizeof a, "%d", n);
-    std::snprintf(b, sizeof b, "%d", ecran::registre::NOMBRE_ETAPES);
+    std::snprintf(b, sizeof b, "%d", ecran::installation::nombre_montre(assistant));
     const ecran::texte::Parametre p[] = {{"n", a}, {"total", b}};
     ecran::texte::remplir(ecran::i18n::tr_c("Étape {n} sur {total}"), p, 2, texte, sizeof texte);
     return affiche(texte);
@@ -75,9 +75,12 @@ void installation_complete(const banc::Contexte &ctx) {
     exiger(toucher("Continuer sans Wi-Fi") && etape_courante() == 3 && affiche_etape(3),
            "« Continuer sans Wi-Fi » mène à l'étape 3");
     exiger(toucher("Continuer") && etape_courante() == 4, "étape 4");
-    exiger(toucher("Continuer") && etape_courante() == 5, "étape 5");
-    exiger(toucher("Plus tard") && etape_courante() == 6, "« Plus tard » passe l'assistant");
-    exiger(toucher("Continuer") && etape_courante() == 7, "étape 7");
+    exiger(toucher("Continuer") && etape_courante() == 6 && affiche_etape(5),
+           "l'assistant, qui ne marche pas encore, n'est pas proposé : le téléphone vient après l'affichage");
+    exiger(toucher("Retour") && etape_courante() == 4 && affiche_etape(4), "« Retour » saute aussi l'assistant");
+    exiger(toucher("Continuer") && etape_courante() == 6, "le téléphone de nouveau");
+    exiger(toucher("Plus tard") && etape_courante() == 7 && affiche_etape(6), "récapitulatif");
+    exiger(!existe("Assistant vocal"), "le récapitulatif ne parle pas de l'assistant");
     exiger(!g_hote.progression().terminee && g_fermetures == 0, "rien n'est terminé avant « Terminer »");
     exiger(toucher("Terminer"), "toucher « Terminer »");
     exiger(g_hote.progression().terminee, "l'installation est marquée terminée");
@@ -92,6 +95,48 @@ void reprise_apres_redemarrage(const banc::Contexte &ctx) {
     exiger(affiche_etape(3), "l'installation reprend à l'étape 3");
     exiger(toucher("Retour") && etape_courante() == 2, "« Retour » revient à l'étape 2 et l'écrit");
 }
+
+// Arrêtée à l'étape de l'assistant par une version qui la proposait : la suite est l'étape d'après.
+void reprise_a_l_assistant(const banc::Contexte &ctx) {
+    g_nom = "reprise-a-l-assistant";
+    g_hote.definir_progression({Etape::Assistant, false, Mode::Premiere});
+    preparer(ctx, "reprise-a-l-assistant", Interface::Installation);
+    exiger(existe("Téléphone") && affiche_etape(5), "l'installation reprend au téléphone");
+    exiger(toucher("Continuer") && etape_courante() == 7, "« Continuer » mène au récapitulatif");
+}
+
+// Qui a déjà réglé un service, même par une seule adresse, garde l'étape et sa ligne du récapitulatif.
+void assistant_deja_regle(const banc::Contexte &ctx) {
+    g_nom = "assistant-deja-regle";
+    g_hote.definir_progression({Etape::Affichage, false, Mode::Refaire});
+    g_hote.definir_texte("tts.url", "http://192.168.1.10:8880/v1");
+    preparer(ctx, "assistant-deja-regle", Interface::Installation);
+    exiger(affiche_etape(4, true), "sept étapes sont annoncées");
+    exiger(toucher("Continuer") && etape_courante() == 5 && affiche_etape(5, true), "l'étape de l'assistant est là");
+    exiger(existe("Assistant vocal"), "son titre est affiché");
+    exiger(toucher("Plus tard") && etape_courante() == 6, "« Plus tard » passe l'assistant");
+    exiger(toucher("Continuer") && etape_courante() == 7 && affiche_etape(7, true), "récapitulatif");
+    exiger(existe("Assistant vocal"), "le récapitulatif garde sa ligne");
+    exiger(texte_du_reglage("tts.url") == "http://192.168.1.10:8880/v1", "le réglage n'a pas bougé");
+}
+
+// « Refaire » depuis les réglages : un préréglage seul, puis une clé seule, suffisent à garder l'étape.
+void refaire_avec_un_seul_reglage(const banc::Contexte &ctx, const char *nom, bool cle) {
+    g_hote.definir_progression({Etape::Langue, true, Mode::Premiere});
+    preparer(ctx, nom, Interface::Reglages);
+    if (cle) {
+        g_hote.definir_texte("stt.cle", "sk");
+    } else {
+        g_hote.definir_nombre("llm.preset", 0);
+    }
+    ecran::ui_aller("section:5");
+    tourner();
+    exiger(toucher("Refaire l’installation guidée") && affiche_etape(1, true), "« Refaire » annonce sept étapes");
+}
+void refaire_avec_prereglage(const banc::Contexte &ctx) {
+    refaire_avec_un_seul_reglage(ctx, "refaire-avec-prereglage", false);
+}
+void refaire_avec_cle(const banc::Contexte &ctx) { refaire_avec_un_seul_reglage(ctx, "refaire-avec-cle", true); }
 
 // Un nouveau réseau qui ne répond pas : passé le délai, l'écran le dit, l'hôte reprend l'ancien réseau et l'écran le garde.
 void wifi_retour_arriere(const banc::Contexte &ctx) {
@@ -549,6 +594,11 @@ const Scene kScenes[] = {
     {"curseur-au-doigt", "Parcours : curseur saisi au doigt", curseur_au_doigt},
     {"installation-complete", "Parcours : installation de bout en bout", installation_complete},
     {"reprise-apres-redemarrage", "Parcours : reprise de l'installation à l'étape 3", reprise_apres_redemarrage},
+    {"reprise-a-l-assistant", "Parcours : installation arrêtée à l'assistant, reprise au téléphone",
+     reprise_a_l_assistant},
+    {"assistant-deja-regle", "Parcours : l'étape de l'assistant reste chez qui l'a déjà réglé", assistant_deja_regle},
+    {"refaire-avec-prereglage", "Parcours : « Refaire » avec un préréglage de l'assistant", refaire_avec_prereglage},
+    {"refaire-avec-cle", "Parcours : « Refaire » avec une clé de l'assistant", refaire_avec_cle},
     {"wifi-retour-arriere", "Parcours : Wi-Fi qui ne répond pas, ancien réseau gardé", wifi_retour_arriere},
     {"diagnostic-depuis-les-reglages", "Parcours : Réglages > Appareil > Diagnostic", diagnostic_depuis_les_reglages},
     {"reinitialisation-deux-gestes", "Parcours : réinitialiser demande deux gestes", reinitialisation_deux_gestes},

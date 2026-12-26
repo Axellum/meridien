@@ -118,6 +118,6 @@ void ui_installation_ouvrir_si_necessaire() {
     }
     ecran::ui_installation_creer(ctx); // reprend à l'étape que l'hôte donne
     lv_screen_load(g_ecran);
-    ESP_LOGI(TAG, "installation guidée ouverte à l'étape %d",
+    ESP_LOGI(TAG, "installation guidée ouverte (étape gardée en mémoire : %d)",
              static_cast<int>(ecran::hote_de_l_appareil().progression().etape));
 }

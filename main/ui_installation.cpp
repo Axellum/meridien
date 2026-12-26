@@ -1,6 +1,7 @@
 // Installation guidée en sept étapes (ADR-0007, point 5) : langue, Wi-Fi, ville, affichage, assistant, téléphone, récapitulatif.
+// L'assistant ne marche pas encore : son étape est sautée, sauf s'il est déjà réglé (installation.hpp, ASSISTANT_PRET).
 // Chaque étape est tirée du registre des réglages (même rangées que les pages de réglages) ; seul l'entourage est propre à
-// l'installation : indicateur « Étape n sur 7 », Retour / Plus tard / Continuer, reprise après un redémarrage (la progression
+// l'installation : indicateur « Étape n sur 6 » (7 avec l'assistant), Retour / Plus tard / Continuer, reprise après un redémarrage (la progression
 // tient en un octet que l'hôte garde), « Quitter » seulement quand l'installation est refaite depuis les réglages.
 // LVGL pur, aucun include ESP-IDF.
 #include <cstdio>
@@ -19,8 +20,26 @@ using installation::Mode;
 using registre::Etape;
 
 bool g_wifi_abandonne = false; // « Continuer sans Wi-Fi » touché explicitement
+bool g_assistant = false;      // l'étape « assistant » est montrée ; décidé une fois, au début de la séquence
 
 HoteReglages &hote() { return *env().hote; }
+
+// Un service de l'assistant est déjà réglé : un préréglage choisi, une adresse, un modèle, une voix ou une clé.
+bool assistant_deja_regle() {
+    for (const registre::Reglage &r : registre::REGISTRE) {
+        if (r.section != registre::Section::AssistantVocal) {
+            continue;
+        }
+        char texte[260]; // comme le champ de saisie (ui_reglages.cpp) : trop court, l'hôte ne rendrait rien
+        const bool regle = r.type == registre::Type::Choix    ? hote().nombre(r.id) != r.defaut
+                           : r.type == registre::Type::Secret ? hote().secret_defini(r.id)
+                                                              : hote().texte(r.id, texte, sizeof texte) > 0;
+        if (regle) {
+            return true;
+        }
+    }
+    return false;
+}
 
 const char *titre_etape(int etape) {
     switch (static_cast<Etape>(etape)) {
@@ -72,7 +91,7 @@ void aller_a_etape(int etape) {
 
 void sur_continuer(lv_event_t *ev) {
     const int etape = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(ev)));
-    const installation::Progression suivante = installation::avancer(progression_de(etape));
+    const installation::Progression suivante = installation::avancer(progression_de(etape), g_assistant);
     if (suivante.terminee) {
         terminer_installation();
         return;
@@ -83,7 +102,7 @@ void sur_continuer(lv_event_t *ev) {
 
 void sur_retour(lv_event_t *ev) {
     const int etape = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(ev)));
-    const installation::Progression avant = installation::reculer(progression_de(etape));
+    const installation::Progression avant = installation::reculer(progression_de(etape), g_assistant);
     hote().definir_progression(avant);
     aller_a_etape(installation::numero(avant.etape));
 }
@@ -200,6 +219,9 @@ void corps_recapitulatif(lv_obj_t *corps) {
     resume_reglage(*registre::chercher("affichage.theme"), valeur, sizeof valeur);
     ligne_recap(corps, T("Thème"), valeur);
 
+    if (!g_assistant) {
+        return; // l'étape n'a pas été proposée : rien à en dire
+    }
     if (h.nombre("llm.preset") >= 0) {
         resume_reglage(*registre::chercher("llm.preset"), valeur, sizeof valeur);
         ligne_recap(corps, T("Assistant vocal"), valeur);
@@ -241,7 +263,7 @@ lv_obj_t *construire_etape(Entree &e) {
     lv_obj_set_flex_flow(ecran, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(ecran, LV_OBJ_FLAG_SCROLLABLE);
 
-    // ---- en-tête : « Étape n sur 7 », titre, avancement
+    // ---- en-tête : « Étape n sur 6 », titre, avancement
     lv_obj_t *entete = lv_obj_create(ecran);
     lv_obj_remove_style_all(entete);
     lv_obj_set_width(entete, LV_PCT(100));
@@ -257,8 +279,10 @@ lv_obj_t *construire_etape(Entree &e) {
     lv_obj_t *haut = creer_rangee_fixe(entete);
     char n[8];
     char total[8];
-    std::snprintf(n, sizeof n, "%d", etape);
-    std::snprintf(total, sizeof total, "%d", registre::NOMBRE_ETAPES);
+    const int rang = installation::rang_montre(static_cast<Etape>(etape), g_assistant);
+    const int nombre = installation::nombre_montre(g_assistant);
+    std::snprintf(n, sizeof n, "%d", rang);
+    std::snprintf(total, sizeof total, "%d", nombre);
     const Param pe[] = {{"n", n}, {"total", total}};
     char tampon[64];
     lv_obj_t *indicateur = creer_texte(haut, remplir("Étape {n} sur {total}", pe, 2, tampon, sizeof tampon),
@@ -276,14 +300,14 @@ lv_obj_t *construire_etape(Entree &e) {
     lv_obj_set_flex_flow(avancement, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(avancement, S(6), 0);
     lv_obj_remove_flag(avancement, LV_OBJ_FLAG_SCROLLABLE);
-    for (int i = 1; i <= registre::NOMBRE_ETAPES; ++i) {
+    for (int i = 1; i <= nombre; ++i) {
         lv_obj_t *seg = lv_obj_create(avancement);
         lv_obj_remove_style_all(seg);
         lv_obj_set_height(seg, LV_PCT(100));
         lv_obj_set_flex_grow(seg, 1);
         lv_obj_set_style_radius(seg, S(4), 0);
         lv_obj_set_style_bg_opa(seg, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(seg, couleur(i <= etape ? p.accent : p.separateur), 0);
+        lv_obj_set_style_bg_color(seg, couleur(i <= rang ? p.accent : p.separateur), 0);
     }
 
     // ---- corps : le contenu de l'étape (deuxième enfant de l'écran : le défilement est gardé d'un redessin à l'autre)
@@ -350,7 +374,10 @@ lv_obj_t *construire_etape(Entree &e) {
     return ecran;
 }
 
-void installation_reinitialiser_etat() { g_wifi_abandonne = false; }
+void installation_reinitialiser_etat() {
+    g_wifi_abandonne = false;
+    g_assistant = installation::assistant_a_montrer(assistant_deja_regle());
+}
 
 } // namespace ecran::ui
 
@@ -366,7 +393,7 @@ void ui_installation_creer(const ContexteReglages &ctx) {
     ui::definir_mode_installation(p.mode);
     ui::Entree e;
     e.type = ui::TypeEcran::Etape;
-    e.a = p.terminee ? 1 : installation::numero(p.etape);
+    e.a = p.terminee ? 1 : installation::numero(installation::etape_a_montrer(p.etape, ui::g_assistant));
     ui::nav_pousser(e);
 }
 

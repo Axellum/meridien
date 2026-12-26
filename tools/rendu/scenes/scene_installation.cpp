@@ -166,7 +166,9 @@ void etape_4(const banc::Contexte &ctx) {
     ecran::ui_aller("etape:4");
 }
 
+// Montrée seulement à qui a déjà réglé un service de l'assistant (installation.hpp, ASSISTANT_PRET).
 void etape_5(const banc::Contexte &ctx) {
+    g_hote.definir_nombre("llm.preset", 0);
     preparer(ctx, 0);
     connecte(true);
     ecran::ui_aller("etape:5");
@@ -202,9 +204,9 @@ const Scene kScenes[] = {
     {"ville-resultats", "Étape 3 : résultats de la recherche", ville_resultats},
     {"etape-3-choisie", "Étape 3 : ville choisie et météo", etape_3_choisie},
     {"etape-4", "Étape 4 : affichage", etape_4},
-    {"etape-5", "Étape 5 : assistant vocal (facultatif)", etape_5},
-    {"etape-6", "Étape 6 : réglages depuis un téléphone", etape_6},
-    {"etape-7", "Étape 7 : récapitulatif", etape_7},
+    {"etape-5", "Assistant vocal, seulement s'il est déjà réglé", etape_5},
+    {"etape-6", "Étape 5 : réglages depuis un téléphone", etape_6},
+    {"etape-7", "Étape 6 : récapitulatif", etape_7},
 };
 const std::size_t kNombreScenes = sizeof(kScenes) / sizeof(kScenes[0]);
 

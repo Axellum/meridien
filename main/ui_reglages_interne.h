@@ -190,7 +190,8 @@ installation::Mode mode_installation();
 void definir_mode_installation(installation::Mode m);
 bool langue_choisie(); // la personne a touché une langue pendant cette installation (bloque « Continuer » à l'étape 1)
 void definir_langue_choisie(bool vrai);
-void installation_reinitialiser_etat(); // oublie « Continuer sans Wi-Fi » d'un essai précédent
+// Début d'une séquence : oublie « Continuer sans Wi-Fi » et décide si l'étape « assistant » est montrée.
+void installation_reinitialiser_etat();
 
 // ---- clavier (ui_clavier.cpp) ------------------------------------------------------------------------------------------------------
 // Crée le clavier de l'écran dans `parent`, lié à `textarea`. `sur_valider` est appelé quand la touche « OK » est touchée.
