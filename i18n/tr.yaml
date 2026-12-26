@@ -364,6 +364,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Rechercher": "Ara"
 "À {ville} : {temp} °C, {meteo}": "{ville}: {temp} °C, {meteo}"
 "Choisissez votre ville": "Şehrini seç"
+"Pour la météo et les alertes, l’écran envoie à Vigie une position arrondie à 5 km environ, jamais l’endroit exact.": "Hava durumu ve uyarılar için ekran, Vigie’ye yaklaşık 5 km’ye yuvarlanmış bir konum gönderir, tam yeri asla göndermez."
 "Pas de connexion : la recherche d’une ville demande Internet.": "Bağlantı yok: şehir aramak için internet gerekir."
 "Étape {n} sur {total}": "Adım {n} / {total}"
 "Choisissez votre langue": "Dilini seç"

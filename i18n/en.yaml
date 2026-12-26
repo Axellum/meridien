@@ -364,6 +364,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Rechercher": "Search"
 "À {ville} : {temp} °C, {meteo}": "In {ville}: {temp} °C, {meteo}"
 "Choisissez votre ville": "Choose your city"
+"Pour la météo et les alertes, l’écran envoie à Vigie une position arrondie à 5 km environ, jamais l’endroit exact.": "For the weather and the alerts, the screen sends Vigie a position rounded to about 5 km, never the exact place."
 "Pas de connexion : la recherche d’une ville demande Internet.": "No connection: searching for a city needs the Internet."
 "Étape {n} sur {total}": "Step {n} of {total}"
 "Choisissez votre langue": "Choose your language"

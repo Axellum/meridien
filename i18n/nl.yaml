@@ -364,6 +364,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Rechercher": "Zoeken"
 "À {ville} : {temp} °C, {meteo}": "In {ville}: {temp} °C, {meteo}"
 "Choisissez votre ville": "Kies je stad"
+"Pour la météo et les alertes, l’écran envoie à Vigie une position arrondie à 5 km environ, jamais l’endroit exact.": "Voor het weer en de waarschuwingen stuurt het scherm een op ongeveer 5 km afgeronde positie naar Vigie, nooit de exacte plek."
 "Pas de connexion : la recherche d’une ville demande Internet.": "Geen verbinding: voor het zoeken naar een stad is internet nodig."
 "Étape {n} sur {total}": "Stap {n} van {total}"
 "Choisissez votre langue": "Kies je taal"

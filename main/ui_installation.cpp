@@ -180,6 +180,12 @@ void corps_wifi(lv_obj_t *corps, int etape) {
 void corps_lieu(lv_obj_t *corps) {
     rangee_registre(corps, "lieu.ville");
     rangee_action_ou_info(corps, "info.meteo");
+    // Vrai pour toute requête vers Vigie qui porte la position : le noeud de 0,05 degré (ADR-0047, position_envoyee.hpp).
+    // Un seul littéral : coupé en deux par clang-format, controle_i18n.py ne le comparerait plus à la table de traduction.
+    // clang-format off
+    creer_texte(corps, T("Pour la météo et les alertes, l’écran envoie à Vigie une position arrondie à 5 km environ, jamais l’endroit exact."),
+                env().f.petite, env().p->texte_discret);
+    // clang-format on
 }
 
 void corps_affichage(lv_obj_t *corps) {

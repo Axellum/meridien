@@ -28,4 +28,3 @@ Mise à jour par le réseau, réglages chiffrés ([étude](recherche/07-chiffrem
 
 - Accord de flash pour les points 1 et 2, et accord de publication pour le point 3.
 - MET Norway : retirer l'Islande de sa liste (conseillé, Open-Meteo la couvre) ou garder la demande toutes les 30 minutes.
-- À la première installation, prévenir à l'écran que la position arrondie part vers Vigie : la phrase reste à choisir.
