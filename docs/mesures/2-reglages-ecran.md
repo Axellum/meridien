@@ -28,7 +28,7 @@ Règle de lecture : tout ce qui est écrit sans la mention « constaté sur le P
 | Critère | État | Preuve |
 | --- | --- | --- |
 | Tous les réglages modifiables à l'écran | **constaté sur le PC** (rendu), pas sur la carte | planches `docs/captures/ecran/planche-reglages-*.png` (à régénérer par la commande ci-dessous) |
-| Séquence d'installation en 7 étapes, reprise après redémarrage | **constaté sur le PC** (parcours « installation-complete », « reprise-apres-redemarrage ») ; redémarrage réel **non vérifié** | le parcours écrit l'étape à chaque « Continuer » et la relit |
+| Séquence d'installation en 6 étapes (7 si l'assistant est déjà réglé), reprise après redémarrage | **constaté sur le PC** (parcours « installation-complete », « assistant-deja-regle », « reprise-apres-redemarrage ») ; redémarrage réel **non vérifié** | le parcours écrit l'étape à chaque « Continuer » et la relit |
 | « Refaire l'installation » distinct de « Réinitialiser » | **constaté sur le PC** (parcours « refaire-puis-quitter », « reinitialisation-deux-gestes ») | deux gestes, retombée au bout de 5 s |
 | Retour arrière du Wi-Fi au bout de 30 s | écran **constaté sur le PC** ; retour arrière réel **non fait** (dépend de `reseau.*`) | parcours « wifi-retour-arriere » |
 | Allemand (le plus long) et turc lisibles | **constaté sur le PC** à 3 tailles | planches `planche-installation-de-*`, `planche-reglages-de-*`, `…-tr-*` |

@@ -188,6 +188,7 @@ void reinitialisation_complete(const banc::Contexte &ctx) {
     exiger(g_appareil->ports.remises_par_defaut == 1,
            "l'affichage et la ville reviennent aux défauts par la porte de la page web");
     exiger(!g_appareil->hote->progression().terminee && etape_courante() == 1, "l'installation repart de l'étape 1");
+    exiger(affiche_etape(1), "six étapes : la clé effacée, l'assistant n'est plus proposé");
 }
 
 } // namespace

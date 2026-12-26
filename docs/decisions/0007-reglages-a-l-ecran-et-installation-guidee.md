@@ -7,6 +7,7 @@
 > setting exists on one side only. Consequence for ADR-0003: the captive portal (milestone 1d) is no longer needed to put
 > a device on the Wi-Fi, so it becomes optional. Status: the principle was decided by the owner on 2026-11-06; the
 > sequence, the screens, the keyboard and the safety nets below are proposed, and **nothing of this has run on a board**.
+> Amended on 2026-12-26: the voice assistant step is skipped while the assistant does not work, unless it is already set.
 
 - **Statut** : principe **décidé par Axel le 06/11/2026** (« on va prévoir un réglage par le web et wifi, mais on va faire en sorte que tous les réglages soient réalisables directement depuis l'écran, avec une séquence 1ère installation, et qu'on puisse ensuite y retourner quand on est sur l'interface proprement dite ») ; tout le détail ci-dessous est **proposé**, à valider par lui sur des images de rendu puis sur la carte.
 - **Amendée le 26/12/2026** (point 5) : l'étape « Assistant vocal » n'est plus proposée tant que l'assistant ne marche pas ; l'installation compte alors six étapes. Elle reste montrée à qui a déjà réglé un de ses services, et la section des réglages ne change pas. Un seul interrupteur dans le noyau : `ASSISTANT_PRET` (`installation.hpp`). Vu sur les tests du noyau et des rendus du PC, pas sur une carte.

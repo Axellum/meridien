@@ -120,6 +120,24 @@ void assistant_deja_regle(const banc::Contexte &ctx) {
     exiger(texte_du_reglage("tts.url") == "http://192.168.1.10:8880/v1", "le réglage n'a pas bougé");
 }
 
+// « Refaire » depuis les réglages : un préréglage seul, puis une clé seule, suffisent à garder l'étape.
+void refaire_avec_un_seul_reglage(const banc::Contexte &ctx, const char *nom, bool cle) {
+    g_hote.definir_progression({Etape::Langue, true, Mode::Premiere});
+    preparer(ctx, nom, Interface::Reglages);
+    if (cle) {
+        g_hote.definir_texte("stt.cle", "sk");
+    } else {
+        g_hote.definir_nombre("llm.preset", 0);
+    }
+    ecran::ui_aller("section:5");
+    tourner();
+    exiger(toucher("Refaire l’installation guidée") && affiche_etape(1, true), "« Refaire » annonce sept étapes");
+}
+void refaire_avec_prereglage(const banc::Contexte &ctx) {
+    refaire_avec_un_seul_reglage(ctx, "refaire-avec-prereglage", false);
+}
+void refaire_avec_cle(const banc::Contexte &ctx) { refaire_avec_un_seul_reglage(ctx, "refaire-avec-cle", true); }
+
 // Un nouveau réseau qui ne répond pas : passé le délai, l'écran le dit, l'hôte reprend l'ancien réseau et l'écran le garde.
 void wifi_retour_arriere(const banc::Contexte &ctx) {
     preparer(ctx, "wifi-retour-arriere", Interface::Reglages, -1);
@@ -579,6 +597,8 @@ const Scene kScenes[] = {
     {"reprise-a-l-assistant", "Parcours : installation arrêtée à l'assistant, reprise au téléphone",
      reprise_a_l_assistant},
     {"assistant-deja-regle", "Parcours : l'étape de l'assistant reste chez qui l'a déjà réglé", assistant_deja_regle},
+    {"refaire-avec-prereglage", "Parcours : « Refaire » avec un préréglage de l'assistant", refaire_avec_prereglage},
+    {"refaire-avec-cle", "Parcours : « Refaire » avec une clé de l'assistant", refaire_avec_cle},
     {"wifi-retour-arriere", "Parcours : Wi-Fi qui ne répond pas, ancien réseau gardé", wifi_retour_arriere},
     {"diagnostic-depuis-les-reglages", "Parcours : Réglages > Appareil > Diagnostic", diagnostic_depuis_les_reglages},
     {"reinitialisation-deux-gestes", "Parcours : réinitialiser demande deux gestes", reinitialisation_deux_gestes},

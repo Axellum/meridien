@@ -1,7 +1,7 @@
 // Installation guidée en sept étapes (ADR-0007, point 5) : langue, Wi-Fi, ville, affichage, assistant, téléphone, récapitulatif.
 // L'assistant ne marche pas encore : son étape est sautée, sauf s'il est déjà réglé (installation.hpp, ASSISTANT_PRET).
 // Chaque étape est tirée du registre des réglages (même rangées que les pages de réglages) ; seul l'entourage est propre à
-// l'installation : indicateur « Étape n sur 7 », Retour / Plus tard / Continuer, reprise après un redémarrage (la progression
+// l'installation : indicateur « Étape n sur 6 » (7 avec l'assistant), Retour / Plus tard / Continuer, reprise après un redémarrage (la progression
 // tient en un octet que l'hôte garde), « Quitter » seulement quand l'installation est refaite depuis les réglages.
 // LVGL pur, aucun include ESP-IDF.
 #include <cstdio>
@@ -30,7 +30,7 @@ bool assistant_deja_regle() {
         if (r.section != registre::Section::AssistantVocal) {
             continue;
         }
-        char texte[registre::URL_MAX + 1]; // la plus longue valeur : l'hôte ne rend jamais un texte coupé, mais rien
+        char texte[260]; // comme le champ de saisie (ui_reglages.cpp) : trop court, l'hôte ne rendrait rien
         const bool regle = r.type == registre::Type::Choix    ? hote().nombre(r.id) != r.defaut
                            : r.type == registre::Type::Secret ? hote().secret_defini(r.id)
                                                               : hote().texte(r.id, texte, sizeof texte) > 0;
@@ -263,7 +263,7 @@ lv_obj_t *construire_etape(Entree &e) {
     lv_obj_set_flex_flow(ecran, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(ecran, LV_OBJ_FLAG_SCROLLABLE);
 
-    // ---- en-tête : « Étape n sur 7 », titre, avancement
+    // ---- en-tête : « Étape n sur 6 », titre, avancement
     lv_obj_t *entete = lv_obj_create(ecran);
     lv_obj_remove_style_all(entete);
     lv_obj_set_width(entete, LV_PCT(100));

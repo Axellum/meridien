@@ -30,7 +30,7 @@ struct ContexteReglages {
 // La liste des réglages (six sections). Efface ce que l'interface avait dessiné avant.
 void ui_reglages_creer(const ContexteReglages &ctx);
 
-// L'installation guidée en sept étapes, à l'étape que `hote->progression()` donne (carte neuve : la langue). Chaque « Continuer »
+// L'installation guidée (six étapes, sept si l'assistant est déjà réglé), à l'étape que `hote->progression()` donne (carte neuve : la langue). Chaque « Continuer »
 // écrit la progression auprès de l'hôte, un redémarrage au milieu reprend donc au même endroit.
 void ui_installation_creer(const ContexteReglages &ctx);
 
