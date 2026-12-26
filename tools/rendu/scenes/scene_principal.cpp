@@ -343,6 +343,39 @@ void pluie_ancienne(const banc::Contexte &c) {
     afficher(c, e);
 }
 
+// Le brouillard mesuré par une station proche (ADR-0053) : la station à `km` kilomètres au nord du lieu, il y a 12 minutes.
+// `sec` : aucune pluie prévue, le cas courant d'un matin de brouillard.
+void brouillard_mesure(const banc::Contexte &c, double km, bool sec) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    s_previsions.brouillard_s = c.instant_utc_s - 12 * 60;
+    s_previsions.brouillard_valable_s = 30 * 60;
+    VueMeteo v = donnees_b::vue(c.instant_utc_s);
+    v.code = sec ? 3 : v.code;
+    ecran::EntreesPrincipal e = entrees(c, 0, v);
+    s_previsions.brouillard_lat_e5 = static_cast<std::int32_t>((e.latitude_deg + km / 111.195) * 1e5);
+    s_previsions.brouillard_lon_e5 = static_cast<std::int32_t>(e.longitude_deg * 1e5);
+    if (sec) {
+        s_previsions.pluie_mesuree = -1;
+        s_previsions.nb_proche = 0;
+        s_previsions.nb_aromepi = 0;
+        for (auto &code : s_previsions.serie_code) {
+            code = 3;
+        }
+        for (int i = 0; i < s_previsions.nb_serie; ++i) {
+            s_previsions.serie_pluie_cent_mm[i] = 0;
+        }
+        for (int i = 0; i < s_previsions.nb_heures; ++i) {
+            s_previsions.heures[i].pluie_cent_mm = 0;
+            s_previsions.heures[i].code = 3;
+        }
+    }
+    e.previsions = &s_previsions;
+    afficher(c, e);
+}
+void brouillard_sec(const banc::Contexte &c) { brouillard_mesure(c, 6, true); }
+void brouillard_pluie(const banc::Contexte &c) { brouillard_mesure(c, 18, false); }
+void brouillard_ici(const banc::Contexte &c) { brouillard_mesure(c, 0.3, true); }
+
 void normale_aucune(const banc::Contexte &c) { afficher(c, avec_normale(c, ecran::climat::Etat::Aucun, 0)); }
 // Pire cas de place : la ville la plus longue, la pastille du mode épinglée (« Auto en pause »), « Exemple » et la normale la plus longue.
 void normale_pires_cas(const banc::Contexte &c) {
@@ -406,6 +439,9 @@ const Scene kScenes[] = {
     {"coupure-3h", "Accueil B, coupure de 3 h : la prévision de l'heure, « Données de … »", coupure_3h},
     {"coupure-30h", "Accueil B, coupure de 30 h : « Données du 8 décembre »", coupure_30h},
     {"coupure-4j", "Accueil B, coupure plus longue que les prévisions : la température est masquée", coupure_4j},
+    {"brouillard-mesure", "Accueil B, brouillard mesuré à 6 km, temps sec", brouillard_sec},
+    {"brouillard-mesure-pluie", "Accueil B, brouillard mesuré à 18 km et pluie à venir", brouillard_pluie},
+    {"brouillard-mesure-ici", "Accueil B, brouillard mesuré à moins de 1 km", brouillard_ici},
     {"pluie-ancienne", "Accueil B, pluie proche lue il y a 45 minutes : elle ne s'annonce plus", pluie_ancienne},
 };
 const std::size_t kNombreScenes = sizeof(kScenes) / sizeof(kScenes[0]);

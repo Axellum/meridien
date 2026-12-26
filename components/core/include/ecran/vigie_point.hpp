@@ -548,6 +548,32 @@ constexpr void lire_mesure(const json::Valeur &racine, visuel::Previsions &p) no
         p.radar_cent_mm_h = static_cast<int>(pres * 100 + 0.5);
 }
 
+// `measured_fog` -> le brouillard qu'une station du sol proche mesure (ADR-0053 ; vigie-api ADR 0123). Lu seulement si `status` vaut
+// « fog », avec la position de la station, l'heure de la mesure et l'âge jusqu'auquel elle se dit (`max_age_minutes`, 2 h au plus) ;
+// tout autre état, un champ absent ou faux : aucun brouillard mesuré, sans faire échouer la lecture. `distance_km` n'est pas lue : elle
+// part du nœud de la grille demandé, pas du lieu (ADR-0047) ; l'écran la recalcule (frises::brouillard_de).
+constexpr void lire_brouillard(const json::Valeur &racine, visuel::Previsions &p) noexcept {
+    p.brouillard_s = 0;
+    p.brouillard_lat_e5 = 0;
+    p.brouillard_lon_e5 = 0;
+    p.brouillard_valable_s = 0;
+    const json::Valeur b = racine.champ("measured_fog");
+    std::int64_t mesure = 0;
+    std::int64_t age_max_min = 0;
+    double lat = 0;
+    double lon = 0;
+    if (!b.champ("status").texte_egal("fog") || !b.champ("measured_utc").en_entier(mesure) ||
+        !dans(mesure, meteo::detail::INSTANT_MIN, meteo::detail::INSTANT_MAX) ||
+        !b.champ("max_age_minutes").en_entier(age_max_min) || !dans(age_max_min, 1, 120) ||
+        !b.champ("station_lat").en_double(lat) || !(lat >= -90 && lat <= 90) ||
+        !b.champ("station_lon").en_double(lon) || !(lon >= -180 && lon <= 180))
+        return;
+    p.brouillard_s = mesure;
+    p.brouillard_lat_e5 = static_cast<std::int32_t>(lat * 1e5 + (lat < 0 ? -0.5 : 0.5));
+    p.brouillard_lon_e5 = static_cast<std::int32_t>(lon * 1e5 + (lon < 0 ? -0.5 : 0.5));
+    p.brouillard_valable_s = static_cast<std::int32_t>(age_max_min * 60);
+}
+
 // `rain_nowcast` -> la pluie proche des prévisions (intensités) ET les quarts d'heure de l'écran actuel (cumuls de 15 min).
 constexpr void lire_proche(const json::Valeur &racine, meteo::Riche &q, visuel::Previsions &p, Diagnostic &diag_quarts,
                            Diagnostic &diag_proche) noexcept {
@@ -1508,6 +1534,7 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
     // ---- l'orage d'AROME ----
     detail::lire_orage(racine, prev);
     detail::lire_mesure(racine, prev);
+    detail::lire_brouillard(racine, prev);
     return a;
 }
 

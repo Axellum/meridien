@@ -102,6 +102,7 @@ struct EtatB {
     int soleil_j[fr::COLONNES_JOURS_MAX] = {};
     int soleil_maintenant = 0;
     fr::PluieHeure pluie;
+    fr::BrouillardMesure brouillard; // mesuré par une station proche (ADR-0053)
     // La colonne « maintenant » (la première heure, choix d'Axel du 10/12/2026) : ses données, et la frise des heures posée à sa
     // fenêtre 0 au repos, dont la colonne prend le début de la courbe (ses deux points d'avant, puis les deux premières heures) pour
     // qu'elle se raccorde au pixel à la frise immobile.
@@ -824,6 +825,7 @@ fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int d, bool bouge, int *n) {
         e.dimanche_j[i] = ecran::heure::jour_semaine_du_jour(e.jours[i].date_s, fuseau()) == 0;
     }
     e.pluie = pluie_de_l_heure();
+    e.brouillard = p != nullptr ? fr::brouillard_de(*p, lieu, maintenant) : fr::BrouillardMesure{};
     e.maintenant = fr::colonne_maintenant(p, m, maintenant, lieu);
     e.alertes = g.e.alertes_frises.nombre > 0 ? g.e.alertes_frises : vigie::depuis_bandeau(g.e.bandeau);
 }
@@ -1644,6 +1646,9 @@ void preparer_b(std::uint32_t *neuf) {
             e.i(ph.fin_s / 60);
             e.i(ph.debut_s / 60);
             e.u(static_cast<std::uint32_t>(ph.n));
+            e.u(ep->brouillard.present);
+            e.u(static_cast<std::uint32_t>(ep->brouillard.km));
+            e.i(ep->brouillard.mesure_s);
             // La case « Maintenant » plein écran (Variante A, ADR-0049).
             e.i(g.e.maintenant_s / 60);
             e.u(g.e.heure_connue);
@@ -2665,6 +2670,19 @@ void dessiner_pluie(const Ctx &c) {
     }
     }
 
+    // 1b) Le brouillard qu'une station proche mesure (ADR-0053) : la distance et l'heure restent avec lui, c'est une mesure faite ailleurs.
+    const char *brume_txt = texte_principal::t("Brouillard mesuré");
+    char brume_ou[64] = {};
+    if (e->brouillard.present) {
+        char hh[16];
+        heure_phrase(hh, sizeof hh, e->brouillard.mesure_s);
+        if (e->brouillard.km > 0) {
+            std::snprintf(brume_ou, sizeof brume_ou, texte_principal::t("à %d km, %s"), e->brouillard.km, hh);
+        } else {
+            std::snprintf(brume_ou, sizeof brume_ou, texte_principal::t("à moins de 1 km, %s"), hh);
+        }
+    }
+
     // 2) Date en grand (verte si dimanche), heure en grand + température à sa droite, et rangée de badges d'alertes officielles.
     const int halo_petit = 1;
     const int halo_date = std::max(1, ub(1.2F));
@@ -2751,6 +2769,18 @@ void dessiner_pluie(const Ctx &c) {
             fu::texte_halo(c.pc, *ap.police, ap.texte, xc + ub(23), ry, w - ub(28), LV_TEXT_ALIGN_LEFT,
                            ph.genre == fr::Genre::EnCours ? t.texte : rain_col, halo_petit);
         }
+
+        // 5) Le brouillard mesuré, sur deux lignes : sous la pluie s'il y en a une, à sa place sinon.
+        if (e->brouillard.present) {
+            const int by = c.y + ub(has_rain ? 227 : 204);
+            dz::disque(c.pc, xc + ub(13), by - ub(5), ub(4.5F), t.texte_2);
+            const Ajuste a1 = ajuster({&g.corps, &g.b18, &g.petit}, brume_txt, w - ub(28));
+            fu::texte_halo(c.pc, *a1.police, a1.texte, xc + ub(23), by, w - ub(28), LV_TEXT_ALIGN_LEFT, t.texte,
+                           halo_petit);
+            const Ajuste a2 = ajuster({&g.b18, &g.petit}, brume_ou, w - ub(28));
+            fu::texte_halo(c.pc, *a2.police, a2.texte, xc + ub(23), by + ub(20), w - ub(28), LV_TEXT_ALIGN_LEFT,
+                           t.texte, halo_petit);
+        }
     } else {
         // Portrait : heure (52) à gauche + température au dixième (38) à droite, puis date en grand + prochaine pluie sur la ligne 2.
         fu::texte_halo(c.pc, g.heure, heure, xc + ub(12), base_h, ub(152), LV_TEXT_ALIGN_LEFT, t.texte, halo);
@@ -2771,11 +2801,23 @@ void dessiner_pluie(const Ctx &c) {
                            halo_date);
         }
         if (has_rain) {
-            dz::disque(c.pc, xc + ub(254), ry - ub(5), ub(4.5F), rain_col);
-            const int dispo_r = w - ub(276);
+            const int rx = xc + ub(e->brouillard.present ? 284 : 254); // sous le brouillard mesuré, à la même marge
+            dz::disque(c.pc, rx, ry - ub(5), ub(4.5F), rain_col);
+            const int dispo_r = xc + w - rx - ub(22);
             const Ajuste ap = ajuster({&g.corps, &g.b18, &g.petit}, rain_txt, dispo_r);
-            fu::texte_halo(c.pc, *ap.police, ap.texte, xc + ub(264), ry, dispo_r, LV_TEXT_ALIGN_LEFT,
+            fu::texte_halo(c.pc, *ap.police, ap.texte, rx + ub(10), ry, dispo_r, LV_TEXT_ALIGN_LEFT,
                            ph.genre == fr::Genre::EnCours ? t.texte : rain_col, halo_petit);
+        }
+        if (e->brouillard.present) { // sur deux lignes, à droite de la température, au-dessus de la pluie
+            const int bx = xc + ub(284);
+            const int dispo_b = w - ub(304);
+            dz::disque(c.pc, bx, ry - ub(47), ub(4.5F), t.texte_2);
+            const Ajuste a1 = ajuster({&g.corps, &g.b18, &g.petit}, brume_txt, dispo_b);
+            fu::texte_halo(c.pc, *a1.police, a1.texte, bx + ub(10), ry - ub(42), dispo_b, LV_TEXT_ALIGN_LEFT, t.texte,
+                           halo_petit);
+            const Ajuste a2 = ajuster({&g.b18, &g.petit}, brume_ou, dispo_b);
+            fu::texte_halo(c.pc, *a2.police, a2.texte, bx + ub(10), ry - ub(22), dispo_b, LV_TEXT_ALIGN_LEFT, t.texte,
+                           halo_petit);
         }
     }
 

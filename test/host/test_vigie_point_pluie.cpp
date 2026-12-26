@@ -172,10 +172,57 @@ constexpr int la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours() {
     return 0;
 }
 
+// `measured_fog` (ADR-0053) : lu seulement pour « fog », avec la position de la station, l'heure et l'âge permis ; sinon rien, et une
+// lecture précédente s'efface.
+constexpr int le_brouillard_mesure_se_lit_entier_ou_pas_du_tout() {
+    const auto lire = [](sv bloc) {
+        Texte<320> doc;
+        doc += R"({"measured_fog":)";
+        doc += bloc;
+        doc += "}";
+        vis::Previsions p{};
+        p.brouillard_s = 1;
+        p.brouillard_lat_e5 = 2;
+        p.brouillard_lon_e5 = 3;
+        p.brouillard_valable_s = 4;
+        vp::detail::lire_brouillard(json::lire(doc.vue()).valeur, p);
+        return p;
+    };
+    const vis::Previsions p =
+        lire(R"({"status":"fog","station_lat":-43.62103,"station_lon":1.37885,"distance_km":6.1,"visibility_m":250,)"
+             R"("measured_utc":1796806500,"max_age_minutes":30})");
+    VERIFIER(p.brouillard_s == 1796806500 && p.brouillard_valable_s == 1800);
+    VERIFIER(p.brouillard_lat_e5 == -4362103 && p.brouillard_lon_e5 == 137885);
+    for (
+        sv autre :
+        {sv("null"),
+         sv(R"({"status":"no_fog","station_lat":43.6,"station_lon":1.3,"measured_utc":1796806500,"max_age_minutes":30})"),
+         sv(R"({"status":"fog","station_lon":1.3,"measured_utc":1796806500,"max_age_minutes":30})"),
+         sv(R"({"status":"fog","station_lat":43.6,"station_lon":null,"measured_utc":1796806500,"max_age_minutes":30})"),
+         sv(R"({"status":"fog","station_lat":143.6,"station_lon":1.3,"measured_utc":1796806500,"max_age_minutes":30})"),
+         sv(R"({"status":"fog","station_lat":43.6,"station_lon":1.3,"measured_utc":12,"max_age_minutes":30})"),
+         sv(R"({"status":"fog","station_lat":43.6,"station_lon":1.3,"measured_utc":1796806500})"),
+         sv(R"({"status":"fog","station_lat":43.6,"station_lon":1.3,"measured_utc":1796806500,"max_age_minutes":100000})")}) {
+        const vis::Previsions q = lire(autre);
+        VERIFIER(q.brouillard_s == 0 && q.brouillard_lat_e5 == 0 && q.brouillard_lon_e5 == 0 &&
+                 q.brouillard_valable_s == 0);
+    }
+    // Dans une réponse entière ; puis un autre fournisseur, qui ne mesure rien, l'efface.
+    Morceaux m;
+    m.racine = R"("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":"X","measured_fog":{"status":"fog",)"
+               R"("station_lat":43.6,"station_lon":1.3,"measured_utc":1796806500,"max_age_minutes":30},)";
+    Resultat r = lire_mini(m);
+    VERIFIER(r.lecture.ok() && r.prev.brouillard_s == 1796806500 && r.prev.brouillard_lat_e5 == 4360000);
+    ecran::meteo::previsions_depuis_meteo(r.meteo, ecran::meteo::fournisseurs::Famille::OpenMeteo, "", r.prev);
+    VERIFIER(r.prev.brouillard_s == 0);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(la_pluie_proche_est_toujours_une_intensite)                                                                      \
     X(les_series_se_tiennent_seules)                                                                                   \
-    X(la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours)
+    X(la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours)                                                      \
+    X(le_brouillard_mesure_se_lit_entier_ou_pas_du_tout)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

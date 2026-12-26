@@ -646,6 +646,38 @@ constexpr int une_meteo_perimee_grise_la_palette() {
     return 0;
 }
 
+// Le brouillard d'une station proche (ADR-0053) : 30 minutes, la distance depuis le lieu, rien sans lieu ni mesure.
+constexpr int le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu() {
+    const Lieu lieu{true, 43.6, 1.44};
+    Previsions p{};
+    VERIFIER(!brouillard_de(p, lieu, T(10, 30)).present); // rien de mesuré
+    p.brouillard_s = T(10, 0);
+    p.brouillard_valable_s = 1800;
+    p.brouillard_lat_e5 = 4360000;
+    p.brouillard_lon_e5 = 144000;
+    VERIFIER(brouillard_de(p, lieu, T(10, 30)).present && brouillard_de(p, lieu, T(10, 30)).mesure_s == T(10, 0));
+    VERIFIER(!brouillard_de(p, lieu, T(10, 30, 1)).present); // passé l'âge que donne Vigie
+    VERIFIER(brouillard_de(p, lieu, T(9, 55)).present);      // une horloge un peu en retard
+    VERIFIER(!brouillard_de(p, lieu, T(9, 54, 59)).present);
+    VERIFIER(!brouillard_de(p, Lieu{}, T(10, 5)).present); // sans lieu, pas de distance : rien
+    const auto km = [&](double lat, double lon, const Lieu &ici) {
+        p.brouillard_lat_e5 = static_cast<std::int32_t>(lat * 1e5);
+        p.brouillard_lon_e5 = static_cast<std::int32_t>(lon * 1e5);
+        const BrouillardMesure b = brouillard_de(p, ici, T(10, 5));
+        return b.present ? b.km : -1;
+    };
+    VERIFIER(km(43.604, 1.44, lieu) == 0);                 // 445 m : à moins de 1 km
+    VERIFIER(km(43.605, 1.44, lieu) == 1);                 // 556 m
+    VERIFIER(km(43.7, 1.44, lieu) == 11);                  // 11,1 km au nord
+    VERIFIER(km(43.6, 1.64, lieu) == 16);                  // 0,2 degré à l'est : 16,1 km, pas 22,2
+    VERIFIER(km(43.6, 1.24, lieu) == 16);                  // autant à l'ouest
+    VERIFIER(km(44.0, 1.44, lieu) == 44);                  // 44,5 km
+    VERIFIER(km(44.1, 1.44, lieu) == -1);                  // 55,6 km : ce n'est plus « proche »
+    VERIFIER(km(0, -179.95, Lieu{true, 0, 179.95}) == 11); // de part et d'autre du 180e méridien
+    VERIFIER(km(0, 179.95, Lieu{true, 0, -179.95}) == 11);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(la_force_d_une_pluie)                                                                                            \
     X(la_part_de_soleil)                                                                                               \
@@ -671,7 +703,8 @@ constexpr int une_meteo_perimee_grise_la_palette() {
     X(une_pluie_proche_de_plus_de_trente_minutes_se_tait)                                                              \
     X(une_meteo_perimee_donne_la_prevision_de_l_heure)                                                                 \
     X(la_palette_suit_le_fond_du_theme)                                                                                \
-    X(une_meteo_perimee_grise_la_palette)
+    X(une_meteo_perimee_grise_la_palette)                                                                              \
+    X(le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

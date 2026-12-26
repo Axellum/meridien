@@ -244,6 +244,44 @@ constexpr Mesure mesure_de(const visuel::Previsions &p, std::int64_t maintenant_
     return m;
 }
 
+// Le brouillard mesuré par une station du sol proche (ADR-0053, la règle du site de Vigie) : ce qui se dit encore à `maintenant_s`.
+// La mesure se tait passé l'âge que donne Vigie (`max_age_minutes`, 30 minutes), ou datée de plus de 5 minutes après l'horloge. La
+// distance, en kilomètres ronds, part du LIEU choisi : la météo est demandée à un nœud de la grille, jusqu'à 3,5 km de lui (ADR-0047).
+// 0 km : à moins de 1 km (arrondi). Sans lieu, ou à plus de 50 km (Vigie n'en propose pas à plus de 20 du nœud) : rien.
+inline constexpr int BROUILLARD_KM_MAX = 50;
+
+struct BrouillardMesure {
+    bool present = false;
+    int km = 0; // arrondi ; 0 : à moins de 1 km
+    std::int64_t mesure_s = 0;
+};
+
+constexpr BrouillardMesure brouillard_de(const visuel::Previsions &p, const Lieu &lieu,
+                                         std::int64_t maintenant_s) noexcept {
+    BrouillardMesure r;
+    if (p.brouillard_s <= 0 || !lieu.connu || maintenant_s - p.brouillard_s > p.brouillard_valable_s ||
+        p.brouillard_s - maintenant_s > MESURE_AVANCE_MAX_S)
+        return r;
+    // À cette distance, la Terre est plate : 111,195 km par degré, la longitude réduite par le cosinus de la latitude.
+    constexpr double KM_PAR_DEGRE = 111.195;
+    const double lat = p.brouillard_lat_e5 / 1e5;
+    double dlon = p.brouillard_lon_e5 / 1e5 - lieu.longitude_deg;
+    dlon = dlon > 180 ? dlon - 360 : (dlon < -180 ? dlon + 360 : dlon);
+    const double dy = (lat - lieu.latitude_deg) * KM_PAR_DEGRE;
+    const double dx =
+        dlon * KM_PAR_DEGRE * soleil::detail::cosinus((lat + lieu.latitude_deg) / 2 * soleil::detail::RAD);
+    const double d2 = dx * dx + dy * dy;
+    int km = 0;
+    while (km <= BROUILLARD_KM_MAX && d2 >= (km + 0.5) * (km + 0.5))
+        ++km;
+    if (km > BROUILLARD_KM_MAX)
+        return r;
+    r.present = true;
+    r.km = km;
+    r.mesure_s = p.brouillard_s;
+    return r;
+}
+
 // La force d'une pluie mesurée se dit seulement si le radar a donné son débit (ADR-0046, la revue de Fable de #91).
 constexpr bool debit_lu(Mesure m) noexcept { return m.etat == 1 && visuel::connu(m.cent_mm_h); }
 
