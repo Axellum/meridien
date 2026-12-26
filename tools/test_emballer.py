@@ -38,7 +38,8 @@ class Emballer(unittest.TestCase):
         lignes = ["--flash_mode dio"] + [f"0x{adresse:x} {chemin}" for chemin, adresse in emballer.IMAGES.values()]
         (self.build / "flash_args").write_text("\n".join(lignes) + "\n", encoding="utf-8")
 
-        cache = f"MERIDIEN_MIRE_GRIS:BOOL=OFF\nMERIDIEN_BOITE_NOIRE:BOOL={'ON' if b'boite_noire' in suite else 'OFF'}\n"
+        # La première ligne vient de CMake (nom du projet), pas de nos options.
+        cache = f"meridien_IS_TOP_LEVEL:STATIC=ON\nMERIDIEN_MIRE_GRIS:BOOL=OFF\nMERIDIEN_BOITE_NOIRE:BOOL={'ON' if b'boite_noire' in suite else 'OFF'}\n"
         (self.build / "CMakeCache.txt").write_text(cache, encoding="utf-8")
         (self.build / "config").mkdir(exist_ok=True)
         (self.build / "config" / "sdkconfig.json").write_text('{"ESP32P4_REV_MIN_FULL": 301}', encoding="utf-8")

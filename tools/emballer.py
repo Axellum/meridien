@@ -35,7 +35,7 @@ IMAGES = {
 MOTIF_LICENCE = re.compile(r"^(licen[cs]e|copying|notice|copyright)([._-].*)?$", re.IGNORECASE)
 MOTIF_DOSSIER_PERSONNEL = re.compile(rb"(?:[A-Za-z]:[\\/]+Users[\\/]|/home/|/Users/)[^\\/\x00]+[\\/]", re.IGNORECASE)
 # Options de compilation réservées aux essais (main/CMakeLists.txt, components/bsp_waveshare_7b/CMakeLists.txt).
-MOTIF_ESSAI = re.compile(r"^(MERIDIEN_\w+|WS7B_(?:AUTOTEST|ESSAI)\w*):\w+=(?:ON|1|TRUE|YES|Y)$", re.MULTILINE | re.IGNORECASE)
+MOTIF_ESSAI = re.compile(r"^(MERIDIEN_\w+|WS7B_(?:AUTOTEST|ESSAI)\w*):\w+=(?i:ON|1|TRUE|YES|Y)$", re.MULTILINE)
 A_NOUS = {"main", "core", "board_api", "bsp_tab5", "bsp_waveshare_7b"}
 
 
