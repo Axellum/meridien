@@ -53,7 +53,45 @@ constexpr int le_nom_montre_n_a_pas_de_mot_technique() {
     return 0;
 }
 
-// Vigie ne dit qu'une météo est vieille que dans le nom du service ; ce nom est effacé à l'écran, l'âge doit rester (ADR-0052).
+// Vigie donne l'âge exact depuis le 25/12/2026 (vigie-api#522) : il passe avant tout ce qui se déduit.
+constexpr int l_age_que_donne_vigie_date_la_meteo() {
+    const auto lire_agee = [](sv nom, sv ages) {
+        char racine[240] = {};
+        std::size_t n = 0;
+        for (const sv s :
+             {sv(R"J("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":")J"), nom, sv("\","), ages})
+            for (const char c : s)
+                racine[n++] = c;
+        Morceaux m;
+        m.racine = sv(racine, n);
+        return lire_mini(m);
+    };
+    const sv vieille = "Open-Meteo (stale cache)";
+    // Trois heures : périmée, datée à la seconde.
+    const Resultat r = lire_agee(vieille, R"("current_age_s":10800,"daily_age_s":10800,)");
+    VERIFIER(r.lecture.ok() && r.meteo.releve.ancienne && r.meteo.releve.donnees_s == RECU - 10800);
+    VERIFIER(r.prev.recu_s == RECU - 10800 && ecran::meteo::est_perime(r.meteo.releve, RECU, 0));
+    // Vingt minutes : l'âge d'une réponse ordinaire, rien n'est grisé. Le nom n'a pas besoin de le dire aussi.
+    const Resultat v = lire_agee("Open-Meteo", R"("current_age_s":1200,)");
+    VERIFIER(v.meteo.releve.donnees_s == RECU - 1200 && !ecran::meteo::est_perime(v.meteo.releve, RECU, 0));
+    // Seuls les jours datent : le moment est frais ; passé six heures, l'écran le dit, avec la date des jours.
+    const Resultat j6 = lire_agee(vieille, R"("daily_age_s":21600,)");
+    VERIFIER(!j6.meteo.releve.ancienne && j6.prev.recu_s == RECU);
+    const Resultat j7 = lire_agee(vieille, R"("daily_age_s":21601,)");
+    VERIFIER(j7.meteo.releve.ancienne && j7.meteo.releve.donnees_s == RECU - 21601);
+    // En France, les premiers jours viennent d'une autre source, fraîche : le nom ne dit rien, l'écran non plus.
+    VERIFIER(!lire_agee("Météo-France (AROME, ARPEGE)", R"("daily_age_s":259200,)").meteo.releve.ancienne);
+    // Un âge illisible vaut un champ absent : il reste le nom du service.
+    for (const sv faux : {sv(R"("current_age_s":null,)"), sv(R"("current_age_s":-1,)"), sv(R"("current_age_s":"3 h",)"),
+                          sv(R"("current_age_s":99999999999,)")}) {
+        const Resultat f = lire_agee(vieille, faux);
+        VERIFIER(f.lecture.ok() && f.meteo.releve.ancienne && f.meteo.releve.donnees_s == 0);
+        VERIFIER(!lire_agee("Open-Meteo", faux).meteo.releve.ancienne);
+    }
+    return 0;
+}
+
+// Une Vigie d'avant vigie-api#522 ne dit une météo vieille que dans le nom du service ; ce nom est effacé à l'écran, l'âge doit rester.
 constexpr int une_vieille_meteo_de_vigie_est_dite_perimee() {
     constexpr long long QUART =
         1796806500 + 900; // la pluie du modèle commence un quart d'heure avant la réponse de la source
@@ -95,7 +133,8 @@ constexpr int une_vieille_meteo_de_vigie_est_dite_perimee() {
 
 #define LISTE(X)                                                                                                       \
     X(le_service_relaye_ne_change_pas_la_lecture)                                                                      \
-    X(le_nom_montre_n_a_pas_de_mot_technique) X(une_vieille_meteo_de_vigie_est_dite_perimee)
+    X(le_nom_montre_n_a_pas_de_mot_technique)                                                                          \
+    X(une_vieille_meteo_de_vigie_est_dite_perimee) X(l_age_que_donne_vigie_date_la_meteo)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

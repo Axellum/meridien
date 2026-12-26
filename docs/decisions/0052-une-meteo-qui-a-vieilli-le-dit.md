@@ -27,7 +27,9 @@ Quatre façons d'afficher une vieille météo comme celle du moment :
 ## Décision
 
 1. **La source est crue.** `Releve::ancienne` ; le relevé est périmé dès que ses données ont plus de 30 minutes, ou tout de
-   suite si leur âge est inconnu. Vigie ne le donne pas : il se déduit du premier quart d'heure de pluie quand il vient d'un modèle et a
+   suite si leur âge est inconnu. Depuis le 25/12/2026 au soir (vigie-api#522), Vigie le donne : `current_age_s` date la météo. `daily_age_s`
+   seul (des jours vieux, un moment frais) ne la vieillit que passé 6 h, et seulement si le nom du service dit aussi « (stale cache) » : en
+   France, cette source ne donne qu'une part des jours. Avec une Vigie plus ancienne, l'âge se déduit du premier quart d'heure de pluie quand il vient d'un modèle et a
    plus de 45 minutes, ou de la dernière réponse à jour du même service pour le même lieu (la vieille est au moins aussi récente). Vigie
    met cette mention dès que son cache a dépassé 15 minutes : griser tout de suite aurait caché une mesure de 19 minutes. Un tel relevé n'est
    pas écrit dans le cache de la NVS, qui garde le dernier relevé à jour.
@@ -44,10 +46,10 @@ Quatre façons d'afficher une vieille météo comme celle du moment :
 
 ## Écarté
 
-- **Demander l'âge à Vigie par un champ neuf** : plus juste, mais il faut un changement de l'API ; à reprendre si elle le donne un jour.
+- **Demander l'âge à Vigie par un champ neuf** : écarté le 25/12 au midi, il fallait un changement de l'API ; elle l'a fait le soir même, repris le 26/12.
 - **Garder la mesure et écrire son heure à côté** : deux heures côte à côte sur l'accueil, et toujours un chiffre faux en grand.
 - **Compter une coupure comme des échecs** : le retour du réseau attendrait un délai de réessai allongé.
 
 ## Ce qui la remettrait en cause
 
-Un champ d'âge dans la réponse de Vigie, ou un autre mot que « (stale cache) » : la lecture du point 1 dépend de ce texte.
+Un autre sens de `current_age_s` ou de `daily_age_s`, ou un autre mot que « (stale cache) » : la lecture du point 1 en dépend.
