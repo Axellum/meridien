@@ -1598,6 +1598,18 @@ Ouvrir ou fermer le port USB peut réinitialiser la puce. Effet de bord constat�
 
 **Vu sur** PC seulement (réponse réelle de Vigie du 26/12/2026 lue par le noyau, tests avec AddressSanitizer + UBSan), branche `claude/age-dit-par-vigie`. **Non vu sur une carte.** **Statut** : corrigé dans le code.
 
+#### Après une panne de Vigie, la météo reste grisée alors qu'elle est à jour
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Une réponse de Vigie marquée ancienne grise l'écran ; les réponses suivantes, à jour, ne le dégrisent pas avant un redémarrage. Trouvé à la relecture, jamais vu sur un écran.
+
+**Cause.** L'appareil relit chaque réponse dans la même place en mémoire, et la remise à zéro oubliait la marque « ancienne ».
+
+**Solution.** Elle est effacée au début de chaque lecture ; un test lit deux réponses de suite dans la même place.
+
+**Vu sur** PC seulement (tests avec AddressSanitizer + UBSan, 26/12/2026), branche `claude/age-dit-par-vigie`. **Non vu sur une carte.** **Statut** : corrigé dans le code.
+
 #### L'écran se tait une seconde au changement d'heure
 
 *Concerne : ce projet seulement (son code, ses outils, ses services) (et tout client de Vigie).*
