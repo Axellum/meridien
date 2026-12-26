@@ -453,7 +453,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Vigie ne propose aucun spot pour le moment.": "Vigie has no spots to offer right now."
 "Déjà ajouté": "Already added"
 "Mémoire insuffisante pour afficher la liste.": "Not enough memory to show the list."
-"La liste est longue : seuls les premiers spots sont montrés.": "The list is long: only the first spots are shown."
+"La liste est longue : cherchez votre plage par son nom ou sa commune.": "The list is long: search for your beach by its name or its town."
 "Les spots ne sont pas lisibles pour le moment.": "The spots can’t be read right now."
 "Enregistrement impossible : réessayez.": "Couldn’t save: try again."
 

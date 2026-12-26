@@ -453,7 +453,7 @@ _statut: complet   # toutes les clés sont traduites (vérifié par components/c
 "Vigie ne propose aucun spot pour le moment.": "Vigie biedt op dit moment geen spots aan."
 "Déjà ajouté": "Al toegevoegd"
 "Mémoire insuffisante pour afficher la liste.": "Te weinig geheugen om de lijst te tonen."
-"La liste est longue : seuls les premiers spots sont montrés.": "De lijst is lang: alleen de eerste spots worden getoond."
+"La liste est longue : cherchez votre plage par son nom ou sa commune.": "De lijst is lang: zoek je strand op naam of plaats."
 "Les spots ne sont pas lisibles pour le moment.": "De spots zijn nu niet leesbaar."
 "Enregistrement impossible : réessayez.": "Opslaan lukt niet: probeer het opnieuw."
 

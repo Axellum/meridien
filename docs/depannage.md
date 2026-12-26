@@ -1586,6 +1586,30 @@ Ouvrir ou fermer le port USB peut réinitialiser la puce. Effet de bord constat�
 
 **Vu sur** PC seulement (tests du noyau avec AddressSanitizer + UBSan, rendu PC), branche `claude/alertes-vigie-9b13fe`, 07/11/2026, réponses réelles de l'instance publique de Vigie captées le 07/11/2026 de 08:52 à 08:53 UTC. **Non vu sur une carte.** **Preuve** : `vigie_la_palma_toutes_langues.json` (26 190) contre `vigie_la_palma.json` (19 238). **Statut** : géré sur le PC.
 
+#### « Ajouter un spot » ne propose pas les plages du sud (Hossegor, Capbreton, Biarritz)
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Sur l'écran, la liste s'arrête vers Saint-Augustin (Charente-Maritime) ; chercher « Hossegor » ne donne rien. La page web, elle, les montre.
+
+**Cause.** L'appareil gardait 64 spots, pour 51 chez Vigie en novembre. Elle en a 171, rangés du nord au sud : les 107 derniers étaient ignorés. La réponse, 89 Ko, approchait aussi la limite de lecture de 96 Ko, au-delà de laquelle aucune plage ne serait venue.
+
+**Solution.** 250 spots lus, 256 Ko au plus ; 64 lignes dessinées à la fois, et une phrase qui invite à chercher par le nom ou la commune.
+
+**Vu sur** PC seulement (réponse réelle de Vigie du 26/12/2026 lue par le noyau, tests avec AddressSanitizer + UBSan), branche `claude/age-dit-par-vigie`. **Non vu sur une carte.** **Statut** : corrigé dans le code.
+
+#### Après une panne de Vigie, la météo reste grisée alors qu'elle est à jour
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Une réponse de Vigie marquée ancienne grise l'écran ; les réponses suivantes, à jour, ne le dégrisent pas avant un redémarrage. Trouvé à la relecture, jamais vu sur un écran.
+
+**Cause.** L'appareil relit chaque réponse dans la même place en mémoire, et la remise à zéro oubliait la marque « ancienne ».
+
+**Solution.** Elle est effacée au début de chaque lecture ; un test lit deux réponses de suite dans la même place.
+
+**Vu sur** PC seulement (tests avec AddressSanitizer + UBSan, 26/12/2026), branche `claude/age-dit-par-vigie`. **Non vu sur une carte.** **Statut** : corrigé dans le code.
+
 #### L'écran se tait une seconde au changement d'heure
 
 *Concerne : ce projet seulement (son code, ses outils, ses services) (et tout client de Vigie).*

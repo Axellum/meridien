@@ -32,9 +32,9 @@ const char *TAG = "mer_liste";
 // Un nom fixe, sans version ni identifiant (rien de variable envoyé), comme le client de la mer (mer_client.cpp).
 constexpr const char *kAgentUtilisateur = "Meridien/ESP32-P4 (mer)";
 constexpr const char *kAccept = "application/json";
-// 51 spots = 20 405 octets bruts (08/11/2026) ; le noyau en garde 64 au plus. 96 Ko laissent près de cinq fois la taille d'aujourd'hui : au-delà,
+// 171 spots = 89 355 octets bruts (26/12/2026, 51 spots et 20 Ko en novembre). 256 Ko laissent près de trois fois la taille d'aujourd'hui : au-delà,
 // la réponse est REFUSÉE (`Issue::TropGrand`), jamais lue à moitié. Deux tampons de cette taille en PSRAM le temps de la requête.
-constexpr size_t kTailleMax = 96 * 1024;
+constexpr size_t kTailleMax = 256 * 1024;
 constexpr uint32_t kAttenteVerrouTlsMs = 40000; // une recherche de ville tient le verrou 8 s au plus (geocodage.cpp)
 constexpr int kDelaiHttpMs = 15000;             // connexion, TLS et lecture : au-delà, l'essai est un échec
 // La lecture passe par LA tâche réseau des données (tache_donnees.h : pile de 12 Ko, priorité d'arrière-plan), en priorité sur la

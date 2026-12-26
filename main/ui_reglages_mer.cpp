@@ -140,7 +140,7 @@ struct ContexteSpot {
     lv_obj_t *etat = nullptr;      // une phrase : lecture en cours, refus, aucun résultat...
     lv_obj_t *resultats = nullptr; // les spots trouvés (ou le bouton « Réessayer »)
     lv_obj_t *clavier = nullptr;
-    mer::liste::Liste liste;           // la copie de la liste de Vigie (16,6 Ko : jamais sur la pile)
+    mer::liste::Liste liste;           // la copie de la liste de Vigie (environ 65 Ko : jamais sur la pile)
     bool prete = false;                // `liste` est lisible
     bool dessine = false;              // les résultats ont été dessinés au moins une fois
     ListeMer vue = ListeMer::Inactive; // l'état de la lecture au dernier dessin
@@ -261,16 +261,21 @@ void remplir_resultats(ContexteSpot *c) {
     // Les spots déjà gardés restent dans la liste, grisés : on voit pourquoi ils ne s'ajoutent pas. Registre illisible : on n'en marque aucun.
     Gros<mer::Registre> reg;
     const bool registre_lu = reg.ok() && hote().mer_registre(*reg);
-    std::uint8_t trouves[mer::liste::SPOTS_MAX];
-    const std::size_t n = mer::liste::chercher(c->liste, c->requete, trouves, mer::liste::SPOTS_MAX);
+    std::uint8_t
+        trouves[mer::liste::RESULTATS_MAX + 1]; // un de plus que ce qui est dessiné : il dit que la suite existe
+    std::size_t n = mer::liste::chercher(c->liste, c->requete, trouves, mer::liste::RESULTATS_MAX + 1);
     if (n == 0) {
         const Param ps[] = {{"q", c->requete}};
         lv_label_set_text(c->etat, remplir("Aucun spot ne correspond à “{q}”.", ps, 1, tampon, sizeof tampon));
         credit_des_spots(c);
         return;
     }
-    lv_label_set_text(c->etat,
-                      c->liste.tronquee ? T("La liste est longue : seuls les premiers spots sont montrés.") : "");
+    if (n > mer::liste::RESULTATS_MAX) {
+        n = mer::liste::RESULTATS_MAX;
+        lv_label_set_text(c->etat, T("La liste est longue : cherchez votre plage par son nom ou sa commune."));
+    } else {
+        lv_label_set_text(c->etat, "");
+    }
     for (std::size_t k = 0; k < n; ++k) {
         const mer::liste::SpotVigie &s = c->liste.spots[trouves[k]];
         const bool deja = registre_lu && mer::liste::dans_le_registre(*reg, s);

@@ -38,9 +38,10 @@ constexpr bool est_perime(const Releve &r, std::int64_t maintenant_s, int echecs
 }
 
 // Une réponse que la source dit vieille est au moins aussi récente que la dernière réponse à jour du même service pour le même lieu,
-// reçue à `a_jour_s` (0 : aucune). C'est ce qui la date quand la réponse ne le fait pas (vigie_point.hpp, dater_les_donnees).
+// reçue à `a_jour_s` (0 : aucune). C'est ce qui la date quand la réponse ne le fait pas (vigie_point.hpp, dater_les_donnees) ; l'âge que
+// la source donne est plus juste : une réponse « à jour » vient déjà d'un cache, et ses jours peuvent avoir six heures.
 constexpr void dater_par_la_precedente(Releve &r, std::int64_t a_jour_s) noexcept {
-    if (r.ancienne && a_jour_s > r.donnees_s && a_jour_s <= r.recu_a_s)
+    if (r.ancienne && !r.age_donne && a_jour_s > r.donnees_s && a_jour_s <= r.recu_a_s)
         r.donnees_s = a_jour_s;
 }
 
