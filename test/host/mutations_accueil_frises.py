@@ -117,4 +117,13 @@ MUTATIONS_ACCUEIL_FRISES = [
      "la_colonne_maintenant_prend_l_heure_en_cours_et_la_meteo_du_moment", "la colonne « maintenant » affiche l'heure ronde au lieu de maintenant"),
     (A, "    if (!trouvee && m.connue) {", "    if (false) {", T,
      "la_colonne_maintenant_ne_devine_rien", "sans prévisions riches, l'heure de l'accueil est oubliée"),
+    # --- le brouillard mesuré (ADR-0053) ---
+    (A, "maintenant_s - p.brouillard_s > p.brouillard_valable_s", "maintenant_s - p.brouillard_s > 2 * p.brouillard_valable_s", T,
+     "le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu", "un brouillard mesuré il y a une heure se dit encore"),
+    (A, " ||\n        p.brouillard_s - maintenant_s > MESURE_AVANCE_MAX_S)", ")", T,
+     "le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu", "une mesure datée d'après l'horloge se dit"),
+    (A, "KM_PAR_DEGRE * soleil::detail::cosinus((lat + lieu.latitude_deg) / 2 * soleil::detail::RAD)", "KM_PAR_DEGRE", T,
+     "le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu", "une station à l'est est dite trop loin"),
+    (A, "    if (km > BROUILLARD_KM_MAX)\n        return r;\n", "", T,
+     "le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu", "une station à des centaines de kilomètres est dite proche"),
 ]
