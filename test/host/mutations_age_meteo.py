@@ -41,6 +41,8 @@ MUTATIONS_AGE_METEO = [
      "une réponse reçue il y a dix minutes rajeunit une météo de trois heures"),
     (V, "        r.age_donne = true;\n", "", P, "l_age_que_donne_vigie_date_la_meteo", "l'âge du moment est remplacé"),
     (V, "    r.age_donne = jours_dates;\n", "", P, "l_age_que_donne_vigie_date_la_meteo", "l'âge des jours est remplacé"),
+    (V, "    m.releve.ancienne = false;", "    ", P, "l_age_que_donne_vigie_date_la_meteo",
+     "après une seule réponse périmée, la météo à jour reste grisée jusqu'au redémarrage"),
     (V, "r.recu_a_s - quart > AGE_NORMAL_D_UN_QUART_S", "true", P, "une_vieille_meteo_de_vigie_est_dite_perimee",
      "une pluie fraîche date une météo qui ne l'est pas"),
     (V, "p.proche_source == visuel::SourcePluieProche::Modele && ", "", P, "une_vieille_meteo_de_vigie_est_dite_perimee",

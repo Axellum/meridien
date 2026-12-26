@@ -472,6 +472,9 @@ constexpr void vider(visuel::Previsions &p) noexcept { meteo::vider_previsions(p
 
 constexpr void vider(meteo::Meteo &m) noexcept {
     m.releve.nb_jours = 0;
+    m.releve.ancienne = false; // l'appareil relit dans la même place : une réponse à jour efface l'âge de la précédente
+    m.releve.age_donne = false;
+    m.releve.donnees_s = 0;
     m.riche.nb_heures = 0;
     m.riche.nb_jours = 0;
     m.riche.nb_quarts = 0;

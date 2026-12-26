@@ -88,6 +88,15 @@ constexpr int l_age_que_donne_vigie_date_la_meteo() {
     ecran::meteo::Releve sans_age = lire_agee(vieille, "").meteo.releve;
     ecran::meteo::dater_par_la_precedente(sans_age, RECU - 600);
     VERIFIER(sans_age.donnees_s == RECU - 600);
+    // L'appareil relit dans la même place : la réponse à jour d'après n'est plus grisée.
+    Resultat suite = r;
+    vp::Travail w;
+    const Doc a_jour = fabriquer(Morceaux{});
+    VERIFIER(
+        vp::analyser_point(a_jour.vue(), RECU + 1200, vp::Lieu{LAT, LON, "Europe/Paris"}, w, suite.meteo, suite.prev)
+            .ok());
+    VERIFIER(!suite.meteo.releve.ancienne && !suite.meteo.releve.age_donne && suite.meteo.releve.donnees_s == 0);
+    VERIFIER(!ecran::meteo::est_perime(suite.meteo.releve, RECU + 1200, 0) && suite.prev.recu_s == RECU + 1200);
     // En France, les premiers jours viennent d'une autre source, fraîche : le nom ne dit rien, l'écran non plus.
     VERIFIER(!lire_agee("Météo-France (AROME, ARPEGE)", R"("daily_age_s":259200,)").meteo.releve.ancienne);
     // Un âge illisible vaut un champ absent : il reste le nom du service.
