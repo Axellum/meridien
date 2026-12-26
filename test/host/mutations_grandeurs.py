@@ -104,6 +104,10 @@ MUTATIONS_GRANDEURS = [
      "les heures du soleil s'écrivent « 07:12 » en français et « 7 h 12 » en anglais"),
     (G, "langue == Langue::Fr, dest, N);", "true, dest, N);", T, "le_soleil_ordinaire",
      "« 7 h 12 » dans toutes les langues"),
+    (G, "(libre_mots >= cote ? bas_heures : bas_mots) + halo;", "bas_heures;", T,
+     "l_arc_du_soleil_reste_sous_les_heures", "l'arc remonte sur les heures ou sur les mots"),
+    (G, "return {bas_tuile, rayon > 0 ? rayon : 0};", "return {bas_tuile, rayon};", T,
+     "l_arc_du_soleil_reste_sous_les_heures", "un rayon négatif quand la place manque"),
     # --- lune ---
     (G, "if (maintenant_s <= 0)\n        return t;", "if (false)\n        return t;", T,
      "sans_heure_sure_la_lune_est_masquee_et_n_a_pas_d_image", "la lune est calculée sur l'année 1970"),
