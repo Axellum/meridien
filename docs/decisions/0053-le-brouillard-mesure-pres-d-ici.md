@@ -6,7 +6,7 @@
 > with any other status, and with the other providers. The distance is worked out on the device, from the chosen place.
 > Status: **proposed**; the owner has yet to judge the drawing.
 
-- **Statut** : proposée le 26/12/2026 ; le rendu attend le choix d'Axel.
+- **Statut** : proposée le 26/12/2026 ; le rendu attend le choix du propriétaire du projet.
 
 ## Le constat
 

@@ -271,4 +271,7 @@ MUTATIONS_VIGIE_POINT = [
     (V, '!b.champ("status").texte_egal("fog") || ', "", TP, "le_brouillard_mesure_se_lit_entier_ou_pas_du_tout",
      "une station qui ne mesure pas de brouillard en fait dire un"),
     (V, "!dans(age_max_min, 1, 120)", "false", TP, "le_brouillard_mesure_se_lit_entier_ou_pas_du_tout", "un brouillard se dit pendant des jours"),
+    (V, "    detail::lire_brouillard(racine, prev);\n", "", TP, "le_brouillard_mesure_se_lit_entier_ou_pas_du_tout", "le brouillard mesuré n'est lu nulle part"),
+    (P, "    p.brouillard_s = 0;\n", "", TP, "le_brouillard_mesure_se_lit_entier_ou_pas_du_tout",
+     "le brouillard de Vigie reste dit avec un autre fournisseur"),
 ]

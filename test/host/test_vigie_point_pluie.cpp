@@ -207,6 +207,14 @@ constexpr int le_brouillard_mesure_se_lit_entier_ou_pas_du_tout() {
         VERIFIER(q.brouillard_s == 0 && q.brouillard_lat_e5 == 0 && q.brouillard_lon_e5 == 0 &&
                  q.brouillard_valable_s == 0);
     }
+    // Dans une réponse entière ; puis un autre fournisseur, qui ne mesure rien, l'efface.
+    Morceaux m;
+    m.racine = R"("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":"X","measured_fog":{"status":"fog",)"
+               R"("station_lat":43.6,"station_lon":1.3,"measured_utc":1796806500,"max_age_minutes":30},)";
+    Resultat r = lire_mini(m);
+    VERIFIER(r.lecture.ok() && r.prev.brouillard_s == 1796806500 && r.prev.brouillard_lat_e5 == 4360000);
+    ecran::meteo::previsions_depuis_meteo(r.meteo, ecran::meteo::fournisseurs::Famille::OpenMeteo, "", r.prev);
+    VERIFIER(r.prev.brouillard_s == 0);
     return 0;
 }
 
