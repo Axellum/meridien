@@ -36,7 +36,7 @@ If you share your own build: put your own contact in `USER_AGENT` (`components/c
 
 The screen asks for, in order: the language, the Wi-Fi, the town, the display, the phone page, then shows a summary. Only the language and the Wi-Fi are needed to go on. The town is Lyon, France, until you choose one.
 
-**What leaves the device**: the network's address and a rounded position (about 5 km) go to Vigie, the author's own weather service, for the weather and the official warnings. You can pick another source or switch the warnings off in the settings. Details: [README](../README.md#licence-and-credits).
+**What leaves the device**: the network's address and a rounded position (about 5 km) go to Vigie, the author's own weather service, for the weather and the official warnings. The screen says so when you choose your city. You can pick another source or switch the warnings off in the settings. Details: [README](../README.md#licence-and-credits).
 
 ## Settings from a phone
 
@@ -83,7 +83,7 @@ Pour partager votre propre version : mettez votre contact dans `USER_AGENT` (`co
 
 L'écran demande, dans l'ordre : la langue, le Wi-Fi, la ville, l'affichage, la page pour téléphone, puis montre un résumé. Seuls la langue et le Wi-Fi sont nécessaires pour avancer. La ville est Lyon tant que vous n'en avez pas choisi une.
 
-**Ce qui sort de l'appareil** : l'adresse de votre connexion et une position arrondie (environ 5 km) partent vers Vigie, le service météo de l'auteur, pour la météo et les vigilances. On peut choisir une autre source ou couper les vigilances dans les réglages. Détail : [README](../README.md#licence-et-crédits).
+**Ce qui sort de l'appareil** : l'adresse de votre connexion et une position arrondie (environ 5 km) partent vers Vigie, le service météo de l'auteur, pour la météo et les vigilances. L'écran le dit au moment de choisir la ville. On peut choisir une autre source ou couper les vigilances dans les réglages. Détail : [README](../README.md#licence-et-crédits).
 
 ### Les réglages depuis un téléphone
 

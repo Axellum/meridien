@@ -74,6 +74,9 @@ void installation_complete(const banc::Contexte &ctx) {
            "sans Wi-Fi ni abandon explicite, l'étape 2 ne se passe pas");
     exiger(toucher("Continuer sans Wi-Fi") && etape_courante() == 3 && affiche_etape(3),
            "« Continuer sans Wi-Fi » mène à l'étape 3");
+    exiger(existe("Pour la météo et les alertes, l’écran envoie à Vigie une position arrondie à 5 km environ, "
+                  "jamais l’endroit exact."),
+           "l'étape de la ville dit quelle position part, et vers qui");
     exiger(toucher("Continuer") && etape_courante() == 4, "étape 4");
     exiger(toucher("Continuer") && etape_courante() == 6 && affiche_etape(5),
            "l'assistant, qui ne marche pas encore, n'est pas proposé : le téléphone vient après l'affichage");
