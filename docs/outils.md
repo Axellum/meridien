@@ -105,7 +105,7 @@ Against a real device, set `URL_APPAREIL` (the address shown on the screen) and 
 | `firmware-waveshare-7b` | the same with `-DBOARD=waveshare-7b`, plus the settings of the 7B in `sdkconfig` | no |
 | `controles-independants` | `controles_independants.py --exiger-tout` | no |
 | `parcours-web` | the run-through of the settings page; needs an outside service, so only on `main` or by hand | no |
-| `firmware-7b` (separate file, `firmware-7b.yml`) | by hand, on the branch you choose: builds the 7B firmware, with or without the black box, and keeps for one day the archive of `tools/emballer.py` (images, flash command, licence texts) and the ELF. The repository is public, so anyone signed in to GitHub can download them; a firmware with a Wi-Fi network compiled in is refused. On a pull request that changes this file or the packaging, everything runs but nothing is kept | no |
+| `firmware-7b` (separate file, `firmware-7b.yml`) | by hand, on the branch you choose: builds the 7B firmware, with or without the black box, and keeps for one day the archive of `tools/emballer.py` (images, flash command, licence texts) and the ELF. The repository is public, so anyone signed in to GitHub can download them; a firmware with a Wi-Fi network compiled in is refused. On a pull request that changes this file or the packaging, both variants are built and checked, but nothing is kept | no |
 
 - **What a green CI does not prove**: the screen, the touch, the memory and the speed on the board. Nothing is flashed.
 - Memory leaks are not covered either: the leak detector is off, as on the PC.
@@ -290,7 +290,7 @@ Contre un vrai appareil, définir d'abord `URL_APPAREIL` (l'adresse affichée à
 | `firmware-waveshare-7b` | pareil avec `-DBOARD=waveshare-7b`, plus les réglages de la 7B dans `sdkconfig` | non |
 | `controles-independants` | `controles_independants.py --exiger-tout` | non |
 | `parcours-web` | le parcours de la page de réglages ; il dépend d'un service extérieur, donc seulement sur `main` ou à la main | non |
-| `firmware-7b` (fichier à part, `firmware-7b.yml`) | à la main, sur la branche choisie : construit le firmware de la 7B, avec ou sans la boîte noire, et garde un jour l'archive de `tools/emballer.py` (images, commande de flash, textes des licences) et l'ELF. Le dépôt est public : toute personne connectée à GitHub peut les télécharger ; un firmware où un réseau Wi-Fi est compilé est refusé. Sur une pull request qui change ce fichier ou l'emballage, tout tourne mais rien n'est gardé | non |
+| `firmware-7b` (fichier à part, `firmware-7b.yml`) | à la main, sur la branche choisie : construit le firmware de la 7B, avec ou sans la boîte noire, et garde un jour l'archive de `tools/emballer.py` (images, commande de flash, textes des licences) et l'ELF. Le dépôt est public : toute personne connectée à GitHub peut les télécharger ; un firmware où un réseau Wi-Fi est compilé est refusé. Sur une pull request qui change ce fichier ou l'emballage, les deux variantes sont construites et contrôlées, mais rien n'est gardé | non |
 
 - **Ce qu'une CI verte ne prouve pas** : l'écran, le tactile, la mémoire et la vitesse sur la carte. Rien n'est flashé.
 - Non couvert : les fuites de mémoire (le détecteur de fuites est coupé, comme sur le PC).

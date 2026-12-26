@@ -6,4 +6,6 @@
 ### Fixed
 
 - **`tools/emballer.py` checks more**: the whole version (a long one was cut, which could hide a modified repository) and the flash
-  address of each image. `--boite-noire` accepts a measuring build and says so in the name of the archive.
+  address of each image, a repository changed since the build, and the other test options. `--boite-noire` accepts a measuring build and
+  says so in the name of the archive.
+- **Installation guide**: the chip revision needed (v3.1 or later) and where to find Waveshare's factory firmware.

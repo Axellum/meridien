@@ -8,7 +8,8 @@
 # contiennent rien de privé : emballer.py refuse un firmware où un réseau Wi-Fi est compilé. Une carte qui a déjà un réseau en
 # mémoire permanente le garde.
 #
-# Sur une pull request qui change ce fichier ou l'emballage, tout tourne, mais rien n'est gardé ni téléchargeable.
+# Sur une pull request qui change ce fichier ou l'emballage, les deux variantes (avec et sans boîte noire) sont construites et
+# contrôlées, mais rien n'est gardé ni téléchargeable.
 name: Firmware 7B
 
 on:
@@ -33,9 +34,12 @@ concurrency:
 
 jobs:
   firmware-7b:
-    name: firmware-7b
+    name: firmware-7b${{ matrix.boite_noire && '-boite-noire' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      matrix:
+        boite_noire: ${{ fromJSON(github.event_name == 'pull_request' && '[false, true]' || format('[{0}]', inputs.boite_noire)) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,10 +59,10 @@ jobs:
           target: esp32p4
           command: >-
             idf.py -DBOARD=waveshare-7b set-target esp32p4 &&
-            idf.py -DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=${{ inputs.boite_noire && 'ON' || 'OFF' }} build &&
+            idf.py -DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=${{ matrix.boite_noire && 'ON' || 'OFF' }} build &&
             python tools/pile_statique.py build/meridien.elf &&
             python tools/emballer.py --carte waveshare-7b --sortie sortie --version ${{ steps.attendue.outputs.version }}
-            ${{ inputs.boite_noire && '--boite-noire' || '' }} &&
+            ${{ matrix.boite_noire && '--boite-noire' || '' }} &&
             cp build/meridien.elf sortie/
       - name: Réglages de la carte (les mêmes contrôles que ci.yml)
         run: |
@@ -87,7 +91,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch'
         with:
-          name: meridien-7b-${{ github.sha }}${{ inputs.boite_noire && '-boite-noire' || '' }}
+          name: meridien-7b-${{ github.sha }}${{ matrix.boite_noire && '-boite-noire' || '' }}
           path: sortie/
           if-no-files-found: error
           retention-days: 1

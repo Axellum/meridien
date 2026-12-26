@@ -4,11 +4,15 @@
     python tools/test_emballer.py
 """
 
+import contextlib
+import io
 import json
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from unittest import mock
 
 import emballer
 
@@ -34,8 +38,13 @@ class Emballer(unittest.TestCase):
         lignes = ["--flash_mode dio"] + [f"0x{adresse:x} {chemin}" for chemin, adresse in emballer.IMAGES.values()]
         (self.build / "flash_args").write_text("\n".join(lignes) + "\n", encoding="utf-8")
 
-    def decrire(self, version):
-        projet = {"target": "esp32p4", "project_version": version}
+        cache = f"MERIDIEN_MIRE_GRIS:BOOL=OFF\nMERIDIEN_BOITE_NOIRE:BOOL={'ON' if b'boite_noire' in suite else 'OFF'}\n"
+        (self.build / "CMakeCache.txt").write_text(cache, encoding="utf-8")
+        (self.build / "config").mkdir(exist_ok=True)
+        (self.build / "config" / "sdkconfig.json").write_text('{"ESP32P4_REV_MIN_FULL": 301}', encoding="utf-8")
+
+    def decrire(self, version, carte="bsp_waveshare_7b"):
+        projet = {"target": "esp32p4", "project_version": version, "project_path": ".", "build_components": [carte]}
         (self.build / "project_description.json").write_text(json.dumps(projet), encoding="utf-8")
 
     def refuse(self, extrait, version=None, boite_noire=False):
@@ -112,8 +121,56 @@ class Emballer(unittest.TestCase):
         with self.assertRaises(emballer.Refus):
             emballer.notices([("absent", self.build / "absent")])
 
+    def lancer(self, *options, depot="v9.9.9"):
+        """Le programme entier, comme à la ligne de commande : (code, message de refus). Licences et dépôt simulés."""
+        ligne = ["emballer.py", "--carte", "waveshare-7b", "--build", str(self.build), "--sortie", str(self.build / "sortie")]
+        erreurs = io.StringIO()
+        with (
+            mock.patch("sys.argv", ligne + list(options)),
+            mock.patch.object(emballer, "sources_de_licences", return_value=[("Meridien", emballer.RACINE / "LICENSE")]),
+            mock.patch.object(emballer, "version_du_depot", return_value=depot),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(erreurs),
+        ):
+            return emballer.main(), erreurs.getvalue()
+
+    def test_programme_entier(self):
+        self.fabriquer()
+        self.assertEqual(self.lancer("--version", "v9.9.9"), (0, ""))
+        self.assertIn("demandée", self.lancer("--version", "v1.0.0")[1])
+        self.assertIn("n'est pas compilée", self.lancer("--boite-noire")[1])
+        self.fabriquer(suite=b"boite_noire")
+        self.assertIn("est compilée", self.lancer()[1])
+        self.assertEqual(self.lancer("--boite-noire"), (0, ""))
+        archives = sorted((self.build / "sortie").glob("*.zip"))
+        self.assertEqual(
+            [a.name for a in archives], ["meridien-v9.9.9-waveshare-7b-boite-noire.zip", "meridien-v9.9.9-waveshare-7b.zip"]
+        )
+        with zipfile.ZipFile(archives[1]) as z:
+            noms = {Path(n).name for n in z.namelist()}
+            mode = z.read("meridien-v9.9.9-waveshare-7b/FLASH.txt").decode("utf-8")
+        self.assertEqual(noms, {*emballer.IMAGES, "FLASH.txt", "LICENCES.txt", "THIRD_PARTY.md"})
+        self.assertIn("v3.1", mode)
+        for nom, (_, adresse) in emballer.IMAGES.items():
+            self.assertIn(f"0x{adresse:x} {nom}", mode)
+
+    def test_depot_change_depuis_la_compilation(self):
+        self.fabriquer()
+        self.assertIn("recompiler", self.lancer(depot="v9.9.9-dirty")[1])
+        self.assertEqual(self.lancer(depot=None), (0, ""))  # sources sans git
+
+    def test_version_du_depot(self):
+        self.assertIsNone(emballer.version_du_depot(self.build / "absent"))
+
+    def test_firmware_d_essai(self):
+        for option in ("MERIDIEN_MIRE_GRIS:BOOL=ON", "MERIDIEN_BANC_TLS:UNINITIALIZED=1", "WS7B_ESSAI_AUDIO:STRING=1"):
+            self.fabriquer()
+            (self.build / "CMakeCache.txt").write_text(f"X:BOOL=ON\n{option}\n", encoding="utf-8")
+            self.refuse(option.split(":")[0])
+
     def test_carte(self):
         self.fabriquer()
+        self.decrire("v9.9.9", carte="bsp_tab5")
         with self.assertRaises(emballer.Refus) as refus:
             emballer.emballer(self.build, "waveshare-7b", self.build / "sortie")
         self.assertIn("waveshare-7b", str(refus.exception))

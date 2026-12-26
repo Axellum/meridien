@@ -6,9 +6,10 @@
 
 Ne publie rien et n'écrit que dans --sortie. Refuse d'emballer (code 1) si :
   - un réseau Wi-Fi est compilé dans le firmware (il serait lisible en clair par tous) ;
-  - la version est celle d'un dépôt modifié (« -dirty ») ou ne correspond pas à --version ;
+  - la version est celle d'un dépôt modifié (« -dirty »), n'est plus celle du dépôt, ou ne correspond pas à --version ;
   - une image n'est pas à l'adresse que la compilation prévoit (build/flash_args) ;
-  - le firmware contient la boîte noire de mesure (sauf --boite-noire, qui la met dans le nom), ou un chemin de dossier personnel ;
+  - le firmware contient la boîte noire de mesure (sauf --boite-noire, qui la met dans le nom) ou un autre essai ;
+  - une image contient le chemin d'un dossier personnel ;
   - une bibliothèque liée n'a pas de texte de licence trouvé.
 Les notices sont celles des bibliothèques que l'éditeur de liens a vraiment prises (lues dans build/meridien.map).
 """
@@ -17,6 +18,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -32,6 +34,8 @@ IMAGES = {
 }
 MOTIF_LICENCE = re.compile(r"^(licen[cs]e|copying|notice|copyright)([._-].*)?$", re.IGNORECASE)
 MOTIF_DOSSIER_PERSONNEL = re.compile(rb"(?:[A-Za-z]:[\\/]+Users[\\/]|/home/|/Users/)[^\\/\x00]+[\\/]", re.IGNORECASE)
+# Options de compilation réservées aux essais (main/CMakeLists.txt, components/bsp_waveshare_7b/CMakeLists.txt).
+MOTIF_ESSAI = re.compile(r"^(MERIDIEN_\w+|WS7B_(?:AUTOTEST|ESSAI)\w*):\w+=(?:ON|1|TRUE|YES|Y)$", re.MULTILINE | re.IGNORECASE)
 A_NOUS = {"main", "core", "board_api", "bsp_tab5", "bsp_waveshare_7b"}
 
 
@@ -68,6 +72,9 @@ def controler_firmware(build, version_voulue, boite_noire=False):
     if (b"boite_noire" in image) != boite_noire:
         presence = "n'est pas" if boite_noire else "est"
         raise Refus(f"la boîte noire de mesure {presence} compilée (MERIDIEN_BOITE_NOIRE)")
+    essais = set(MOTIF_ESSAI.findall((build / "CMakeCache.txt").read_text(encoding="utf-8"))) - {"MERIDIEN_BOITE_NOIRE"}
+    if essais:
+        raise Refus(f"firmware d'essai : {', '.join(sorted(essais))}")
     prevues = (build / "flash_args").read_text(encoding="utf-8").replace("\\", "/").splitlines()
     for nom, (chemin, adresse) in IMAGES.items():
         if f"0x{adresse:x} {chemin}" not in prevues:
@@ -76,6 +83,15 @@ def controler_firmware(build, version_voulue, boite_noire=False):
         if MOTIF_DOSSIER_PERSONNEL.search((build / chemin).read_bytes()):
             raise Refus(f"{nom} contient le chemin d'un dossier personnel")
     return version
+
+
+def version_du_depot(dossier):
+    """La version qu'ESP-IDF calculerait maintenant (même commande), ou None hors d'un dépôt git."""
+    commande = ["git", "-C", str(dossier), "describe", "--always", "--tags", "--dirty"]
+    try:
+        return subprocess.run(commande, capture_output=True, check=True, encoding="utf-8").stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
 
 
 def composants_lies(carte_liens):
@@ -151,10 +167,15 @@ def notices(sources):
 
 def mode_d_emploi(version, nom_carte, build):
     options = (build / "flash_args").read_text(encoding="utf-8").splitlines()[0].replace("_", "-").strip()
+    reglages = json.loads((build / "config" / "sdkconfig.json").read_text(encoding="utf-8"))
+    puce = "v{}.{}".format(*divmod(reglages["ESP32P4_REV_MIN_FULL"], 100))
     images = " ".join(f"0x{adresse:x} {nom}" for nom, (_, adresse) in IMAGES.items())
     commande = f"python -m esptool --chip esp32p4 --port PORT write-flash {options} {images}"
     sauvegarde = "python -m esptool --chip esp32p4 --port PORT read-flash 0 ALL backup.bin"
     return f"""Meridien {version}, {nom_carte}
+
+EN  For an ESP32-P4 chip of revision {puce} or later; esptool shows the revision and refuses an older chip.
+FR  Pour une puce ESP32-P4 de revision {puce} ou plus recente ; esptool l'affiche et refuse une puce plus ancienne.
 
 EN  Needs esptool 5 (pip install esptool). Replace PORT with your serial port. Run from this folder.
     Back up the board first. On some boards this reading stops halfway: then keep at hand the
@@ -179,9 +200,12 @@ def emballer(build, carte, sortie, version_voulue=None, boite_noire=False):
     projet = json.loads((build / "project_description.json").read_text(encoding="utf-8"))
     if projet.get("target") != "esp32p4":
         raise Refus(f"cible {projet.get('target')} : ce n'est pas un ESP32-P4")
-    if not (build / "esp-idf" / f"bsp_{carte.replace('-', '_')}").is_dir():
+    if f"bsp_{carte.replace('-', '_')}" not in projet.get("build_components", []):
         raise Refus(f"ce dossier de construction n'est pas celui de la carte {carte}")
     version = controler_firmware(build, version_voulue, boite_noire)
+    # La version est figée à la configuration de CMake : un fichier modifié ou un commit fait depuis ne la change pas.
+    if version_du_depot(projet["project_path"]) not in (None, version):
+        raise Refus(f"version {version} : le dépôt a changé depuis la compilation, recompiler")
     dossier = f"meridien-{version}-{CARTES[carte]}" + ("-boite-noire" if boite_noire else "")
     contenu = {nom: (build / chemin).read_bytes() for nom, (chemin, _) in IMAGES.items()}
     contenu["FLASH.txt"] = mode_d_emploi(version, CARTES[carte], build).encode("utf-8")

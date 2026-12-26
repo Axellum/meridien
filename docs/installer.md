@@ -6,7 +6,7 @@ Shared in case it is useful. **No ready-made firmware is published yet**: today 
 
 ## What you need
 
-- A **Waveshare ESP32-P4-WIFI6-Touch-LCD-7B** (the board the author uses every day) or an **M5Stack Tab5** **with the ST7121 display only** (the current version is compiled for it, but has not been started on one; the other Tab5 displays get no picture).
+- A **Waveshare ESP32-P4-WIFI6-Touch-LCD-7B** (the board the author uses every day), with an ESP32-P4 chip of revision **v3.1 or later** (`esptool` shows it and refuses an older one), or an **M5Stack Tab5** **with the ST7121 display only** (the current version is compiled for it, but has not been started on one; the other Tab5 displays get no picture).
 - A **2.4 GHz** Wi-Fi network (WPA2 or open). The board's Wi-Fi chip has no 5 GHz.
 - A computer with Python and esptool 5 (`pip install esptool`), and a USB data cable.
 - To build: [ESP-IDF 5.5.5](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32p4/get-started/index.html), target `esp32p4`.
@@ -26,7 +26,7 @@ If you share your own build: put your own contact in `USER_AGENT` (`components/c
 
 ## Write it on the board
 
-1. **Prepare your way back.** Try a full copy of the flash: `python -m esptool --chip esp32p4 --port PORT read-flash 0 ALL backup.bin`. On the author's 7B this reading always stopped halfway ([details, in French](mesures/7b-materiel.md)). If yours does too, have the installer of the firmware you use now at hand **before** writing: without a copy or an installer, there is no way back.
+1. **Prepare your way back.** Try a full copy of the flash: `python -m esptool --chip esp32p4 --port PORT read-flash 0 ALL backup.bin`. On the author's 7B this reading always stopped halfway ([details, in French](mesures/7b-materiel.md)). If yours does too, have the installer of the firmware you use now at hand **before** writing: without a copy or an installer, there is no way back. For the 7B, Waveshare publishes [its factory firmware](https://github.com/waveshareteam/ESP32-P4-WIFI6-Touch-LCD-7B/blob/main/firmware/README.md) (not tried by the author).
 2. Write Meridien: `idf.py -DBOARD=waveshare-7b -p PORT flash`, or the command of `FLASH.txt` in the archive.
 3. To go back with a full copy: `python -m esptool --chip esp32p4 --port PORT write-flash 0 backup.bin`.
 
@@ -53,7 +53,7 @@ Partagé au cas où cela servirait. **Aucun firmware tout prêt n'est publié po
 
 ### Ce qu'il faut
 
-- Une **Waveshare ESP32-P4-WIFI6-Touch-LCD-7B** (la carte dont l'auteur se sert tous les jours) ou un **M5Stack Tab5** **à écran ST7121 seulement** (la version actuelle est compilée pour lui, mais n'y a pas été démarrée ; les autres écrans du Tab5 n'ont pas d'image).
+- Une **Waveshare ESP32-P4-WIFI6-Touch-LCD-7B** (la carte dont l'auteur se sert tous les jours), avec une puce ESP32-P4 de révision **v3.1 ou plus récente** (`esptool` l'affiche et refuse une plus ancienne), ou un **M5Stack Tab5** **à écran ST7121 seulement** (la version actuelle est compilée pour lui, mais n'y a pas été démarrée ; les autres écrans du Tab5 n'ont pas d'image).
 - Un réseau Wi-Fi en **2,4 GHz** (WPA2 ou ouvert). La puce Wi-Fi de la carte ne connaît pas le 5 GHz.
 - Un ordinateur avec Python et esptool 5 (`pip install esptool`), et un câble USB de données.
 - Pour compiler : [ESP-IDF 5.5.5](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32p4/get-started/index.html), cible `esp32p4`.
@@ -73,7 +73,7 @@ Pour partager votre propre version : mettez votre contact dans `USER_AGENT` (`co
 
 ### L'écrire sur la carte
 
-1. **Préparer le retour.** Essayer une copie complète de la flash : `python -m esptool --chip esp32p4 --port PORT read-flash 0 ALL backup.bin`. Sur la 7B de l'auteur, cette lecture s'est toujours arrêtée en route ([détail](mesures/7b-materiel.md)). Si c'est aussi votre cas, avoir sous la main de quoi réinstaller le firmware actuel **avant** d'écrire : sans copie ni installeur, pas de retour possible.
+1. **Préparer le retour.** Essayer une copie complète de la flash : `python -m esptool --chip esp32p4 --port PORT read-flash 0 ALL backup.bin`. Sur la 7B de l'auteur, cette lecture s'est toujours arrêtée en route ([détail](mesures/7b-materiel.md)). Si c'est aussi votre cas, avoir sous la main de quoi réinstaller le firmware actuel **avant** d'écrire : sans copie ni installeur, pas de retour possible. Pour la 7B, Waveshare publie [son firmware d'usine](https://github.com/waveshareteam/ESP32-P4-WIFI6-Touch-LCD-7B/blob/main/firmware/README.md) (pas essayé par l'auteur).
 2. Écrire Méridien : `idf.py -DBOARD=waveshare-7b -p PORT flash`, ou la commande de `FLASH.txt` dans l'archive.
 3. Pour revenir en arrière avec une copie complète : `python -m esptool --chip esp32p4 --port PORT write-flash 0 backup.bin`.
 
