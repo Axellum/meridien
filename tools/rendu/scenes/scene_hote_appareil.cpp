@@ -47,7 +47,7 @@ bool affiche_etape(int n) {
     char b[8];
     char texte[96];
     std::snprintf(a, sizeof a, "%d", n);
-    std::snprintf(b, sizeof b, "%d", ecran::registre::NOMBRE_ETAPES);
+    std::snprintf(b, sizeof b, "%d", ecran::installation::nombre_montre(false));
     const ecran::texte::Parametre p[] = {{"n", a}, {"total", b}};
     ecran::texte::remplir(ecran::i18n::tr_c("Étape {n} sur {total}"), p, 2, texte, sizeof texte);
     return affiche(texte);

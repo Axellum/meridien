@@ -448,7 +448,8 @@ void phase_2() {
     char b[8];
     char etape[96];
     std::snprintf(a, sizeof a, "%d", 3);
-    std::snprintf(b, sizeof b, "%d", ecran::registre::NOMBRE_ETAPES);
+    // Sept : la phase 1 a réglé un service (llm.modele), l'étape « assistant » est donc montrée.
+    std::snprintf(b, sizeof b, "%d", ecran::installation::nombre_montre(true));
     const ecran::texte::Parametre p[] = {{"n", a}, {"total", b}};
     ecran::texte::remplir(ecran::i18n::tr_c("Étape {n} sur {total}"), p, 2, etape, sizeof etape);
     verifier(trouver_label(lv_screen_active(), etape) != nullptr, "l'écran affiche l'étape 3 sur 7");

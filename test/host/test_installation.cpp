@@ -78,7 +78,7 @@ constexpr int les_sept_etapes_se_parcourent_dans_l_ordre() {
     for (int attendu = 1; attendu <= NOMBRE_ETAPES; ++attendu) {
         VERIFIER(numero(p.etape) == attendu);
         VERIFIER(!p.terminee);
-        p = avancer(p);
+        p = avancer(p, true);
     }
     VERIFIER(p.terminee); // après le récapitulatif, l'installation est terminée
     VERIFIER(suivante(Etape::Recapitulatif) == Etape::Recapitulatif); // pas de huitième étape
@@ -91,14 +91,57 @@ constexpr int les_sept_etapes_se_parcourent_dans_l_ordre() {
     return 0;
 }
 
+constexpr int l_assistant_n_est_propose_qu_a_qui_l_a_deja_regle() {
+    VERIFIER(!ASSISTANT_PRET); // à changer le jour où l'assistant marche, avec les deux lignes suivantes
+    VERIFIER(!assistant_a_montrer(false));
+    VERIFIER(assistant_a_montrer(true));
+    return 0;
+}
+
+constexpr int sans_l_assistant_six_etapes_dans_l_ordre_et_le_meme_octet() {
+    constexpr Etape attendues[] = {Etape::Langue,    Etape::Wifi,      Etape::Lieu,
+                                   Etape::Affichage, Etape::Telephone, Etape::Recapitulatif};
+    VERIFIER(nombre_montre(false) == 6);
+    Progression p = Progression{};
+    for (int i = 0; i < 6; ++i) {
+        VERIFIER(p.etape == attendues[i] && !p.terminee);
+        VERIFIER(rang_montre(p.etape, false) == i + 1); // « Étape 5 sur 6 » : le téléphone, sans trou dans le compte
+        VERIFIER(etape_a_montrer(p.etape, false) == p.etape);
+        if (i > 0)
+            VERIFIER(reculer(p, false).etape == attendues[i - 1]);
+        p = avancer(p, false);
+    }
+    VERIFIER(p.terminee);
+    // le numéro gardé en mémoire permanente ne dépend pas de l'étape sautée
+    VERIFIER(encoder(Progression{Etape::Telephone, false, Mode::Premiere}) == 6);
+    return 0;
+}
+
+constexpr int avec_l_assistant_les_sept_etapes_sont_comptees() {
+    VERIFIER(nombre_montre(true) == NOMBRE_ETAPES);
+    for (Etape e : TOUTES_LES_ETAPES) {
+        VERIFIER(rang_montre(e, true) == numero(e));
+        VERIFIER(etape_a_montrer(e, true) == e);
+    }
+    VERIFIER(suivante(Etape::Affichage, true) == Etape::Assistant);
+    VERIFIER(precedente(Etape::Telephone, true) == Etape::Assistant);
+    return 0;
+}
+
+constexpr int une_installation_arretee_a_l_assistant_reprend_a_l_etape_d_apres() {
+    VERIFIER(etape_a_montrer(decoder(5).etape, false) == Etape::Telephone); // 5 : écrit par une version qui la montrait
+    VERIFIER(etape_a_montrer(decoder(5).etape, true) == Etape::Assistant);
+    return 0;
+}
+
 constexpr int reculer_est_possible_partout_sauf_a_la_premiere_etape() {
     VERIFIER(!retour_possible(Etape::Langue));
     for (int i = 1; i < NOMBRE_ETAPES; ++i)
         VERIFIER(retour_possible(TOUTES_LES_ETAPES[i]));
-    VERIFIER(reculer(Progression{Etape::Lieu, false, Mode::Premiere}).etape == Etape::Wifi);
-    VERIFIER(reculer(Progression{Etape::Langue, false, Mode::Premiere}).etape == Etape::Langue);
-    VERIFIER(reculer(Progression{Etape::Wifi, false, Mode::Refaire}).mode == Mode::Refaire); // le mode se garde
-    VERIFIER(avancer(Progression{Etape::Wifi, false, Mode::Refaire}).mode == Mode::Refaire);
+    VERIFIER(reculer(Progression{Etape::Lieu, false, Mode::Premiere}, true).etape == Etape::Wifi);
+    VERIFIER(reculer(Progression{Etape::Langue, false, Mode::Premiere}, true).etape == Etape::Langue);
+    VERIFIER(reculer(Progression{Etape::Wifi, false, Mode::Refaire}, true).mode == Mode::Refaire); // le mode se garde
+    VERIFIER(avancer(Progression{Etape::Wifi, false, Mode::Refaire}, true).mode == Mode::Refaire);
     return 0;
 }
 
@@ -324,6 +367,10 @@ constexpr int le_remplacement_ne_deborde_jamais_et_ne_coupe_pas_un_caractere() {
     X(un_octet_abime_ne_passe_jamais_pour_une_installation_terminee)                                                   \
     X(le_drapeau_termine_decide_de_l_ecran_au_demarrage)                                                               \
     X(les_sept_etapes_se_parcourent_dans_l_ordre)                                                                      \
+    X(l_assistant_n_est_propose_qu_a_qui_l_a_deja_regle)                                                               \
+    X(sans_l_assistant_six_etapes_dans_l_ordre_et_le_meme_octet)                                                       \
+    X(avec_l_assistant_les_sept_etapes_sont_comptees)                                                                  \
+    X(une_installation_arretee_a_l_assistant_reprend_a_l_etape_d_apres)                                                \
     X(reculer_est_possible_partout_sauf_a_la_premiere_etape)                                                           \
     X(seules_la_langue_et_le_wifi_bloquent_la_suite)                                                                   \
     X(en_mode_refaire_la_langue_est_deja_en_place)                                                                     \

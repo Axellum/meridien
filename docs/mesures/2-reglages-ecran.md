@@ -14,7 +14,7 @@ Règle de lecture : tout ce qui est écrit sans la mention « constaté sur le P
 | Élément | Où | Remarque |
 | --- | --- | --- |
 | Registre des réglages (sections, pages, onglets, bornes, validation) | `components/core/include/ecran/registre_reglages.hpp`, `ecrans_reglages.hpp`, `presets_services.hpp` | pur, testé sur le PC ; les mêmes bornes que `docs/api-reglages.md` |
-| Progression de l'installation, octet unique de mémoire permanente | `installation.hpp` | 7 étapes ; bits 0 à 3 : étape, bit 4 : « refaire » ; seules la langue et le Wi-Fi bloquent la suite |
+| Progression de l'installation, octet unique de mémoire permanente | `installation.hpp` | 7 étapes, 6 montrées tant que l'assistant ne marche pas (26/12/2026) ; bits 0 à 3 : étape, bit 4 : « refaire » ; seules la langue et le Wi-Fi bloquent la suite |
 | Changement de Wi-Fi (délai de 30 s, causes, « l'ancien réseau est conservé ») | `changement_wifi.hpp` | l'écran suit le délai ; le retour arrière réel est à `main/reseau.*` |
 | Clavier à l'écran, 7 langues (le turc distingue i pointé et i sans point) | `clavier.hpp`, `main/ui_clavier.cpp` | |
 | Écrans : liste, sections, onglets de l'assistant, éditeurs, liste Wi-Fi, connexion, recherche de ville, étapes | `main/ui_reglages.cpp`, `ui_installation.cpp`, `ui_commun.cpp` | LVGL pur, aucun include ESP-IDF, tailles tirées de la taille logique (pas de 1280/720 écrit) |

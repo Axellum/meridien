@@ -3,6 +3,7 @@
 // même étape ; seules la langue et le Wi-Fi (ou son abandon explicite) bloquent la suite. « Refaire l'installation » relance la
 // séquence AVEC les valeurs actuelles ; « Réinitialiser l'appareil » efface tout, après une confirmation en deux gestes : ce sont
 // deux commandes distinctes, l'une n'est jamais l'autre.
+// L'étape « assistant » est sautée tant que l'assistant vocal ne marche pas (ASSISTANT_PRET), sauf s'il est déjà réglé.
 // C++17 standard, aucun include ESP-IDF ni LVGL, évaluable à la compilation.
 #pragma once
 
@@ -70,6 +71,37 @@ constexpr Etape precedente(Etape e) noexcept {
     return e == Etape::Langue || e == Etape::Aucune ? e : static_cast<Etape>(numero(e) - 1);
 }
 
+// ---- l'étape « assistant », sautée tant que l'assistant vocal ne marche pas ------------------------------------------------
+
+// Rien ne parle encore aux services de l'assistant : proposer l'étape ferait régler quelque chose qui ne marche pas. Passer à
+// `true` le jour où il marche. Les numéros des étapes gardés en mémoire permanente ne changent pas.
+inline constexpr bool ASSISTANT_PRET = false;
+
+// Qui a déjà réglé un service garde l'étape, donc ses réglages sous les yeux.
+constexpr bool assistant_a_montrer(bool deja_regle) noexcept { return ASSISTANT_PRET || deja_regle; }
+
+constexpr Etape suivante(Etape e, bool assistant) noexcept {
+    const Etape s = suivante(e);
+    return s == Etape::Assistant && !assistant ? suivante(s) : s;
+}
+
+constexpr Etape precedente(Etape e, bool assistant) noexcept {
+    const Etape s = precedente(e);
+    return s == Etape::Assistant && !assistant ? precedente(s) : s;
+}
+
+// Une installation interrompue à l'étape « assistant » par une version qui la montrait reprend à l'étape d'après.
+constexpr Etape etape_a_montrer(Etape e, bool assistant) noexcept {
+    return e == Etape::Assistant && !assistant ? suivante(e) : e;
+}
+
+// « Étape n sur total », comptées sans l'étape sautée.
+constexpr int rang_montre(Etape e, bool assistant) noexcept {
+    return numero(e) - (!assistant && numero(e) > numero(Etape::Assistant) ? 1 : 0);
+}
+
+constexpr int nombre_montre(bool assistant) noexcept { return assistant ? NOMBRE_ETAPES : NOMBRE_ETAPES - 1; }
+
 // Un retour arrière est possible partout sauf à la première étape (rien avant).
 constexpr bool retour_possible(Etape e) noexcept { return e != Etape::Langue && e != Etape::Aucune; }
 
@@ -115,13 +147,15 @@ constexpr Progression apres_reinitialisation() noexcept { return {Etape::Langue,
 constexpr Progression terminer(const Progression &p) noexcept { return {Etape::Langue, true, p.mode}; }
 
 // L'étape quittée devient la suivante : c'est ce qui est écrit en mémoire permanente à chaque « Continuer ».
-constexpr Progression avancer(const Progression &p) noexcept {
+constexpr Progression avancer(const Progression &p, bool assistant) noexcept {
     if (p.etape == Etape::Recapitulatif)
         return terminer(p);
-    return {suivante(p.etape), false, p.mode};
+    return {suivante(p.etape, assistant), false, p.mode};
 }
 
-constexpr Progression reculer(const Progression &p) noexcept { return {precedente(p.etape), false, p.mode}; }
+constexpr Progression reculer(const Progression &p, bool assistant) noexcept {
+    return {precedente(p.etape, assistant), false, p.mode};
+}
 
 // « Quitter » l'installation relancée depuis les réglages : la progression redevient « terminée ». Refusé en première installation.
 constexpr bool sortie_libre(Mode mode) noexcept { return mode == Mode::Refaire; }
