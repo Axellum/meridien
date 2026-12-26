@@ -28,23 +28,24 @@ If you share your own build: put your own contact in `USER_AGENT` (`components/c
 
 These steps are for the 7B, on Windows.
 
-1. **Which socket.** The board has two USB-C sockets, and both can write a firmware ([Waveshare's page](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B)). Use the one marked **USB** (“USB 1.1 FS” on that page): it is the only one the author has used. The other, “USB TO UART”, should work too, but was not tried. The large USB-A socket is not for this.
+1. **Which socket.** The board has two USB-C sockets, and both can write a firmware ([Waveshare's page](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B)). Use the one marked **USB** (“USB 1.1 FS” on that page): the author writes Meridien through it. The other, “USB TO UART”, was used once, for another firmware. The large USB-A socket is not for this.
 <!-- PHOTO 1: the edge of the board, both USB-C sockets and their markings readable, cable in the one marked USB. -->
 2. **Which port.** Right-click the Start button, open **Device Manager**, then **Ports (COM & LPT)**. Unplug the board and plug it back in: the line that goes away and comes back is the board ([Espressif's method](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32p4/get-started/establish-serial-connection.html)). On the “USB” socket it is usually called “USB Serial Device (COM5)”; the number differs on each computer. Put it in place of `PORT` below, for example `--port COM5`.
 <!-- PHOTO 2: screenshot of Device Manager, Ports open, the board's line highlighted. -->
-3. **Check.** `python -m esptool --chip esp32p4 --port PORT flash-id` writes nothing. It shows the chip, its revision and the size of its memory (32 MB on the 7B).
+3. **Check.** `python -m esptool --chip esp32p4 --port PORT flash-id` writes nothing, but restarts the board. It shows the chip, its revision and the size of its memory (32 MB on the 7B).
 
 The number can change if you use another socket of the computer.
 
 ### If the board does not answer
 
-- **No line appears**: try another cable first, since [some only charge](https://docs.espressif.com/projects/arduino-esp32/en/latest/troubleshooting.html), then another socket of the computer. Windows 10 and 11 install the driver of the “USB” socket by themselves, with an Internet connection ([Espressif](https://docs.espressif.com/projects/esp-iot-solution/en/latest/usb/usb_overview/usb_serial_jtag.html)).
-- **“Port is busy” or “Access is denied”**: another program holds the port (serial monitor, Arduino, another terminal). Close it and try again.
-- **“Failed to connect”, or the port keeps coming and going**: put the board in download mode by hand. Hold **BOOT**, press **RESET** once, release **BOOT**. If that is not enough, unplug the board, hold **BOOT** and plug it back in ([Waveshare](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B/Firmware-Flashing)). The screen stays black: that is normal. Look at the port number again, then run the command again.
+- **No line appears**: try another cable first, since [some only charge](https://docs.espressif.com/projects/arduino-esp32/en/latest/troubleshooting.html), then another socket of the computer. Windows 10 and 11 install the driver of the “USB” socket by themselves, with an Internet connection ([Espressif](https://docs.espressif.com/projects/esp-iot-solution/en/latest/usb/usb_overview/usb_serial_jtag.html)). Still nothing: the firmware on the board may have switched this USB off, so use the download mode below.
+- **“Could not open COM5, the port is busy or doesn't exist”**: check the number in Device Manager first. If it is right, another program holds the port (serial monitor, Arduino, another terminal): close it and try again.
+- **“Failed to connect”, or the port keeps coming and going**: put the board in download mode by hand. Hold **BOOT**, press **RESET** once, release **BOOT** ([Espressif](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32p4/get-started/establish-serial-connection.html)). If that is not enough, unplug the board, hold **BOOT** and plug it back in ([Waveshare](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B/Firmware-Flashing)). If a battery is connected, disconnect it too. The screen shows nothing: that is normal. Look at the port number again, then run the command again.
+- **Still no answer**: try the other socket, “USB TO UART”. Its port has another number, and Windows may need [its driver](https://www.wch-ic.com/downloads/CH343SER_EXE.html) (CH343).
 <!-- PHOTO 3: the BOOT and RESET buttons, each with an arrow. -->
 - **Written, but the screen stays black**: press **RESET** once, or unplug the board and plug it back in. After a download mode entered by hand, the chip can [stay in it](https://docs.espressif.com/projects/esptool/en/latest/esp32p4/troubleshooting.html).
 
-These button steps come from the two manufacturers' pages; the author has not needed them.
+These button steps come from the two manufacturers' pages. The author has never needed them for Meridien; installing another firmware from a web page, the first one was not enough once; esptool through the “USB TO UART” socket worked.
 
 ## Write it on the board
 
@@ -97,23 +98,24 @@ Pour partager votre propre version : mettez votre contact dans `USER_AGENT` (`co
 
 Ces gestes sont pour la 7B, sous Windows.
 
-1. **Quelle prise.** La carte a deux prises USB-C, et les deux permettent d'écrire un firmware ([page de Waveshare](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B)). Prendre celle marquée **USB** (« USB 1.1 FS » sur cette page) : c'est la seule que l'auteur ait utilisée. L'autre, « USB TO UART », devrait marcher aussi, mais n'a pas été essayée. La grande prise USB-A ne sert pas à cela.
+1. **Quelle prise.** La carte a deux prises USB-C, et les deux permettent d'écrire un firmware ([page de Waveshare](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B)). Prendre celle marquée **USB** (« USB 1.1 FS » sur cette page) : l'auteur écrit Méridien par elle. L'autre, « USB TO UART », a servi une fois, pour un autre firmware. La grande prise USB-A ne sert pas à cela.
 <!-- PHOTO 1 : le bord de la carte, les deux prises USB-C et leur marquage lisibles, le câble dans celle marquée USB. -->
 2. **Quel port.** Clic droit sur le bouton Démarrer, **Gestionnaire de périphériques**, puis **Ports (COM et LPT)**. Débrancher la carte et la rebrancher : la ligne qui disparaît puis revient est la carte ([méthode d'Espressif](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32p4/get-started/establish-serial-connection.html)). Sur la prise « USB », elle s'appelle en général « Périphérique série USB (COM5) » ; le numéro change d'un ordinateur à l'autre. Le mettre à la place de `PORT` plus bas, par exemple `--port COM5`.
 <!-- PHOTO 2 : capture du Gestionnaire de périphériques, « Ports » ouvert, la ligne de la carte en évidence. -->
-3. **Vérifier.** `python -m esptool --chip esp32p4 --port PORT flash-id` n'écrit rien. La commande affiche la puce, sa révision et la taille de sa mémoire (32 Mo sur la 7B).
+3. **Vérifier.** `python -m esptool --chip esp32p4 --port PORT flash-id` n'écrit rien, mais redémarre la carte. La commande affiche la puce, sa révision et la taille de sa mémoire (32 Mo sur la 7B).
 
 Le numéro peut changer si l'on prend une autre prise de l'ordinateur.
 
 #### Si la carte ne répond pas
 
-- **Aucune ligne n'apparaît** : essayer d'abord un autre câble, car [certains ne font que charger](https://docs.espressif.com/projects/arduino-esp32/en/latest/troubleshooting.html), puis une autre prise de l'ordinateur. Windows 10 et 11 installent seuls le pilote de la prise « USB », avec une connexion à Internet ([Espressif](https://docs.espressif.com/projects/esp-iot-solution/en/latest/usb/usb_overview/usb_serial_jtag.html)).
-- **« Port is busy » ou « Accès refusé »** : un autre programme tient le port (moniteur série, Arduino, autre terminal). Le fermer et recommencer.
-- **« Failed to connect », ou un port qui va et vient** : mettre la carte en mode téléchargement à la main. Tenir **BOOT**, appuyer une fois sur **RESET**, relâcher **BOOT**. Si cela ne suffit pas, débrancher la carte, tenir **BOOT** et la rebrancher ([Waveshare](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B/Firmware-Flashing)). L'écran reste noir : c'est normal. Relire le numéro du port, puis relancer la commande.
+- **Aucune ligne n'apparaît** : essayer d'abord un autre câble, car [certains ne font que charger](https://docs.espressif.com/projects/arduino-esp32/en/latest/troubleshooting.html), puis une autre prise de l'ordinateur. Windows 10 et 11 installent seuls le pilote de la prise « USB », avec une connexion à Internet ([Espressif](https://docs.espressif.com/projects/esp-iot-solution/en/latest/usb/usb_overview/usb_serial_jtag.html)). Toujours rien : le firmware en place a peut-être coupé cet USB ; passer par le mode téléchargement, ci-dessous.
+- **« Could not open COM5, the port is busy or doesn't exist »** : relire d'abord le numéro dans le Gestionnaire de périphériques. S'il est bon, un autre programme tient le port (moniteur série, Arduino, autre terminal) : le fermer et recommencer.
+- **« Failed to connect », ou un port qui va et vient** : mettre la carte en mode téléchargement à la main. Tenir **BOOT**, appuyer une fois sur **RESET**, relâcher **BOOT** ([Espressif](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32p4/get-started/establish-serial-connection.html)). Si cela ne suffit pas, débrancher la carte, tenir **BOOT** et la rebrancher ([Waveshare](https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-7B/Firmware-Flashing)). Si une batterie est branchée, la débrancher aussi. L'écran n'affiche rien : c'est normal. Relire le numéro du port, puis relancer la commande.
+- **Toujours pas de réponse** : essayer l'autre prise, « USB TO UART ». Son port a un autre numéro, et Windows peut demander [son pilote](https://www.wch-ic.com/downloads/CH343SER_EXE.html) (CH343).
 <!-- PHOTO 3 : les boutons BOOT et RESET, une flèche sur chacun. -->
 - **C'est écrit, mais l'écran reste noir** : appuyer une fois sur **RESET**, ou débrancher la carte et la rebrancher. Après un mode téléchargement lancé à la main, la puce peut [y rester](https://docs.espressif.com/projects/esptool/en/latest/esp32p4/troubleshooting.html).
 
-Ces gestes avec les boutons viennent des pages des deux fabricants ; l'auteur n'en a pas eu besoin.
+Ces gestes avec les boutons viennent des pages des deux fabricants. L'auteur n'en a jamais eu besoin pour Méridien ; pour un autre firmware installé depuis une page web, le premier n'a pas suffi une fois ; esptool par la prise « USB TO UART » a marché.
 
 ### L'écrire sur la carte
 
