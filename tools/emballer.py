@@ -7,7 +7,8 @@
 Ne publie rien et n'écrit que dans --sortie. Refuse d'emballer (code 1) si :
   - un réseau Wi-Fi est compilé dans le firmware (il serait lisible en clair par tous) ;
   - la version est celle d'un dépôt modifié (« -dirty ») ou ne correspond pas à --version ;
-  - le firmware contient la boîte noire de mesure, ou un chemin de dossier personnel du PC ;
+  - une image n'est pas à l'adresse que la compilation prévoit (build/flash_args) ;
+  - le firmware contient la boîte noire de mesure (sauf --boite-noire, qui la met dans le nom), ou un chemin de dossier personnel ;
   - une bibliothèque liée n'a pas de texte de licence trouvé.
 Les notices sont celles des bibliothèques que l'éditeur de liens a vraiment prises (lues dans build/meridien.map).
 """
@@ -45,7 +46,7 @@ def version_de_l_image(image):
     return image[48:80].split(b"\0")[0].decode("utf-8")
 
 
-def controler_firmware(build, version_voulue):
+def controler_firmware(build, version_voulue, boite_noire=False):
     """Rend la version, ou refuse."""
     entete = build / "esp-idf" / "main" / "identifiants_wifi.h"
     texte = entete.read_text(encoding="utf-8")
@@ -56,13 +57,21 @@ def controler_firmware(build, version_voulue):
     if binaire.stat().st_mtime < entete.stat().st_mtime:
         raise Refus("meridien.bin est plus ancien que identifiants_wifi.h : recompiler avant d'emballer")
     image = binaire.read_bytes()
-    version = version_de_l_image(image)
+    # L'image ne garde que 31 caractères : une fin « -dirty » peut y manquer, donc la version entière vient du projet.
+    version = json.loads((build / "project_description.json").read_text(encoding="utf-8"))["project_version"]
+    if version_de_l_image(image) != version[:31]:
+        raise Refus(f"version {version_de_l_image(image)} dans le firmware, {version} dans le projet : recompiler")
     if "dirty" in version:
         raise Refus(f"version {version} : dépôt modifié au moment de la compilation")
     if version_voulue and version != version_voulue:
         raise Refus(f"version {version} dans le firmware, {version_voulue} demandée")
-    if b"boite_noire" in image:
-        raise Refus("la boîte noire de mesure est compilée (MERIDIEN_BOITE_NOIRE)")
+    if (b"boite_noire" in image) != boite_noire:
+        presence = "n'est pas" if boite_noire else "est"
+        raise Refus(f"la boîte noire de mesure {presence} compilée (MERIDIEN_BOITE_NOIRE)")
+    prevues = (build / "flash_args").read_text(encoding="utf-8").replace("\\", "/").splitlines()
+    for nom, (chemin, adresse) in IMAGES.items():
+        if f"0x{adresse:x} {chemin}" not in prevues:
+            raise Refus(f"{nom} : 0x{adresse:x} n'est pas l'adresse prévue par la compilation (flash_args)")
     for nom, (chemin, _) in IMAGES.items():
         if MOTIF_DOSSIER_PERSONNEL.search((build / chemin).read_bytes()):
             raise Refus(f"{nom} contient le chemin d'un dossier personnel")
@@ -166,14 +175,14 @@ FR  Aucun Wi-Fi n'est compile dedans : l'ecran demande la langue, le reseau (2,4
 """
 
 
-def emballer(build, carte, sortie, version_voulue=None):
+def emballer(build, carte, sortie, version_voulue=None, boite_noire=False):
     projet = json.loads((build / "project_description.json").read_text(encoding="utf-8"))
     if projet.get("target") != "esp32p4":
         raise Refus(f"cible {projet.get('target')} : ce n'est pas un ESP32-P4")
     if not (build / "esp-idf" / f"bsp_{carte.replace('-', '_')}").is_dir():
         raise Refus(f"ce dossier de construction n'est pas celui de la carte {carte}")
-    version = controler_firmware(build, version_voulue)
-    dossier = f"meridien-{version}-{CARTES[carte]}"
+    version = controler_firmware(build, version_voulue, boite_noire)
+    dossier = f"meridien-{version}-{CARTES[carte]}" + ("-boite-noire" if boite_noire else "")
     contenu = {nom: (build / chemin).read_bytes() for nom, (chemin, _) in IMAGES.items()}
     contenu["FLASH.txt"] = mode_d_emploi(version, CARTES[carte], build).encode("utf-8")
     contenu["LICENCES.txt"] = notices(sources_de_licences(build)).encode("utf-8")
@@ -199,9 +208,10 @@ def main():
     lecteur.add_argument("--build", type=Path, default=RACINE / "build")
     lecteur.add_argument("--sortie", type=Path, required=True)
     lecteur.add_argument("--version", help="refuse si le firmware porte une autre version")
+    lecteur.add_argument("--boite-noire", action="store_true", help="firmware d'essai qui contient la boîte noire de mesure")
     options = lecteur.parse_args()
     try:
-        archive = emballer(options.build, options.carte, options.sortie, options.version)
+        archive = emballer(options.build, options.carte, options.sortie, options.version, options.boite_noire)
     except (Refus, OSError) as erreur:
         print(f"REFUS : {erreur}", file=sys.stderr)
         return 1

@@ -25,15 +25,22 @@ class Emballer(unittest.TestCase):
         entete.write_text(
             f'#define MERIDIEN_WIFI_SSID "{ssid}"\n#define MERIDIEN_WIFI_MOT_DE_PASSE "{mot_de_passe}"\n', encoding="utf-8"
         )
-        image = bytes(32) + bytes.fromhex("3254cdab") + bytes(12) + version.encode().ljust(32, b"\0") + suite
+        image = bytes(32) + bytes.fromhex("3254cdab") + bytes(12) + version.encode()[:31].ljust(32, b"\0") + suite
         for nom, (chemin, _) in emballer.IMAGES.items():
             fichier = self.build / chemin
             fichier.parent.mkdir(parents=True, exist_ok=True)
             fichier.write_bytes(image if nom == "meridien.bin" else b"\xe9")
+        self.decrire(version)
+        lignes = ["--flash_mode dio"] + [f"0x{adresse:x} {chemin}" for chemin, adresse in emballer.IMAGES.values()]
+        (self.build / "flash_args").write_text("\n".join(lignes) + "\n", encoding="utf-8")
 
-    def refuse(self, extrait, version=None):
+    def decrire(self, version):
+        projet = {"target": "esp32p4", "project_version": version}
+        (self.build / "project_description.json").write_text(json.dumps(projet), encoding="utf-8")
+
+    def refuse(self, extrait, version=None, boite_noire=False):
         with self.assertRaises(emballer.Refus) as refus:
-            emballer.controler_firmware(self.build, version)
+            emballer.controler_firmware(self.build, version, boite_noire)
         self.assertIn(extrait, str(refus.exception))
         return str(refus.exception)
 
@@ -58,9 +65,30 @@ class Emballer(unittest.TestCase):
         self.fabriquer()
         self.refuse("demandée", version="v1.0.0")
 
+    def test_version_plus_longue_que_l_image(self):
+        longue = "v9.9.9-essai-241224-2110-12-gabcdef0"
+        self.fabriquer(version=longue)
+        self.assertEqual(emballer.controler_firmware(self.build, longue), longue)
+        self.fabriquer(version=longue + "-dirty")
+        self.refuse("modifié")
+
+    def test_image_d_une_autre_compilation(self):
+        self.fabriquer()
+        self.decrire("v9.9.10")
+        self.refuse("recompiler")
+
+    def test_adresse(self):
+        self.fabriquer()
+        arguments = self.build / "flash_args"
+        arguments.write_text(arguments.read_text(encoding="utf-8").replace("0x10000 ", "0x20000 "), encoding="utf-8")
+        self.refuse("meridien.bin : 0x10000")
+
     def test_boite_noire(self):
         self.fabriquer(suite=b"boite_noire")
-        self.refuse("boîte noire")
+        self.refuse("est compilée")
+        self.assertEqual(emballer.controler_firmware(self.build, None, True), "v9.9.9")
+        self.fabriquer()
+        self.refuse("n'est pas compilée", boite_noire=True)
 
     def test_dossier_personnel(self):
         # Assemblés ici : écrits d'un bloc, ils seraient refusés par tools/controle_publication.py.
@@ -86,7 +114,6 @@ class Emballer(unittest.TestCase):
 
     def test_carte(self):
         self.fabriquer()
-        (self.build / "project_description.json").write_text(json.dumps({"target": "esp32p4"}), encoding="utf-8")
         with self.assertRaises(emballer.Refus) as refus:
             emballer.emballer(self.build, "waveshare-7b", self.build / "sortie")
         self.assertIn("waveshare-7b", str(refus.exception))
