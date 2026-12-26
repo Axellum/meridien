@@ -1,0 +1,97 @@
+# Firmware de la Waveshare 7B construit par GitHub, à la main seulement (onglet Actions, ou `gh workflow run firmware-7b.yml`).
+#
+# Pour quoi : installer un essai quand le PC ne peut pas compiler. Même ESP-IDF et mêmes réglages que le job
+# firmware-waveshare-7b de ci.yml, mais le résultat est gardé un jour. On choisit la branche au lancement.
+# C'est tools/emballer.py qui contrôle le firmware et fait l'archive : les quatre images, FLASH.txt (la commande) et les licences.
+#
+# À savoir : le dépôt est public, donc toute personne connectée à GitHub peut télécharger ces fichiers pendant ce jour. Ils ne
+# contiennent rien de privé : emballer.py refuse un firmware où un réseau Wi-Fi est compilé. Une carte qui a déjà un réseau en
+# mémoire permanente le garde.
+#
+# Sur une pull request qui change ce fichier ou l'emballage, les deux variantes (avec et sans boîte noire) sont construites et
+# contrôlées, mais rien n'est gardé ni téléchargeable.
+name: Firmware 7B
+
+on:
+  workflow_dispatch:
+    inputs:
+      boite_noire:
+        description: "Avec la boîte noire de la dalle (mesure du flash blanc)"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/firmware-7b.yml
+      - tools/emballer.py
+      - tools/licences/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-7b-${{ github.ref }}-${{ inputs.boite_noire }}
+  cancel-in-progress: true
+
+jobs:
+  firmware-7b:
+    name: firmware-7b${{ matrix.boite_noire && '-boite-noire' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        boite_noire: ${{ fromJSON(github.event_name == 'pull_request' && '[false, true]' || format('[{0}]', inputs.boite_noire)) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # la version affichée vient des tags
+      - name: Version attendue
+        id: attendue
+        run: |
+          set -eu
+          version=$(git describe --always --tags --dirty) # la commande d'ESP-IDF, lue avant de compiler
+          [[ "$version" =~ ^[A-Za-z0-9._-]+$ ]] # elle passe ensuite dans une ligne de commande
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
+      - name: Compiler et emballer (ESP-IDF 5.5.5, esp32p4)
+        uses: espressif/esp-idf-ci-action@e6f5c74232b1ccd4c97ed641f1e48553853f1fd5 # v1.2.0
+        with:
+          esp_idf_version: v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2
+          target: esp32p4
+          command: >-
+            idf.py -DBOARD=waveshare-7b set-target esp32p4 &&
+            idf.py -DBOARD=waveshare-7b -DMERIDIEN_BOITE_NOIRE=${{ matrix.boite_noire && 'ON' || 'OFF' }} build &&
+            python tools/pile_statique.py build/meridien.elf &&
+            python tools/emballer.py --carte waveshare-7b --sortie sortie --version ${{ steps.attendue.outputs.version }}
+            ${{ matrix.boite_noire && '--boite-noire' || '' }} &&
+            cp build/meridien.elf sortie/
+      - name: Réglages de la carte (les mêmes contrôles que ci.yml)
+        run: |
+          set -eu
+          grep -qx 'CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y' sdkconfig
+          grep -qx 'CONFIG_ESP_HOSTED_SDIO_GPIO_RESET_SLAVE=54' sdkconfig
+          grep -qx 'CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=256' sdkconfig
+          grep -qx 'CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y' sdkconfig
+          git diff --exit-code -- boards/waveshare-7b/dependencies.lock dependencies.lock
+      - name: L'archive se suffit à elle-même
+        run: |
+          set -eu
+          cd sortie
+          sha256sum --check SHA256SUMS.txt
+          unzip -q meridien-*.zip -d "$RUNNER_TEMP/essai"
+          cd "$RUNNER_TEMP"/essai/*/
+          ls -l
+          # Chaque fichier nommé par la commande de FLASH.txt est là, à côté d'elle.
+          commande=$(grep 'write-flash' FLASH.txt)
+          echo "$commande"
+          fichiers=$(grep -oE '[a-z_-]+\.bin' <<< "$commande")
+          test "$(wc -l <<< "$fichiers")" = 4
+          for f in $fichiers; do test -s "$f"; done
+          test -s LICENCES.txt
+          test -s THIRD_PARTY.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: meridien-7b-${{ github.sha }}${{ matrix.boite_noire && '-boite-noire' || '' }}
+          path: sortie/
+          if-no-files-found: error
+          retention-days: 1
