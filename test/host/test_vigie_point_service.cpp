@@ -79,6 +79,15 @@ constexpr int l_age_que_donne_vigie_date_la_meteo() {
     VERIFIER(!j6.meteo.releve.ancienne && j6.prev.recu_s == RECU);
     const Resultat j7 = lire_agee(vieille, R"("daily_age_s":21601,)");
     VERIFIER(j7.meteo.releve.ancienne && j7.meteo.releve.donnees_s == RECU - 21601);
+    // La réponse à jour d'il y a dix minutes ne rajeunit pas un âge donné ; elle date celle qui n'en donne pas.
+    for (const Resultat &agee : {r, j7}) {
+        ecran::meteo::Releve p = agee.meteo.releve;
+        ecran::meteo::dater_par_la_precedente(p, RECU - 600);
+        VERIFIER(p.donnees_s == agee.meteo.releve.donnees_s && ecran::meteo::est_perime(p, RECU, 0));
+    }
+    ecran::meteo::Releve sans_age = lire_agee(vieille, "").meteo.releve;
+    ecran::meteo::dater_par_la_precedente(sans_age, RECU - 600);
+    VERIFIER(sans_age.donnees_s == RECU - 600);
     // En France, les premiers jours viennent d'une autre source, fraîche : le nom ne dit rien, l'écran non plus.
     VERIFIER(!lire_agee("Météo-France (AROME, ARPEGE)", R"("daily_age_s":259200,)").meteo.releve.ancienne);
     // Un âge illisible vaut un champ absent : il reste le nom du service.

@@ -1126,6 +1126,7 @@ constexpr void dater_les_donnees(const json::Valeur &racine, meteo::Releve &r, v
     std::int64_t age = 0;
     if (lire_age(racine.champ("current_age_s"), age)) {
         r.ancienne = true;
+        r.age_donne = true;
         r.donnees_s = r.recu_a_s - age;
         p.recu_s = r.donnees_s;
         return;
@@ -1141,6 +1142,7 @@ constexpr void dater_les_donnees(const json::Valeur &racine, meteo::Releve &r, v
     if (jours_dates && age <= JOURS_VIEUX_S)
         return;
     r.ancienne = true;
+    r.age_donne = jours_dates;
     r.donnees_s = jours_dates ? r.recu_a_s - age : 0;
     if (!jours_dates && p.proche_source == visuel::SourcePluieProche::Modele && p.nb_proche > 0) {
         const std::int64_t quart = p.proche_debut_s + p.proche_pas_s;

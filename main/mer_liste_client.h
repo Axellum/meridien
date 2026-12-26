@@ -1,5 +1,5 @@
-// Lecture, par l'appareil, de la liste des spots de Vigie (ADR-0026) : `GET <adresse>/v1/surf/spots`, ≈ 20 Ko bruts et ≈ 4,7 Ko gzippés
-// (51 spots, relevé du 08/11/2026). C'est ce que l'écran « La mer » des réglages montre quand on touche « Ajouter un spot » : la personne
+// Lecture, par l'appareil, de la liste des spots de Vigie (ADR-0026) : `GET <adresse>/v1/surf/spots`, ≈ 90 Ko bruts
+// (171 spots, relevé du 26/12/2026 ; 51 et 20 Ko le 08/11). C'est ce que l'écran « La mer » des réglages montre quand on touche « Ajouter un spot » : la personne
 // choisit dans la liste, sans téléphone ni clavier de saisie d'identifiant.
 //
 // Les noms suivent l'interface des réglages de l'écran (hote_reglages.hpp) :

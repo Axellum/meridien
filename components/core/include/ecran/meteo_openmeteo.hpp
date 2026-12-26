@@ -74,6 +74,7 @@ struct Releve {
     // `donnees_s` : l'instant de ces données s'il se déduit de la réponse, 0 sinon. Jamais écrits dans le cache de la NVS, qui
     // garde le dernier relevé à jour (main/meteo_client.cpp).
     bool ancienne = false;
+    bool age_donne = false; // `donnees_s` vient de l'âge que la source donne : plus rien ne le remplace
     std::int64_t donnees_s = 0;
 };
 
