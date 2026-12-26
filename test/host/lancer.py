@@ -292,6 +292,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mutations_accueil_auto import MUTATIONS_ACCUEIL_AUTO  # noqa: E402  (mode automatique de l'accueil : choix du profil, raisons, garde-fous)
 from mutations_accueil_bande_pluie import MUTATIONS_ACCUEIL_BANDE_PLUIE  # noqa: E402  (la bande de pluie de la ligne centrale : quarts d'heure, fin, repères, hauteur)
 from mutations_accueil_b import MUTATIONS_ACCUEIL_B  # noqa: E402  (accueil B : mise en page aux quatre tailles, rangée des pastilles)
+from mutations_age_meteo import MUTATIONS_AGE_METEO  # noqa: E402  (âge de la météo, ADR-0052)
 from mutations_accueil_frises import MUTATIONS_ACCUEIL_FRISES  # noqa: E402  (accueil B : pluie, lueur, nuages, lumière, pluie de l'heure, colonnes)
 from mutations_frises_glisse import MUTATIONS_FRISES_GLISSE  # noqa: E402  (accueil B : glissé des frises, butées, alignement, geste, retour, ancre, échelle)
 from mutations_frises_calque import MUTATIONS_FRISES_CALQUE  # noqa: E402  (accueil B : calque du glissé, tranches de la bande, coins du verre)
@@ -403,6 +404,7 @@ MUTATIONS += MUTATIONS_ACCUEIL_CARTES
 MUTATIONS += MUTATIONS_ACCUEIL_BANDE_PLUIE
 MUTATIONS += MUTATIONS_ACCUEIL_B
 MUTATIONS += MUTATIONS_ACCUEIL_FRISES
+MUTATIONS += MUTATIONS_AGE_METEO
 MUTATIONS += MUTATIONS_FRISES_GLISSE
 MUTATIONS += MUTATIONS_FRISES_CALQUE
 MUTATIONS += MUTATIONS_CIEL_FRISES

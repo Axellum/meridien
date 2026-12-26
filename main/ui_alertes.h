@@ -6,8 +6,8 @@
 // réponse lue, l'instant, la fonction qui met un instant à l'heure locale) pour que le rendu PC (tools/rendu) la compile telle quelle.
 // Les mots de l'ÉMETTEUR sont montrés tels quels ; les étiquettes sont celles de ecran/vigie_textes.hpp, en sept langues.
 //
-// La page est une IMAGE de la réponse au moment de l'ouverture : elle ne se redessine pas si une réponse plus récente arrive pendant
-// qu'elle est ouverte (on la ferme et on la rouvre). Pas de fondu : l'écran change d'un coup (AGENTS.md, préférences du produit).
+// Ouverte, la page suit l'heure et la dernière réponse : l'appelant lui repasse les données deux fois par seconde
+// (ui_alertes_mettre_a_jour), et ses cartes ne sont refaites que si ce qu'elles montrent a changé. Pas de fondu : l'écran change d'un coup (AGENTS.md, préférences du produit).
 #pragma once
 
 #include <cstddef>
@@ -33,16 +33,20 @@ struct ContexteAlertes {
     bool (*heure_locale)(std::int64_t instant_s, heure::HeureLocale &sortie) = nullptr;
 };
 
-// Ce que la page montre : la réponse lue, quelles alertes sont en vigueur (vigie::composer), quand la réponse est arrivée. Les pointeurs
-// ne servent que pendant l'appel : tout est copié dans les objets de la page.
+// Ce que la page montre : la réponse lue (nulle : aucune en mémoire, la page le dit), ce qu'il faut en montrer (vigie::composer_page),
+// quand elle est arrivée. Les pointeurs ne servent que pendant l'appel : tout est copié dans les objets de la page.
 struct DonneesAlertes {
     const vigie::Alertes *alertes = nullptr;
-    const vigie::Vue *vue = nullptr;
+    vigie::VuePage page;
     std::int64_t recu_s = 0; // instant UTC où la réponse est arrivée (0 : inconnu)
 };
 
-// Construit la page sur `ctx.racine`. Rend faux si une police n'a pas pu être créée ou si les données manquent.
+// Construit la page sur `ctx.racine`. Rend faux si une police n'a pas pu être créée.
 bool ui_alertes_creer(const ContexteAlertes &ctx, const DonneesAlertes &donnees);
+
+// Refait les cartes si `donnees` montre autre chose que la page ouverte (vigie::meme_page), au même défilement. Rend vrai
+// si elles ont été refaites. À ne pas appeler pendant un appui : les objets sous le doigt seraient supprimés.
+bool ui_alertes_mettre_a_jour(const DonneesAlertes &donnees);
 // Les trois polices de la page sont créées à la première ouverture et gardées (TinyTTF se libère mal : même choix que la page des
 // réglages) ; la page ne rend donc rien à « Fermer » à part ses objets, qui partent avec la suppression de `racine`.
 

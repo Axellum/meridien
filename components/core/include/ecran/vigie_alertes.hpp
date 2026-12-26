@@ -206,6 +206,8 @@ struct Couverture {
     bool non_rattachables =
         false; // des avertissements du pays n'ont pas de forme sur cette instance : impossible de les rattacher à un point
     bool pays_sans_source = false; // le lieu est dans un pays dont cette instance ne lit aucune source (`uncovered`)
+    std::uint8_t sources_lues =
+        0; // sources qui ont donné une réponse, fraîche ou servie de mémoire ; 0 : une liste vide ne veut RIEN dire
     constexpr bool complete() const noexcept {
         return !source_perimee && !source_absente && !non_rattachables && !pays_sans_source;
     }
@@ -501,6 +503,8 @@ constexpr Statut analyser(std::string_view json, std::string_view langue, Alerte
             sortie.couverture.source_perimee = true;
         else if (statut.texte_egal("unavailable"))
             sortie.couverture.source_absente = true;
+        if ((statut.texte_egal("ok") || statut.texte_egal("stale")) && sortie.couverture.sources_lues < 255)
+            ++sortie.couverture.sources_lues;
         std::int64_t non = 0;
         if (c.champ("warnings_not_matchable").en_entier(non) && non > 0)
             sortie.couverture.non_rattachables = true;

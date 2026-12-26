@@ -540,6 +540,87 @@ constexpr int le_cumul_d_un_jour() {
     return 0;
 }
 
+// ---- une météo qui a vieilli (ADR-0052) ----------------------------------------------------------------------------------------
+
+constexpr int une_pluie_proche_de_plus_de_trente_minutes_se_tait() {
+    Previsions p;
+    p.nb_proche = 8;
+    p.proche_pas_s = 900;
+    p.proche_debut_s = T(9, 0);
+    for (int i = 0; i < 8; ++i) {
+        p.proche_cent_mm_h[i] = static_cast<std::int16_t>(i >= 4 ? 200 : 0); // la pluie arrive à 10 h
+    }
+    p.recu_s = T(9, 5);
+    VueMeteo m;
+    PluieHeure r = pluie_prochaine(&p, m, T(9, 35)); // 30 minutes pile : encore sûre
+    VERIFIER(r.genre == Genre::Bientot && r.dans_min == 25);
+    VERIFIER(pluie_prochaine(&p, m, T(9, 35, 1)).genre == Genre::Inconnu);
+    VERIFIER(pluie_prochaine(&p, m, T(9, 50)).genre == Genre::Inconnu); // « Pluie dans 10 min », vieille de 45
+    p.recu_s = 0;                                                       // âge inconnu
+    VERIFIER(pluie_prochaine(&p, m, T(9, 35)).genre == Genre::Inconnu);
+    p.recu_s = T(9, 5);
+    p.perimee = true;
+    VERIFIER(pluie_prochaine(&p, m, T(9, 35)).genre == Genre::Inconnu);
+    // Les quarts d'heure de la météo suivent la même règle.
+    m.connue = true;
+    m.instant_s = T(9, 5);
+    m.quarts_debut_s = T(9, 0);
+    m.nb_quarts = 8;
+    for (int i = 0; i < 8; ++i) {
+        m.quarts_dix_mm[i] = static_cast<std::int16_t>(i >= 4 ? 5 : 0);
+    }
+    m.pluie_dans_min = -2; // l'appareil n'en sait rien non plus après 30 minutes
+    r = pluie_prochaine(nullptr, m, T(9, 35));
+    VERIFIER(r.genre == Genre::Bientot && r.dans_min == 25);
+    VERIFIER(pluie_prochaine(nullptr, m, T(9, 50)).genre == Genre::Inconnu);
+    m.perimee = true;
+    VERIFIER(pluie_prochaine(nullptr, m, T(9, 35)).genre == Genre::Inconnu);
+    return 0;
+}
+
+constexpr int une_meteo_perimee_donne_la_prevision_de_l_heure() {
+    const Previsions p = previsions_d_exemple();
+    VueMeteo hier;
+    hier.connue = true;
+    hier.code = 0;
+    hier.jour = false;
+    hier.temp_dix = 215;
+    hier.ressenti_dix = 230;
+    hier.vent_dix_kmh = 50;
+    hier.humidite_pct = 40;
+    hier.pression_dix_hpa = 10200;
+    VueMeteo m = hier;
+    actualiser_moment(m, &p, T(12, 5)); // à jour : rien ne change
+    VERIFIER(m.temp_dix == 215 && m.code == 0 && m.ressenti_dix == 230);
+    m.perimee = true;
+    actualiser_moment(m, &p, T(12, 5));
+    VERIFIER(m.temp_dix == 120 && m.code == 80 && m.jour);
+    VERIFIER(m.vent_dix_kmh == 240 && m.rafales_dix_kmh == 410 && m.direction_deg == 280);
+    VERIFIER(m.ressenti_dix == X && m.humidite_pct == INCONNU && m.pression_dix_hpa == X);
+    // Au démarrage, l'heure n'est pas encore connue ni affichée : la météo du cache reste lisible.
+    m = hier;
+    m.perimee = true;
+    actualiser_moment(m, &p, 0);
+    VERIFIER(m.temp_dix == 215 && m.code == 0 && m.ressenti_dix == 230);
+    // Aucune heure ne couvre le moment : masquée plutôt que fausse.
+    m = hier;
+    m.perimee = true;
+    actualiser_moment(m, &p, T(20, 0));
+    VERIFIER(m.temp_dix == X && m.code == INCONNU && m.vent_dix_kmh == X);
+    // Sans prévisions riches : les heures de la météo.
+    m = hier;
+    m.perimee = true;
+    m.nb_heures = 2;
+    m.heures[0].instant_s = T(11, 0);
+    m.heures[1].instant_s = T(12, 0);
+    m.heures[1].temp_dix = 98;
+    m.heures[1].code = 61;
+    m.heures[1].jour = true;
+    actualiser_moment(m, nullptr, T(12, 59, 59));
+    VERIFIER(m.temp_dix == 98 && m.code == 61 && m.jour);
+    return 0;
+}
+
 constexpr int la_palette_suit_le_fond_du_theme() {
     VERIFIER(&palette_de(ecran::visuel::kThemeCiel) == &PALETTE_SOMBRE);
     VERIFIER(&palette_de(ecran::visuel::kThemeTableauSombre) == &PALETTE_SOMBRE);
@@ -565,6 +646,38 @@ constexpr int une_meteo_perimee_grise_la_palette() {
     return 0;
 }
 
+// Le brouillard d'une station proche (ADR-0053) : 30 minutes, la distance depuis le lieu, rien sans lieu ni mesure.
+constexpr int le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu() {
+    const Lieu lieu{true, 43.6, 1.44};
+    Previsions p{};
+    VERIFIER(!brouillard_de(p, lieu, T(10, 30)).present); // rien de mesuré
+    p.brouillard_s = T(10, 0);
+    p.brouillard_valable_s = 1800;
+    p.brouillard_lat_e5 = 4360000;
+    p.brouillard_lon_e5 = 144000;
+    VERIFIER(brouillard_de(p, lieu, T(10, 30)).present && brouillard_de(p, lieu, T(10, 30)).mesure_s == T(10, 0));
+    VERIFIER(!brouillard_de(p, lieu, T(10, 30, 1)).present); // passé l'âge que donne Vigie
+    VERIFIER(brouillard_de(p, lieu, T(9, 55)).present);      // une horloge un peu en retard
+    VERIFIER(!brouillard_de(p, lieu, T(9, 54, 59)).present);
+    VERIFIER(!brouillard_de(p, Lieu{}, T(10, 5)).present); // sans lieu, pas de distance : rien
+    const auto km = [&](double lat, double lon, const Lieu &ici) {
+        p.brouillard_lat_e5 = static_cast<std::int32_t>(lat * 1e5);
+        p.brouillard_lon_e5 = static_cast<std::int32_t>(lon * 1e5);
+        const BrouillardMesure b = brouillard_de(p, ici, T(10, 5));
+        return b.present ? b.km : -1;
+    };
+    VERIFIER(km(43.604, 1.44, lieu) == 0);                 // 445 m : à moins de 1 km
+    VERIFIER(km(43.605, 1.44, lieu) == 1);                 // 556 m
+    VERIFIER(km(43.7, 1.44, lieu) == 11);                  // 11,1 km au nord
+    VERIFIER(km(43.6, 1.64, lieu) == 16);                  // 0,2 degré à l'est : 16,1 km, pas 22,2
+    VERIFIER(km(43.6, 1.24, lieu) == 16);                  // autant à l'ouest
+    VERIFIER(km(44.0, 1.44, lieu) == 44);                  // 44,5 km
+    VERIFIER(km(44.1, 1.44, lieu) == -1);                  // 55,6 km : ce n'est plus « proche »
+    VERIFIER(km(0, -179.95, Lieu{true, 0, 179.95}) == 11); // de part et d'autre du 180e méridien
+    VERIFIER(km(0, 179.95, Lieu{true, 0, -179.95}) == 11);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(la_force_d_une_pluie)                                                                                            \
     X(la_part_de_soleil)                                                                                               \
@@ -587,8 +700,11 @@ constexpr int une_meteo_perimee_grise_la_palette() {
     X(la_frise_des_jours_lit_les_series_d_une_heure)                                                                   \
     X(sans_previsions_les_jours_de_l_accueil)                                                                          \
     X(le_cumul_d_un_jour)                                                                                              \
+    X(une_pluie_proche_de_plus_de_trente_minutes_se_tait)                                                              \
+    X(une_meteo_perimee_donne_la_prevision_de_l_heure)                                                                 \
     X(la_palette_suit_le_fond_du_theme)                                                                                \
-    X(une_meteo_perimee_grise_la_palette)
+    X(une_meteo_perimee_grise_la_palette)                                                                              \
+    X(le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

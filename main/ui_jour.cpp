@@ -18,6 +18,7 @@
 
 #include "ecran/accueil.hpp"
 #include "ecran/accueil_frises.hpp"
+#include "ecran/age_meteo.hpp"
 #include "ecran/courbe_jours.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ecran/i18n.hpp"
@@ -48,7 +49,6 @@ constexpr const char *kAujourdhui = "Aujourd'hui";
 constexpr const char *kLes14Jours =
     "Les %d jours \xE2\x80\xBA"; // « › » : dans Roboto Bold (vérifié par verifier_glyphes.py)
 constexpr const char *kIndisponible = "Météo indisponible";
-constexpr const char *kPerimee = "Données périmées";
 constexpr const char *kNuagesHauts = "ciel|nuages hauts";
 constexpr const char *kNuagesMoyens = "ciel|moyens";
 constexpr const char *kNuagesBas = "ciel|bas";
@@ -116,7 +116,7 @@ struct Etat {
     std::uint32_t version = 0;
     bool sans_previsions = true;
     std::uint32_t cle_fuseau = 0;
-    bool perimee = false;
+    char phrase_perimee[age_meteo::CAP_PHRASE] = {}; // de quand elles datent (ecran/age_meteo.hpp) ; vide : à jour
     int nb_jours_source = 0; // le nombre de jours de la page « 14 jours » (7 au repli d'Open-Meteo)
     int x_estompe = -1;      // l'abscisse (dans le ciel) jusqu'où le tampon est estompé ; -1 : pas estompé
     float sx = 1.0F;
@@ -253,7 +253,11 @@ void copier_donnees(Etat &E, const DonneesJour &d) {
     E.longitude_e5 = d.longitude_e5;
     E.maintenant_s = d.maintenant_s;
     E.date_s = d.date_s;
-    E.perimee = d.previsions != nullptr && d.previsions->perimee;
+    E.phrase_perimee[0] = '\0';
+    if (d.previsions != nullptr && d.previsions->perimee) {
+        age_meteo::phrase_perimee(E.phrase_perimee, sizeof E.phrase_perimee, d.previsions->recu_s, d.maintenant_s,
+                                  E.fuseau, i18n::langue_courante());
+    }
     std::snprintf(E.lieu, sizeof E.lieu, "%s", d.lieu != nullptr ? d.lieu : "");
 }
 
@@ -341,6 +345,10 @@ void dessiner_entete(const dz::Pinceau &pc, const Etat &E) {
     }
     txt(pc, E.p24, titre, E.cx0 + E.X(26), E.cy0 + E.Y(30), GAUCHE, th.texte);
     txt(pc, E.p14, E.lieu, E.cx0 + E.X(26), E.cy0 + E.Y(55), GAUCHE, th.texte_3);
+    if (E.phrase_perimee[0] != '\0') { // de quand datent les prévisions, après le lieu
+        const int x = E.cx0 + E.X(26) + (E.lieu[0] != '\0' ? dz::largeur_texte(E.p14, E.lieu) + E.X(12) : 0);
+        txt(pc, E.p14, E.phrase_perimee, x, E.cy0 + E.Y(55), GAUCHE, th.avertissement);
+    }
     // « Les 14 jours › » : une pilule verte
     const int bx = E.cx1 - E.X(252);
     const int by = E.cy0 + E.Y(14);
@@ -745,9 +753,6 @@ void dessiner_fenetre(lv_event_t *evenement) {
     dessiner_temperatures(pc, *E);
     dessiner_vent_et_heures(pc, *E);
     dessiner_tuiles(pc, *E);
-    if (E->perimee) {
-        txt(pc, E->p14, t(kPerimee), E->x1 - E->X(12), E->y_bas - E->Y(12), DROITE, pc.theme->avertissement);
-    }
 }
 
 bool dans_la_carte(const Etat &E, const lv_point_t &p) {
@@ -897,7 +902,8 @@ bool ui_jour_mettre_a_jour(const DonneesJour &donnees) {
                              donnees.longitude_e5 != E->longitude_e5 || donnees.date_s != E->date_s;
     char lieu_avant[sizeof E->lieu];
     std::memcpy(lieu_avant, E->lieu, sizeof lieu_avant);
-    const bool perimee_avant = E->perimee;
+    char phrase_avant[sizeof E->phrase_perimee]; // vide quand les prévisions sont à jour
+    std::memcpy(phrase_avant, E->phrase_perimee, sizeof phrase_avant);
     const bool aujourdhui_avant = E->jour.aujourdhui;
     copier_donnees(*E, donnees);
     if (jour_change) {
@@ -915,7 +921,7 @@ bool ui_jour_mettre_a_jour(const DonneesJour &donnees) {
     if (E->jour.aujourdhui != aujourdhui_avant || std::abs(x - E->x_estompe) >= 2) {
         construire_image(*E);
         lv_obj_invalidate(E->fond);
-    } else if (std::strcmp(lieu_avant, E->lieu) != 0 || perimee_avant != E->perimee) {
+    } else if (std::strcmp(lieu_avant, E->lieu) != 0 || std::strcmp(phrase_avant, E->phrase_perimee) != 0) {
         lv_obj_invalidate(E->fond);
     }
     return true;

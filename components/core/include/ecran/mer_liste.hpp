@@ -3,7 +3,7 @@
 //
 // Pourquoi l'appareil la lit lui-même : Axel veut régler la mer sur l'écran, sans téléphone (08/11/2026, « il faut mettre le réglage sur
 // l'écran en direct »). La page de réglages (ADR-0025) lisait déjà cette liste dans le navigateur ; l'écran n'a pas de navigateur, donc il
-// la télécharge (`GET <adresse>/v1/surf/spots`, 51 spots, 20 405 octets bruts et 4 695 gzippés le 08/11/2026) avec le client HTTPS commun.
+// la télécharge (`GET <adresse>/v1/surf/spots`, 171 spots, 89 355 octets bruts le 26/12/2026) avec le client HTTPS commun.
 //
 // Ce que ce fichier fait : lire la réponse (`analyser`), en garder ce qu'il faut pour choisir (identifiant, nom, lieu) et chercher
 // dedans (`chercher`) sans tenir compte des majuscules ni des accents. Les règles de chaque champ sont celles de la page
@@ -22,12 +22,17 @@
 #include "ecran/json_mini.hpp"
 #include "ecran/mer_api.hpp"
 #include "ecran/mer_spots.hpp"
+#include "ecran/parcours_json.hpp"
 #include "ecran/surf_spot.hpp"
 #include "ecran/vigie_requete.hpp"
 
 namespace ecran::mer::liste {
 
-inline constexpr std::size_t SPOTS_MAX = 64; // Vigie en a 51 (08/11/2026) ; le reste est ignoré
+// Vigie en a 171 (26/12/2026), rangés du nord au sud : à 64, tout ce qui est au sud de Royan manquait. 255 au plus (`nombre` et les rangs
+// tiennent en un octet).
+inline constexpr std::size_t SPOTS_MAX = 250;
+static_assert(SPOTS_MAX <= 255);
+inline constexpr std::size_t RESULTATS_MAX = 64; // lignes dessinées à la fois ; les autres se trouvent en cherchant
 inline constexpr std::size_t LIEU_OCTETS =
     65; // un lieu fait 32 caractères et 64 octets au plus (frontière de caractère), plus le zéro
 // Le plus long texte à replier pour la recherche : le nom (129 octets avec le zéro final) est le plus grand des trois champs.
@@ -257,10 +262,11 @@ constexpr Issue analyser(std::string_view texte, Liste &sortie) noexcept {
     const json::Valeur spots = lu.valeur.champ("spots");
     if (spots.genre() != json::Genre::Tableau)
         return Issue::Illisible;
-    const std::size_t n = spots.taille();
-    for (std::size_t i = 0; i < n; ++i) {
+    json::Parcours p(spots); // un seul passage : element(i) relirait la liste depuis le début pour chaque spot
+    json::Valeur element;
+    while (p.suivant(element)) {
         SpotVigie s;
-        if (!detail::lire_spot(spots.element(i), sortie, s))
+        if (!detail::lire_spot(element, sortie, s))
             continue;
         if (sortie.nombre >= SPOTS_MAX) {
             sortie.tronquee = true;
@@ -274,8 +280,8 @@ constexpr Issue analyser(std::string_view texte, Liste &sortie) noexcept {
 
 // ---- la requête et le rythme ------------------------------------------------------------------------------------------------------
 //
-// Route : GET <adresse>/v1/surf/spots (contrat : vigie_api, route « surf/spots », relue le 08/11/2026 : 51 spots, 20 405 octets bruts et
-// 4 695 gzippés). Sans paramètre : ni position de l'appareil ni rien de personnel ne part vers Vigie. L'adresse de base est celle que
+// Route : GET <adresse>/v1/surf/spots (contrat : vigie_api, route « surf/spots », relue le 26/12/2026 : 171 spots, 89 355 octets
+// bruts). Sans paramètre : ni position de l'appareil ni rien de personnel ne part vers Vigie. L'adresse de base est celle que
 // vigie::normaliser_adresse a rendue (ou l'instance publique), la même que pour la trame de la mer.
 
 inline constexpr std::string_view REQUETE_LISTE = "/v1/surf/spots";

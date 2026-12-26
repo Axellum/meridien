@@ -59,7 +59,7 @@ bool g_chrono = false;
 lv_obj_t *g_accueil = nullptr;
 ecran::mer::Mer g_mer;
 ecran::vigie::Alertes g_alertes; // ≈ 70 Ko : hors pile
-ecran::vigie::Vue g_vue_alertes;
+ecran::vigie::VuePage g_page_alertes;
 
 [[noreturn]] void echec(const char *quoi) {
     std::fprintf(stderr, "ECHEC de la scène ouvertures : %s\n", quoi);
@@ -223,7 +223,7 @@ lv_obj_t *alertes() {
     ctx.heure_locale = ecran::horloge_heure_locale;
     ecran::DonneesAlertes d;
     d.alertes = &g_alertes;
-    d.vue = &g_vue_alertes;
+    d.page = g_page_alertes;
     d.recu_s = kOsloS;
     if (!ecran::ui_alertes_creer(ctx, d)) {
         echec("page Alertes non créée");
@@ -247,7 +247,7 @@ void ouvertures(const banc::Contexte &c) {
     if (ecran::vigie::analyser(OSLO, ecran::i18n::code(c.langue), g_alertes) != ecran::vigie::Statut::Ok) {
         echec("réponse Vigie d'Oslo illisible");
     }
-    g_vue_alertes = ecran::vigie::composer(g_alertes, kOsloS, kOsloS, ecran::vigie::NiveauMin::Jaune);
+    g_page_alertes = ecran::vigie::composer_page(&g_alertes, kOsloS, kOsloS, ecran::vigie::NiveauMin::Jaune);
 
     // L'accueil, construit et rendu une fois (ses polices sont alors chaudes, comme sur l'appareil après le démarrage).
     const std::size_t avant = g_octets;

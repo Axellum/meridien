@@ -237,7 +237,7 @@ The safeguard of the author's AI session tool refuses any command containing a `
 
 **Symptom.** `noyau-gpp` stops after about 4 minutes with `##[error]The runner has received a shutdown signal` and `Process completed with exit code 143`. Every test printed so far passes (`0 echec(s)`); the log stops after `test_surf_vent.cpp`, while the biggest file, `test_vigie_point.cpp`, is still compiling (`lancer.py` starts the biggest files first and prints in alphabetical order). Re-running the job stops at the same point; `noyau-clang` passes.
 
-**Cause (a reading, not measured).** g++ running out of the runner's memory on `test_vigie_point.cpp`. Every test is evaluated at compile time, and each full reading of a Vigie answer (`lire_mini`) is a large `constexpr` evaluation, which g++ keeps in memory. The branch had added two tests that made 13 such readings, on top of the many already in the file. The memory of g++ was not measured (there is no g++ on the author's PC); on the PC, clang peaks at 0.13 GiB on that file with or without the two tests.
+**Cause (a reading then; measured on 25/12/2026, see the end of this entry).** g++ running out of the runner's memory on `test_vigie_point.cpp`. Every test is evaluated at compile time, and each full reading of a Vigie answer (`lire_mini`) is a large `constexpr` evaluation, which g++ keeps in memory. The branch had added two tests that made 13 such readings, on top of the many already in the file. The memory of g++ was not measured (there is no g++ on the author's PC); on the PC, clang peaks at 0.13 GiB on that file with or without the two tests.
 
 **Solution.** Test the wrong shapes of a section on that section alone (`vp::detail::lire_orage` and `vp::detail::lire_mesure` on a small JSON), and keep one full reading per test, to show that the whole reading does not fail: the 13 readings became 5. Before adding full readings to `test_vigie_point.cpp`, prefer the section's own function; if the file has to grow, split it. The time of `noyau-clang` on that file varies too much from one runner to another (733 to 1 674 s in runs a few hours apart) to show such a change: the g++ job is the alarm.
 
@@ -245,7 +245,11 @@ The safeguard of the author's AI session tool refuses any command containing a `
 
 **Again on 21/12/2026: the fix above was not enough** (`280ee26`, in #91; written up by #92). On [#97](https://github.com/Axellum/meridien/pull/97) (`claude/cadre-courbe-gel`, head `46215b4`), whose changed header, `courbe_jours.hpp`, only goes into `test_courbe_jours.cpp` (passed under g++ before the first failure), `noyau-gpp` failed twice in a row while `test_vigie_point.cpp` was compiling: first exit code 143 after 3 min 56 s, the log stopping after `test_surf_vent.cpp` as above, on a runner with 4 cores and 15,701 MB; then, re-run, `The job has exceeded the maximum execution time of 20m0s` (GitHub kept no log of that attempt). The third attempt passed in 5 min 5 s. The successful runs since the fix (`main`, #91 and #93 to #96) took 4.7 to 7.6 min, almost all of it compiling `test_vigie_point.cpp` (341.9 s and 425.6 s in runs 50754501284 and 50758532389). **Remedy seen**: re-run `noyau-gpp` (`gh run rerun <run> --failed`, run here once the run had finished), after checking that the change does not reach `test_vigie_point.cpp`. **Cause**: not established; the reading above (g++'s memory) is still not measured, and a fault of GitHub's runners is not ruled out.
 
-**Seen on** GitHub Actions, ubuntu-24.04, #97, 21/12/2026. **Evidence**: run 50766062532, jobs 156657043900 (exit code 143), 156665984769 (20-minute limit) and 156682033123 (passes); #97 merged as `c390e87`. **Status**: not resolved: the job can still fail on `test_vigie_point.cpp`, re-running it is the remedy seen.
+**Seen on** GitHub Actions, ubuntu-24.04, #97, 21/12/2026. **Evidence**: run 50766062532, jobs 156657043900 (exit code 143), 156665984769 (20-minute limit) and 156682033123 (passes); #97 merged as `c390e87`. **Status**: resolved on 25/12/2026, see below.
+
+**Measured on 25/12/2026: g++ fills the memory.** `lancer.py --durees` prints the physical memory reached by the biggest compiler process: 15,085 MB on `main` (`bb1ad7a`), on a runner with 15,983 MB, with `test_vigie_point.cpp` by far the longest to compile (392 s). [#123](https://github.com/Axellum/meridien/pull/123) added eight full readings to that file, and the job stopped with exit code 143. **Remedy**: the three tests about the name of the relayed service (20 full readings, those eight included) moved, unchanged, to `test_vigie_point_service.cpp`; what both files share is in `commun_vigie_point.hpp`. A new test with full readings goes into the small file or a third one, not into the big one. **Evidence**: run 51769656973 (`main`, passes, memory above), run 51778324027 (#123, exit code 143), run 51781297386 (#123 after the split, passes). **Status**: not enough: after that split the biggest process still reached 15,095 MB, the ceiling of the machine; resolved by the cut below.
+
+**Cause measured, and file cut, on 25/12/2026.** With swap added to the runner, g++ takes **16.2 GB** for `test_vigie_point.cpp` alone, more than the 15,983 MB of the machine. Each full reading adds about 0.1 GB, kept until the end of the file. Without AddressSanitizer: 16.2 GB too. The garbage collector settings change nothing (`--param ggc-min-expand=30`, or `10` with `ggc-min-heapsize=65536`: 16.2 GB); `-fconstexpr-cache-depth=0` or `1` makes it worse (17.0 GB). **Solution**: the answers written by hand moved, unchanged, to seven files, one per subject (`test_vigie_point_heures`, `_jours`, `_pluie`, `_temperatures`, `_codes`, `_aromepi`, `_lune_orage`); the real answers stay in `test_vigie_point.cpp`, which now takes 1.5 GB. Same tests (52), same checks (407), and the mutations follow their tests. The biggest process of the whole run is now 3,820 MB on two runs (`lancer.py --durees`); with four files compiled at a time, at least 7.2 GB of memory stayed free. If a file goes past 4 GB, cut it too: four files of that size would fill the machine. **Seen on** GitHub Actions, ubuntu-24.04, g++-14, no board. **Evidence**: run 51784352496 (demand and settings, before the cut), run 51788065362 (after: two whole runs and the peak of each file). **Status**: resolved.
 
 ---
 
@@ -832,6 +836,30 @@ Intended: the fake service answers 401 with a body that copies the key, to **pro
 
 ### Main screen
 
+#### Old weather shown as the current one
+
+*Applies to: this project only (its code, tools or services).*
+
+**Symptom.** Four defects found by reading the code (audit of 2026-12-25), not experienced: weather that Vigie calls old was shown as fresh; without Wi-Fi the weather stayed “current” for 2 h instead of 30 min; after a long cut the last measured temperature stayed in large next to the time, without saying when it was from; “Rain in 10 min” could come from a 45-minute-old forecast.
+
+**Cause.** The “(stale cache)” suffix of the source name was erased without being read. The 30-minute limit counted failed requests, and without a network no request leaves. The home screen drew the short form of the mention, without the time, and kept the measurement. The age of the near rain of the forecasts was not looked at.
+
+**Solution.** `Releve::ancienne`, `meteo::AttenteReseau`, `frises::actualiser_moment`, `frises::pluie_prochaine` and a single sentence, `age_meteo::phrase_perimee` ([ADR-0052](decisions/0052-une-meteo-qui-a-vieilli-le-dit.md)).
+
+**Seen on**: PC only, 2026-12-25, no board. **Evidence**: `test_age_meteo`, `test_vigie_point_service` and `test_accueil_frises`, and their mutations, which put the defects of the core back (the wiring in `main/` has no test); scene `principal`, variants `coupure-30h` and `pluie-ancienne`, rendered before and after. **Status**: fixed, not verified on a board.
+
+#### The Alerts and Sea pages stayed at the time they were opened; an alert of unknown level was missing from the home screen
+
+*Applies to: this project only (its code, tools or services).*
+
+**Symptom.** Two defects found by reading the code (audit of 2026-12-25), not experienced: left open, the alerts page kept a finished alert and did not show a new one, and the sea page showed "now" at the time it was opened; an alert whose level Vigie did not recognise was on the page but not on the home screen.
+
+**Cause.** Both pages were drawn once, without a timer. Ribbons and badges only kept levels from yellow up.
+
+**Solution.** A timer while the page is open: the alert cards are rebuilt when `vigie::meme_page` says that what they show has changed, the sea when its data change and every five minutes; nothing under a finger. `vigie::a_dessiner` only drops green.
+
+**Seen on**: PC only, 2026-12-25, no board. **Evidence**: `test_vigie_alertes` and `test_vigie_bandeau`, and their mutations; scenes `alertes` and `mer`, variant `page-suit`, pixel-identical to the page opened on the new data; scene `principal`, variant `refonte-niveau-inconnu`. The timers in `main/` and the kept scroll position have no test. **Status**: fixed, not checked on a board.
+
 #### No time and a near-black sky for the first 13 seconds after a start
 
 *Applies to: this project only (its code, tools or services).*
@@ -1245,7 +1273,7 @@ Le garde-fou de l'outil de session IA de l'auteur refuse toute commande contenan
 
 **Symptôme.** `noyau-gpp` s'arrête après environ 4 minutes sur `##[error]The runner has received a shutdown signal` et `Process completed with exit code 143`. Tous les tests déjà affichés passent (`0 echec(s)`) ; le journal s'arrête après `test_surf_vent.cpp`, pendant que le plus gros fichier, `test_vigie_point.cpp`, compile encore (`lancer.py` lance les plus gros fichiers d'abord et affiche dans l'ordre alphabétique). Relancé, le job s'arrête au même endroit ; `noyau-clang` passe.
 
-**Cause (une lecture, non mesurée).** g++ qui épuise la mémoire du runner sur `test_vigie_point.cpp`. Chaque test est évalué à la compilation, et chaque lecture complète d'une réponse de Vigie (`lire_mini`) est une grosse évaluation `constexpr`, que g++ garde en mémoire. La branche avait ajouté deux tests qui faisaient 13 de ces lectures, en plus des nombreuses que le fichier contient déjà. La mémoire de g++ n'a pas été mesurée (pas de g++ sur le PC de l'auteur) ; sur le PC, clang culmine à 0,13 Gio sur ce fichier, avec ou sans les deux tests.
+**Cause (une lecture alors ; mesurée le 25/12/2026, voir la fin de cette entrée).** g++ qui épuise la mémoire du runner sur `test_vigie_point.cpp`. Chaque test est évalué à la compilation, et chaque lecture complète d'une réponse de Vigie (`lire_mini`) est une grosse évaluation `constexpr`, que g++ garde en mémoire. La branche avait ajouté deux tests qui faisaient 13 de ces lectures, en plus des nombreuses que le fichier contient déjà. La mémoire de g++ n'a pas été mesurée (pas de g++ sur le PC de l'auteur) ; sur le PC, clang culmine à 0,13 Gio sur ce fichier, avec ou sans les deux tests.
 
 **Solution.** Tester les formes fausses d'une section sur cette seule section (`vp::detail::lire_orage` et `vp::detail::lire_mesure` sur un petit JSON), et garder une lecture complète par test, pour montrer que la lecture entière n'échoue pas : les 13 lectures sont devenues 5. Avant d'ajouter des lectures complètes à `test_vigie_point.cpp`, préférer la fonction de la section ; si le fichier doit grandir, le couper en deux. Le temps de `noyau-clang` sur ce fichier varie trop d'un runner à l'autre (733 à 1 674 s, à quelques heures d'écart) pour montrer un tel changement : l'alarme, c'est le job g++.
 
@@ -1253,7 +1281,11 @@ Le garde-fou de l'outil de session IA de l'auteur refuse toute commande contenan
 
 **De nouveau le 21/12/2026 : le correctif ci-dessus n'a pas suffi** (`280ee26`, dans #91 ; décrit par #92). Sur [#97](https://github.com/Axellum/meridien/pull/97) (`claude/cadre-courbe-gel`, tête `46215b4`), dont l'en-tête modifié, `courbe_jours.hpp`, n'entre que dans `test_courbe_jours.cpp` (passé sous g++ avant la première panne), `noyau-gpp` est tombé deux fois de suite pendant la compilation de `test_vigie_point.cpp` : d'abord le code 143 au bout de 3 min 56 s, le journal arrêté après `test_surf_vent.cpp` comme plus haut, sur un runner de 4 cœurs et 15 701 Mo ; puis, relancé, `The job has exceeded the maximum execution time of 20m0s` (GitHub n'a gardé aucun journal de cette tentative). La troisième tentative passe en 5 min 5 s. Les runs réussis depuis le correctif (`main`, #91 et #93 à #96) duraient 4,7 à 7,6 min, presque tout pour compiler `test_vigie_point.cpp` (341,9 s et 425,6 s dans les runs 50754501284 et 50758532389). **Remède constaté** : relancer `noyau-gpp` (`gh run rerun <run> --failed`, lancé ici une fois le run fini), après avoir vérifié que le changement n'atteint pas `test_vigie_point.cpp`. **Cause** : non établie ; la lecture ci-dessus (la mémoire de g++) n'est toujours pas mesurée, et une panne des runners de GitHub n'est pas exclue.
 
-**Vu sur** GitHub Actions, ubuntu-24.04, #97, 21/12/2026. **Preuve** : run 50766062532, jobs 156657043900 (code 143), 156665984769 (limite de 20 minutes) et 156682033123 (passe) ; #97 fusionnée en `c390e87`. **Statut** : non résolu : le job peut encore tomber sur `test_vigie_point.cpp`, le relancer est le remède constaté.
+**Vu sur** GitHub Actions, ubuntu-24.04, #97, 21/12/2026. **Preuve** : run 50766062532, jobs 156657043900 (code 143), 156665984769 (limite de 20 minutes) et 156682033123 (passe) ; #97 fusionnée en `c390e87`. **Statut** : résolu le 25/12/2026, voir plus bas.
+
+**Mesuré le 25/12/2026 : g++ remplit la mémoire.** `lancer.py --durees` écrit la mémoire physique atteinte par le plus gros processus de compilation : 15 085 Mo sur `main` (`bb1ad7a`), sur un runner de 15 983 Mo, avec `test_vigie_point.cpp` de loin le plus long à compiler (392 s). La [#123](https://github.com/Axellum/meridien/pull/123) ajoutait huit lectures complètes à ce fichier, et le job s'est arrêté sur le code 143. **Remède** : les trois tests sur le nom du service relayé (20 lectures complètes, ces huit comprises) sont passés, inchangés, dans `test_vigie_point_service.cpp` ; ce que les deux fichiers partagent est dans `commun_vigie_point.hpp`. Un nouveau test à lectures complètes va dans le petit fichier ou dans un troisième, pas dans le gros. **Preuve** : run 51769656973 (`main`, passe, mémoire ci-dessus), run 51778324027 (#123, code 143), run 51781297386 (#123 après la coupe, passe). **Statut** : insuffisant : après cette coupe, le plus gros processus atteignait encore 15 095 Mo, le plafond de la machine ; résolu par la coupe ci-dessous.
+
+**Cause mesurée, et fichier coupé, le 25/12/2026.** Avec de l'espace d'échange ajouté au runner, g++ prend **16,2 Go** pour `test_vigie_point.cpp` seul, plus que les 15 983 Mo de la machine. Chaque lecture complète ajoute environ 0,1 Go, gardé jusqu'à la fin du fichier. Sans AddressSanitizer : 16,2 Go aussi. Les réglages du ramasse-miettes n'y changent rien (`--param ggc-min-expand=30`, ou `10` avec `ggc-min-heapsize=65536` : 16,2 Go) ; `-fconstexpr-cache-depth=0` ou `1` aggrave (17,0 Go). **Solution** : les réponses écrites à la main sont passées, inchangées, dans sept fichiers, un par sujet (`test_vigie_point_heures`, `_jours`, `_pluie`, `_temperatures`, `_codes`, `_aromepi`, `_lune_orage`) ; les vraies réponses restent dans `test_vigie_point.cpp`, qui prend maintenant 1,5 Go. Mêmes tests (52), mêmes vérifications (407), et les mutations suivent leurs tests. Le plus gros processus de tout le passage est maintenant à 3 820 Mo sur deux passages (`lancer.py --durees`) ; avec quatre fichiers compilés à la fois, il est toujours resté au moins 7,2 Go de mémoire libre. Si un fichier dépasse 4 Go, le couper aussi : quatre fichiers de cette taille rempliraient la machine. **Vu sur** GitHub Actions, ubuntu-24.04, g++-14, aucune carte. **Preuve** : run 51784352496 (demande et réglages, avant la coupe), run 51788065362 (après : deux passages entiers et le pic de chaque fichier). **Statut** : résolu.
 
 ---
 
@@ -1554,6 +1586,30 @@ Ouvrir ou fermer le port USB peut réinitialiser la puce. Effet de bord constat�
 
 **Vu sur** PC seulement (tests du noyau avec AddressSanitizer + UBSan, rendu PC), branche `claude/alertes-vigie-9b13fe`, 07/11/2026, réponses réelles de l'instance publique de Vigie captées le 07/11/2026 de 08:52 à 08:53 UTC. **Non vu sur une carte.** **Preuve** : `vigie_la_palma_toutes_langues.json` (26 190) contre `vigie_la_palma.json` (19 238). **Statut** : géré sur le PC.
 
+#### « Ajouter un spot » ne propose pas les plages du sud (Hossegor, Capbreton, Biarritz)
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Sur l'écran, la liste s'arrête vers Saint-Augustin (Charente-Maritime) ; chercher « Hossegor » ne donne rien. La page web, elle, les montre.
+
+**Cause.** L'appareil gardait 64 spots, pour 51 chez Vigie en novembre. Elle en a 171, rangés du nord au sud : les 107 derniers étaient ignorés. La réponse, 89 Ko, approchait aussi la limite de lecture de 96 Ko, au-delà de laquelle aucune plage ne serait venue.
+
+**Solution.** 250 spots lus, 256 Ko au plus ; 64 lignes dessinées à la fois, et une phrase qui invite à chercher par le nom ou la commune.
+
+**Vu sur** PC seulement (réponse réelle de Vigie du 26/12/2026 lue par le noyau, tests avec AddressSanitizer + UBSan), branche `claude/age-dit-par-vigie`. **Non vu sur une carte.** **Statut** : corrigé dans le code.
+
+#### Après une panne de Vigie, la météo reste grisée alors qu'elle est à jour
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Une réponse de Vigie marquée ancienne grise l'écran ; les réponses suivantes, à jour, ne le dégrisent pas avant un redémarrage. Trouvé à la relecture, jamais vu sur un écran.
+
+**Cause.** L'appareil relit chaque réponse dans la même place en mémoire, et la remise à zéro oubliait la marque « ancienne ».
+
+**Solution.** Elle est effacée au début de chaque lecture ; un test lit deux réponses de suite dans la même place.
+
+**Vu sur** PC seulement (tests avec AddressSanitizer + UBSan, 26/12/2026), branche `claude/age-dit-par-vigie`. **Non vu sur une carte.** **Statut** : corrigé dans le code.
+
 #### L'écran se tait une seconde au changement d'heure
 
 *Concerne : ce projet seulement (son code, ses outils, ses services) (et tout client de Vigie).*
@@ -1839,6 +1895,42 @@ Voulu : le faux service répond 401 avec un corps qui recopie la clé, pour **pr
 **Vu sur** le PC seulement (tests du noyau, rendu, compilation 7B), 23/12/2026. **Statut** : corrigé dans le code, **non vérifié sur une carte**.
 
 ### Écran principal
+
+#### Vigilances : « Aucune alerte en vigueur » alors que rien n'a été lu
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Trois défauts trouvés à la lecture du code (audit du 25/12/2026), pas vécus : la page des alertes disait « Aucune alerte en vigueur » pour un pays dont Vigie ne lit aucune source, ou quand les sources n'avaient pas répondu, et n'était plus joignable sans réponse ; une alerte encore valable disparaissait après 6 h sans réseau ; une alerte de demain, dessinée sur les frises, n'était pas sur la page et son ruban n'ouvrait rien d'autre que la fenêtre du jour.
+
+**Cause.** La page ne regardait que le nombre d'alertes en cours, pas la couverture annoncée par Vigie. `en_vigueur` jugeait l'âge de la réponse avant la fin de l'alerte. L'appui sur le ruban exigeait une pastille, qui n'existe que pour une alerte commencée.
+
+**Solution.** `vigie::composer_page` (`vigie_vue.hpp`) rend l'état de lecture (lue, incomplète, non lue), la phrase, les alertes en cours et celles à venir ; la limite de 6 h ne vaut plus que pour une alerte sans fin ; l'appui est jugé sur les alertes des frises ([ADR-0009](decisions/0009-alertes-officielles-par-vigie.md), amendée).
+
+**Vu sur** : PC seulement, 25/12/2026, aucune carte. **Preuve** : `test_vigie_bandeau` échoue sur `10278c8` et passe ensuite ; scène `toucher-heures`, variante `alerte-demain` : échec sur `10278c8`, réussite ensuite ; scène `alertes`, six variantes de la page. **Statut** : corrigé, non vérifié sur une carte.
+
+#### Une vieille météo affichée comme celle du moment
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Quatre défauts trouvés à la lecture du code (audit du 25/12/2026), pas vécus : une météo que Vigie dit ancienne s'affichait comme fraîche ; Wi-Fi coupé, la météo restait « actuelle » 2 h au lieu de 30 min ; après une longue coupure, la dernière température mesurée restait en grand à côté de l'heure, sans dire de quand elle datait ; « Pluie dans 10 min » pouvait venir d'une prévision de 45 min.
+
+**Cause.** Le suffixe « (stale cache) » du nom de la source était effacé sans être lu. La limite de 30 min comptait des requêtes ratées, et sans réseau aucune requête ne part. L'accueil dessinait la forme courte de la mention, sans l'heure, et gardait la mesure. L'âge de la pluie proche des prévisions n'était pas regardé.
+
+**Solution.** `Releve::ancienne`, `meteo::AttenteReseau`, `frises::actualiser_moment`, `frises::pluie_prochaine` et une seule phrase, `age_meteo::phrase_perimee` ([ADR-0052](decisions/0052-une-meteo-qui-a-vieilli-le-dit.md)).
+
+**Vu sur** : PC seulement, 25/12/2026, aucune carte. **Preuve** : `test_age_meteo`, `test_vigie_point_service` et `test_accueil_frises`, et leurs mutations, qui remettent les défauts du noyau (le branchement dans `main/` n'a pas de test) ; scène `principal`, variantes `coupure-30h` et `pluie-ancienne`, rendues avant et après. **Statut** : corrigé, non vérifié sur une carte.
+
+#### Les pages Alertes et Mer restaient à l'heure de leur ouverture ; une alerte de niveau inconnu manquait sur l'accueil
+
+*Concerne : ce projet seulement (son code, ses outils, ses services).*
+
+**Symptôme.** Deux défauts trouvés à la lecture du code (audit du 25/12/2026), pas vécus : laissée ouverte, la page des alertes gardait une alerte finie et n'affichait pas une nouvelle, et la page mer montrait « maintenant » à l'heure de l'ouverture ; une alerte dont Vigie n'a pas reconnu le niveau était sur la page, pas sur l'accueil.
+
+**Cause.** Les deux pages étaient dessinées une fois, sans minuteur. Les rubans et les badges ne gardaient que les niveaux à partir du jaune.
+
+**Solution.** Un minuteur tant que la page est ouverte : les cartes des alertes sont refaites quand `vigie::meme_page` dit que ce qu'elles montrent a changé, la mer quand la trame change et toutes les cinq minutes ; rien sous un doigt posé. `vigie::a_dessiner` ne retire que le vert.
+
+**Vu sur** : PC seulement, 25/12/2026, aucune carte. **Preuve** : `test_vigie_alertes` et `test_vigie_bandeau`, et leurs mutations ; scènes `alertes` et `mer`, variante `page-suit`, identiques au pixel à la page ouverte sur les nouvelles données ; scène `principal`, variante `refonte-niveau-inconnu`. Les minuteurs de `main/` et le défilement gardé n'ont pas de test. **Statut** : corrigé, non vérifié sur une carte.
 
 #### Pas d'heure et un ciel presque noir pendant les 13 premières secondes
 

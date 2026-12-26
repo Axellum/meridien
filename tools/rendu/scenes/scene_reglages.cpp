@@ -241,6 +241,24 @@ void mer_pleine(const banc::Contexte &ctx) {
     aller("section:1:2");
 }
 
+// 171 spots, comme Vigie : 64 lignes, et la phrase qui invite à chercher.
+void mer_ajouter_longue(const banc::Contexte &ctx) {
+    en_service(ctx);
+    mer_liste_longue(171);
+    mer_spots_gardes(3, 1);
+    aller("section:1:2/spot");
+}
+
+// Une plage loin après la soixante-quatrième se trouve par sa commune.
+void mer_ajouter_longue_recherche(const banc::Contexte &ctx) {
+    en_service(ctx);
+    mer_liste_longue(171);
+    mer_spots_gardes(3, 1);
+    aller("section:1:2/spot");
+    ecran::ui_simuler_saisie("port-du-sud", true);
+    tourner();
+}
+
 void mer_vent_bornes(const banc::Contexte &ctx) {
     en_service(ctx);
     mer_liste_fictive();
@@ -321,6 +339,9 @@ const Scene kScenes[] = {
     {"mer-vent-bornes", "La mer : plage de vent aux limites, boutons grisés", mer_vent_bornes},
     {"mer-ajouter", "Ajouter un spot : la liste de Vigie, les spots gardés grisés", mer_ajouter},
     {"mer-ajouter-recherche", "Ajouter un spot : « etoile » trouve « Anse de l’Étoile »", mer_ajouter_recherche},
+    {"mer-ajouter-longue", "Ajouter un spot : 171 spots, 64 lignes et l'invitation à chercher", mer_ajouter_longue},
+    {"mer-ajouter-longue-recherche", "Ajouter un spot : la commune d'une plage au bout de la liste",
+     mer_ajouter_longue_recherche},
     {"mer-ajouter-aucun", "Ajouter un spot : aucun spot ne correspond", mer_ajouter_aucun},
     {"mer-ajouter-chargement", "Ajouter un spot : lecture de la liste en cours", mer_ajouter_chargement},
     {"mer-ajouter-sans-connexion", "Ajouter un spot : pas de connexion, « Réessayer »", mer_ajouter_sans_connexion},

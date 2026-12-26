@@ -14,7 +14,13 @@ int largeur_etat_exemple() {
 
 namespace {
 
-int largeur_etat_perimee() { return dz::largeur_texte(g.petit, texte_principal::t(texte_principal::kPerimee)); }
+// De quand datent les données ; la forme courte quand une alerte a besoin du milieu de la barre : elle passe avant l'heure des données.
+const char *phrase_de_la_barre() {
+    const bool alerte = g.e.bandeau.present || alerte_du_jour() != Alerte::AUCUNE;
+    return alerte ? texte_principal::t(age_meteo::PHRASE_COURTE.data()) : phrase_perimee_du_moment();
+}
+
+int largeur_etat_perimee() { return dz::largeur_texte(g.petit, phrase_de_la_barre()); }
 
 int bord_droit_libre(int x_barre, int w_barre) {
     int droite = x_barre + w_barre;
@@ -138,7 +144,7 @@ void dessiner_barre(const Ctx &c) {
         droite -= w + px(12);
     }
     if (m.perimee) {
-        const char *s = texte_principal::t(texte_principal::kPerimee);
+        const char *s = phrase_de_la_barre();
         const int w = largeur_etat_perimee();
         dz::texte(c.pc, g.petit, s, droite - w, centre - dz::hauteur_ligne(g.petit) / 2, w, LV_TEXT_ALIGN_RIGHT,
                   t.avertissement);

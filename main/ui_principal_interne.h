@@ -15,6 +15,7 @@
 #include "ecran/accueil_b.hpp"
 #include "ecran/accueil_bande_pluie.hpp"
 #include "ecran/accueil_cartes.hpp"
+#include "ecran/age_meteo.hpp"
 #include "ecran/frises_glisse.hpp"
 #include "ecran/heure_lieu.hpp"
 #include "ecran/i18n.hpp"
@@ -187,7 +188,10 @@ void fmt_temp(char *sortie, std::size_t n, int dix);
 void fmt_dixieme(char *sortie, std::size_t n, int dix);
 ecran::heure::Fuseau fuseau();
 ecran::heure::HeureLocale heure_du(std::int64_t instant_s);
-void fmt_heure(char *sortie, std::size_t n, std::int64_t epoch_s);
+// De quand datent les données périmées (ecran/age_meteo.hpp : la même phrase sur tous les écrans).
+void phrase_perimee(char *sortie, std::size_t n);
+// La même, vide quand la météo est à jour : pour les empreintes et la barre de l'horloge. Valable jusqu'à l'appel suivant.
+const char *phrase_perimee_du_moment();
 void libelle_meteo(char *sortie, std::size_t n, int code, bool jour);
 Ajuste ajuster(std::initializer_list<const Police *> polices, const char *s, int largeur);
 void texte_ajuste(const dz::Pinceau &pc, std::initializer_list<const Police *> polices, const char *s, int x,

@@ -287,6 +287,35 @@ void accueil(const banc::Contexte &c) {
     construire_accueil(c, true);
 }
 
+// Une alerte officielle pour DEMAIN seulement, donc sans pastille : le ruban de demain ouvre la page des alertes, la colonne du jour non.
+int g_pages_alertes = 0;
+void noter_alertes() { ++g_pages_alertes; }
+
+void alerte_demain(const banc::Contexte &c) {
+    g_variante = "alerte-demain";
+    construire_accueil(c, true);
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.previsions = &s_previsions;
+    e.alertes_frises.nombre = 1;
+    e.alertes_frises.alertes[0].niveau = ecran::vigie::Niveau::Orange;
+    e.alertes_frises.alertes[0].phenomene = ecran::vigie::Phenomene::Vent;
+    e.alertes_frises.alertes[0].debut_s = c.instant_utc_s + 24 * 3600;
+    e.alertes_frises.alertes[0].fin_s = c.instant_utc_s + 30 * 3600;
+    e.alertes_frises.empreinte = 1;
+    ecran::ui_principal_mettre_a_jour(e);
+    ecran::ui_principal_sur_alertes(noter_alertes);
+    lv_refr_now(nullptr);
+    const ecran::accueil_b::Disposition d = disposition(c);
+    const int32_t largeur = d.jours.w / d.n_jours; // la première colonne est demain
+    const int32_t y = d.jours.y + 50 * c.hauteur / 720;
+    toucher(d.jours.x + largeur / 2, y);
+    exiger(g_pages_alertes == 1 && g_ouvertures_jours == 0,
+           "le ruban d'alerte de demain n'a pas ouvert la page des alertes");
+    toucher(d.jours.x + largeur + largeur / 2, y);
+    exiger(g_pages_alertes == 1 && g_ouvertures_jours == 1,
+           "la colonne d'après-demain, sans alerte, n'a pas ouvert le jour");
+}
+
 void ouverte(const banc::Contexte &c) {
     g_variante = "ouverte";
     construire_accueil(c, true);
@@ -367,6 +396,7 @@ void jours_14j_revenue(const banc::Contexte &c) {
 namespace banc {
 const Scene kScenes[] = {
     {"accueil", "Accueil B de l'esquisse, rien touché (la référence de « revenue »)", accueil},
+    {"alerte-demain", "Ruban de demain touché : page des alertes demandée", alerte_demain},
     {"ouverte", "La page « 72 heures » ouverte par un appui court sur la frise des heures", ouverte},
     {"revenue", "L'accueil après deux allers-retours vers la page « 72 heures »", revenue},
     {"jours-ouverte", "La fenêtre d'un jour ouverte par un appui court sur une colonne de la frise des jours",

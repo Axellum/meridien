@@ -35,13 +35,17 @@ meteo::fournisseurs::Famille meteo_etat_origine();
 void meteo_etat_fournisseur(char *sortie, std::size_t taille);
 // Un essai raté de plus (réseau, HTTP, réponse illisible). Sans effet sur la météo déjà connue, qui reste lisible.
 void meteo_etat_compter_echec();
+// Le réseau est-il là pour demander la météo ? Sans lui, elle devient périmée à 30 minutes comme après trois échecs, mais aucun échec
+// n'est compté (meteo::AttenteReseau). `monotone_s` : horloge esp_timer, en secondes ; `essai_du` : une requête attend le réseau.
+void meteo_etat_reseau(bool present, std::int64_t monotone_s, bool essai_du);
 // La zone a changé : la météo de l'ancien lieu ne s'affiche plus (`valide` repasse à faux, `meteo_detail_version()` à 0) jusqu'à
 // la prochaine réponse.
 void meteo_etat_oublier();
 // Nombre d'essais ratés de suite depuis la dernière réponse.
 int meteo_etat_echecs();
 // Copie du relevé complet (prévisions des jours, lever et coucher du soleil, vent, pression...) pour l'écran principal, qui
-// montre plus que MeteoEtat. Rend faux, sans rien écrire, s'il n'y a pas de relevé. `echecs` (peut être nul) : essais ratés de suite.
+// montre plus que MeteoEtat. Rend faux, sans rien écrire, s'il n'y a pas de relevé. `echecs` (peut être nul) : ce qu'attend
+// meteo::est_perime (les essais ratés de suite, et l'absence de réseau).
 // Ajout de la session ecran-visuel (le contrat meteo_etat.h, lui, ne change pas).
 bool meteo_etat_lire_releve(meteo::Releve *sortie, int *echecs);
 

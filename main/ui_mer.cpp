@@ -50,7 +50,7 @@ Polices gp;
 
 struct Page {
     ContexteMer ctx;
-    mer::Mer m; // la mer au moment de l'ouverture : la page garde sa propre image
+    mer::Mer m; // la mer montrée : la page garde sa propre copie, remplacée par ui_mer_mettre_a_jour
     std::int64_t maintenant_s = 0;
     std::int32_t decalage_s = 0;
     i18n::Langue langue = i18n::Langue::Fr;
@@ -808,6 +808,23 @@ bool ui_mer_creer(const ContexteMer &ctx, const DonneesMer &donnees) {
     lv_obj_add_event_cb(g.zone, sur_dessin, LV_EVENT_DRAW_MAIN, nullptr);
     lv_obj_add_event_cb(g.zone, sur_toucher, LV_EVENT_ALL, nullptr);
     return true;
+}
+
+void ui_mer_mettre_a_jour(const DonneesMer &donnees) {
+    if (g.zone == nullptr || donnees.mer == nullptr) {
+        return;
+    }
+    g.m = *donnees.mer;
+    g.maintenant_s = donnees.maintenant_s;
+    g.decalage_s = donnees.decalage_s;
+    g.fraicheur = mer::fraicheur(g.m, g.maintenant_s);
+    // Le détail ouvert le reste s'il a encore de quoi se dessiner, à la hauteur de ses nouveaux critères.
+    if (g.detail >= 0 && mer::vue_carte(g.m, g.detail, g.fraicheur).ouvrable) {
+        g.det = geo::disposer_detail(g.ctx.largeur, g.ctx.hauteur, g.m.activites[g.detail].nb_criteres);
+    } else {
+        g.detail = -1;
+    }
+    redessiner();
 }
 
 bool ui_mer_detail(int activite) {

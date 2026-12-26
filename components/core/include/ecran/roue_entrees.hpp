@@ -25,7 +25,7 @@ enum class Entree : std::uint8_t { Reglages, Details, Alertes, Mer, Sources, Pro
 
 // Ce que l'appareil sait au moment d'ouvrir la roue.
 struct Presences {
-    bool alertes = false; // la page des alertes existe (alertes activées, heure sûre, une réponse de Vigie en mémoire)
+    bool alertes = false; // la page des alertes existe (alertes activées ; sans réponse, elle le dit : ADR-0009)
     bool mer = false;     // un spot de mer est choisi dans le registre (ADR-0019)
     bool profil = false;  // la famille « Profil » a de quoi choisir (profil_a_proposer)
 };

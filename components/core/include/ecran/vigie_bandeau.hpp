@@ -147,17 +147,13 @@ constexpr AlertesFrises composer_frises(const Alertes &a, std::int64_t maintenan
     if (a.statut != Statut::Ok || maintenant_s <= 0 || recu_s <= 0)
         return f;
     const std::int64_t age = maintenant_s - recu_s;
-    if (age < 0 || age > AGE_MAX_S)
-        return f;
     for (std::size_t i = 0; i < a.nombre && i < ALERTES_MAX; ++i) {
         const Alerte &x = a.alertes[i];
-        if (!niveau_suffisant(x.niveau, minimum) || x.etat == Etat::Annule || x.niveau == Niveau::Vert)
+        if (!niveau_suffisant(x.niveau, minimum) || !pas_finie(x, maintenant_s, age))
             continue;
-        const std::optional<std::int64_t> fin_opt = x.fin ? x.fin : x.expire;
+        const std::optional<std::int64_t> fin_opt = fin_de(x);
         const std::int64_t fin_s = fin_opt ? fin_exclue_s(*fin_opt) : 0;
-        if (fin_s != 0 && fin_s <= maintenant_s)
-            continue; // déjà terminée
-        const std::optional<std::int64_t> deb_opt = x.debut ? x.debut : x.effectif;
+        const std::optional<std::int64_t> deb_opt = debut_de(x);
         const std::int64_t debut_s = deb_opt ? *deb_opt : 0;
         RubanAlerte r{x.niveau, x.phenomene, debut_s, fin_s};
         std::size_t place = f.nombre;
@@ -187,6 +183,22 @@ constexpr AlertesFrises depuis_bandeau(const Bandeau &b) noexcept {
                                b.fin_s > 0 ? fin_exclue_s(b.fin_s) : 0};
     f.empreinte = detail::empreinte_frises(f);
     return f;
+}
+
+// Une alerte se dessine-t-elle sur l'accueil ? Tout sauf le vert : un niveau que Vigie n'a pas reconnu a son ruban et son badge, dans la
+// couleur neutre du thème (la page des alertes le montre aussi).
+constexpr bool a_dessiner(Niveau n) noexcept { return n != Niveau::Vert; }
+
+// Une alerte dessinée recouvre-t-elle [t0, t1) ? (`niveau_max_sur` rend `Inconnu` aussi bien pour « aucune » que pour un niveau inconnu.)
+constexpr bool alerte_sur(const AlertesFrises &f, std::int64_t t0, std::int64_t t1) noexcept {
+    if (t1 <= t0)
+        return false;
+    for (std::size_t i = 0; i < f.nombre && i < ALERTES_MAX; ++i) {
+        const RubanAlerte &r = f.alertes[i];
+        if (a_dessiner(r.niveau) && (r.debut_s == 0 || r.debut_s < t1) && (r.fin_s == 0 || r.fin_s > t0))
+            return true;
+    }
+    return false;
 }
 
 // Niveau maximal des alertes de `f` dont la fenêtre recouvre [t0, t1).
@@ -225,7 +237,7 @@ constexpr PistesAlertes pistes_alertes(const AlertesFrises &f, std::int64_t t0, 
     std::size_t occ_n[PISTES_ALERTES_MAX] = {};
     for (std::size_t i = 0; i < f.nombre && i < ALERTES_MAX; ++i) {
         const RubanAlerte &r = f.alertes[i];
-        if (r.niveau < Niveau::Jaune)
+        if (!a_dessiner(r.niveau))
             continue;
         const std::int64_t d = r.debut_s > 0 ? r.debut_s : t0;
         const std::int64_t fin = r.fin_s > 0 ? r.fin_s : t1;
@@ -263,7 +275,7 @@ constexpr PistesAlertes pistes_alertes(const AlertesFrises &f, std::int64_t t0, 
     return out;
 }
 
-// Collecte les indices des alertes de `f` (>= Jaune) recouvrant [t0, t1), dédoublonnées par phénomène (la plus grave est
+// Collecte les indices des alertes de `f` (toutes sauf vertes) recouvrant [t0, t1), dédoublonnées par phénomène (la plus grave est
 // conservée ; Inconnu et Autre partagent le même slot de dédoublonnage).
 constexpr std::size_t alertes_actives_sur(const AlertesFrises &f, std::int64_t t0, std::int64_t t1,
                                           std::uint8_t *indices, std::size_t cap) noexcept {
@@ -273,7 +285,7 @@ constexpr std::size_t alertes_actives_sur(const AlertesFrises &f, std::int64_t t
     bool vu[NOMBRE_PHENOMENES] = {};
     for (std::size_t i = 0; i < f.nombre && i < ALERTES_MAX && n < cap; ++i) {
         const RubanAlerte &r = f.alertes[i];
-        if (r.niveau < Niveau::Jaune)
+        if (!a_dessiner(r.niveau))
             continue;
         const bool apres_debut = r.debut_s == 0 || r.debut_s < t1;
         const bool avant_fin = r.fin_s == 0 || r.fin_s > t0;

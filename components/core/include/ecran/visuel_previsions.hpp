@@ -168,7 +168,7 @@ struct Previsions {
     std::uint32_t version = 0;
     SourcePrevisions source = SourcePrevisions::Aucune;
     char source_texte[PREV_SOURCE_MAX] = {}; // crédit court tel que la source le donne (« Météo-France »), UTF-8
-    std::int64_t recu_s = 0;                 // instant de la réponse, UTC
+    std::int64_t recu_s = 0;                 // de quand datent les données, UTC (la réponse ; 0 : inconnu)
     bool perimee = false;                    // même règle que VueMeteo::perimee
 
     // Maintenant, en plus de VueMeteo : les trois étages de nuages (tuile « nuages ») et la qualité de l'air.
@@ -254,6 +254,14 @@ struct Previsions {
     std::int8_t pluie_mesuree = -1;
     std::int64_t radar_s = 0;
     int radar_cent_mm_h = INCONNU_DIX;
+
+    // Ajouté le 26/12/2026 (le brouillard mesuré, ADR-0053 ; `measured_fog` de Vigie, vigie-api ADR 0123) : l'heure où une station du sol
+    // proche a mesuré du brouillard, sa position et l'âge jusqu'auquel la mesure se dit. 0 : aucun brouillard mesuré (ou pas de mesure,
+    // hors de France, un autre fournisseur, une Vigie plus ancienne).
+    std::int64_t brouillard_s = 0;
+    std::int32_t brouillard_lat_e5 = 0;
+    std::int32_t brouillard_lon_e5 = 0;
+    std::int32_t brouillard_valable_s = 0;
 };
 
 static_assert(grain_source_h(0) == 1 && grain_source_h(71) == 1 && grain_source_h(72) == 3 &&

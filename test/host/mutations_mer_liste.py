@@ -36,7 +36,7 @@ LIEU_ABIME = "un_lieu_abime_est_laisse_vide_sans_ecarter_le_spot"
 IDS = "un_identifiant_invalide_ou_double_ecarte_le_spot_et_pas_les_autres"
 ILLISIBLE = "une_reponse_qui_n_est_pas_une_liste_de_spots_est_illisible"
 VIDE_LISTE = "une_liste_sans_spot_utilisable_est_vide"
-SOIXANTE = "soixante_quatre_spots_passent_le_soixante_cinquieme_est_ignore"
+SOIXANTE = "deux_cent_cinquante_spots_passent_le_suivant_est_ignore"
 CHERCHE = "la_recherche_ne_tient_compte_ni_des_majuscules_ni_des_accents"
 VIDE = "une_recherche_vide_donne_tous_les_spots_dans_l_ordre"
 ROGNE = "les_espaces_autour_de_la_recherche_sont_ignores"
@@ -84,8 +84,10 @@ MUTATIONS_MER_LISTE = [
     (L, "if (spots.genre() != json::Genre::Tableau)\n        return Issue::Illisible;",
      "if (false)\n        return Issue::Illisible;",
      T, ILLISIBLE, "une réponse sans liste « spots » est prise pour une liste vide au lieu d'être illisible"),
+    (L, "SPOTS_MAX = 250;", "SPOTS_MAX = 64;",
+     T, SOIXANTE, "les plages au sud de Royan manquent à l'écran (la borne de novembre)"),
     (L, "sortie.tronquee = true;", "sortie.tronquee = false;",
-     T, SOIXANTE, "une liste de plus de 64 spots ne dit pas qu'elle est tronquée"),
+     T, SOIXANTE, "une liste de plus de 250 spots ne dit pas qu'elle est tronquée"),
     (L, "return sortie.nombre == 0 ? Issue::Vide : Issue::Ok;", "return Issue::Ok;",
      T, VIDE_LISTE, "une réponse sans aucun spot utilisable est donnée pour réussie"),
     # --- lire_spot : l'identifiant ---

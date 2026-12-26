@@ -10,6 +10,7 @@
 #include "board.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
@@ -184,9 +185,37 @@ const visuel::ThemePrincipal &theme_du_reglage() {
     return visuel::kThemeCiel;
 }
 
+lv_timer_t *g_minuteur_alertes = nullptr; // la mise à jour de la page des alertes, le temps de l'ouverture
+
+// Ce que la page des alertes montre à cet instant. `lecture` doit vivre tant que `DonneesAlertes` sert.
+DonneesAlertes donnees_alertes(const VigieLecture &lecture) {
+    DonneesAlertes d;
+    d.alertes = lecture.valide() ? &lecture.alertes() : nullptr;
+    d.recu_s = lecture.valide() ? lecture.recu_s() : 0;
+    d.page = vigie::composer_page(d.alertes, static_cast<std::int64_t>(std::time(nullptr)), d.recu_s,
+                                  reglages_alertes().niveau_min);
+    return d;
+}
+
+// Deux fois par seconde tant que la page est ouverte : une alerte finie s'en va, une nouvelle arrive. Jamais sous un doigt posé.
+void rafraichir_alertes(lv_timer_t *) {
+    if (doigt_pose()) {
+        return;
+    }
+    const VigieLecture lecture;
+    const std::uint32_t debut_ms = lv_tick_get();
+    if (ui_alertes_mettre_a_jour(donnees_alertes(lecture))) {
+        ESP_LOGI(TAG, "page des alertes refaite : %u ms", static_cast<unsigned>(lv_tick_elaps(debut_ms)));
+    }
+}
+
 // « Fermer » de la page des alertes : l'écran principal revient d'un coup, la page est supprimée (ses polices sont gardées pour la
 // prochaine ouverture : ui_alertes.cpp).
 void fermer_alertes() {
+    if (g_minuteur_alertes != nullptr) {
+        lv_timer_delete(g_minuteur_alertes);
+        g_minuteur_alertes = nullptr;
+    }
     vers_principal();
     if (g_ecran_alertes != nullptr) {
         lv_obj_delete_async(g_ecran_alertes);
@@ -194,20 +223,14 @@ void fermer_alertes() {
     }
 }
 
-// Appui sur la pastille de l'alerte officielle : la page des alertes, bâtie sur la réponse de Vigie au moment de l'appui (une image :
-// elle ne se met pas à jour si une réponse plus récente arrive pendant qu'elle est ouverte).
+// Appui sur la pastille de l'alerte officielle : la page des alertes, bâtie sur la dernière réponse de Vigie et tenue à jour par
+// `rafraichir_alertes` jusqu'à « Fermer ».
 void ouvrir_alertes() {
     const board_info_t *carte = board_get_info();
     if (g_ecran_alertes != nullptr || g_ecran_principal == nullptr || carte == nullptr) {
         return;
     }
-    const reglages::Alertes ra = reglages_alertes();
-    const VigieLecture lecture;
-    if (!lecture.valide()) {
-        return; // la réponse a été oubliée entre le dernier dessin et l'appui : la pastille disparaît au prochain passage
-    }
-    const int64_t instant = static_cast<int64_t>(std::time(nullptr));
-    const vigie::Vue vue = vigie::composer(lecture.alertes(), instant, lecture.recu_s(), ra.niveau_min);
+    const VigieLecture lecture; // sans réponse en mémoire, la page s'ouvre quand même : elle dit que rien n'a été lu
     lv_obj_t *ecran = lv_obj_create(nullptr);
     ContexteAlertes ctx;
     ctx.racine = ecran;
@@ -218,10 +241,7 @@ void ouvrir_alertes() {
     ctx.theme = &theme_du_reglage();
     ctx.fermer = fermer_alertes;
     ctx.heure_locale = horloge_heure_locale;
-    DonneesAlertes donnees;
-    donnees.alertes = &lecture.alertes();
-    donnees.vue = &vue;
-    donnees.recu_s = lecture.recu_s();
+    const DonneesAlertes donnees = donnees_alertes(lecture);
     if (!ui_alertes_creer(ctx, donnees)) {
         ESP_LOGE(TAG, "page des alertes non créée (police TrueType) : l'écran principal reste affiché");
         lv_obj_delete(ecran);
@@ -229,7 +249,10 @@ void ouvrir_alertes() {
     }
     g_ecran_alertes = ecran;
     lv_screen_load(ecran);
-    ESP_LOGI(TAG, "page des alertes ouverte : %u alerte(s) en vigueur", static_cast<unsigned>(vue.nombre));
+    g_minuteur_alertes = lv_timer_create(rafraichir_alertes, kPeriodeMs, nullptr);
+    ESP_LOGI(TAG, "page des alertes ouverte : %u alerte(s) en vigueur, %u à venir, lecture %u",
+             static_cast<unsigned>(donnees.page.en_vigueur.nombre), static_cast<unsigned>(donnees.page.a_venir.nombre),
+             static_cast<unsigned>(donnees.page.lecture));
 }
 
 // « Sources » de la roue (ADR-0029) : la page des sources et des crédits de ce que l'écran affiche à cet instant. Les mentions viennent du
@@ -297,18 +320,9 @@ void ouvrir_sources() {
     ESP_LOGI(TAG, "page des sources ouverte : %u mention(s)", static_cast<unsigned>(liste.n));
 }
 
-// La page des alertes existe-t-elle à cet instant ? Comme la pastille : alertes activées, heure sûre, une réponse de Vigie en mémoire.
-bool alertes_atteignables() {
-    if (!reglages_alertes().actives) {
-        return false;
-    }
-    const int64_t instant = static_cast<int64_t>(std::time(nullptr));
-    if (!rtc::heure_affichable(reseau_etat().heure_synchronisee, instant)) {
-        return false;
-    }
-    const VigieLecture lecture;
-    return lecture.valide();
-}
+// La page des alertes existe dès que les alertes sont activées : sans réponse de Vigie ou sans heure sûre, elle dit que les vigilances
+// ne sont pas disponibles, au lieu de disparaître de la roue comme s'il n'y avait rien à craindre.
+bool alertes_atteignables() { return reglages_alertes().actives; }
 
 // « Profil » de la roue (ADR-0023) : toucher un profil écrit le réglage « Profil » (NVS, comme la page de réglages et la page web), puis
 // le passage de l'accueil est déclenché tout de suite : épingler Météo ou revenir à Auto se voit à l'instant, sans attendre les 500 ms.
@@ -513,9 +527,17 @@ void noter_pile_lvgl() {
     // pastille quand les alertes sont désactivées, que l'heure n'est pas sûre (on ne sait pas ce qui est « en vigueur »), qu'aucune
     // réponse n'est en mémoire ou que rien n'est en vigueur : jamais de bandeau permanent.
     const reglages::Alertes alertes = reglages_alertes();
-    if (alertes.actives && heure_vraie) {
+    static vigie::AttenteReponse s_attente; // cette tâche seule
+    const std::int64_t horloge_s = esp_timer_get_time() / 1'000'000;
+    if (!alertes.actives) {
+        s_attente.avancer(true, horloge_s);
+    } else {
         const VigieLecture lecture;
-        if (lecture.valide()) {
+        const bool valide = lecture.valide();
+        entrees.vigilances_non_lues =
+            vigie::accueil_dit_non_lues(valide ? &lecture.alertes() : nullptr, entrees.maintenant_s,
+                                        valide ? lecture.recu_s() : 0, s_attente.avancer(valide, horloge_s));
+        if (heure_vraie && valide) {
             const vigie::Vue vue = vigie::composer(lecture.alertes(), instant, lecture.recu_s(), alertes.niveau_min);
             entrees.bandeau = vigie::composer_bandeau(lecture.alertes(), vue, i18n::langue_courante());
             entrees.alertes_frises =

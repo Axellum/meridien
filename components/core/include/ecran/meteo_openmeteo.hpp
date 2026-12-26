@@ -70,7 +70,16 @@ struct Releve {
     std::int8_t proba_precip_pct = PROBA_INCONNUE; // heure en cours, % ou PROBA_INCONNUE
     std::uint8_t nb_jours = 0;
     Jour jours[JOURS_MAX] = {};
+    // La source dit elle-même que sa météo est vieille (Vigie, « (stale cache) ») : `recu_a_s` n'en donne alors plus l'âge.
+    // `donnees_s` : l'instant de ces données s'il se déduit de la réponse, 0 sinon. Jamais écrits dans le cache de la NVS, qui
+    // garde le dernier relevé à jour (main/meteo_client.cpp).
+    bool ancienne = false;
+    bool age_donne = false; // `donnees_s` vient de l'âge que la source donne : plus rien ne le remplace
+    std::int64_t donnees_s = 0;
 };
+
+// De quand date la météo de `r` : sa réception, sauf quand la source la dit vieille (0 : on ne sait pas).
+constexpr std::int64_t instant_des_donnees(const Releve &r) noexcept { return r.ancienne ? r.donnees_s : r.recu_a_s; }
 
 enum class Erreur : std::uint8_t {
     Aucune,

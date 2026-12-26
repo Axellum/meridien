@@ -221,6 +221,22 @@ void refonte_alertes(const banc::Contexte &c) {
     e.alertes_frises = f;
     afficher(c, e);
 }
+// Une alerte dont Vigie n'a pas reconnu le niveau : ruban et badge neutres, à côté d'une jaune.
+void refonte_niveau_inconnu(const banc::Contexte &c) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.previsions = &s_previsions;
+    e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    ecran::vigie::AlertesFrises f = {};
+    f.nombre = 2;
+    f.alertes[0] = {ecran::vigie::Niveau::Jaune, ecran::vigie::Phenomene::Pluie, c.instant_utc_s + 3 * 3600,
+                    c.instant_utc_s + 30 * 3600};
+    f.alertes[1] = {ecran::vigie::Niveau::Inconnu, ecran::vigie::Phenomene::Vent, c.instant_utc_s - 3600,
+                    c.instant_utc_s + 5 * 3600};
+    f.empreinte = 0x9A15u;
+    e.alertes_frises = f;
+    afficher(c, e);
+}
 void refonte_orage(const banc::Contexte &c) {
     donnees_b::previsions(c.instant_utc_s, s_previsions);
     const std::int64_t h0 = c.instant_utc_s - (c.instant_utc_s % 3600);
@@ -292,6 +308,74 @@ void refonte_pastilles_pires(const banc::Contexte &c) {
     afficher(c, e);
 }
 
+// La météo qui vieillit (ADR-0052). Une coupure de `age_s` : le relevé garde ses 21,5° sous un ciel clair, l'écran doit dire la prévision
+// de l'heure et de quand datent les données.
+void coupure(const banc::Contexte &c, std::int64_t age_s, bool heures) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    s_previsions.perimee = true;
+    s_previsions.recu_s = c.instant_utc_s - age_s;
+    s_previsions.pluie_mesuree = -1;
+    VueMeteo v = donnees_b::vue(c.instant_utc_s);
+    v.perimee = true;
+    v.instant_s = c.instant_utc_s - age_s;
+    v.temp_dix = 215;
+    v.code = 0;
+    if (!heures) { // une coupure plus longue que les prévisions : plus aucune heure ne couvre le moment
+        s_previsions.nb_heures = 0;
+        v.nb_heures = 0;
+    }
+    ecran::EntreesPrincipal e = entrees(c, 0, v);
+    e.previsions = &s_previsions;
+    afficher(c, e);
+}
+void coupure_3h(const banc::Contexte &c) { coupure(c, 3 * 3600, true); }
+void coupure_30h(const banc::Contexte &c) { coupure(c, 30 * 3600, true); }
+void coupure_4j(const banc::Contexte &c) { coupure(c, 4 * 86400, false); }
+// La météo est à jour, mais sa pluie proche a 45 minutes : plus de « Pluie dans 10 min ».
+void pluie_ancienne(const banc::Contexte &c) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    s_previsions.recu_s = c.instant_utc_s - 45 * 60;
+    s_previsions.pluie_mesuree = -1;
+    VueMeteo v = donnees_b::vue(c.instant_utc_s);
+    v.instant_s = s_previsions.recu_s;
+    ecran::EntreesPrincipal e = entrees(c, 0, v);
+    e.previsions = &s_previsions;
+    afficher(c, e);
+}
+
+// Le brouillard mesuré par une station proche (ADR-0053) : la station à `km` kilomètres au nord du lieu, il y a 12 minutes.
+// `sec` : aucune pluie prévue, le cas courant d'un matin de brouillard.
+void brouillard_mesure(const banc::Contexte &c, double km, bool sec) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    s_previsions.brouillard_s = c.instant_utc_s - 12 * 60;
+    s_previsions.brouillard_valable_s = 30 * 60;
+    VueMeteo v = donnees_b::vue(c.instant_utc_s);
+    v.code = sec ? 3 : v.code;
+    ecran::EntreesPrincipal e = entrees(c, 0, v);
+    s_previsions.brouillard_lat_e5 = static_cast<std::int32_t>((e.latitude_deg + km / 111.195) * 1e5);
+    s_previsions.brouillard_lon_e5 = static_cast<std::int32_t>(e.longitude_deg * 1e5);
+    if (sec) {
+        s_previsions.pluie_mesuree = -1;
+        s_previsions.nb_proche = 0;
+        s_previsions.nb_aromepi = 0;
+        for (auto &code : s_previsions.serie_code) {
+            code = 3;
+        }
+        for (int i = 0; i < s_previsions.nb_serie; ++i) {
+            s_previsions.serie_pluie_cent_mm[i] = 0;
+        }
+        for (int i = 0; i < s_previsions.nb_heures; ++i) {
+            s_previsions.heures[i].pluie_cent_mm = 0;
+            s_previsions.heures[i].code = 3;
+        }
+    }
+    e.previsions = &s_previsions;
+    afficher(c, e);
+}
+void brouillard_sec(const banc::Contexte &c) { brouillard_mesure(c, 6, true); }
+void brouillard_pluie(const banc::Contexte &c) { brouillard_mesure(c, 18, false); }
+void brouillard_ici(const banc::Contexte &c) { brouillard_mesure(c, 0.3, true); }
+
 void normale_aucune(const banc::Contexte &c) { afficher(c, avec_normale(c, ecran::climat::Etat::Aucun, 0)); }
 // Pire cas de place : la ville la plus longue, la pastille du mode épinglée (« Auto en pause »), « Exemple » et la normale la plus longue.
 void normale_pires_cas(const banc::Contexte &c) {
@@ -344,6 +428,7 @@ const Scene kScenes[] = {
     {"refonte", "Accueil B, esquisse : Lorient, mercredi 10 h 40 (-Instant 2026-12-09T09:40:00Z)", refonte},
     {"refonte-alertes", "Accueil B, alertes officielles Orange en cours + Rouge à venir dans les frises",
      refonte_alertes},
+    {"refonte-niveau-inconnu", "Accueil B, une alerte de niveau inconnu (neutre) et une jaune", refonte_niveau_inconnu},
     {"refonte-orage", "Accueil B, éclairs AROME sur Maintenant, les heures et les jours", refonte_orage},
     {"vent-bande", "Accueil B, les six paliers du vent en bande", vent_en_bande},
     {"vent-pastilles", "Accueil B, les six paliers du vent en pastilles", vent_en_pastilles},
@@ -351,6 +436,13 @@ const Scene kScenes[] = {
     {"refonte-pastilles", "Accueil B, pastilles : « Auto · Météo » et la normale", refonte_pastilles},
     {"refonte-pastilles-pires", "Accueil B, pastilles : mode en pause, normale, « Exemple », données périmées",
      refonte_pastilles_pires},
+    {"coupure-3h", "Accueil B, coupure de 3 h : la prévision de l'heure, « Données de … »", coupure_3h},
+    {"coupure-30h", "Accueil B, coupure de 30 h : « Données du 8 décembre »", coupure_30h},
+    {"coupure-4j", "Accueil B, coupure plus longue que les prévisions : la température est masquée", coupure_4j},
+    {"brouillard-mesure", "Accueil B, brouillard mesuré à 6 km, temps sec", brouillard_sec},
+    {"brouillard-mesure-pluie", "Accueil B, brouillard mesuré à 18 km et pluie à venir", brouillard_pluie},
+    {"brouillard-mesure-ici", "Accueil B, brouillard mesuré à moins de 1 km", brouillard_ici},
+    {"pluie-ancienne", "Accueil B, pluie proche lue il y a 45 minutes : elle ne s'annonce plus", pluie_ancienne},
 };
 const std::size_t kNombreScenes = sizeof(kScenes) / sizeof(kScenes[0]);
 

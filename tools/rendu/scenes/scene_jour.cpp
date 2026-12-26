@@ -244,6 +244,24 @@ template <std::size_t I, int J, int M> void jour_de(const banc::Contexte &) {
     ouvrir(I, J, M);
 }
 
+// Prévisions de la veille (ADR-0052) : la fenêtre du jour, puis la page « 14 jours », disent de quel jour elles datent.
+void perimee(const banc::Contexte &) {
+    g_variante = "périmée";
+    ouvrir(LORIENT, 0, 10);
+    s_previsions.perimee = true;
+    s_previsions.recu_s -= 86400;
+    tourner();
+    lv_refr_now(nullptr);
+}
+void quatorze_perimee(const banc::Contexte &c) {
+    g_variante = "14j-périmée";
+    lorient_14j(c);
+    s_previsions.perimee = true;
+    s_previsions.recu_s -= 86400;
+    tourner();
+    lv_refr_now(nullptr);
+}
+
 void quatorze(const banc::Contexte &c) {
     g_variante = "14j";
     lorient_14j(c);
@@ -260,6 +278,8 @@ namespace banc {
 const Scene kScenes[] = {
     {"lorient-aujourdhui", "Lorient, 10/12/2026 12:29 UTC : aujourd'hui, jeudi 10 décembre (le passé estompé)",
      jour_de<LORIENT, 0, 10>},
+    {"perimee", "Lorient : prévisions de la veille, périmées", perimee},
+    {"14j-perimee", "Lorient, page « 14 jours » : prévisions de la veille, périmées", quatorze_perimee},
     {"lorient-samedi-12", "Lorient : samedi 12 décembre, connu heure par heure", jour_de<LORIENT, 2, 12>},
     {"lorient-vendredi-18", "Lorient : vendredi 18 décembre, connu par pas de 6 h", jour_de<LORIENT, 8, 18>},
     {"strasbourg-aujourdhui",

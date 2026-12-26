@@ -74,6 +74,10 @@ constexpr void vider_previsions(visuel::Previsions &p) noexcept {
     p.pluie_mesuree = -1;
     p.radar_s = 0;
     p.radar_cent_mm_h = visuel::INCONNU_DIX;
+    p.brouillard_s = 0;
+    p.brouillard_lat_e5 = 0;
+    p.brouillard_lon_e5 = 0;
+    p.brouillard_valable_s = 0;
     p.nb_lune = 0;
     for (visuel::PassageLune &l : p.lune)
         l = visuel::PassageLune{};
@@ -128,7 +132,7 @@ constexpr void previsions_depuis_meteo(const Meteo &m, fournisseurs::Famille ori
             --n;
     }
     p.source_texte[n] = '\0';
-    p.recu_s = r.recu_a_s;
+    p.recu_s = instant_des_donnees(r);
     p.nuages_total_pct = entier(q.nuages_pct);
 
     const int nb_heures = q.nb_heures < visuel::PREV_HEURES_MAX ? q.nb_heures : visuel::PREV_HEURES_MAX;

@@ -16,6 +16,7 @@
 #include <cstdint>
 
 #include "ecran/accueil.hpp"
+#include "ecran/meteo_riche.hpp"
 #include "ecran/soleil.hpp"
 #include "ecran/visuel_echelles.hpp"
 #include "ecran/visuel_frises.hpp"
@@ -243,6 +244,44 @@ constexpr Mesure mesure_de(const visuel::Previsions &p, std::int64_t maintenant_
     return m;
 }
 
+// Le brouillard mesuré par une station du sol proche (ADR-0053, la règle du site de Vigie) : ce qui se dit encore à `maintenant_s`.
+// La mesure se tait passé l'âge que donne Vigie (`max_age_minutes`, 30 minutes), ou datée de plus de 5 minutes après l'horloge. La
+// distance, en kilomètres ronds, part du LIEU choisi : la météo est demandée à un nœud de la grille, jusqu'à 3,5 km de lui (ADR-0047).
+// 0 km : à moins de 1 km (arrondi). Sans lieu, ou à plus de 50 km (Vigie n'en propose pas à plus de 20 du nœud) : rien.
+inline constexpr int BROUILLARD_KM_MAX = 50;
+
+struct BrouillardMesure {
+    bool present = false;
+    int km = 0; // arrondi ; 0 : à moins de 1 km
+    std::int64_t mesure_s = 0;
+};
+
+constexpr BrouillardMesure brouillard_de(const visuel::Previsions &p, const Lieu &lieu,
+                                         std::int64_t maintenant_s) noexcept {
+    BrouillardMesure r;
+    if (p.brouillard_s <= 0 || !lieu.connu || maintenant_s - p.brouillard_s > p.brouillard_valable_s ||
+        p.brouillard_s - maintenant_s > MESURE_AVANCE_MAX_S)
+        return r;
+    // À cette distance, la Terre est plate : 111,195 km par degré, la longitude réduite par le cosinus de la latitude.
+    constexpr double KM_PAR_DEGRE = 111.195;
+    const double lat = p.brouillard_lat_e5 / 1e5;
+    double dlon = p.brouillard_lon_e5 / 1e5 - lieu.longitude_deg;
+    dlon = dlon > 180 ? dlon - 360 : (dlon < -180 ? dlon + 360 : dlon);
+    const double dy = (lat - lieu.latitude_deg) * KM_PAR_DEGRE;
+    const double dx =
+        dlon * KM_PAR_DEGRE * soleil::detail::cosinus((lat + lieu.latitude_deg) / 2 * soleil::detail::RAD);
+    const double d2 = dx * dx + dy * dy;
+    int km = 0;
+    while (km <= BROUILLARD_KM_MAX && d2 >= (km + 0.5) * (km + 0.5))
+        ++km;
+    if (km > BROUILLARD_KM_MAX)
+        return r;
+    r.present = true;
+    r.km = km;
+    r.mesure_s = p.brouillard_s;
+    return r;
+}
+
 // La force d'une pluie mesurée se dit seulement si le radar a donné son débit (ADR-0046, la revue de Fable de #91).
 constexpr bool debit_lu(Mesure m) noexcept { return m.etat == 1 && visuel::connu(m.cent_mm_h); }
 
@@ -325,6 +364,12 @@ constexpr PluieHeure pluie_de_l_heure(const std::int16_t *cent_mm_h, int nb, std
     return r;
 }
 
+// Une pluie au quart d'heure lue il y a plus de 30 minutes n'est plus un « dans N minutes » sûr (meteo_riche.hpp, la règle de
+// pluie_proche) : l'écran se tait. `donnees_s` 0 : âge inconnu, donc pas sûr.
+constexpr bool pluie_proche_sure(std::int64_t donnees_s, std::int64_t maintenant_s) noexcept {
+    return donnees_s > 0 && maintenant_s - donnees_s <= meteo::DELAI_QUARTS_PERIMES_S;
+}
+
 // Faute de pas (ni pluie proche ni quarts d'heure) : ce que dit déjà l'appareil (VueMeteo::pluie_dans_min, contrat de pluie_proche() :
 // 0 il pleut, -1 rien dans 2 h, -2 inconnu, sinon les minutes avant la pluie) et l'intensité de l'heure en cours (mm/h × 100,
 // INCONNU_DIX si inconnue) pour la force, dite seulement si l'heure est pluvieuse. Sans bâtonnets (n = 0). Une pluie dans plus
@@ -361,6 +406,47 @@ constexpr PluieHeure pluie_sans_pas(int dans_min, int cent_mm_h_heure, Mesure me
 // Les quarts d'heure de l'accueil (VueMeteo, dixièmes de mm sur 15 min) en intensités (mm/h × 100) : × 40. Faute de pluie proche.
 constexpr int quart_en_cent_mm_h(int dix_mm) noexcept {
     return visuel::connu(dix_mm) && dix_mm >= 0 ? dix_mm * 40 : INCONNU_DIX;
+}
+
+// Ce que l'accueil dit de la pluie de l'heure : la pluie proche des prévisions (radar par 5 min ou modèle par 15 min), sinon les
+// quarts d'heure de la météo (un cumul de 15 min fois 4 : la même intensité), sinon la phrase de l'appareil. Trop vieille
+// (pluie_proche_sure) ou périmée, elle ne dit plus que ce que le radar vient de mesurer. Rien de connu : genre Inconnu.
+constexpr PluieHeure pluie_prochaine(const visuel::Previsions *p, const visuel::VueMeteo &m,
+                                     std::int64_t maintenant_s) noexcept {
+    // Ce que le radar a mesuré au lieu (`wet_now`, ADR-0046) passe devant la prévision du pas en cours.
+    const Mesure mesure = p != nullptr ? mesure_de(*p, maintenant_s) : Mesure{};
+    const auto mesure_seule = [&] { return mesure.etat == 1 ? pluie_sans_pas(-2, INCONNU_DIX, mesure) : PluieHeure{}; };
+    if (p != nullptr && p->nb_proche > 0 && p->proche_pas_s > 0) {
+        return !p->perimee && pluie_proche_sure(p->recu_s, maintenant_s)
+                   ? pluie_de_l_heure(p->proche_cent_mm_h, p->nb_proche, p->proche_debut_s, p->proche_pas_s,
+                                      maintenant_s, mesure)
+                   : mesure_seule();
+    }
+    if (!m.connue || m.perimee) {
+        return mesure_seule();
+    }
+    if (m.nb_quarts > 0 && pluie_proche_sure(m.instant_s, maintenant_s)) {
+        std::int16_t v[visuel::VUE_QUARTS_MAX] = {};
+        const int n = m.nb_quarts < visuel::VUE_QUARTS_MAX ? m.nb_quarts : visuel::VUE_QUARTS_MAX;
+        for (int i = 0; i < n; ++i) {
+            v[i] = static_cast<std::int16_t>(quart_en_cent_mm_h(m.quarts_dix_mm[i]));
+        }
+        const PluieHeure r = pluie_de_l_heure(v, n, m.quarts_debut_s, 900, maintenant_s, mesure);
+        if (r.genre != Genre::Inconnu) {
+            return r;
+        }
+    }
+    // Ni radar ni quarts d'heure : la phrase de l'appareil (« il pleut », « dans 25 min », « rien dans 2 h », inconnue elle aussi
+    // après 30 minutes : meteo_riche.hpp) et la force de l'heure en cours, sans bâtonnets.
+    int heure = INCONNU_DIX;
+    for (int i = 0; i < m.nb_heures && i < visuel::VUE_HEURES_MAX; ++i) {
+        const visuel::HeurePrevue &h = m.heures[i];
+        if (h.instant_s <= maintenant_s && maintenant_s < h.instant_s + HEURE_S) {
+            heure = visuel::connu(h.pluie_dix_mm) && h.pluie_dix_mm >= 0 ? h.pluie_dix_mm * 10 : INCONNU_DIX;
+            break;
+        }
+    }
+    return pluie_sans_pas(m.pluie_dans_min, heure, mesure);
 }
 
 // Les codes de neige (WMO 71 à 77, 85, 86) : la colonne dit « Il neige ».
@@ -510,6 +596,49 @@ constexpr int colonnes_heures(const visuel::Previsions *p, const visuel::VueMete
         sortie[n++] = detail_colonnes::colonne_de(m.heures[i]);
     }
     return n;
+}
+
+// Une météo périmée ne dit plus le temps qu'il fait : l'accueil met à sa place la prévision de l'heure en cours (celle des
+// prévisions riches, sinon celle de la météo). Ce que la prévision ne donne pas, et tout quand aucune heure ne couvre le moment,
+// devient inconnu, donc masqué (ADR-0045) : jamais la température d'hier à côté de l'heure d'aujourd'hui (ADR-0052). À jour : rien ne
+// change ; sans heure sûre non plus (`maintenant_s` 0, au démarrage) : aucune heure n'est affichée à côté, la météo du cache reste.
+constexpr void actualiser_moment(visuel::VueMeteo &m, const visuel::Previsions *p, std::int64_t maintenant_s) noexcept {
+    if (!m.connue || !m.perimee || maintenant_s <= 0) {
+        return;
+    }
+    m.code = INCONNU;
+    m.temp_dix = INCONNU_DIX;
+    m.ressenti_dix = INCONNU_DIX;
+    m.vent_dix_kmh = INCONNU_DIX;
+    m.rafales_dix_kmh = INCONNU_DIX;
+    m.direction_deg = INCONNU;
+    m.humidite_pct = INCONNU;
+    m.pression_dix_hpa = INCONNU_DIX;
+    m.tendance_dix_hpa_3h = INCONNU_DIX;
+    const auto couvre = [&](std::int64_t debut_s) {
+        return debut_s <= maintenant_s && maintenant_s < debut_s + HEURE_S;
+    };
+    for (int i = 0; p != nullptr && i < p->nb_heures && i < visuel::PREV_HEURES_MAX; ++i) {
+        const visuel::HeureFrise &h = p->heures[i];
+        if (couvre(h.instant_s)) {
+            m.code = h.code;
+            m.jour = h.jour == INCONNU ? m.jour : h.jour == 1;
+            m.temp_dix = h.temp_dix;
+            m.vent_dix_kmh = h.vent_dix_kmh;
+            m.rafales_dix_kmh = h.rafales_dix_kmh;
+            m.direction_deg = h.direction_deg;
+            return;
+        }
+    }
+    for (int i = 0; i < m.nb_heures && i < visuel::VUE_HEURES_MAX; ++i) {
+        const visuel::HeurePrevue &h = m.heures[i];
+        if (couvre(h.instant_s)) {
+            m.code = h.code;
+            m.jour = h.jour;
+            m.temp_dix = h.temp_dix;
+            return;
+        }
+    }
 }
 
 // La colonne « maintenant » de l'accueil : la première heure, de `maintenant_s` à + 1 h, devant la frise (choix d'Axel du

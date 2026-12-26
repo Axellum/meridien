@@ -163,6 +163,23 @@ constexpr std::size_t formater_date(i18n::Langue langue, const heure::HeureLocal
     return p.finir();
 }
 
+// Le jour et le mois seuls, au milieu d'une phrase : « 24 décembre », « 1er décembre », « 24. Dezember », « 24 de diciembre ». Rend 0
+// et un tampon vidé si la date est invalide ou si la place manque.
+constexpr std::size_t formater_jour_mois(i18n::Langue langue, const heure::HeureLocale &h, char *sortie,
+                                         std::size_t capacite) noexcept {
+    detail::Plume p{sortie, capacite};
+    if (h.mois < 1 || h.mois > 12 || h.jour < 1 || h.jour > 31) {
+        p.trop = true;
+        return p.finir();
+    }
+    p.entier(h.jour);
+    if (langue == i18n::Langue::Fr && h.jour == 1)
+        p.texte("er");
+    p.texte(langue == i18n::Langue::De ? ". " : (langue == i18n::Langue::Es ? " de " : " "));
+    p.nom(nom_mois_l(langue, h.mois));
+    return p.finir();
+}
+
 // Jours abrégés de la bande de la semaine, ceux que chaque langue écrit dans ses calendriers (dimanche en premier, comme
 // jour_semaine). Une simple troncature donnerait « Paz » pour dimanche ET lundi en turc, et « Mit », « Mon » en allemand, que
 // personne n'écrit : d'où des mots à part, dans la table commune (i18n/*.yaml, section « Écran : jours courts »). La clé porte
