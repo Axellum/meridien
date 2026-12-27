@@ -548,6 +548,29 @@ constexpr void lire_mesure(const json::Valeur &racine, visuel::Previsions &p) no
         p.radar_cent_mm_h = static_cast<int>(pres * 100 + 0.5);
 }
 
+// `weather_attribution` -> l'année du crédit d'EUMETSAT, que Vigie n'écrit que si une image de Meteosat a servi aux nuages de cette
+// réponse (vigie-api ADR 0134) : « Contains modified EUMETSAT Meteosat Cloud Mask 2026 ». Sans année lisible : 0, aucun crédit deviné.
+constexpr void lire_nuages_satellite(const json::Valeur &racine, visuel::Previsions &p) noexcept {
+    p.nuages_satellite_an = 0;
+    constexpr std::string_view MENTION = "EUMETSAT Meteosat Cloud Mask ";
+    const json::Valeur credit = racine.champ("weather_attribution");
+    if (credit.genre() != json::Genre::Chaine)
+        return;
+    const std::string_view texte = credit.brut(); // la mention est en ASCII : rien à décoder
+    const std::size_t debut = texte.find(MENTION);
+    if (debut == std::string_view::npos)
+        return;
+    const std::string_view chiffres = texte.substr(debut + MENTION.size(), 4);
+    int an = 0;
+    for (const char c : chiffres) {
+        if (c < '0' || c > '9')
+            return;
+        an = an * 10 + (c - '0');
+    }
+    if (an >= 2020 && an <= 2199)
+        p.nuages_satellite_an = static_cast<std::int16_t>(an);
+}
+
 // `measured_fog` -> le brouillard qu'une station du sol proche mesure (ADR-0053 ; vigie-api ADR 0123). Lu seulement si `status` vaut
 // « fog », avec la position de la station, l'heure de la mesure et l'âge jusqu'auquel elle se dit (`max_age_minutes`, 2 h au plus) ;
 // tout autre état, un champ absent ou faux : aucun brouillard mesuré, sans faire échouer la lecture. `distance_km` n'est pas lue : elle
@@ -1535,6 +1558,7 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
     detail::lire_orage(racine, prev);
     detail::lire_mesure(racine, prev);
     detail::lire_brouillard(racine, prev);
+    detail::lire_nuages_satellite(racine, prev);
     return a;
 }
 

@@ -55,7 +55,7 @@ constexpr int chaque_traduction_garde_ses_marqueurs() {
 
 constexpr int les_six_langues_traduisent_les_nouvelles_phrases() {
     // « Sources » (titre) est volontairement identique en anglais ; les phrases longues, elles, doivent différer du français.
-    constexpr const char *longues[] = {ALERTES, NORMALES, NORMALES_SANS_DATE, POLICES};
+    constexpr const char *longues[] = {ALERTES, NUAGES_SATELLITE, NORMALES, NORMALES_SANS_DATE, POLICES};
     constexpr Langue langues[] = {Langue::En, Langue::De, Langue::Nl, Langue::Es, Langue::It, Langue::Tr};
     for (const char *cle : longues)
         for (const Langue langue : langues)
@@ -139,6 +139,30 @@ constexpr int la_meteo_de_vigie_credite_le_service_relaye() {
     l = composer(p);
     VERIFIER(phrase_de(l, Rubrique::Meteo, METEO_OPEN_METEO) &&
              sv(l.ligne[rang_de(l, Rubrique::Meteo)].lien) == "Open-Meteo");
+    return 0;
+}
+
+constexpr int meteosat_est_credite_si_son_image_a_servi() {
+    Presences p;
+    p.meteo = true;
+    p.origine = Famille::Vigie;
+    p.fournisseur = "Météo-France (AROME, ARPEGE)";
+    VERIFIER(rang_de(composer(p), Rubrique::NuagesSatellite) == -1);
+    p.annee_nuages_satellite = "2026";
+    const Liste l = composer(p);
+    const int rang = rang_de(l, Rubrique::NuagesSatellite);
+    VERIFIER(rang == rang_de(l, Rubrique::Meteo) + 1 && phrase_de(l, Rubrique::NuagesSatellite, NUAGES_SATELLITE));
+    VERIFIER(sv(l.ligne[rang].date) == "2026");
+    p.origine = Famille::OpenMeteo; // une autre météo : l'image n'y est pour rien
+    VERIFIER(rang_de(composer(p), Rubrique::NuagesSatellite) == -1);
+    p.origine = Famille::Vigie;
+    p.meteo = false;
+    VERIFIER(rang_de(composer(p), Rubrique::NuagesSatellite) == -1);
+    // La mention que la licence demande, mot pour mot dans chaque langue.
+    constexpr Langue langues[] = {Langue::Fr, Langue::En, Langue::De, Langue::Nl, Langue::Es, Langue::It, Langue::Tr};
+    for (const Langue langue : langues)
+        VERIFIER(contient(ecran::i18n::tr(NUAGES_SATELLITE, langue),
+                          "Contains modified EUMETSAT Meteosat Cloud Mask {date}"));
     return 0;
 }
 
@@ -241,6 +265,7 @@ constexpr int la_liste_ne_depasse_jamais_sa_capacite() {
     X(toujours_les_lieux_et_les_polices)                                                                               \
     X(la_meteo_est_creditee_au_service_qui_l_a_donnee)                                                                 \
     X(la_meteo_de_vigie_credite_le_service_relaye)                                                                     \
+    X(meteosat_est_credite_si_son_image_a_servi)                                                                       \
     X(pas_de_meteo_pas_de_credit_meteo)                                                                                \
     X(vigie_n_est_citee_que_si_les_alertes_sont_actives)                                                               \
     X(les_normales_nomment_meteo_france_la_licence_et_la_date_d_edition)                                               \

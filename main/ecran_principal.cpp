@@ -278,6 +278,13 @@ credits::Presences presences_des_sources() {
     static char fournisseur[visuel::PREV_SOURCE_MAX]; // lu par composer() pendant l'appel ; tâche LVGL seule
     meteo_etat_fournisseur(fournisseur, sizeof fournisseur);
     pr.fournisseur = fournisseur;
+    static char annee[12]; // de même
+    const int an = meteo_etat_nuages_satellite_an();
+    annee[0] = '\0';
+    if (an > 0) {
+        std::snprintf(annee, sizeof annee, "%d", an);
+    }
+    pr.annee_nuages_satellite = annee;
     pr.alertes = reglages_alertes().actives;
     pr.mer = mer_atteignable();
     climat::Normales normales;

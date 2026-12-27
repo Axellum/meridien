@@ -274,4 +274,8 @@ MUTATIONS_VIGIE_POINT = [
     (V, "    detail::lire_brouillard(racine, prev);\n", "", TP, "le_brouillard_mesure_se_lit_entier_ou_pas_du_tout", "le brouillard mesuré n'est lu nulle part"),
     (P, "    p.brouillard_s = 0;\n", "", TP, "le_brouillard_mesure_se_lit_entier_ou_pas_du_tout",
      "le brouillard de Vigie reste dit avec un autre fournisseur"),
+    (V, "    detail::lire_nuages_satellite(racine, prev);\n", "", TP, "le_credit_de_meteosat_se_lit_avec_son_annee",
+     "le crédit de Meteosat n'est lu nulle part"),
+    (P, "    p.nuages_satellite_an = 0;\n", "", TP, "le_credit_de_meteosat_se_lit_avec_son_annee",
+     "le crédit de Meteosat reste avec un autre fournisseur"),
 ]

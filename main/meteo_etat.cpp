@@ -94,7 +94,7 @@ static void copier_texte(const char *texte, char *sortie, std::size_t taille) {
 }
 
 bool meteo_etat_publier(const meteo::Meteo &meteo, meteo::fournisseurs::Famille origine,
-                        const visuel::Previsions *previsions, const char *fournisseur) {
+                        const visuel::Previsions *previsions, const char *fournisseur, int nuages_satellite_an) {
     Verrou v;
     if (g_etat.meteo == nullptr) {
         void *place = heap_caps_calloc(1, sizeof(meteo::Meteo), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -147,6 +147,7 @@ bool meteo_etat_publier(const meteo::Meteo &meteo, meteo::fournisseurs::Famille 
             g_etat.previsions->recu_s = meteo::instant_des_donnees(g_etat.meteo->releve);
         } else {
             meteo::previsions_depuis_meteo(*g_etat.meteo, origine, g_etat.fournisseur, *g_etat.previsions);
+            g_etat.previsions->nuages_satellite_an = static_cast<std::int16_t>(de_vigie ? nuages_satellite_an : 0);
         }
         g_etat.previsions->version = g_etat.compteur;
     }
@@ -160,6 +161,11 @@ void meteo_etat_fournisseur(char *sortie, std::size_t taille) {
     }
     Verrou v;
     copier_texte(g_etat.a_meteo ? g_etat.fournisseur : nullptr, sortie, taille);
+}
+
+int meteo_etat_nuages_satellite_an() {
+    Verrou v;
+    return g_etat.a_meteo && g_etat.previsions != nullptr ? g_etat.previsions->nuages_satellite_an : 0;
 }
 
 meteo::fournisseurs::Famille meteo_etat_origine() {
