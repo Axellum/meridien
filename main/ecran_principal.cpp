@@ -1,6 +1,7 @@
 #include "ecran_principal.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <new>
