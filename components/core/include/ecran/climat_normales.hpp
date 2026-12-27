@@ -15,6 +15,8 @@
 //   - les valeurs sont gardées en DIXIÈMES de degré, arrondies sur le texte (json::Valeur::en_fixe), sans flottant ;
 //   - le jugement ne vaut que pour le MOIS de la réponse : un autre mois local, ou une réponse de plus de 48 h, ne dit rien ;
 //   - un record n'est « battu » que par une station qui mesure encore (`station.active`) : les records d'une station arrêtée ne bougent plus.
+//     De même si la station mesure encore la pluie mais plus la température : la série du record (`records.*.until`) s'arrête des années
+//     avant l'édition de la fiche (Le Brûlé, La Réunion : 2004), et ce record n'est pas gardé.
 #pragma once
 
 #include <cstddef>
@@ -81,6 +83,21 @@ constexpr bool copier_edition(const json::Valeur &v, char (&sortie)[EDITION_CAP]
     return true;
 }
 
+// La série d'un record va-t-elle jusqu'à nos jours ? Oui si elle finit l'année de l'édition de la fiche ou l'année d'avant. Une date
+// absente ou mal formée ne dit pas que la série est arrêtée.
+constexpr bool serie_en_cours(const json::Valeur &fin, const char (&edition)[EDITION_CAP]) noexcept {
+    char jusqu_a[EDITION_CAP] = {};
+    if (edition[0] == '\0' || !copier_edition(fin, jusqu_a))
+        return true;
+    int an_fin = 0;
+    int an_edition = 0;
+    for (int i = 0; i < 4; ++i) {
+        an_fin = an_fin * 10 + (jusqu_a[i] - '0');
+        an_edition = an_edition * 10 + (edition[i] - '0');
+    }
+    return an_fin + 1 >= an_edition;
+}
+
 } // namespace detail
 
 // Lit la réponse. `sortie` est remise à zéro d'abord ; elle n'est garnie que si le statut est `Ok` ; pour `HorsCouverture` seul `mois`
@@ -106,11 +123,13 @@ constexpr Statut analyser(std::string_view json, Normales &sortie) noexcept {
     Normales n;
     n.mois = static_cast<int>(mois);
     n.tmax_normale_dix = detail::en_dixiemes(racine.trouver("normals.tmax_mean_c.value"));
-    n.tmax_record_dix = detail::en_dixiemes(racine.trouver("records.tmax_c.value"));
-    n.tmin_record_dix = detail::en_dixiemes(racine.trouver("records.tmin_c.value"));
     bool active = false;
     n.station_active = racine.trouver("station.active").en_booleen(active) && active;
     detail::copier_edition(racine.trouver("station.sheet_edited"), n.edition);
+    if (detail::serie_en_cours(racine.trouver("records.tmax_c.until"), n.edition))
+        n.tmax_record_dix = detail::en_dixiemes(racine.trouver("records.tmax_c.value"));
+    if (detail::serie_en_cours(racine.trouver("records.tmin_c.until"), n.edition))
+        n.tmin_record_dix = detail::en_dixiemes(racine.trouver("records.tmin_c.value"));
     sortie = n;
     return Statut::Ok;
 }
