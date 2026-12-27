@@ -606,6 +606,58 @@ constexpr int le_plus_haut_et_le_plus_bas_de_chaque_jour() {
     return 0;
 }
 
+// Une basse par nuit et une haute par jour, aux heures que Vigie donne (27/12/2026) : elles remplacent les extrêmes de chaque jour et
+// les points tournants, dans l'ordre des heures.
+constexpr int une_basse_par_nuit_et_une_haute_par_jour() {
+    Previsions p;
+    previsions_de_paris(p);
+    ecran::frises::ColonneJour c[3];
+    for (int j = 0; j < 3; ++j)
+        c[j].date_s = H(24 * j);
+    p.jours[0].jour_haute_s = H(15);
+    p.jours[1].nuit_basse_s = H(23); // la nuit d'aujourd'hui à demain : une basse avant minuit
+    p.jours[1].jour_haute_s = H(38);
+    p.jours[2].nuit_basse_s = H(54);
+    p.jours[2].jour_haute_s = H(62);
+    Serie s;
+    preparer(s, &p, c, 3, H(10, 49), false, 0, 0);
+    VERIFIER(s.n_par_jour == 5 && s.n_tournants == 5);
+    const std::int64_t heure[5] = {H(15), H(23), H(38), H(54), H(62)};
+    const int colonne[5] = {0, 0, 1, 2, 2}; // 23 h est dans la colonne d'aujourd'hui
+    for (int i = 0; i < 5; ++i) {
+        VERIFIER(s.heures[s.par_jour[i].indice].instant_s == heure[i] && s.par_jour[i].colonne == colonne[i]);
+        VERIFIER(s.par_jour[i].sommet == (i % 2 == 0) && s.tournant[i].indice == s.par_jour[i].indice);
+    }
+    // la frise commence demain : la basse de 23 h n'y est pas, celle d'avant midi la remplace ; `n_max` borne
+    ecran::frises::ColonneJour demain[2] = {c[1], c[2]};
+    preparer(s, &p, demain, 2, H(10, 49), false, 0, 0);
+    VERIFIER(s.n_par_jour == 4 && !s.par_jour[0].sommet && s.par_jour[0].colonne == 0);
+    VERIFIER(s.heures[s.par_jour[0].indice].instant_s >= H(24) && s.heures[s.par_jour[0].indice].instant_s <= H(35));
+    VERIFIER(s.heures[s.par_jour[1].indice].instant_s == H(38) && s.par_jour[1].sommet);
+    Tournant t[2] = {};
+    VERIFIER(extremes_dits(s, p, H(10, 49), t, 1) == 1);
+    // un jour à venir sans ses heures (une heure inconnue) a quand même ses deux températures ; pas ce qui reste d'aujourd'hui
+    p.jours[0].jour_haute_s = p.jours[1].nuit_basse_s = p.jours[1].jour_haute_s = 0;
+    preparer(s, &p, c, 3, H(10, 49), false, 0, 0);
+    VERIFIER(s.n_par_jour == 4 && s.par_jour[0].colonne == 1 && !s.par_jour[0].sommet && s.par_jour[1].sommet);
+    // une même heure, basse de la nuit et haute du jour : une fois, la haute ; jamais la température du moment
+    p.jours[1].nuit_basse_s = p.jours[1].jour_haute_s = H(33);
+    p.jours[0].jour_haute_s = H(10);
+    preparer(s, &p, c, 3, H(10, 49), false, 0, 0);
+    VERIFIER(s.n_par_jour == 3 && s.par_jour[0].sommet && s.heures[s.par_jour[0].indice].instant_s == H(33));
+    // à 23 h 10, la basse de la nuit est l'heure en cours : pas d'autre basse à sa place demain matin
+    p.jours[0].jour_haute_s = 0;
+    p.jours[1].nuit_basse_s = H(23);
+    p.jours[1].jour_haute_s = H(38);
+    preparer(s, &p, c, 3, H(23, 10), false, 0, 0);
+    VERIFIER(s.n_par_jour >= 1 && s.par_jour[0].sommet && s.heures[s.par_jour[0].indice].instant_s == H(38));
+    // une Vigie qui n'en donne aucune garde les extrêmes de chaque jour (-1)
+    for (int d = 0; d < p.nb_jours; ++d)
+        p.jours[d].nuit_basse_s = p.jours[d].jour_haute_s = 0;
+    VERIFIER(extremes_dits(s, p, H(10, 49), t, 2) == -1);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(les_heures_viennent_de_la_serie)                                                                                 \
     X(la_courbe_unique_tolere_trois_heures_inconnues)                                                                  \
@@ -622,6 +674,7 @@ constexpr int le_plus_haut_et_le_plus_bas_de_chaque_jour() {
     X(la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant)                                                \
     X(une_serie_trouee_s_arrete_au_dernier_jour_entier)                                                                \
     X(les_nuits_de_chaque_colonne_sont_celles_du_lieu)                                                                 \
+    X(une_basse_par_nuit_et_une_haute_par_jour)                                                                        \
     X(les_extremes_d_une_colonne_sont_ceux_de_ses_heures)                                                              \
     X(le_plus_haut_et_le_plus_bas_de_chaque_jour)
 

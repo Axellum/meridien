@@ -337,40 +337,57 @@ inline constexpr std::uint32_t GEL_CLAIR[GEL_DEGRES] = {
     0x991BA8, 0x941CAA, 0x901DAB, 0x8B1EAD, 0x871FAF, 0x8220B1, 0x7E21B3, 0x7922B4, 0x7523B6, 0x7024B8, 0x6D27BB,
     0x6A2ABE, 0x682CC2, 0x652FC5, 0x6232C8, 0x6438CA, 0x663ECC, 0x6943CD, 0x6B49CF, 0x6D4FD1};
 
-// Rampe de 5 teintes (froid -> chaud) aux repères -10, 0, 12, 24 et 36 °C ; entre deux repères, mélange linéaire. Le gel a sa table
-// (`gel`, GEL_DEGRES couleurs) : la rampe ne sert qu'au-dessus de 0 °C.
+// Au-dessus de 0 °C, une couleur par degré elle aussi, de 1 à 35 °C ; plus chaud : celle de 35. La gamme choisie par Axel le
+// 27/12/2026, la même sur la carte Vigie de Home Assistant, le site et l'appli : bleu, blanc à 14 °C, vert de 18 à 20, jaune
+// jusqu'à 24, puis rouge à 35. Les repères sont dans test/host/donnees/temperature-scale.json, copie de docs/temperature-scale.json
+// de vigie-api ; test/host/controle_temperature.py refuse une table qui s'en écarte.
+inline constexpr int CHAUD_DEGRES = 35;
 struct Rampe {
-    std::uint32_t teinte[5];
+    std::uint32_t teinte[CHAUD_DEGRES]; // indice 0 : 1 °C ; indice 34 : 35 °C
     const std::uint32_t *gel = GEL_SOMBRE;
 };
 
-inline constexpr int REPERES_RAMPE_DIX[5] = {-100, 0, 120, 240, 360};
+// Les thèmes sombres : la gamme telle quelle. Le thème Ciel : les bleus et les rouges éclaircis vers le blanc jusqu'à 4,5:1 sur ses
+// 28 ciels et sous l'horizon des frises (test_visuel_ciel72.cpp), comme GEL_CIEL. Le thème clair : les teintes foncées de la même famille.
+inline constexpr Rampe RAMPE_SOMBRE = {{0x2F6BFF, 0x3A6FFF, 0x4573FF, 0x4F77FF, 0x5A7BFF, 0x6C8AFF, 0x7F98FF,
+                                        0x91A7FF, 0xA3B6FF, 0xB6C4FF, 0xC8D3FF, 0xDAE2FF, 0xEDF0FF, 0xFFFFFF,
+                                        0xC7F7D6, 0x8FF0AD, 0x57E883, 0x1FE05A, 0x1FE05A, 0x1FE05A, 0x8FE32D,
+                                        0xFFE600, 0xFFE600, 0xFFE600, 0xFFD100, 0xFFBC00, 0xFFA700, 0xFF9200,
+                                        0xFF7D00, 0xFF6900, 0xFF5400, 0xFF3F00, 0xFF2A00, 0xFF1500, 0xFF0000},
+                                       GEL_SOMBRE};
+inline constexpr Rampe RAMPE_CIEL = {{0x789FFF, 0x7FA1FF, 0x7D9DFF, 0x84A0FF, 0x839CFF, 0x829CFF, 0x859DFF,
+                                      0x91A7FF, 0xA3B6FF, 0xB6C4FF, 0xC8D3FF, 0xDAE2FF, 0xEDF0FF, 0xFFFFFF,
+                                      0xC7F7D6, 0x8FF0AD, 0x57E883, 0x1FE05A, 0x1FE05A, 0x1FE05A, 0x8FE32D,
+                                      0xFFE600, 0xFFE600, 0xFFE600, 0xFFD100, 0xFFBC00, 0xFFA700, 0xFF9200,
+                                      0xFF7D00, 0xFF781A, 0xFF7633, 0xFF794D, 0xFF7559, 0xFF7366, 0xFF7373},
+                                     GEL_CIEL};
+inline constexpr Rampe RAMPE_CLAIR = {{0x0068B4, 0x0768AC, 0x0E66A5, 0x176AA5, 0x1F699E, 0x276895, 0x2F678E,
+                                       0x396A8C, 0x416984, 0x49687B, 0x526673, 0x5A656A, 0x626362, 0x6A6259,
+                                       0x52684E, 0x3B6E44, 0x237439, 0x0A742C, 0x0A742C, 0x0A742C, 0x437017,
+                                       0x7A6500, 0x7A6500, 0x7A6500, 0x805F04, 0x865808, 0x8D520C, 0x934B10,
+                                       0x994514, 0x9F3E19, 0xA5381D, 0xAB3121, 0xB22B25, 0xB82429, 0xBE1E2D},
+                                      GEL_CLAIR};
 
-// Une température telle qu'elle est écrite : au degré (`au_dixieme` faux, « -3° », arrondi_dix) ou au dixième (« 0,4° »). Écrite
-// « 0° » ou en dessous : la couleur du gel de son degré ; au-dessus, la rampe, jamais sous 1 °C (« 0,4° » a la couleur de 1 °C, comme
-// sur la carte : la cassure du gel se voit).
+// Une rampe des thèmes sombres ? Ses teintes sont claires : un trait posé sur le ciel a besoin d'un liseré sombre.
+constexpr bool rampe_de_theme_sombre(const Rampe &r) noexcept { return r.gel != GEL_CLAIR; }
+
+// Une température telle qu'elle est écrite : au degré (`au_dixieme` faux, « -3° », arrondi_dix) ou au dixième (« 0,4° », et la
+// courbe : entre deux degrés, le mélange de leurs couleurs). Écrite « 0° » ou en dessous : la couleur du gel de son degré ;
+// au-dessus, la rampe, jamais sous 1 °C (« 0,4° » a la couleur de 1 °C, comme sur la carte : la cassure du gel se voit).
 constexpr std::uint32_t couleur_temperature(int temperature_dix, const Rampe &r, bool au_dixieme = false) noexcept {
+    constexpr int NEUTRE = 13; // 14 °C : la teinte sans couleur de la rampe
     if (!connu(temperature_dix))
-        return r.teinte[2];
-    if (r.gel != nullptr) { // sans table du gel (`gel` nul) : la rampe seule, de -10 à 36 °C
-        const bool gel = au_dixieme ? temperature_dix <= 0 : arrondi_dix(temperature_dix) <= 0;
-        if (gel) {
-            const int degre = borner(arrondi_dix(temperature_dix), -(GEL_DEGRES - 1), 0);
-            return r.gel[degre + GEL_DEGRES - 1];
-        }
-        if (temperature_dix < 10)
-            temperature_dix = 10;
-    }
-    if (temperature_dix <= REPERES_RAMPE_DIX[0])
-        return r.teinte[0];
-    for (int i = 1; i < 5; ++i) {
-        if (temperature_dix <= REPERES_RAMPE_DIX[i]) {
-            const int etendue = REPERES_RAMPE_DIX[i] - REPERES_RAMPE_DIX[i - 1];
-            const int pm = (temperature_dix - REPERES_RAMPE_DIX[i - 1]) * 1000 / etendue;
-            return en_hex(melanger(depuis_hex(r.teinte[i - 1]), depuis_hex(r.teinte[i]), pm));
-        }
-    }
-    return r.teinte[4];
+        return r.teinte[NEUTRE];
+    const int degre = arrondi_dix(temperature_dix);
+    if (au_dixieme ? temperature_dix <= 0 : degre <= 0)
+        return r.gel[borner(degre, -(GEL_DEGRES - 1), 0) + GEL_DEGRES - 1];
+    if (!au_dixieme)
+        return r.teinte[borner(degre, 1, CHAUD_DEGRES) - 1];
+    const int t = borner(temperature_dix, 10, CHAUD_DEGRES * 10);
+    const int bas = t / 10;
+    if (t % 10 == 0)
+        return r.teinte[bas - 1];
+    return en_hex(melanger(depuis_hex(r.teinte[bas - 1]), depuis_hex(r.teinte[bas]), (t % 10) * 100));
 }
 
 // La ligne du gel d'une frise (la carte : `crosses0`) : parmi les températures connues (dixièmes), au moins une sous 0 °C et une

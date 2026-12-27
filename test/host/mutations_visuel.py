@@ -92,7 +92,7 @@ MUTATIONS_VISUEL = [
      "une_valeur_est_placee_sur_l_echelle_et_bornee", "une température hors échelle sort de la barre"),
     ("visuel_echelles.hpp", "return h < 2 ? 2 : h;", "return h;", ECHELLES, "les_barres_de_pluie_se_voient_des_5_pour_cent",
      "une pluie à 1 % ne laisse aucune barre visible"),
-    ("visuel_echelles.hpp", "return r.teinte[2];", "return r.teinte[0];", ECHELLES, "la_couleur_d_une_temperature_suit_la_rampe",
+    ("visuel_echelles.hpp", "return r.teinte[NEUTRE];", "return r.teinte[0];", ECHELLES, "la_couleur_d_une_temperature_suit_la_rampe",
      "une température inconnue s'affiche en bleu glacial"),
     ("visuel_echelles.hpp", "return (a >= 0 ? a / b : -((-a + b - 1) / b));", "return a / b;", ECHELLES,
      "l_heure_et_le_jour_locaux_suivent_le_decalage", "la division arrondit vers zéro pour les instants négatifs"),
@@ -110,8 +110,7 @@ MUTATIONS_VISUEL = [
     ("visuel_echelles.hpp", "-((-n + 9) / 10)", "n / 10", ECHELLES, "les_formats_de_nombres_utilisent_le_vrai_signe_moins",
      "sous zéro la température est tronquée : -1,6 °C s'écrit « −1° »"),
     # --- le gel (la revue de Fable de #91) ---
-    ("visuel_echelles.hpp", "const bool gel = au_dixieme ? temperature_dix <= 0 : arrondi_dix(temperature_dix) <= 0;",
-     "const bool gel = arrondi_dix(temperature_dix) <= 0;", ECHELLES, "le_gel_a_ses_couleurs_et_sa_cassure_a_zero",
+    ("visuel_echelles.hpp", "if (au_dixieme ? temperature_dix <= 0 : degre <= 0)", "if (degre <= 0)", ECHELLES, "le_gel_a_ses_couleurs_et_sa_cassure_a_zero",
      "« 0,4° » écrit au dixième prend la couleur du gel"),
     ("visuel_echelles.hpp", "dessous = dessous || temperatures_dix[i] < 0;", "dessous = dessous || temperatures_dix[i] <= 0;",
      ECHELLES, "la_ligne_du_gel_quand_les_temperatures_passent_par_zero",

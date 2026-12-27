@@ -510,6 +510,10 @@ void tracer_temp(const dz::Pinceau &pc, const C &c, const visuel::Rampe &rampe, 
     if (c.n < 2 || pas <= 0) {
         return;
     }
+    if (visuel::rampe_de_theme_sombre(
+            rampe)) { // un liseré d'un pixel : le blanc et le jaune se lisent sur un ciel clair
+        tracer(pc, c, ciel72::kPalette.halo, epaisseur + 2, pas, ancre, x_debut, x_fin);
+    }
     const int dy = std::max(1, y_bas - y_haut);
     for (int xa = c.p[0].x; xa < c.p[c.n - 1].x && xa <= x_fin;) {
         const int suivant = ancre == SANS_ANCRE || xa < ancre ? xa + pas : ancre + ((xa - ancre) / pas + 1) * pas;

@@ -160,6 +160,10 @@ def controles_croises():
     from controle_tirets import controle_tirets  # noqa: PLC0415  (accueil : aucun tiret, ADR-0045)
 
     echecs += controle_tirets()
+
+    from controle_temperature import controle_temperature  # noqa: PLC0415  (couleurs des températures : la gamme commune)
+
+    echecs += controle_temperature()
     return echecs
 
 

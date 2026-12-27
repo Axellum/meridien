@@ -31,6 +31,9 @@
     de chaque jour et le code de chaque heure) ;
   - aucun texte ne déborde (contrôle de place).
   - **Aucune carte** quand cette page est écrite.
+- **Complétée** : le 27/12/2026, le plus haut et le plus bas de chaque jour deviennent une basse par nuit et une haute par jour, aux
+  heures que Vigie donne (`night_low`, `day_high`, son ADR-0142) : une nuit froide à 23 h et plus froide à 3 h était écrite deux fois.
+  Sans ces champs, rien ne change.
 - **Complétée** : par l'[ADR-0046](0046-report-de-la-carte-du-20-decembre.md) le 20/12/2026 : en pastilles, la rafale est aussi
   orange dès 80 km/h ; la bande ne change pas.
 
