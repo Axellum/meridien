@@ -933,6 +933,9 @@ void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const
     TraceJours &tr = *g.trace;
     const courbe_jours::Tournant *liste = g.par_jour ? s.par_jour : s.tournant;
     const int n = std::min(g.par_jour ? s.n_par_jour : s.n_tournants, courbe_jours::TOURNANTS_MAX);
+    int y_gel = 0; // les basses en travers de la ligne du gel passent dessous
+    const bool gel =
+        courbe_jours::ordonnee_du_gel(s.heures, s.n_heures, tr.points, g.bord[0], g.bord[g.n], tr.cadre, y_gel);
     int m = 0;
     for (int k = 0; k < n; ++k) {
         const courbe_jours::Tournant &to = liste[k];
@@ -951,6 +954,10 @@ void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const
             x = std::max(g.bord[jc] + u(2, k_pm), std::min(x, g.bord[jc + 1] - u(2, k_pm) - l));
         }
         tr.etiquette[m] = courbe_jours::Boite{x, base - hl, l, hl};
+        if (gel && !to.sommet) {
+            tr.etiquette[m].y =
+                courbe_jours::haut_de_basse(tr.etiquette[m], s.heures[to.indice].temp_dix, y_gel, u(4, k_pm));
+        }
         tr.rang[m] = k;
         ++m;
     }

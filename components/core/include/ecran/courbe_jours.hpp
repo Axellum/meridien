@@ -300,6 +300,13 @@ constexpr int ranger_etiquettes(Boite *b, bool *gardee, int n, int x_min, int x_
     return k;
 }
 
+// Le haut de la boîte d'une basse, sous son point : si le chiffre (de `y + blanc` à `y + h`) est en travers de la ligne du gel, à
+// `y_gel`, la boîte descend pour qu'il s'écrive juste dessous, et la ligne reste entière (choix d'Axel du 27/12/2026 ; la carte :
+// `lowTop`). Une basse sous 0 °C a déjà son point sous la ligne : elle ne bouge pas.
+constexpr int haut_de_basse(const Boite &b, int temp_dix, int y_gel, int blanc) noexcept {
+    return temp_dix >= 0 && b.y + blanc <= y_gel + 1 && y_gel - 1 <= b.y + b.h ? y_gel + 2 : b.y;
+}
+
 // ---- la série d'une frise --------------------------------------------------------------------------------------------------
 
 // Tout ce que la courbe unique d'une frise lit, préparé une fois par série de prévisions (et quand l'heure passe), dans l'état de
