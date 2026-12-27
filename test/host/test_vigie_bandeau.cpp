@@ -468,6 +468,54 @@ int un_niveau_inconnu_a_son_ruban_et_son_badge() {
     return 0;
 }
 
+AlertesFrises bornees(AlertesFrises f, std::int64_t maintenant_s) {
+    borner_sans_fin(f, maintenant_s);
+    return f;
+}
+
+int sans_fin_communiquee_une_alerte_se_dessine_trente_heures() {
+    constexpr std::int64_t H = 3600;
+    constexpr std::int64_t M = 1000 * H + 720; // 12 minutes après l'heure pleine
+    constexpr std::int64_t FIN = 1030 * H;
+    AlertesFrises f;
+    f.nombre = 1;
+    // En cours, début connu ou non (Vigicrues n'écrit ni début ni fin) : 30 h à partir de l'heure en cours, pas une de plus.
+    for (const std::int64_t debut : {std::int64_t{0}, 900 * H, 1000 * H}) {
+        f.alertes[0] = {Niveau::Orange, Phenomene::Crue, debut, 0};
+        const AlertesFrises b = bornees(f, M);
+        VERIFIER(b.nombre == 1 && b.alertes[0].debut_s == debut && b.alertes[0].fin_s == FIN);
+        VERIFIER(alerte_sur(b, M, M + H) && niveau_max_sur(b, FIN - H, FIN) == Niveau::Orange);
+        VERIFIER(!alerte_sur(b, FIN, FIN + H) && niveau_max_sur(b, FIN, FIN + H) == Niveau::Inconnu);
+    }
+    // Le dessin ne change qu'à l'heure suivante ; tant que la source la donne, la limite avance avec elle.
+    f.alertes[0].debut_s = 0;
+    const AlertesFrises b = bornees(f, M);
+    VERIFIER(b.empreinte != f.empreinte && b.empreinte == bornees(f, 1001 * H - 1).empreinte);
+    VERIFIER(b.empreinte != bornees(f, 1001 * H).empreinte);
+    VERIFIER(bornees(f, 1001 * H).alertes[0].fin_s == FIN + H);
+    // À venir dans deux jours : 30 h à partir de son début, elle ne disparaît pas.
+    f.alertes[0].debut_s = 1048 * H + 60;
+    VERIFIER(bornees(f, M).alertes[0].fin_s == 1078 * H + 60);
+    // Elle commence à 12 h 20 (par exemple) : la limite ne recule jamais, et n'avance pas de plus d'une heure à la fois.
+    f.alertes[0].debut_s = 1010 * H + 1200;
+    std::int64_t avant = bornees(f, 1009 * H).alertes[0].fin_s;
+    VERIFIER(avant == 1040 * H + 1200);
+    for (std::int64_t m = 1009 * H; m <= 1013 * H; m += 60) {
+        const std::int64_t fin = bornees(f, m).alertes[0].fin_s;
+        VERIFIER(fin >= avant && fin - avant <= H && (m >= 1011 * H || fin == avant));
+        avant = fin;
+    }
+    VERIFIER(avant == 1043 * H);
+    // Une fin connue ne change pas, même au-delà de 30 h ; sans heure, rien n'est borné.
+    f.nombre = 2;
+    f.alertes[0] = {Niveau::Rouge, Phenomene::Vent, 0, 1060 * H};
+    f.alertes[1] = {Niveau::Jaune, Phenomene::Pluie, 0, 0};
+    const AlertesFrises d = bornees(f, M);
+    VERIFIER(d.alertes[0].fin_s == 1060 * H && d.alertes[0].debut_s == 0 && d.alertes[1].fin_s == FIN);
+    VERIFIER(bornees(f, 0).alertes[1].fin_s == 0);
+    return 0;
+}
+
 } // namespace
 
 #define LISTE(X)                                                                                                       \
@@ -490,7 +538,8 @@ int un_niveau_inconnu_a_son_ruban_et_son_badge() {
     X(les_rubans_des_frises_incluent_les_alertes_a_venir)                                                              \
     X(les_rubans_gardent_apres_six_heures_l_alerte_dont_la_fin_est_connue)                                             \
     X(les_pistes_et_alertes_actives_gerent_plusieurs_alertes)                                                          \
-    X(un_niveau_inconnu_a_son_ruban_et_son_badge)
+    X(un_niveau_inconnu_a_son_ruban_et_son_badge)                                                                      \
+    X(sans_fin_communiquee_une_alerte_se_dessine_trente_heures)
 
 int main() {
     static const Cas cas[] = {LISTE(CAS)};

@@ -221,6 +221,25 @@ void refonte_alertes(const banc::Contexte &c) {
     e.alertes_frises = f;
     afficher(c, e);
 }
+// Une alerte orange dont l'émetteur ne donne pas la fin (déjà commencée, ou demain à 8 h), ou pas le début (elle finit dans 4 h).
+void alerte_ouverte(const banc::Contexte &c, std::int64_t debut_s, std::int64_t fin_s) {
+    donnees_b::previsions(c.instant_utc_s, s_previsions);
+    ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
+    e.previsions = &s_previsions;
+    e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    e.bandeau.niveau = ecran::vigie::Niveau::Orange;
+    e.bandeau.phenomene = ecran::vigie::Phenomene::Orage;
+    e.bandeau.debut_s = debut_s;
+    e.bandeau.fin_s = fin_s;
+    afficher(c, e);
+}
+void alerte_sans_fin(const banc::Contexte &c) { alerte_ouverte(c, c.instant_utc_s - 3600, 0); }
+void alerte_sans_fin_a_venir(const banc::Contexte &c) {
+    alerte_ouverte(c, c.instant_utc_s - c.instant_utc_s % 86400 + 31 * 3600, 0);
+}
+void alerte_sans_debut(const banc::Contexte &c) {
+    alerte_ouverte(c, 0, c.instant_utc_s - c.instant_utc_s % 3600 + 4 * 3600);
+}
 // Une alerte dont Vigie n'a pas reconnu le niveau : ruban et badge neutres, à côté d'une jaune.
 void refonte_niveau_inconnu(const banc::Contexte &c) {
     donnees_b::previsions(c.instant_utc_s, s_previsions);
@@ -429,6 +448,10 @@ const Scene kScenes[] = {
     {"refonte-alertes", "Accueil B, alertes officielles Orange en cours + Rouge à venir dans les frises",
      refonte_alertes},
     {"refonte-niveau-inconnu", "Accueil B, une alerte de niveau inconnu (neutre) et une jaune", refonte_niveau_inconnu},
+    {"refonte-sans-fin", "Accueil B, une alerte en cours dont la fin n'est pas communiquée", alerte_sans_fin},
+    {"refonte-sans-fin-a-venir", "Accueil B, une alerte qui commence demain, fin non communiquée",
+     alerte_sans_fin_a_venir},
+    {"refonte-sans-debut", "Accueil B, une alerte au début non communiqué, qui finit dans 4 h", alerte_sans_debut},
     {"refonte-orage", "Accueil B, éclairs AROME sur Maintenant, les heures et les jours", refonte_orage},
     {"vent-bande", "Accueil B, les six paliers du vent en bande", vent_en_bande},
     {"vent-pastilles", "Accueil B, les six paliers du vent en pastilles", vent_en_pastilles},

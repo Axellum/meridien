@@ -70,6 +70,12 @@ Après validation de la Variante A sur la Waveshare 7B (`7c0996f`), une passe de
 - **Icônes de phénomène et multi-alertes** : ajout de 5 pièces `INFO` (`eclair_info`, `montagne`, `vagues`, `flamme`, `brume_info` ; `58` pièces / `184` images dans `icones_meteo.bin`), correspondance exhaustive `visuel::piece_pour_phenomene`, propagation de `Phenomene` dans `vigie::Bandeau`, rubans empilés jusqu'à **3 pistes sans chevauchement** (`vigie::pistes_alertes`) et badges icônes côte à côte sur « Maintenant », les heures et les jours (`vigie::alertes_actives_sur`), avec zones tactiles élargies.
 - **Vu sur** : `2 424` tests du noyau ASan/UBSan (`0` échec), rendus PC LVGL `1024 × 600` et `600 × 1024` (`0` débordement, `0` `ICONE_ABSENTE`), et **Waveshare 7B (`782a605`, 21/12/2026)** : `0` redémarrage, `0` panique, `0` `ICONE_ABSENTE`, Vigie `/v1/point` `66 967 o` en `699 ms`, alertes Vigie `3 660 o` JSON en `620 ms` (2 alertes jaunes reçues : `Pluie-inondation` et `Orages`), interne libre `287 571 o` (plus grand bloc `225 280 o`, min `274 300 o`), PSRAM `18 595 712 o` après tampons alertes (`+0 o` sur la requête) ; écran non vu par moi (en attente du retour d'Axel).
 
+## Alerte sans fin communiquée (27/12/2026)
+
+Des sources n'écrivent pas la fin d'une alerte (Vigicrues : ni début ni fin). L'accueil la dessinait jusqu'au bout des deux frises : son ruban couvrait toutes les heures et tous les jours, encadrés en orange ou en rouge. Choix fait sur rendu : elle se dessine **30 heures** à partir du plus tardif entre l'heure en cours et son début, tant que la source la donne (`vigie::borner_sans_fin`). Une alerte à venir ne disparaît donc pas avant de commencer, et la limite ne recule pas quand elle commence. C'est une limite de dessin, jamais une heure annoncée : la page des alertes écrit toujours « Fin : Non communiquée ». Une fin connue ne change pas, même au-delà de 30 heures.
+
+**Vu sur** : rendus PC `1024 × 600` et `720 × 1280` seulement ; non testé sur carte.
+
 ## Ce qui n'est pas retiré ni vérifié
 
 - Les fonctions de dessin de l'ancienne colonne gauche dans `main/ui_principal_b.cpp` (`dessiner_lieu`, `dessiner_horloge_b`, `dessiner_maintenant_b`, `dessiner_tuiles`, `dessiner_soleil`) ne sont plus appelées par les zones mais restent compilées jusqu'à validation physique sur dalle.

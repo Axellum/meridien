@@ -555,4 +555,12 @@ MUTATIONS_VIGIE = [
     ('vigie_vue.hpp', 'a.ancienne == b.ancienne && ', '', ALERTES, 'la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change', "l'âge de la réponse ne s'écrit pas"),
     ('vigie_vue.hpp', 'a.phrase == b.phrase &&\n', 'true &&\n', ALERTES, 'la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change', 'la phrase de tête ne suit pas'),
     ('vigie_vue.hpp', 'a.raison == b.raison && ', '', ALERTES, 'la_page_ouverte_est_refaite_quand_ce_qu_elle_montre_change', 'la raison ne suit pas'),
+    ('vigie_bandeau.hpp', 'DESSIN_SANS_FIN_S = 30 * 3600', 'DESSIN_SANS_FIN_S = 31 * 3600', BANDEAU, 'sans_fin_communiquee_une_alerte_se_dessine_trente_heures', 'le dessin dépasse 30 heures'),
+    ('vigie_bandeau.hpp', '        if (r.fin_s == 0)\n            r.fin_s = (', '        if (r.fin_s != -1)\n            r.fin_s = (', BANDEAU, 'sans_fin_communiquee_une_alerte_se_dessine_trente_heures', 'une fin connue est remplacée par la limite de dessin'),
+    ('vigie_bandeau.hpp', '(r.debut_s > heure_s ? r.debut_s : heure_s)', '(r.debut_s > maintenant_s ? r.debut_s : heure_s)', BANDEAU, 'sans_fin_communiquee_une_alerte_se_dessine_trente_heures', "la limite recule quand l'alerte commence"),
+    ('vigie_bandeau.hpp', '(r.debut_s > heure_s ? r.debut_s : heure_s)', 'heure_s', BANDEAU, 'sans_fin_communiquee_une_alerte_se_dessine_trente_heures', 'une alerte lointaine disparaît avant son début'),
+    ('vigie_bandeau.hpp', '(r.debut_s > heure_s ? r.debut_s : heure_s)', '(r.debut_s > 0 ? r.debut_s : heure_s)', BANDEAU, 'sans_fin_communiquee_une_alerte_se_dessine_trente_heures', 'une alerte en cours depuis longtemps ne se dessine plus'),
+    ('vigie_bandeau.hpp', '= maintenant_s - maintenant_s % 3600;', '= maintenant_s;', BANDEAU, 'sans_fin_communiquee_une_alerte_se_dessine_trente_heures', 'les frises sont redessinées à chaque minute'),
+    ('vigie_bandeau.hpp', '    if (maintenant_s <= 0)\n        return;\n    const std::int64_t heure_s', '    const std::int64_t heure_s', BANDEAU, 'sans_fin_communiquee_une_alerte_se_dessine_trente_heures', "sans heure, l'alerte est bornée au hasard"),
+    ('vigie_bandeau.hpp', '        if (r.fin_s == 0)\n            r.fin_s = (', '        if (false)\n            r.fin_s = (', BANDEAU, 'sans_fin_communiquee_une_alerte_se_dessine_trente_heures', 'une alerte sans fin colore toute la frise'),
 ]
