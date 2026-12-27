@@ -528,11 +528,15 @@ void dessiner_temperatures(const dz::Pinceau &pc, const Etat &E) {
     }
 }
 
-// Le vent (flèche et vitesse) et l'heure, toutes les trois heures. La couleur du vent est celle de sa force (ADR-0050).
+// Le vent (flèche et vitesse) toutes les trois heures, et l'heure au même pas, ou plus espacée si « 21:00 » n'y tient pas. La couleur du vent est celle de sa force (ADR-0050).
 void dessiner_vent_et_heures(const dz::Pinceau &pc, const Etat &E) {
     const visuel::ThemePrincipal &th = *pc.theme;
     const cl::Ciel &c = E.ciel;
     const bool francais = i18n::langue_courante() == i18n::Langue::Fr;
+    const int trois_heures = c.nb > 0 ? 3 * E.largeur_ciel() / c.nb : 0;
+    // En français, un fuseau à la demi-heure s'écrit aussi « 21:30 » (heure_lieu.hpp).
+    const bool court = francais && c.nb > 0 && c.h[0].minute == 0;
+    const int pas = cl::pas_des_heures(trois_heures, dz::largeur_texte(E.p15, court ? "21h" : "21:00") + E.U(6));
     for (int i = 0; i < c.nb; ++i) {
         const cl::HeureCiel &h = c.h[i];
         if (h.heure % 3 != 0) {
@@ -548,6 +552,9 @@ void dessiner_vent_et_heures(const dz::Pinceau &pc, const Etat &E) {
                 fleche_vent(pc, cx - E.U(9), yv, E.U(13), visuel::angle_fleche_vent(h.direction), couleur);
             }
             txt(pc, E.p15, vitesse, cx + E.U(6), yv, CENTRE, couleur);
+        }
+        if (h.heure % pas != 0) {
+            continue;
         }
         char etiquette[12] = {};
         heure::HeureLocale hl;

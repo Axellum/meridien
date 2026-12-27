@@ -238,4 +238,7 @@ MUTATIONS_CIEL72 = [
     ('visuel_ciel72.hpp', 'l.coucher_s > c.debut_s && l.lever_s < fin && ', '',
      'test_visuel_ciel72.cpp', 'le_ciel_garde_les_passages_qui_le_croisent',
      "le ciel garde des passages de la Lune qui ne le croisent pas"),
+    ('visuel_ciel72.hpp', 'return libelle <= trois_heures ? 3 :', 'return true ? 3 :',
+     'test_visuel_ciel72.cpp', 'les_heures_s_espacent_quand_leur_libelle_ne_tient_pas',
+     "les heures se chevauchent au pied de la page 72 heures"),
 ]
