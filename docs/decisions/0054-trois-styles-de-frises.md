@@ -4,9 +4,10 @@
 > (unchanged, the default), *Clouds* (icon, clouds by layer, temperature curve, light and rain) and *Classic* (one tile per hour and per
 > day, no curve). One setting, `style_frises`, for both strips, on the screen and on the settings page. Same tiles, golden headers, wind
 > band, warning ribbons and badges in the three. The "now" box and the "72 hours", "day" and "14 days" pages do not change. Outside the
-> drawn sky, its two pictures are given back. Status: **proposed**; seen on host tests and PC renders, not on a board.
+> drawn sky, its two pictures are given back. Status: **accepted**
+> on PC renders; not yet seen on a board.
 
-- **Statut** : **proposée**. Axel a accepté le 27/12/2026 qu'on développe les deux styles, sans les mettre en service ; il n'a pas encore jugé le rendu final.
+- **Statut** : **acceptée** le 27/12/2026 : Axel a validé le rendu des deux styles sur les images du PC. Le rendu sur l'écran réel reste à juger.
 - **Complète** : l'[ADR-0039](0039-ciel-des-frises.md) (le ciel dessiné), qui reste le réglage de départ.
 - **Vu sur** : tests du noyau et rendus du PC ; aucune carte.
 
