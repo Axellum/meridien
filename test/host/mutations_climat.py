@@ -108,4 +108,6 @@ MUTATIONS_CLIMAT = [
      REQ, "changement_de_mois", "le jour de la bascule de mois, une requête par minute"),
     (P, "return t < prochain_prevu_s ? t : prochain_prevu_s;", "return t;",
      REQ, "changement_de_mois", "un essai déjà prévu plus tôt est repoussé"),
+    ("climat_normales.hpp", "return an_fin + 1 >= an_edition;", "return true;",
+     "test_climat_normales.cpp", "serie_arretee_ne_donne_pas_de_record", "le record d'une série arrêtée en 2004 est « battu »"),
 ]
