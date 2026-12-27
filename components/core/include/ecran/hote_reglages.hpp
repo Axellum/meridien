@@ -63,6 +63,7 @@ struct ApercuMeteo {
     meteo::fournisseurs::Famille origine = meteo::fournisseurs::Famille::OpenMeteo;
     char fournisseur[48] =
         {}; // origine Vigie : le service qu'elle relaie (« Météo-France (AROME, ARPEGE) »), vide sinon (ADR-0031)
+    int nuages_satellite_an = 0; // l'année du crédit d'EUMETSAT si une image de Meteosat a servi aux nuages, 0 sinon
 };
 
 // ---- la mer ----------------------------------------------------------------------------------------------------------------

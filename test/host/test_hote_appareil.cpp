@@ -590,6 +590,20 @@ int apercu_meteo_dans_la_langue_de_l_ecran() {
     return 0;
 }
 
+int l_apercu_dit_l_annee_de_meteosat_seulement_pour_vigie() {
+    Banc b;
+    b.ports.meteo_vue = {true, 17.5F, 0, true};
+    VERIFIER(b.hote.meteo_apercu().nuages_satellite_an == 0);
+    b.ports.meteo_vue.nuages_satellite_an =
+        2026; // une année restée là, mais la météo vient d'Open-Meteo : aucun crédit
+    VERIFIER(b.hote.meteo_apercu().nuages_satellite_an == 0);
+    b.ports.meteo_vue.origine = meteo::fournisseurs::Famille::Vigie;
+    VERIFIER(b.hote.meteo_apercu().nuages_satellite_an == 2026);
+    b.ports.meteo_vue.nuages_satellite_an = 0;
+    VERIFIER(b.hote.meteo_apercu().nuages_satellite_an == 0);
+    return 0;
+}
+
 int test_de_service_ne_se_dit_jamais_reussi_sans_avoir_eu_lieu() {
     Banc b;
     for (sv s : kServices) {
@@ -880,6 +894,7 @@ int la_liste_de_vigie_se_demande_et_ne_se_copie_qu_une_fois_terminee() {
     X(nouvelle_recherche_efface_l_ancienne)                                                                            \
     X(langue_de_l_ecran_dicte_celle_de_la_recherche)                                                                   \
     X(apercu_meteo_dans_la_langue_de_l_ecran)                                                                          \
+    X(l_apercu_dit_l_annee_de_meteosat_seulement_pour_vigie)                                                           \
     X(test_de_service_ne_se_dit_jamais_reussi_sans_avoir_eu_lieu)                                                      \
     X(informations_de_l_appareil)                                                                                      \
     X(progression_se_reprend_apres_un_redemarrage)                                                                     \

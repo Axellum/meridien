@@ -184,4 +184,8 @@ MUTATIONS_HOTE_APPAREIL = [
      HOTE, "la_liste_de_vigie_se_demande_et_ne_se_copie_qu_une_fois_terminee", "l'écran croit avoir une liste de Vigie alors que rien n'est copié"),
     (HPP_HOTE, "a.vent_ciel = reglages::vent_ciel_depuis_indice(valeur);", "a.vent_ciel = reglages::vent_ciel_depuis_indice(0);",
      HOTE, "la_pluie_et_le_vent_du_ciel_passent_par_l_hote", "le vent choisi sur l'écran de réglages n'est pas gardé"),
+    (HPP_HOTE, "a.nuages_satellite_an = m.origine == meteo::fournisseurs::Famille::Vigie ? m.nuages_satellite_an : 0;", "a.nuages_satellite_an = m.nuages_satellite_an;",
+     HOTE, "l_apercu_dit_l_annee_de_meteosat_seulement_pour_vigie", "EUMETSAT est crédité pour une météo qui ne vient pas de Vigie"),
+    (HPP_HOTE, "a.nuages_satellite_an = m.origine == meteo::fournisseurs::Famille::Vigie ? m.nuages_satellite_an : 0;", "",
+     HOTE, "l_apercu_dit_l_annee_de_meteosat_seulement_pour_vigie", "la carte météo des réglages ne cite jamais EUMETSAT"),
 ]

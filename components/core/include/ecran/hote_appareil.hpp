@@ -89,6 +89,7 @@ struct MeteoVue {
     meteo::fournisseurs::Famille origine =
         meteo::fournisseurs::Famille::OpenMeteo; // qui a donné cette météo (ADR-0014)
     char fournisseur[48] = {};                   // origine Vigie : le service qu'elle relaie (ADR-0031), vide sinon
+    int nuages_satellite_an = 0; // l'année du crédit d'EUMETSAT si une image de Meteosat a servi aux nuages, 0 sinon
 };
 
 class PortsAppareil {
@@ -511,6 +512,7 @@ class HoteAppareil final : public HoteReglages {
         a.disponible = true;
         a.origine = m.origine;
         reglages::copier_texte(m.fournisseur, a.fournisseur, sizeof a.fournisseur);
+        a.nuages_satellite_an = m.origine == meteo::fournisseurs::Famille::Vigie ? m.nuages_satellite_an : 0;
         a.temperature_c = m.temperature_c;
         reglages::copier_texte(i18n::tr(meteo::decrire(m.code_wmo, m.jour).libelle), a.libelle, sizeof a.libelle);
         return a;
