@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "ecran/accueil_frises.hpp"
+#include "ecran/entete_soleil.hpp"
 #include "mini.hpp"
 
 using namespace ecran::frises;
@@ -628,6 +629,24 @@ constexpr int la_palette_suit_le_fond_du_theme() {
     return 0;
 }
 
+// Le ciel des cases et leurs en-têtes sont sombres dans tous les thèmes : le thème clair y écrivait l'heure et les jours en noir.
+constexpr int les_cases_ne_s_ecrivent_jamais_en_noir() {
+    VERIFIER(&theme_des_cases(ecran::visuel::kThemeCiel) == &ecran::visuel::kThemeCiel);
+    VERIFIER(&theme_des_cases(ecran::visuel::kThemeTableauSombre) == &ecran::visuel::kThemeTableauSombre);
+    VERIFIER(&theme_des_cases(ecran::visuel::kThemeClair) == &ecran::visuel::kThemeCiel);
+    for (const ecran::visuel::ThemePrincipal *t : ecran::visuel::THEMES) {
+        const int encre = luminance(theme_des_cases(*t).texte);
+        for (int pm = 0; pm <= 1000; pm += 100) {
+            VERIFIER(encre - luminance(ecran::entete_soleil::teinte(ecran::entete_soleil::kPalette, pm)) >= 120);
+        }
+    }
+    // Sous le thème clair, le verre des cases cache la page tant que le ciel n'est pas arrivé.
+    VERIFIER(PALETTE_CASES_THEME_CLAIR.verre_frise.opa == 255);
+    VERIFIER(luminance(ecran::visuel::kThemeCiel.texte) - luminance(PALETTE_CASES_THEME_CLAIR.verre_frise.rgb) >= 120);
+    VERIFIER(PALETTE_CASES_THEME_CLAIR.accent == PALETTE_SOMBRE.accent);
+    return 0;
+}
+
 constexpr int une_meteo_perimee_grise_la_palette() {
     constexpr std::uint32_t fond = 0x1B2A3D;
     constexpr PaletteFrises g = palette_grisee(PALETTE_SOMBRE, fond);
@@ -679,6 +698,7 @@ constexpr int le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu() {
 }
 
 #define LISTE(X)                                                                                                       \
+    X(les_cases_ne_s_ecrivent_jamais_en_noir)                                                                          \
     X(la_force_d_une_pluie)                                                                                            \
     X(la_part_de_soleil)                                                                                               \
     X(le_sommet_de_la_lumiere)                                                                                         \

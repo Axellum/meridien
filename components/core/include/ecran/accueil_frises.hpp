@@ -88,6 +88,21 @@ constexpr const PaletteFrises &palette_de(const visuel::ThemePrincipal &t) noexc
     return (!t.ciel_dynamique && luminance(t.fond) > 128) ? PALETTE_CLAIRE : PALETTE_SOMBRE;
 }
 
+// Le thème de ce qui s'écrit dans les cases des frises : leur ciel est sombre dans tous les thèmes (ADR-0039), donc jamais les encres
+// noires du thème clair.
+constexpr const visuel::ThemePrincipal &theme_des_cases(const visuel::ThemePrincipal &t) noexcept {
+    return &palette_de(t) == &PALETTE_CLAIRE ? visuel::kThemeCiel : t;
+}
+
+// La palette des cases sous le thème clair : la sombre, sur un verre plein. Un voile blanc à 3 % laisserait voir la page claire tant que
+// le ciel n'est pas arrivé.
+constexpr PaletteFrises cases_sur_page_claire() noexcept {
+    PaletteFrises p = PALETTE_SOMBRE;
+    p.verre_frise = {PALETTE_SOMBRE.fond_point, 255};
+    return p;
+}
+inline constexpr PaletteFrises PALETTE_CASES_THEME_CLAIR = cases_sur_page_claire();
+
 // La palette d'une météo périmée : toutes les teintes de données grisées comme le thème (accueil::griser, mêlées au fond de la carte
 // `fond` ; les rôles du thème le sont par accueil::theme_grise) ; le verre, son filet, le creux des points, la nuit et le texte des pastilles
 // pleines ne changent pas.
