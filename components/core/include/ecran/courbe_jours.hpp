@@ -377,32 +377,71 @@ constexpr int extremes_par_jour(const Serie &s, Tournant *sortie, int n_max) noe
     return k;
 }
 
+// L'heure la plus haute (`sommet`) ou la plus basse de la courbe de `de` à `a` compris, après `maintenant_s` ; -1 sans aucune.
+constexpr int extreme_entre(const Serie &s, std::int64_t de, std::int64_t a, std::int64_t maintenant_s,
+                            bool sommet) noexcept {
+    int m = -1;
+    for (int i = 0; i < s.n_heures; ++i) {
+        const Heure &h = s.heures[i];
+        if (h.instant_s <= maintenant_s || h.instant_s < de || h.instant_s > a) {
+            continue;
+        }
+        if (m < 0 || (sommet ? h.temp_dix > s.heures[m].temp_dix : h.temp_dix < s.heures[m].temp_dix)) {
+            m = i;
+        }
+    }
+    return m;
+}
+
 // Une basse par nuit et une haute par jour, aux heures que Vigie donne (`JourFrise::nuit_basse_s`, `jour_haute_s`), dans l'ordre des
 // heures : une nuit froide à 23 h et plus froide à 3 h était écrite deux fois (choix d'Axel du 27/12/2026). La température est celle
-// de la courbe à cette heure. Jamais le premier point (la température du moment est dite ailleurs), ni une heure que la courbe n'a
-// pas. `colonne` : celle de l'heure, une basse de 23 h est dans la colonne de la veille. Rend leur nombre, -1 si Vigie n'en donne
-// aucune (une Vigie d'avant, une autre source) : l'appelant garde alors ses extrêmes et ses points tournants.
-constexpr int extremes_dits(const Serie &s, const visuel::Previsions &p, Tournant *sortie, int n_max) noexcept {
+// de la courbe à cette heure. Jamais celle du moment, dite ailleurs. Un jour à venir sans l'une des deux (une heure inconnue), ou
+// dont la basse tombe avant la courbe (la frise commence demain), prend celle de ses propres heures : la plus basse avant midi, la
+// plus haute de 8 h à 20 h. Les deux à la même heure (un jour qui ne fait que se refroidir) : la haute seule. `colonne` : celle de
+// l'heure, une basse de 23 h est dans la colonne de la veille. Rend leur nombre, -1 si Vigie n'en donne aucune (une Vigie d'avant,
+// une autre source) : l'appelant garde alors ses extrêmes et ses points tournants. Même règle que la carte et le site de Vigie.
+constexpr int extremes_dits(const Serie &s, const visuel::Previsions &p, std::int64_t maintenant_s, Tournant *sortie,
+                            int n_max) noexcept {
     const int nb = p.nb_jours < visuel::PREV_JOURS_MAX ? p.nb_jours : visuel::PREV_JOURS_MAX;
     bool donnes = false;
-    int k = 0;
-    int j = 0;
     for (int d = 0; d < nb; ++d) {
         donnes = donnes || p.jours[d].nuit_basse_s != 0 || p.jours[d].jour_haute_s != 0;
     }
     if (!donnes || sortie == nullptr) {
         return -1;
     }
-    for (int i = 0; i < s.n_heures && k < n_max; ++i) {
-        const std::int64_t t = s.heures[i].instant_s;
-        while (j + 1 < s.n_colonnes && t >= s.debut[j + 1]) {
+    int k = 0;
+    for (int d = 0; d < nb; ++d) {
+        int j = 0;
+        while (j < s.n_courbe && (p.jours[d].date_s < s.debut[j] || p.jours[d].date_s >= s.debut[j + 1])) {
             ++j;
         }
-        for (int d = 0; i > 0 && d < nb && k < n_max; ++d) {
-            if (p.jours[d].nuit_basse_s == t || p.jours[d].jour_haute_s == t) {
-                sortie[k++] = Tournant{i, p.jours[d].jour_haute_s == t, j};
-                break;
+        if (j >= s.n_courbe) {
+            continue; // un jour que la courbe ne traverse pas
+        }
+        for (const bool sommet : {true, false}) {
+            const std::int64_t t = sommet ? p.jours[d].jour_haute_s : p.jours[d].nuit_basse_s;
+            int i = t != 0 ? extreme_entre(s, t, t, maintenant_s, sommet) : -1;
+            if (i < 0 && s.debut[j] >= maintenant_s) {
+                i = extreme_entre(s, s.debut[j] + (sommet ? 8 : 0) * 3600, s.debut[j] + (sommet ? 20 : 11) * 3600,
+                                  maintenant_s, sommet);
             }
+            int rang = k;
+            while (rang > 0 && sortie[rang - 1].indice > i) {
+                --rang;
+            }
+            if (i < 0 || k >= n_max || (rang > 0 && sortie[rang - 1].indice == i)) {
+                continue;
+            }
+            for (int m = k; m > rang; --m) {
+                sortie[m] = sortie[m - 1];
+            }
+            int colonne = 0;
+            while (colonne + 1 < s.n_colonnes && s.heures[i].instant_s >= s.debut[colonne + 1]) {
+                ++colonne;
+            }
+            sortie[rang] = Tournant{i, sommet, colonne};
+            ++k;
         }
     }
     return k;
@@ -458,7 +497,7 @@ constexpr void preparer(Serie &s, const visuel::Previsions *p, const frises::Col
     s.n_courbe = traversees;
     s.n_tournants = tournants(s.heures, s.n_heures, SEUIL_TOURNANT_DIX, s.tournant, TOURNANTS_MAX);
     s.n_par_jour = extremes_par_jour(s, s.par_jour, 2 * frises::COLONNES_JOURS_MAX);
-    const int dits = extremes_dits(s, *p, s.tournant, 2 * frises::COLONNES_JOURS_MAX);
+    const int dits = extremes_dits(s, *p, maintenant_s, s.tournant, 2 * frises::COLONNES_JOURS_MAX);
     if (dits >= 0) {
         s.n_tournants = dits;
         s.n_par_jour = dits;

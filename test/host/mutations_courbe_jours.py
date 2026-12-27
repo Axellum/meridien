@@ -124,10 +124,14 @@ MUTATIONS_COURBE_JOURS = [
     (C, "s.n_par_jour = extremes_par_jour(s, s.par_jour, 2 * frises::COLONNES_JOURS_MAX);", "", T,
      "le_plus_haut_et_le_plus_bas_de_chaque_jour", "la série d'une frise n'a pas d'étiquettes par jour"),
     # --- une basse par nuit et une haute par jour (27/12/2026) ---
-    (C, "for (int d = 0; i > 0 && d < nb && k < n_max; ++d) {", "for (int d = 0; d < nb && k < n_max; ++d) {", T,
+    (C, "if (h.instant_s <= maintenant_s || h.instant_s < de", "if (h.instant_s < de", T,
      "une_basse_par_nuit_et_une_haute_par_jour", "la température du moment est écrite une seconde fois sur la courbe"),
-    (C, "while (j + 1 < s.n_colonnes && t >= s.debut[j + 1]) {", "while (false) {", T,
+    (C, "while (colonne + 1 < s.n_colonnes &&", "while (false &&", T,
      "une_basse_par_nuit_et_une_haute_par_jour", "toutes les étiquettes sont ramenées dans la première colonne"),
-    (C, "    if (dits >= 0) {", "    if (dits > 0) {", T,
-     "une_basse_par_nuit_et_une_haute_par_jour", "une nuit écrite deux fois revient quand Vigie n'a plus rien à dire"),
+    (C, "if (i < 0 && s.debut[j] >= maintenant_s) {", "if (false) {", T,
+     "une_basse_par_nuit_et_une_haute_par_jour", "un jour à venir sans l'heure de Vigie n'a plus de température"),
+    (C, "if (i < 0 && s.debut[j] >= maintenant_s) {", "if (i < 0) {", T,
+     "une_basse_par_nuit_et_une_haute_par_jour", "ce qui reste d'aujourd'hui passe pour la haute du jour"),
+    (C, " || (rang > 0 && sortie[rang - 1].indice == i)) {", ") {", T,
+     "une_basse_par_nuit_et_une_haute_par_jour", "une heure à la fois basse et haute est écrite deux fois"),
 ]
