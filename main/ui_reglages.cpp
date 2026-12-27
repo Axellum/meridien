@@ -735,7 +735,7 @@ void ajouter_minuteur_page(lv_obj_t *ecran) { ajouter_timer(ecran, minuteur_page
 void rangee_action_ou_info(lv_obj_t *parent, std::string_view id) {
     const PaletteReglages &p = *env().p;
     HoteReglages &h = hote();
-    char tampon[160];
+    char tampon[256]; // le crédit d'EUMETSAT ne tient pas dans 160 octets en français ni en turc
     if (id == "info.wifi") {
         lv_obj_t *c = creer_carte(parent);
         creer_texte(c, T("Wi-Fi"), env().f.petite, p.texte_discret);
@@ -777,6 +777,14 @@ void rangee_action_ou_info(lv_obj_t *parent, std::string_view id) {
             if (m.origine == fm::Famille::Nws) {
                 // Le NWS demande de ne pas laisser croire à son approbation (ses conditions d'usage, docs/mesures/fournisseurs-meteo.md).
                 creer_texte(c, T(credits::NWS_SANS_APPROBATION), env().f.petite, p.texte_discret);
+            }
+            if (m.nuages_satellite_an > 0) {
+                // Le ciel annoncé ci-dessus vient aussi d'une image de Meteosat : EUMETSAT demande cette mention, avec l'année.
+                char annee[12];
+                std::snprintf(annee, sizeof annee, "%d", m.nuages_satellite_an);
+                const Param pn[] = {{"date", annee}};
+                creer_texte(c, remplir(credits::NUAGES_SATELLITE, pn, 1, tampon, sizeof tampon), env().f.petite,
+                            p.texte_discret);
             }
             const std::int32_t source = h.nombre("meteo.source");
             if (source >= 0 && static_cast<std::size_t>(source) < fm::NOMBRE) {

@@ -169,6 +169,15 @@ void lieu_source_nws(const banc::Contexte &ctx) {
     aller("section:1");
 }
 
+// Météo relayée par Vigie, nuages corrigés par une image de Meteosat : les deux crédits, l'un sous l'autre.
+void lieu_source_meteosat(const banc::Contexte &ctx) {
+    en_service(ctx);
+    g_hote.meteo.origine = ecran::meteo::fournisseurs::Famille::Vigie;
+    std::snprintf(g_hote.meteo.fournisseur, sizeof g_hote.meteo.fournisseur, "Météo-France (AROME, ARPEGE)");
+    g_hote.meteo.nuages_satellite_an = 2026;
+    aller("section:1");
+}
+
 void langue(const banc::Contexte &ctx) {
     en_service(ctx);
     aller("section:2");
@@ -357,6 +366,7 @@ const Scene kScenes[] = {
     {"lieu-source-metno", "Lieu et météo : MET Norway a répondu, attribution CC BY 4.0 et NLOD 2.0", lieu_source_metno},
     {"lieu-source-repli", "Lieu et météo : MET Norway n'a pas répondu, la météo vient d'Open-Meteo", lieu_source_repli},
     {"lieu-source-nws", "Lieu et météo : NWS a répondu, données ouvertes", lieu_source_nws},
+    {"lieu-source-meteosat", "Lieu et météo : Vigie, avec le crédit d'EUMETSAT pour les nuages", lieu_source_meteosat},
     {"langue", "Langue de l'écran et de l'assistant", langue},
     {"affichage", "Affichage : thème et luminosité", affichage},
     {"assistant-stt", "Assistant : reconnaissance de la voix", assistant_stt},

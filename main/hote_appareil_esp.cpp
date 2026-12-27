@@ -184,6 +184,7 @@ class PortsEsp final : public PortsAppareil {
             m.jour = e.jour;
             m.origine = meteo_etat_origine();
             meteo_etat_fournisseur(m.fournisseur, sizeof m.fournisseur);
+            m.nuages_satellite_an = meteo_etat_nuages_satellite_an();
         }
         return m;
     }
