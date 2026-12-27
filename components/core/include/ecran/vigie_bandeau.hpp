@@ -185,6 +185,25 @@ constexpr AlertesFrises depuis_bandeau(const Bandeau &b) noexcept {
     return f;
 }
 
+// Jusqu'où dessiner une alerte dont la fin n'est pas communiquée. Une limite de dessin (27/12/2026), jamais une heure de fin : la page des
+// alertes écrit toujours « Non communiquée ».
+inline constexpr std::int64_t DESSIN_SANS_FIN_S = 30 * 3600;
+
+// Borne le dessin des alertes de `f` sans fin communiquée : DESSIN_SANS_FIN_S à partir du plus tardif entre l'heure en cours et le début.
+// Une alerte à venir ne disparaît donc pas avant de commencer, et la limite ne recule pas quand elle commence. L'heure en cours et non
+// la minute : l'empreinte, donc le dessin des frises, ne change qu'une fois par heure. Une fin connue ne change pas, même plus lointaine.
+constexpr void borner_sans_fin(AlertesFrises &f, std::int64_t maintenant_s) noexcept {
+    if (maintenant_s <= 0)
+        return;
+    const std::int64_t heure_s = maintenant_s - maintenant_s % 3600;
+    for (std::size_t i = 0; i < f.nombre && i < ALERTES_MAX; ++i) {
+        RubanAlerte &r = f.alertes[i];
+        if (r.fin_s == 0)
+            r.fin_s = (r.debut_s > heure_s ? r.debut_s : heure_s) + DESSIN_SANS_FIN_S;
+    }
+    f.empreinte = detail::empreinte_frises(f);
+}
+
 // Une alerte se dessine-t-elle sur l'accueil ? Tout sauf le vert : un niveau que Vigie n'a pas reconnu a son ruban et son badge, dans la
 // couleur neutre du thème (la page des alertes le montre aussi).
 constexpr bool a_dessiner(Niveau n) noexcept { return n != Niveau::Vert; }

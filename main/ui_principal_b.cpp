@@ -863,6 +863,7 @@ fu::Fenetre fenetre(const EtatB &e, gl::Frise f, int d, bool bouge, int *n) {
     e.brouillard = p != nullptr ? fr::brouillard_de(*p, lieu, maintenant) : fr::BrouillardMesure{};
     e.maintenant = fr::colonne_maintenant(p, m, maintenant, lieu);
     e.alertes = g.e.alertes_frises.nombre > 0 ? g.e.alertes_frises : vigie::depuis_bandeau(g.e.bandeau);
+    vigie::borner_sans_fin(e.alertes, maintenant);
 }
 
 // ---- le ciel dessiné des frises (ADR-0039) ----
