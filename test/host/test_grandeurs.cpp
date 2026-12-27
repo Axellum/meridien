@@ -852,6 +852,21 @@ constexpr int le_portrait_a_deux_colonnes_et_le_soleil_sur_toute_la_largeur() {
     return 0;
 }
 
+constexpr int l_arc_du_soleil_reste_sous_les_heures() {
+    // De la place partout : l'arc entier, posé en bas de la tuile. Son haut et le halo du soleil restent sous les heures (y = 170).
+    const ArcSoleil large = arc_du_soleil(272, 170, 205, 300, 62, 15);
+    VERIFIER(large.cy == 272 && large.rayon == 62);
+    VERIFIER(large.cy - large.rayon - 15 >= 170);
+    // Moins de hauteur : il rétrécit, le halo touche le bas des heures sans passer dessus.
+    VERIFIER(arc_du_soleil(230, 170, 205, 300, 62, 15).rayon == 45);
+    // Des mots longs (moins de 154 px entre eux) : il reste sous les mots (y = 205). Au pixel près : 154 suffit, 153 non.
+    VERIFIER(arc_du_soleil(272, 170, 205, 154, 62, 15).rayon == 62);
+    VERIFIER(arc_du_soleil(272, 170, 205, 153, 62, 15).rayon == 52);
+    // Pas de place : pas d'arc, jamais un rayon négatif.
+    VERIFIER(arc_du_soleil(180, 170, 205, 300, 62, 15).rayon == 0);
+    return 0;
+}
+
 constexpr int chaque_tuile_a_la_place_de_son_contenu() {
     // Le contenu le plus haut d'une tuile : marge, ligne de l'icône, valeur, deux lignes de détail, marge. Les lignes de police
     // mesurent 1,2 fois leur taille (Roboto : 1,17), c'est une borne large ; le rendu le montre pour de vrai.
@@ -935,6 +950,7 @@ constexpr int le_bouton_fermer_est_assez_grand_pour_un_doigt() {
     X(le_paysage_a_deux_rangees_alignees_sur_les_bords)                                                                \
     X(la_7b_donne_ses_pixels_en_plus_a_la_hauteur_des_tuiles)                                                          \
     X(le_portrait_a_deux_colonnes_et_le_soleil_sur_toute_la_largeur)                                                   \
+    X(l_arc_du_soleil_reste_sous_les_heures)                                                                           \
     X(chaque_tuile_a_la_place_de_son_contenu)                                                                          \
     X(aucun_texte_n_est_plus_petit_que_vingt_quatre_pixels_reels)                                                      \
     X(le_bouton_fermer_est_assez_grand_pour_un_doigt)

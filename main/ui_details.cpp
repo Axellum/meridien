@@ -366,8 +366,8 @@ void tuile_uv(const Etat &E, const dz::Pinceau &pc, const ThemePrincipal &t, con
     }
 }
 
-// Le soleil : les icônes du lever et du coucher aux deux coins, « Soleil » entre elles, les deux heures en gros, l'arc du jour entre les
-// deux heures avec le soleil à sa place, les mots « Lever » et « Coucher » dessous.
+// Le soleil : les icônes du lever et du coucher aux deux coins, « Soleil » entre elles, les deux heures en gros, les mots « Lever » et
+// « Coucher » dessous, et l'arc du jour en bas de la tuile avec le soleil à sa place (gr::arc_du_soleil).
 void tuile_soleil(const Etat &E, const dz::Pinceau &pc, const ThemePrincipal &t, const gr::Tuile &tu, const Cadre &c) {
     const Mise m = mise(E, c);
     const std::uint32_t rgb = couleur_metrique(t, Metrique::SOLEIL);
@@ -383,10 +383,22 @@ void tuile_soleil(const Etat &E, const dz::Pinceau &pc, const ThemePrincipal &t,
     dz::texte(pc, polices.valeur, tu.valeur2, c.x + c.w - m.pad - moitie, m.y_valeur, moitie, LV_TEXT_ALIGN_RIGHT,
               couleur);
 
+    const int y_mots = m.y_ligne1 + dz::hauteur_ligne(polices.texte) / 2;
+    texte_centre(pc, polices.texte, tu.ligne1, m.x_in, y_mots, moitie, LV_TEXT_ALIGN_LEFT, t.texte_2);
+    texte_centre(pc, polices.texte, tu.ligne2, c.x + c.w - m.pad - moitie, y_mots, moitie, LV_TEXT_ALIGN_RIGHT,
+                 t.texte_2);
+
     // L'arc : un demi-cercle posé sur l'horizon, au centre de la tuile. Rempli du lever jusqu'au soleil, qui est un disque avec son halo.
-    const int rayon = E.px(62);
+    const int demi_libre =
+        moitie - std::max(dz::largeur_texte(polices.texte, tu.ligne1), dz::largeur_texte(polices.texte, tu.ligne2));
+    const gr::ArcSoleil arc =
+        gr::arc_du_soleil(c.y + c.h - m.pad, m.y_ligne1, m.y_ligne2, 2 * std::max(0, demi_libre), E.px(62), E.px(15));
+    if (arc.rayon <= 0) {
+        return;
+    }
+    const int rayon = arc.rayon;
     const int cx = c.x + c.w / 2;
-    const int cy = m.y_valeur + dz::hauteur_ligne(polices.valeur) - E.px(12);
+    const int cy = arc.cy;
     dz::arc(pc, cx, cy, rayon, E.px(5), 180, 360, t.filet, LV_OPA_COVER, true);
     dz::trait(pc, cx - rayon - E.px(8), cy, cx + rayon + E.px(8), cy, E.px(3), t.filet, LV_OPA_COVER, false);
     if (tu.position_pm != INCONNU) {
@@ -400,10 +412,6 @@ void tuile_soleil(const Etat &E, const dz::Pinceau &pc, const ThemePrincipal &t,
         dz::disque(pc, sx, sy, E.px(15), rgb, 90);
         dz::disque(pc, sx, sy, E.px(10), rgb);
     }
-    const int y_mots = m.y_ligne1 + dz::hauteur_ligne(polices.texte) / 2;
-    texte_centre(pc, polices.texte, tu.ligne1, m.x_in, y_mots, moitie, LV_TEXT_ALIGN_LEFT, t.texte_2);
-    texte_centre(pc, polices.texte, tu.ligne2, c.x + c.w - m.pad - moitie, y_mots, moitie, LV_TEXT_ALIGN_RIGHT,
-                 t.texte_2);
 }
 
 // La lune : l'image de la phase du jour (calculée sur l'appareil), l'éclairement en gros, le nom de la phase dessous (sur deux lignes s'il

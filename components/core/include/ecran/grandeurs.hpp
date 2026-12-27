@@ -541,4 +541,20 @@ constexpr Zones disposer(int w, int h, bool portrait) noexcept {
     return z;
 }
 
+// L'arc du jour de la tuile « Soleil » : un demi-cercle posé en bas de la tuile, SOUS les deux heures (« 17 h 10 » est plus large que
+// « 17:10 » : entre elles, l'arc passait sur le premier chiffre du coucher). Il monte entre les mots « Lever » et « Coucher » s'il y a
+// la place (`libre_mots` : l'espace entre eux), sinon il reste dessous. Tout en pixels, ordonnées de haut en bas.
+struct ArcSoleil {
+    int cy = 0;    // ordonnée de l'horizon
+    int rayon = 0; // 0 : pas la place, pas d'arc
+};
+constexpr ArcSoleil arc_du_soleil(int bas_tuile, int bas_heures, int bas_mots, int libre_mots, int rayon_max,
+                                  int halo) noexcept {
+    const int cote = 2 * (rayon_max + halo);
+    const int plafond = (libre_mots >= cote ? bas_heures : bas_mots) + halo; // le halo du soleil dépasse l'arc
+    const int place = bas_tuile - plafond;
+    const int rayon = place < rayon_max ? place : rayon_max;
+    return {bas_tuile, rayon > 0 ? rayon : 0};
+}
+
 } // namespace ecran::grandeurs
