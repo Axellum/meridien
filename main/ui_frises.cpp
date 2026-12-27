@@ -937,6 +937,9 @@ void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const
     TraceJours &tr = *g.trace;
     const courbe_jours::Tournant *liste = g.par_jour ? s.par_jour : s.tournant;
     const int n = std::min(g.par_jour ? s.n_par_jour : s.n_tournants, courbe_jours::TOURNANTS_MAX);
+    int y_gel = 0; // les basses en travers de la ligne du gel passent dessous
+    const bool gel = courbe_jours::ordonnee_du_gel(s.heures, s.n_heures, tr.points, g.etiquettes_x_min,
+                                                   g.etiquettes_x_max, tr.cadre, y_gel);
     int m = 0;
     for (int k = 0; k < n; ++k) {
         const courbe_jours::Tournant &to = liste[k];
@@ -955,6 +958,10 @@ void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const
             x = std::max(g.bord[jc] + u(2, k_pm), std::min(x, g.bord[jc + 1] - u(2, k_pm) - l));
         }
         tr.etiquette[m] = courbe_jours::Boite{x, base - hl, l, hl};
+        if (gel && !to.sommet) {
+            tr.etiquette[m].y =
+                courbe_jours::haut_de_basse(tr.etiquette[m], s.heures[to.indice].temp_dix, y_gel, u(4, k_pm));
+        }
         tr.rang[m] = k;
         ++m;
     }
@@ -977,12 +984,15 @@ void etiquettes_courbe(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const
 
 // La ligne du gel sur la courbe unique des jours : les heures de la courbe dans la frise passent sous 0 et au-dessus. Son ordonnée
 // est celle de 0 °C à l'échelle de la courbe (courbe_jours::ordonnee_du_gel). Elle s'interrompt sous les étiquettes posées.
+// Seules les heures entre `etiquettes_x_min` et `etiquettes_x_max` décident, comme pour les étiquettes : un jour de gel voisin, hors
+// de l'écran, dessiné d'avance dès que le doigt se pose, ferait apparaître la ligne et descendre les basses.
 void ligne_gel_jours(const dz::Pinceau &pc, const GeoJours &g, int k_pm, const visuel::ThemePrincipal &t,
                      const PolicesFrise &f) {
     const courbe_jours::Serie &se = *g.serie;
     const TraceJours &tr = *g.trace;
     int y0 = 0;
-    if (!courbe_jours::ordonnee_du_gel(se.heures, se.n_heures, tr.points, g.bord[0], g.bord[g.n], tr.cadre, y0)) {
+    if (!courbe_jours::ordonnee_du_gel(se.heures, se.n_heures, tr.points, g.etiquettes_x_min, g.etiquettes_x_max,
+                                       tr.cadre, y0)) {
         return;
     }
     TrouLigne trous[courbe_jours::TOURNANTS_MAX];

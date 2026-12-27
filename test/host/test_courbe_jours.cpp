@@ -363,6 +363,17 @@ constexpr int la_nuit_va_du_coucher_au_lever() {
 
 // ---- les étiquettes --------------------------------------------------------------------------------------------------------
 
+constexpr int une_basse_en_travers_de_la_ligne_du_gel_passe_dessous() {
+    // la ligne à 100, le chiffre de y + 4 à y + 20
+    VERIFIER(haut_de_basse(Boite{0, 90, 32, 20}, 30, 100, 4) == 102);
+    VERIFIER(haut_de_basse(Boite{0, 79, 32, 20}, 30, 100, 4) == 102); // la touche par le bas
+    VERIFIER(haut_de_basse(Boite{0, 97, 32, 20}, 0, 100, 4) == 102);  // la touche par le haut
+    VERIFIER(haut_de_basse(Boite{0, 78, 32, 20}, 60, 100, 4) == 78);  // au-dessus : reste sous son point
+    VERIFIER(haut_de_basse(Boite{0, 98, 32, 20}, 0, 100, 4) == 98);   // déjà dessous
+    VERIFIER(haut_de_basse(Boite{0, 90, 32, 20}, -10, 100, 4) == 90); // le gel ne bouge pas
+    return 0;
+}
+
 constexpr int une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre() {
     Boite b[5] = {Boite{-5, 0, 32, 20}, Boite{20, 0, 32, 20}, Boite{40, 0, 32, 20}, Boite{20, 40, 32, 20},
                   Boite{290, 0, 32, 20}};
@@ -670,6 +681,7 @@ constexpr int une_basse_par_nuit_et_une_haute_par_jour() {
     X(la_ligne_du_gel_coupe_la_courbe_a_zero_degre)                                                                    \
     X(la_courbe_de_paris_passe_par_chaque_heure_sans_bosse)                                                            \
     X(la_nuit_va_du_coucher_au_lever)                                                                                  \
+    X(une_basse_en_travers_de_la_ligne_du_gel_passe_dessous)                                                           \
     X(une_etiquette_reste_dans_la_frise_et_ne_chevauche_aucune_autre)                                                  \
     X(la_serie_d_une_frise_part_de_maintenant_et_finit_au_jour_suivant)                                                \
     X(une_serie_trouee_s_arrete_au_dernier_jour_entier)                                                                \

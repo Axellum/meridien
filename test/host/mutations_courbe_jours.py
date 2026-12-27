@@ -136,4 +136,11 @@ MUTATIONS_COURBE_JOURS = [
      "une_basse_par_nuit_et_une_haute_par_jour", "tard le soir, une fausse basse est écrite demain matin"),
     (C, " || (rang > 0 && sortie[rang - 1].indice == i)) {", ") {", T,
      "une_basse_par_nuit_et_une_haute_par_jour", "une heure à la fois basse et haute est écrite deux fois"),
+    # --- la ligne du gel et les basses (27/12/2026) ---
+    (C, "temp_dix >= 0 && b.y + blanc", "b.y + blanc", T,
+     "une_basse_en_travers_de_la_ligne_du_gel_passe_dessous", "une basse sous 0 °C quitte son point"),
+    (C, "b.y + blanc <= y_gel + 1", "b.y <= y_gel + 1", T,
+     "une_basse_en_travers_de_la_ligne_du_gel_passe_dessous", "une basse déjà sous la ligne descend encore"),
+    (C, "y_gel - 1 <= b.y + b.h ? y_gel + 2", "true ? y_gel + 2", T,
+     "une_basse_en_travers_de_la_ligne_du_gel_passe_dessous", "une basse loin au-dessus de la ligne passe dessous"),
 ]
