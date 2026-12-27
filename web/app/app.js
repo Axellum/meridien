@@ -794,6 +794,8 @@ function carteEcran() {
       }, 'data-c': v })));
     return s;
   };
+  const segStyle = segmentCiel('style-frises', 'style_frises', t('ecran.style_frises'), (v) => t('frises.style_' + v),
+    d.styles_frises || ['ciel', 'nuages', 'classique'], d.style_frises);
   const segPluie = segmentCiel('pluie-ciel', 'pluie_ciel', t('ecran.pluie_ciel'), (v) => t('ciel.pluie_' + v),
     d.pluies_ciel || ['voile', 'ruban', 'colonnes'], d.pluie_ciel);
   const segVent = segmentCiel('vent-ciel', 'vent_ciel', t('ecran.vent_ciel'), (v) => t('ciel.vent_' + v),
@@ -810,6 +812,8 @@ function carteEcran() {
     h('div', { class: 'f' }, h('label', { class: 'lab', for: 'luminosite' }, t('ecran.luminosite'), valeur), lum),
     h('div', { class: 'f' }, h('span', { class: 'lab', text: t('ecran.profil') }), segProfil,
       h('p', { class: 'aide', id: 'profil-aide', text: t('ecran.profil_aide') })),
+    h('div', { class: 'f' }, h('span', { class: 'lab', text: t('ecran.style_frises') }), segStyle,
+      h('p', { class: 'aide', id: 'style-frises-aide', text: t('ecran.style_frises_aide') })),
     h('div', { class: 'f' }, h('span', { class: 'lab', text: t('ecran.pluie_ciel') }), segPluie,
       h('p', { class: 'aide', id: 'pluie-ciel-aide', text: t('ecran.pluie_ciel_aide') })),
     h('div', { class: 'f' }, h('span', { class: 'lab', text: t('ecran.vent_ciel') }), segVent,

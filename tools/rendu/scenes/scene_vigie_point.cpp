@@ -132,6 +132,8 @@ const char *g_variante = "";
 // « -pastilles » montrent les autres choix.
 ecran::ciel_choix::Pluie g_pluie = ecran::ciel_choix::Pluie::Voile;
 ecran::ciel_choix::Vent g_vent = ecran::ciel_choix::Vent::Bande;
+ecran::ciel_choix::Style g_style =
+    ecran::ciel_choix::Style::Ciel; // les variantes « -nuages » et « -classique » (ADR-0054)
 lv_obj_t *g_accueil = nullptr;
 
 // Ce que l'appareil garde en PSRAM (statique ici : pas sur la pile du banc).
@@ -257,6 +259,7 @@ void construire_accueil(const banc::Contexte &c, std::size_t i) {
     e.previsions = &s_previsions;
     e.pluie_ciel = g_pluie;
     e.vent_ciel = g_vent;
+    e.style_frises = g_style;
     ecran::ui_principal_mettre_a_jour(e);
     lv_screen_load(g_accueil);
     ecran::ui_principal_sur_toucher_heures(noter_puis_ouvrir);
@@ -480,6 +483,26 @@ void retour(const banc::Contexte &c, std::size_t i) {
     lv_refr_now(nullptr);
 }
 
+// Le style changé à chaud, comme sur la page des réglages (ADR-0054) : du ciel dessiné aux deux autres et retour, avec un glissé dans
+// chacun, puis le style de la variante. L'image doit être celle de « <lieu>-accueil » ou de « <lieu>-<style> », au pixel.
+void change_de_style(const banc::Contexte &c, std::size_t i) {
+    using S = ecran::ciel_choix::Style;
+    const S voulu = g_style;
+    g_style = S::Ciel;
+    construire_accueil(c, i);
+    for (const S s : {S::Nuages, S::Classique, S::Ciel, voulu}) {
+        s_entrees.style_frises = s;
+        ecran::ui_principal_mettre_a_jour(s_entrees);
+        glisser_frise(c, 0, 1.4F, true);
+        glisser_frise(c, 1, 1.4F, true);
+        banc::avancer_ms(30000);
+        ecran::ui_principal_mettre_a_jour(s_entrees);
+        exiger(ecran::ui_principal_decalage_frise(0) == 0 && ecran::ui_principal_decalage_frise(1) == 0,
+               "les frises ne sont pas revenues à « maintenant »");
+    }
+    lv_refr_now(nullptr);
+}
+
 // Une heure plus tard (les mêmes prévisions), la frise déplacée de trois colonnes montre toujours les mêmes heures : la première
 // colonne a disparu, elle n'est plus qu'à deux colonnes de « maintenant ».
 void heure_suivante(const banc::Contexte &c, std::size_t i) {
@@ -493,6 +516,7 @@ void heure_suivante(const banc::Contexte &c, std::size_t i) {
     s_entrees.previsions = &s_previsions;
     s_entrees.pluie_ciel = g_pluie;
     s_entrees.vent_ciel = g_vent;
+    s_entrees.style_frises = g_style;
     ecran::ui_principal_mettre_a_jour(s_entrees);
     exiger(colonne_au_repos(d, 0) == 2, "une heure plus tard, la frise ne montre plus les mêmes heures");
     lv_refr_now(nullptr);
@@ -535,6 +559,7 @@ void gestes(const banc::Contexte &c, std::size_t i) {
 void choix_par_defaut() {
     g_pluie = ecran::ciel_choix::Pluie::Voile;
     g_vent = ecran::ciel_choix::Vent::Bande;
+    g_style = ecran::ciel_choix::Style::Ciel;
 }
 template <std::size_t I> void accueil_de(const banc::Contexte &c) {
     g_variante = "accueil";
@@ -569,6 +594,15 @@ template <void (*F)(const banc::Contexte &, std::size_t), std::size_t I> void gl
     choix_par_defaut();
     F(c, I);
 }
+template <void (*F)(const banc::Contexte &, std::size_t), std::size_t I, ecran::ciel_choix::Style S>
+void style_de(const banc::Contexte &c) {
+    g_variante = "style des frises";
+    choix_par_defaut();
+    g_style = S;
+    F(c, I);
+}
+constexpr auto NUAGES = ecran::ciel_choix::Style::Nuages;
+constexpr auto CLASSIQUE = ecran::ciel_choix::Style::Classique;
 
 } // namespace
 
@@ -631,6 +665,28 @@ const Scene kScenes[] = {
      accueil_choix<1, ecran::ciel_choix::Pluie::Voile, ecran::ciel_choix::Vent::Pastilles>},
     {"fort-de-france-retour", "Fort-de-France : les deux frises revenues seules après 30 s (= fort-de-france-accueil)",
      glisse_de<retour, 4>},
+// Les styles « Nuages » et « Classique » (ADR-0054), au repos et sous le doigt.
+#define STYLE(nom, titre, S)                                                                                           \
+    {"strasbourg-" nom, "Strasbourg, style " titre, style_de<accueil, 1, S>},                                          \
+        {"fort-de-france-" nom, "Fort-de-France, style " titre, style_de<accueil, 4, S>},                              \
+        {"adelaide-" nom, "Adélaïde (nuit), style " titre, style_de<accueil, 3, S>},                                   \
+        {"strasbourg-heures-3-" nom, "Strasbourg, style " titre ", les heures glissées", style_de<heures_3, 1, S>},    \
+        {"lorient-heures-en-cours-" nom, "Lorient, style " titre ", les heures sous le doigt",                         \
+         style_de<heures_en_cours, 0, S>},                                                                             \
+        {"lorient-jours-en-cours-" nom, "Lorient, style " titre ", les jours sous le doigt",                           \
+         style_de<jours_en_cours, 0, S>},                                                                              \
+        {"lorient-" nom, "Lorient, style " titre, style_de<accueil, 0, S>}, {                                          \
+        "lorient-retour-" nom, "Lorient, style " titre ", revenu seul (= lorient-" nom ")", style_de<retour, 0, S>     \
+    }
+    {"lorient-style-change-ciel", "Lorient, style changé à chaud, revenu au ciel (= lorient-accueil)",
+     style_de<change_de_style, 0, ecran::ciel_choix::Style::Ciel>},
+    {"lorient-style-change-nuages", "Lorient, style changé à chaud (= lorient-nuages)",
+     style_de<change_de_style, 0, NUAGES>},
+    {"lorient-style-change-classique", "Lorient, style changé à chaud (= lorient-classique)",
+     style_de<change_de_style, 0, CLASSIQUE>},
+    STYLE("nuages", "« Nuages »", NUAGES),
+    STYLE("classique", "« Classique »", CLASSIQUE),
+#undef STYLE
 };
 const std::size_t kNombreScenes = sizeof kScenes / sizeof kScenes[0];
 } // namespace banc

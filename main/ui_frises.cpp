@@ -854,7 +854,8 @@ GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const Rang
 }
 
 void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui, const RangsJours &r,
-                  int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t, const PaletteFrises &p) {
+                  int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t, const PaletteFrises &p,
+                  int marge_nuit) {
     const float y = static_cast<float>(g.b.y);
     const float h = static_cast<float>(g.b.h);
     for (int i = 0; i < g.n; ++i) {
@@ -871,8 +872,11 @@ void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool prem
             const float h_nuit = h - uf(r.t_bas_depuis_bas - 30, k_pm) - uf(r.t_haut - 34, k_pm);
             for (int k = 0; k < g.serie->n_nuits[jb] && k < 2; ++k) {
                 const courbe_jours::Intervalle &nt = g.serie->nuit[jb][k];
-                const int xa = courbe_jours::abscisse(nt.debut_s, debuts, bords, 1);
-                const int xb = courbe_jours::abscisse(nt.fin_s, debuts, bords, 1);
+                const int xa = std::max(courbe_jours::abscisse(nt.debut_s, debuts, bords, 1), bords[0] + marge_nuit);
+                const int xb = std::min(courbe_jours::abscisse(nt.fin_s, debuts, bords, 1), bords[1] - marge_nuit);
+                if (xb <= xa) {
+                    continue;
+                }
                 rect(fs, static_cast<float>(xa), y_nuit, static_cast<float>(xb - xa), h_nuit, 0, p.nuit.rgb,
                      p.nuit.opa);
             }
@@ -1746,26 +1750,34 @@ void formes_alertes_frise(Formes &fs, const int *bord, const std::int64_t *inst,
 }
 
 // Badges icônes de vigilances officielles Vigie placés côte à côte sous les rubans empilés (sans masquer les alertes simultanées).
-void badges_alertes_frise(const dz::Pinceau &pc, const int *bord, const std::int64_t *inst, int n, const AxeCiel &a,
-                          int y, float ciel_u, int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p,
-                          const PolicesFrise &) {
+namespace {
+
+// Les badges d'alerte posés sur une frise : le rang de leur alerte et leur place, [x0, x1).
+struct BadgesPoses {
+    int n = 0;
+    int idx[vigie::ALERTES_MAX] = {};
+    int x0[vigie::ALERTES_MAX] = {};
+    int x1[vigie::ALERTES_MAX] = {};
+    int y = 0, h = 0;
+};
+
+BadgesPoses placer_badges(const int *bord, const std::int64_t *inst, int n, const AxeCiel &a, int y, float ciel_u,
+                          int k_pm) {
+    BadgesPoses poses;
     if (a.alertes == nullptr || a.alertes->nombre == 0 || n <= 0) {
-        return;
+        return poses;
     }
     const vigie::AlertesFrises &af = *a.alertes;
     const vigie::PistesAlertes pistes = vigie::pistes_alertes(af, inst[0], inst[n]);
     if (pistes.nb_pistes == 0) {
-        return;
+        return poses;
     }
     const GeoRubans gr = geo_rubans_alertes(pistes.nb_pistes, ciel_u);
-    const int y_badge = y + u(gr.bas_rubans + 2.5F, k_pm);
+    poses.y = y + u(gr.bas_rubans + 2.5F, k_pm);
+    poses.h = std::max(28, u(30.0F, k_pm));
     const int w_badge = std::max(30, u(32.0F, k_pm));
-    const int h_badge = std::max(28, u(30.0F, k_pm));
-    const int rayon = u(8.0F, k_pm);
-    const int bordure = std::max(1, u(1.5F, k_pm));
     const int marge = u(4.0F, k_pm);
     const int gap = std::max(3, u(4.0F, k_pm));
-    const std::uint32_t encre = p.pilule_texte;
 
     struct Candidat {
         int idx;
@@ -1822,18 +1834,15 @@ void badges_alertes_frise(const dz::Pinceau &pc, const int *bord, const std::int
         retenus[j + 1] = cur;
     }
     // 3) Placement côte à côte sans abandonner les alertes simultanées tant qu'il reste de la place à droite.
-    int x_occupe_0[vigie::ALERTES_MAX] = {};
-    int x_occupe_1[vigie::ALERTES_MAX] = {};
-    int nb_occ = 0;
     const int x_limite = bord[n] - marge;
     for (int i = 0; i < nb_ret; ++i) {
         int bx = retenus[i].xa;
         bool deplace = true;
         while (deplace) {
             deplace = false;
-            for (int j = 0; j < nb_occ; ++j) {
-                if (bx < x_occupe_1[j] + gap && bx + w_badge > x_occupe_0[j] - gap) {
-                    bx = x_occupe_1[j] + gap;
+            for (int j = 0; j < poses.n; ++j) {
+                if (bx < poses.x1[j] + gap && bx + w_badge > poses.x0[j] - gap) {
+                    bx = poses.x1[j] + gap;
                     deplace = true;
                 }
             }
@@ -1841,12 +1850,25 @@ void badges_alertes_frise(const dz::Pinceau &pc, const int *bord, const std::int
         if (bx + w_badge > x_limite) {
             continue;
         }
-        x_occupe_0[nb_occ] = bx;
-        x_occupe_1[nb_occ] = bx + w_badge;
-        ++nb_occ;
-        const vigie::RubanAlerte &al = af.alertes[retenus[i].idx];
-        const std::uint32_t fond = visuel::couleur_officielle(t, static_cast<int>(al.niveau));
-        badge_alerte_frise(pc, bx, y_badge, w_badge, h_badge, rayon, bordure, fond, encre, al.phenomene);
+        poses.idx[poses.n] = retenus[i].idx;
+        poses.x0[poses.n] = bx;
+        poses.x1[poses.n] = bx + w_badge;
+        ++poses.n;
+    }
+    return poses;
+}
+
+} // namespace
+
+void badges_alertes_frise(const dz::Pinceau &pc, const int *bord, const std::int64_t *inst, int n, const AxeCiel &a,
+                          int y, float ciel_u, int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p,
+                          const PolicesFrise &) {
+    const BadgesPoses poses = placer_badges(bord, inst, n, a, y, ciel_u, k_pm);
+    for (int i = 0; i < poses.n; ++i) {
+        const vigie::RubanAlerte &al = a.alertes->alertes[poses.idx[i]];
+        badge_alerte_frise(pc, poses.x0[i], poses.y, poses.x1[i] - poses.x0[i], poses.h, u(8.0F, k_pm),
+                           std::max(1, u(1.5F, k_pm)), visuel::couleur_officielle(t, static_cast<int>(al.niveau)),
+                           p.pilule_texte, al.phenomene);
     }
 }
 
@@ -1902,13 +1924,62 @@ void signes_des_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, 
     }
 }
 
+namespace {
+
+// Dans l'en-tête : l'heure ; au premier pas d'un jour, son nom ; en blanc sur le verre comme sur l'or (dimanche en vert avec halo).
+void entete_heure(const dz::Pinceau &pc, int cx, int w, int base, bool nouveau_jour, const char *etiquette,
+                  const char *nom_jour, bool dimanche, int k_pm, const visuel::ThemePrincipal &t,
+                  const PolicesFrise &f) {
+    const bool nom = nouveau_jour && nom_jour[0] != '\0';
+    if (nom && dimanche) {
+        texte_halo(pc, *f.petit, nom_jour, cx - w / 2, base, w, LV_TEXT_ALIGN_CENTER, t.officielle[1],
+                   std::max(1, u(1.2F, k_pm)));
+    } else {
+        texte_centre(pc, *f.petit, nom ? nom_jour : etiquette, cx, base, w, t.texte);
+    }
+}
+
+// Le nom d'un jour dans son en-tête (le dimanche en vert avec halo). Un jour d'orage : un petit éclair après son nom, de la couleur
+// de son plus fort niveau (la carte : `boltInline`), le tout centré ; s'il ne tient pas, le nom seul.
+void entete_jour(const dz::Pinceau &pc, int cx, int w, int base, const char *nom, bool dimanche, int orage, int k_pm,
+                 const visuel::ThemePrincipal &t, const PolicesFrise &f) {
+    const std::uint32_t col = dimanche ? t.officielle[1] : t.texte;
+    const int w_nom = dz::largeur_texte(*f.petit, nom);
+    const int w_eclair = u(8, k_pm);
+    const int suite = u(4, k_pm) + w_eclair;
+    const bool eclair = orage > 0 && w_nom + suite <= w;
+    const int x = eclair ? cx - (w_nom + suite) / 2 : cx - w / 2;
+    const int large = eclair ? w_nom + u(4, k_pm) : w;
+    const lv_text_align_t cote = eclair ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER;
+    if (dimanche) {
+        texte_halo(pc, *f.petit, nom, x, base, large, cote, col, std::max(1, u(1.2F, k_pm)));
+    } else {
+        texte_base(pc, *f.petit, nom, x, base, large, cote, col);
+    }
+    if (eclair) {
+        const int k_eclair = sous_nuage::echelle_eclair_pm(u(13, k_pm), k_pm); // 13 unités de haut, comme la carte
+        sous_nuage_ui::eclair(pc, x + w_nom + u(4, k_pm) + w_eclair / 2, base - u(5, k_pm), k_eclair, orage);
+    }
+}
+
+// Le plus fort niveau d'orage de la colonne `i` d'une frise (0 : aucun, ou inconnu).
+int orage_de_colonne(const AxeCiel &a, int premiere, int n, int i) {
+    if (!sur_l_axe(a, premiere, n)) {
+        return 0;
+    }
+    return ciel_frises::eclair_de_colonne(*a.f, a.instants[premiere + i], a.instants[premiere + i + 1],
+                                          a.signes_depuis_s)
+        .niveau;
+}
+
+} // namespace
+
 void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
                           const ColonneHeure *c, const bool *nouveau_jour, const char (*etiquette)[16],
                           const char (*nom_jour)[16], const RangsCielHeures &r, int k_pm,
                           const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f,
                           const bool *dimanche) {
     const int y = g.b.y;
-    const int halo_nom = std::max(1, u(1.2F, k_pm));
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
         const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
@@ -1920,16 +1991,8 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
         v.pastille = a.vent == ciel_choix::Vent::Pastilles;
         const int marge = u(r.marge, k_pm);
         vent_en_bande(pc, g.bord[i] + marge, cw - 2 * marge, y + u(r.vent, k_pm), v, k_pm, t, p, f);
-        // Dans l'en-tête : l'heure ; au premier pas d'un jour, son nom ; en blanc sur le verre comme sur l'or (dimanche en vert avec halo).
-        const bool nom = nouveau_jour[i] && nom_jour[i][0] != '\0';
-        const bool dim = nom && dimanche != nullptr && dimanche[i];
-        if (dim) {
-            texte_halo(pc, *f.petit, nom_jour[i], cx - (cw - 2 * marge) / 2, y + u(r.heure, k_pm), cw - 2 * marge,
-                       LV_TEXT_ALIGN_CENTER, t.officielle[1], halo_nom);
-        } else {
-            texte_centre(pc, *f.petit, nom ? nom_jour[i] : etiquette[i], cx, y + u(r.heure, k_pm), cw - 2 * marge,
-                         t.texte);
-        }
+        entete_heure(pc, cx, cw - 2 * marge, y + u(r.heure, k_pm), nouveau_jour[i], etiquette[i], nom_jour[i],
+                     dimanche != nullptr && dimanche[i], k_pm, t, f);
     }
     // Le lever et le coucher du soleil et de la Lune : leur point seul, sans leur heure, pour une frise moins chargée (Axel, le
     // 13/12/2026, sur la carte Vigie de Home Assistant, vigie-api#285 ; ADR-0041). Les points sont dans `formes_ciel_heures`.
@@ -2039,39 +2102,11 @@ void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere,
     const int y = g.b.y;
     const int h = g.b.h;
     const int marge = u(r.marge, k_pm);
-    const int halo_nom = std::max(1, u(1.2F, k_pm));
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
         const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
-        const bool dim = dimanche != nullptr && dimanche[i];
-        const std::uint32_t col_nom = dim ? t.officielle[1] : t.texte;
-        // Un jour d'orage : un petit éclair après son nom, de la couleur de son plus fort niveau (la carte : `boltInline`), le tout
-        // centré ; s'il ne tient pas, le nom seul.
-        const ciel_frises::EclairColonne orage =
-            sur_l_axe(a, premiere, g.n)
-                ? ciel_frises::eclair_de_colonne(*a.f, a.instants[premiere + i], a.instants[premiere + i + 1],
-                                                 a.signes_depuis_s)
-                : ciel_frises::EclairColonne{};
-        const int w_nom = dz::largeur_texte(*f.petit, nom[i]);
-        const int k_eclair = sous_nuage::echelle_eclair_pm(u(13, k_pm), k_pm); // 13 unités de haut, comme la carte
-        const int w_eclair = u(8, k_pm);
-        if (orage.niveau > 0 && w_nom + u(4, k_pm) + w_eclair <= cw - 2 * marge) {
-            const int x_nom = cx - (w_nom + u(4, k_pm) + w_eclair) / 2;
-            if (dim) {
-                texte_halo(pc, *f.petit, nom[i], x_nom, y + u(r.nom, k_pm), w_nom + u(4, k_pm), LV_TEXT_ALIGN_LEFT,
-                           col_nom, halo_nom);
-            } else {
-                texte_base(pc, *f.petit, nom[i], x_nom, y + u(r.nom, k_pm), w_nom + u(4, k_pm), LV_TEXT_ALIGN_LEFT,
-                           col_nom);
-            }
-            sous_nuage_ui::eclair(pc, x_nom + w_nom + u(4, k_pm) + w_eclair / 2, y + u(r.nom, k_pm) - u(5, k_pm),
-                                  k_eclair, orage.niveau);
-        } else if (dim) {
-            texte_halo(pc, *f.petit, nom[i], cx - (cw - 2 * marge) / 2, y + u(r.nom, k_pm), cw - 2 * marge,
-                       LV_TEXT_ALIGN_CENTER, col_nom, halo_nom);
-        } else {
-            texte_centre(pc, *f.petit, nom[i], cx, y + u(r.nom, k_pm), cw - 2 * marge, col_nom);
-        }
+        entete_jour(pc, cx, cw - 2 * marge, y + u(r.nom, k_pm), nom[i], dimanche != nullptr && dimanche[i],
+                    orage_de_colonne(a, premiere, g.n, i), k_pm, t, f);
         // Cumuls de pluie en mm retirés (représentés graphiquement par la vague de pluie).
         VentCase v;
         v.vent_dix_kmh = c[i].vent_dix_kmh;
@@ -2083,6 +2118,264 @@ void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere,
     }
     if (sur_l_axe(a, premiere, g.n)) {
         badges_alertes_frise(pc, g.bord, a.instants + premiere, g.n, a, y, r.ciel, k_pm, t, p, f);
+    }
+}
+
+// ---- les styles « Nuages » et « Classique » (ADR-0054) ------------------------------------------------------------------------------
+
+namespace {
+
+// Un signe (une goutte, ou un petit soleil) puis son texte, centrés ensemble sur `cx`.
+enum class Signe : std::uint8_t { Goutte, Soleil };
+void signe_et_texte(const dz::Pinceau &pc, Signe signe, const dz::Police &f, const char *s, int cx, int base, int k_pm,
+                    std::uint32_t rgb) {
+    const int cote = signe == Signe::Soleil ? u(15, k_pm) : u(12, k_pm);
+    const int w = dz::largeur_texte(f, s);
+    const int x = cx - (cote + u(4, k_pm) + w) / 2;
+    const int cy = base - u(5, k_pm);
+    if (signe == Signe::Soleil) {
+        petit_soleil(pc, x + cote / 2, cy, cote / 2, rgb);
+    } else { // un disque sous une pointe
+        const int r = u(5.5F, k_pm);
+        const int cx_g = x + cote / 2;
+        const int cy_g = cy + u(2, k_pm);
+        dz::disque(pc, cx_g, cy_g, r, rgb);
+        dz::triangle(pc, cx_g, cy_g - u(10, k_pm), cx_g + r, cy_g - r / 4, cx_g - r, cy_g - r / 4, rgb);
+    }
+    texte_base(pc, f, s, x + cote + u(4, k_pm), base, w + u(4, k_pm), LV_TEXT_ALIGN_LEFT, rgb);
+}
+
+char separateur_decimal() { return i18n::langue_courante() == i18n::Langue::En ? '.' : ','; }
+
+// L'icône météo d'une colonne, centrée ; sous un badge d'alerte, poussée à sa droite tant qu'elle tient dans la colonne.
+void icone_de_colonne(const dz::Pinceau &pc, int code, bool jour, int x0, int x1, int cy, int cote,
+                      const BadgesPoses &badges, int k_pm, const visuel::ThemePrincipal &t) {
+    if (!visuel::connu(code)) {
+        return;
+    }
+    int x = (x0 + x1 - cote) / 2;
+    const int gap = u(2, k_pm);
+    if (cy - cote / 2 < badges.y + badges.h) {
+        for (int i = 0; i < badges.n; ++i) { // rangés de gauche à droite
+            if (x < badges.x1[i] + gap && x + cote > badges.x0[i] - gap) {
+                x = std::min(badges.x1[i] + gap, x1 - gap - cote);
+            }
+        }
+    }
+    icones::meteo(pc.couche, visuel::icone_pour_code(code, jour), cote, x, cy - cote / 2, t);
+}
+
+template <class Colonne>
+void vent_de_colonne(const dz::Pinceau &pc, const Colonne &c, int x0, int x1, int base, bool unite, const AxeCiel &a,
+                     int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f) {
+    VentCase v;
+    v.vent_dix_kmh = c.vent_dix_kmh;
+    v.rafales_dix_kmh = c.rafales_dix_kmh;
+    v.direction_deg = c.direction_deg;
+    v.unite = unite;
+    v.pastille = a.vent == ciel_choix::Vent::Pastilles;
+    vent_en_bande(pc, x0, x1 - x0, base, v, k_pm, t, p, f);
+}
+
+} // namespace
+
+void formes_style_heures(Formes &fs, ciel_choix::Style style, const GeoHeures &g, int premiere, const AxeCiel &a,
+                         const ColonneHeure *c, const bool *nouveau_jour, const int *soleil_pm, int sommet_lumiere,
+                         int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p) {
+    const RangsCielHeures rc = RANGS_CIEL_HEURES;
+    const RangsHeures &r = RANGS_HEURES_NUAGES;
+    const float y = static_cast<float>(g.b.y);
+    const float h = static_cast<float>(g.b.h);
+    const float marge = uf(rc.marge, k_pm);
+    const float rayon = uf(rc.rayon, k_pm);
+    const float y_case = y + uf(rc.ciel, k_pm);
+    const float h_case = h - uf(rc.ciel, k_pm);
+    verre_des_cases(fs, g.bord, g.n, y_case, h_case, marge, rayon, p.verre_frise);
+    float xl[frises::COLONNES_HEURES_MAX];
+    int wl[frises::COLONNES_HEURES_MAX];
+    for (int i = 0; i < g.n; ++i) {
+        const float x = static_cast<float>(g.bord[i]) + marge;
+        const float w = static_cast<float>(g.bord[i + 1] - g.bord[i]) - 2 * marge;
+        if (style == ciel_choix::Style::Classique) { // une tuile unie, plus sombre la nuit
+            rect(fs, x, y_case, w, h_case, rayon, c[i].jour ? t.texte : ciel72::kPalette.halo, c[i].jour ? 15 : 80);
+            continue;
+        }
+        lueur(fs, x, y_case, w, h_case, rayon, visuel::lueur(t, c[i].jour, c[i].soleil_pm));
+        const float wt = w - uf(10, k_pm);
+        const float cx = x + w / 2;
+        // Sans étage connu (AROME Outre-mer) : la couverture totale, un seul trait sur la rangée du milieu.
+        const int seule[3] = {visuel::INCONNU, c[i].couverture_pct, visuel::INCONNU};
+        traits_nuages(fs, cx, wt, y + uf(r.nua, k_pm), c[i].couverture_pct >= 0 ? seule : c[i].nuages_pct,
+                      uf(r.nua_ep, k_pm), uf(r.nua_pas, k_pm), p.trait_nuage);
+        const float wb = std::min(wt, uf(42, k_pm));
+        batons(fs, cx - wb / 2, wb, y + uf(r.pl_base, k_pm), uf(r.pl_zone, k_pm), &c[i].pluie_cent_mm_h, 1, 0, k_pm, t,
+               false);
+        xl[i] = static_cast<float>(g.bord[i] + g.bord[i + 1]) / 2;
+        wl[i] = c[i].lumiere_wm2;
+    }
+    entetes_des_cases(fs, g.bord, g.n, y, uf(rc.entete, k_pm), marge, uf(rc.rayon_entete, k_pm), soleil_pm);
+    for (int i = 1; i < g.n; ++i) { // un nouveau jour, comme sous le ciel dessiné
+        if (nouveau_jour[i]) {
+            pointille_v(fs, static_cast<float>(g.bord[i]), y + uf(rc.ciel + 4, k_pm), y + h - uf(4, k_pm),
+                        std::max(1.0F, uf(1, k_pm)), uf(3, k_pm), uf(3, k_pm), ciel72::kPalette.blanc, 89);
+        }
+    }
+    if (style == ciel_choix::Style::Nuages) {
+        ligne_lumiere(fs, xl, wl, g.n, sommet_lumiere, y + uf(r.lum_y, k_pm), uf(r.lum_h, k_pm), uf(5, k_pm),
+                      std::max(1.0F, uf(1.25F, k_pm)), t);
+    }
+    if (sur_l_axe(a, premiere, g.n)) {
+        formes_alertes_frise(fs, g.bord, a.instants + premiere, g.n, a, y, h, rc.ciel, rc.marge, rc.rayon, k_pm, t);
+    }
+}
+
+void dessiner_style_heures(const dz::Pinceau &pc, ciel_choix::Style style, const GeoHeures &g, int premiere,
+                           const AxeCiel &a, const ColonneHeure *c, const bool *nouveau_jour,
+                           const char (*etiquette)[16], const char (*nom_jour)[16], int k_pm,
+                           const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f,
+                           const bool *dimanche) {
+    const RangsCielHeures rc = RANGS_CIEL_HEURES;
+    const RangsHeures &r = RANGS_HEURES_NUAGES;
+    const RangsClassique &rk = RANGS_CLASSIQUE_HEURES;
+    const bool classique = style == ciel_choix::Style::Classique;
+    const bool axe = sur_l_axe(a, premiere, g.n);
+    const int y = g.b.y;
+    const int marge = u(rc.marge, k_pm);
+    const BadgesPoses badges =
+        axe ? placer_badges(g.bord, a.instants + premiere, g.n, a, y, rc.ciel, k_pm) : BadgesPoses{};
+    char s[24];
+    for (int i = 0; i < g.n; ++i) {
+        const int x0 = g.bord[i] + marge;
+        const int x1 = g.bord[i + 1] - marge;
+        const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
+        icone_de_colonne(pc, c[i].code, c[i].jour, x0, x1, y + u(classique ? rk.ico : r.ico, k_pm),
+                         u(classique ? rk.ico_s : r.ico_s, k_pm), badges, k_pm, t);
+        // Une heure d'orage : un petit éclair en haut à droite de sa case (l'appli).
+        const int orage = orage_de_colonne(a, premiere, g.n, i);
+        if (orage > 0) {
+            sous_nuage_ui::eclair(pc, x1 - u(9, k_pm), y + u(rc.ciel + (classique ? 20 : 17), k_pm),
+                                  sous_nuage::echelle_eclair_pm(u(15, k_pm), k_pm), orage);
+        }
+        if (classique && visuel::connu(c[i].temp_dix)) {
+            texte_temperature(s, sizeof s, c[i].temp_dix, false);
+            texte_centre(pc, *f.temp, s, cx, y + u(rk.temp, k_pm), x1 - x0,
+                         visuel::couleur_temperature(c[i].temp_dix, t.rampe));
+        }
+        const int dix = frises::pluie_a_ecrire_dix(c[i].pluie_cent_mm_h);
+        if (dix > 0) {
+            std::snprintf(s, sizeof s, "%d%c%d mm", dix / 10, separateur_decimal(), dix % 10);
+            if (dz::largeur_texte(*f.petit, s) + u(18, k_pm) >
+                x1 - x0) { // l'unité s'efface d'abord, comme pour le vent
+                std::snprintf(s, sizeof s, "%d%c%d", dix / 10, separateur_decimal(), dix % 10);
+            }
+            if (classique) {
+                signe_et_texte(pc, Signe::Goutte, *f.petit, s, cx, y + u(rk.pluie, k_pm), k_pm, t.pluie);
+            } else {
+                const int baton = visuel::hauteur_pluie_px(c[i].pluie_cent_mm_h, u(r.pl_zone, k_pm));
+                texte_centre(pc, *f.unite, s, cx, y + u(r.pl_base - 4, k_pm) - baton, x1 - x0, t.pluie);
+            }
+        }
+        if (!classique && frises::ecrit_sa_lumiere(c - premiere, nouveau_jour - premiere, a.n_total, premiere + i)) {
+            std::snprintf(s, sizeof s, "%d W/m\xC2\xB2", c[i].lumiere_wm2);
+            texte_centre(pc, *f.unite, s, cx, y + u(r.lum_y + r.lum_h + 4, k_pm), x1 - x0, t.lueur_soleil);
+        }
+        vent_de_colonne(pc, c[i], x0, x1, y + u(rc.vent, k_pm), false, a, k_pm, t, p, f);
+        entete_heure(pc, cx, x1 - x0, y + u(rc.heure, k_pm), nouveau_jour[i], etiquette[i], nom_jour[i],
+                     dimanche != nullptr && dimanche[i], k_pm, t, f);
+    }
+    if (axe) {
+        badges_alertes_frise(pc, g.bord, a.instants + premiere, g.n, a, y, rc.ciel, k_pm, t, p, f);
+    }
+}
+
+void formes_style_jours(Formes &fs, ciel_choix::Style style, const GeoJours &g, int premiere, const AxeCiel &a,
+                        const ColonneJour *c, const int *soleil_pm, int sommet_lumiere, int k_pm,
+                        const visuel::ThemePrincipal &t, const PaletteFrises &p) {
+    const RangsCielJours rc = RANGS_CIEL_JOURS;
+    const float y = static_cast<float>(g.b.y);
+    const float h = static_cast<float>(g.b.h);
+    const float marge = uf(rc.marge, k_pm);
+    const float y_case = y + uf(rc.ciel, k_pm);
+    const float h_case = h - uf(rc.ciel, k_pm);
+    verre_des_cases(fs, g.bord, g.n, y_case, h_case, marge, uf(rc.rayon, k_pm), p.verre_frise);
+    if (style == ciel_choix::Style::Nuages) {
+        formes_jours(fs, g, c, false, RANGS_JOURS_NUAGES, k_pm, sommet_lumiere, t, p,
+                     u(rc.marge, k_pm)); // celles de la page « 14 jours »
+    } else {
+        verre_des_cases(fs, g.bord, g.n, y_case, h_case, marge, uf(rc.rayon, k_pm), {t.texte, 15});
+    }
+    entetes_des_cases(fs, g.bord, g.n, y, uf(rc.entete, k_pm), marge, uf(rc.rayon_entete, k_pm), soleil_pm);
+    if (sur_l_axe(a, premiere, g.n)) {
+        formes_alertes_frise(fs, g.bord, a.instants + premiere, g.n, a, y, h, rc.ciel, rc.marge, rc.rayon, k_pm, t);
+    }
+}
+
+void dessiner_style_jours(const dz::Pinceau &pc, ciel_choix::Style style, const GeoJours &g, int premiere,
+                          const AxeCiel &a, const ColonneJour *c, const char (*nom)[16], int k_pm,
+                          const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f,
+                          const bool *dimanche) {
+    const RangsCielJours rc = RANGS_CIEL_JOURS;
+    const RangsJours &r = RANGS_JOURS_NUAGES;
+    const RangsClassique &rk = RANGS_CLASSIQUE_JOURS;
+    const bool classique = style == ciel_choix::Style::Classique;
+    const bool axe = sur_l_axe(a, premiere, g.n);
+    const int y = g.b.y;
+    const int bas = g.b.y + g.b.h;
+    const int marge = u(rc.marge, k_pm);
+    const BadgesPoses badges =
+        axe ? placer_badges(g.bord, a.instants + premiere, g.n, a, y, rc.ciel, k_pm) : BadgesPoses{};
+    // « Classique » : ses rangs sont donnés pour une frise haute de 252 unités ; plus haute, ils s'écartent d'autant.
+    const auto rang = [&](float unites) {
+        return y + static_cast<int>(static_cast<float>(g.b.h) * unites / HAUTEUR_CLASSIQUE_JOURS + 0.5F);
+    };
+    const int base_pluie = classique ? rang(rk.pluie) : bas - u(r.bas1_depuis_bas, k_pm);
+    const int base_soleil = classique ? rang(rk.soleil) : bas - u(r.lum_depuis_bas - r.lum_h - 16, k_pm);
+    char s[24];
+    for (int i = 0; i < g.n; ++i) {
+        const int x0 = g.bord[i] + marge;
+        const int x1 = g.bord[i + 1] - marge;
+        const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
+        entete_jour(pc, cx, x1 - x0, y + u(rc.nom, k_pm), nom[i], dimanche != nullptr && dimanche[i],
+                    orage_de_colonne(a, premiere, g.n, i), k_pm, t, f);
+        icone_de_colonne(pc, c[i].code, true, x0, x1, classique ? rang(rk.ico) : y + u(r.ico, k_pm),
+                         u(classique ? rk.ico_s : r.ico_s, k_pm), badges, k_pm, t);
+        if (classique) { // la plus haute puis la plus basse, sur une ligne
+            char haut[16] = {};
+            char bas_t[16] = {};
+            if (visuel::connu(c[i].max_dix)) {
+                texte_temperature(haut, sizeof haut, c[i].max_dix, false);
+            }
+            if (visuel::connu(c[i].min_dix)) {
+                texte_temperature(bas_t, sizeof bas_t, c[i].min_dix, false);
+            }
+            const int wh = dz::largeur_texte(*f.max, haut);
+            const int wb = dz::largeur_texte(*f.min, bas_t);
+            const int esp = haut[0] != '\0' && bas_t[0] != '\0' ? u(8, k_pm) : 0;
+            const int x = cx - (wh + esp + wb) / 2;
+            if (wh > 0) {
+                texte_base(pc, *f.max, haut, x, rang(rk.temp), wh + u(4, k_pm), LV_TEXT_ALIGN_LEFT,
+                           visuel::couleur_temperature(c[i].max_dix, t.rampe));
+            }
+            if (wb > 0) {
+                texte_base(pc, *f.min, bas_t, x + wh + esp, rang(rk.temp), wb + u(4, k_pm), LV_TEXT_ALIGN_LEFT,
+                           visuel::couleur_temperature(c[i].min_dix, t.rampe));
+            }
+        }
+        if (c[i].ensoleillement_min >= 0) {
+            const int dix = (c[i].ensoleillement_min + 3) / 6; // heures × 10
+            std::snprintf(s, sizeof s, "%d%c%d h", dix / 10, separateur_decimal(), dix % 10);
+            signe_et_texte(pc, Signe::Soleil, *f.soleil, s, cx, base_soleil, k_pm, t.lueur_soleil);
+        }
+        if (frises::cumul_du_jour(c[i].pluie_dix_mm) == frises::Cumul::Millimetres) {
+            frises::ecrire_cumul(s, sizeof s, c[i].pluie_dix_mm, separateur_decimal());
+            signe_et_texte(pc, Signe::Goutte, *f.petit, s, cx, base_pluie, k_pm, t.pluie);
+        } else {
+            cumul_jour(pc, c[i], cx, base_pluie, x1 - x0, t, f); // « sec », ou rien si le cumul est inconnu
+        }
+        vent_de_colonne(pc, c[i], x0, x1, bas - u(rc.vent_depuis_bas, k_pm), true, a, k_pm, t, p, f);
+    }
+    if (axe) {
+        badges_alertes_frise(pc, g.bord, a.instants + premiere, g.n, a, y, rc.ciel, k_pm, t, p, f);
     }
 }
 

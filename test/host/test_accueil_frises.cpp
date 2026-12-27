@@ -697,6 +697,37 @@ constexpr int le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu() {
     return 0;
 }
 
+// ---- les styles « Nuages » et « Classique » (ADR-0054) ----
+
+constexpr int la_pluie_d_une_heure_s_ecrit_des_qu_elle_se_voit() {
+    VERIFIER(pluie_a_ecrire_dix(INCONNU_DIX) == 0 && pluie_a_ecrire_dix(0) == 0 && pluie_a_ecrire_dix(9) == 0);
+    VERIFIER(pluie_a_ecrire_dix(10) == 1 && pluie_a_ecrire_dix(14) == 1 && pluie_a_ecrire_dix(15) == 2);
+    VERIFIER(pluie_a_ecrire_dix(1234) == 123);
+    return 0;
+}
+
+// Une seule heure par jour, la même quelle que soit la fenêtre : deux jours, deux égalités, un reste de soir et une heure inconnue.
+constexpr int une_heure_par_jour_ecrit_sa_lumiere() {
+    constexpr int LUM[] = {120, 300, 300, 40, 0, 0, 10, INCONNU, 410, 409, 49};
+    constexpr int N = sizeof LUM / sizeof LUM[0];
+    ColonneHeure c[N];
+    bool jour[N] = {};
+    for (int i = 0; i < N; ++i) {
+        c[i].lumiere_wm2 = LUM[i];
+    }
+    jour[5] = true;
+    for (int i = 0; i < N; ++i) {
+        VERIFIER(ecrit_sa_lumiere(c, jour, N, i) == (i == 1 || i == 8));
+    }
+    jour[10] = true; // un jour qui n'a plus que 49 W/m² : rien à écrire
+    VERIFIER(!ecrit_sa_lumiere(c, jour, N, 10));
+    c[10].lumiere_wm2 = LUMIERE_A_ECRIRE_MIN;
+    VERIFIER(ecrit_sa_lumiere(c, jour, N, 10));
+    VERIFIER(!ecrit_sa_lumiere(c, jour, N, -1) && !ecrit_sa_lumiere(c, jour, N, N));
+    VERIFIER(!ecrit_sa_lumiere(nullptr, jour, N, 0) && !ecrit_sa_lumiere(c, nullptr, N, 0));
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(les_cases_ne_s_ecrivent_jamais_en_noir)                                                                          \
     X(la_force_d_une_pluie)                                                                                            \
@@ -724,6 +755,8 @@ constexpr int le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu() {
     X(une_meteo_perimee_donne_la_prevision_de_l_heure)                                                                 \
     X(la_palette_suit_le_fond_du_theme)                                                                                \
     X(une_meteo_perimee_grise_la_palette)                                                                              \
+    X(la_pluie_d_une_heure_s_ecrit_des_qu_elle_se_voit)                                                                \
+    X(une_heure_par_jour_ecrit_sa_lumiere)                                                                             \
     X(le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu)
 
 TESTS_A_LA_COMPILATION(LISTE)

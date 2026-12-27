@@ -185,13 +185,17 @@ void normale_record_froid(const banc::Contexte &c) {
 // « Vent » jaune ; puis les mêmes données sans les prévisions riches (24 heures, 7 jours, quarts d'heure : ce qu'a l'appareil tant
 // que le lot « données » n'est pas branché).
 ecran::visuel::Previsions s_previsions;
-void refonte(const banc::Contexte &c) {
+void refonte_style(const banc::Contexte &c, ecran::ciel_choix::Style style) {
     donnees_b::previsions(c.instant_utc_s, s_previsions);
     ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
     e.previsions = &s_previsions;
     e.bandeau = donnees_b::alerte(c.instant_utc_s);
+    e.style_frises = style;
     afficher(c, e);
 }
+void refonte(const banc::Contexte &c) { refonte_style(c, ecran::ciel_choix::Style::Ciel); }
+void refonte_nuages(const banc::Contexte &c) { refonte_style(c, ecran::ciel_choix::Style::Nuages); }
+void refonte_classique(const banc::Contexte &c) { refonte_style(c, ecran::ciel_choix::Style::Classique); }
 void refonte_alertes(const banc::Contexte &c) {
     donnees_b::previsions(c.instant_utc_s, s_previsions);
     ecran::EntreesPrincipal e = entrees(c, 0, donnees_b::vue(c.instant_utc_s));
@@ -256,7 +260,7 @@ void refonte_niveau_inconnu(const banc::Contexte &c) {
     e.alertes_frises = f;
     afficher(c, e);
 }
-void refonte_orage(const banc::Contexte &c) {
+void refonte_orage_style(const banc::Contexte &c, ecran::ciel_choix::Style style) {
     donnees_b::previsions(c.instant_utc_s, s_previsions);
     const std::int64_t h0 = c.instant_utc_s - (c.instant_utc_s % 3600);
     s_previsions.orage_debut_s = h0;
@@ -273,8 +277,12 @@ void refonte_orage(const banc::Contexte &c) {
     e.bandeau = donnees_b::alerte(c.instant_utc_s);
     e.bandeau.niveau = ecran::vigie::Niveau::Orange;
     e.bandeau.phenomene = ecran::vigie::Phenomene::Orage;
+    e.style_frises = style;
     afficher(c, e);
 }
+void refonte_orage(const banc::Contexte &c) { refonte_orage_style(c, ecran::ciel_choix::Style::Ciel); }
+void refonte_orage_nuages(const banc::Contexte &c) { refonte_orage_style(c, ecran::ciel_choix::Style::Nuages); }
+void refonte_orage_classique(const banc::Contexte &c) { refonte_orage_style(c, ecran::ciel_choix::Style::Classique); }
 // Les six paliers de la force du vent (ADR-0050), un par case (sous 20 km/h compris) : vents inventés pour les voir tous.
 void vent_paliers(const banc::Contexte &c, ecran::ciel_choix::Vent dessin) {
     static constexpr int VENT[9] = {12, 15, 23, 31, 42, 54, 66, 80, 28};
@@ -445,6 +453,10 @@ const Scene kScenes[] = {
     {"normale-pires-cas", "Normales : ville longue, mode épinglé, « Exemple » et record battu", normale_pires_cas},
     {"normale-pires-cas-ecart", "Normales : ville longue et -14,2° sous la normale", normale_pires_cas_ecart},
     {"refonte", "Accueil B, esquisse : Lorient, mercredi 10 h 40 (-Instant 2026-12-09T09:40:00Z)", refonte},
+    {"refonte-nuages", "Accueil B, le style de frises « Nuages » (ADR-0054)", refonte_nuages},
+    {"refonte-classique", "Accueil B, le style de frises « Classique » (ADR-0054)", refonte_classique},
+    {"refonte-orage-nuages", "Accueil B, « Nuages » : éclairs et alertes", refonte_orage_nuages},
+    {"refonte-orage-classique", "Accueil B, « Classique » : éclairs et alertes", refonte_orage_classique},
     {"refonte-alertes", "Accueil B, alertes officielles Orange en cours + Rouge à venir dans les frises",
      refonte_alertes},
     {"refonte-niveau-inconnu", "Accueil B, une alerte de niveau inconnu (neutre) et une jaune", refonte_niveau_inconnu},

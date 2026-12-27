@@ -56,6 +56,7 @@ constexpr ChampApi CONTRAT_API[] = {
     {"/api/display", "profil", Couverture::Direct},
     {"/api/display", "pluie_ciel", Couverture::Direct},
     {"/api/display", "vent_ciel", Couverture::Direct},
+    {"/api/display", "style_frises", Couverture::Direct},
     {"/api/alerts", "actives", Couverture::Direct},
     {"/api/alerts", "adresse", Couverture::Direct},
     {"/api/alerts", "periode_min", Couverture::Direct},
@@ -117,7 +118,7 @@ constexpr int identifiants_uniques_et_bien_formes() {
         for (std::size_t j = i + 1; j < NOMBRE_REGLAGES; ++j)
             VERIFIER(REGISTRE[i].id != REGISTRE[j].id);
     }
-    VERIFIER(NOMBRE_REGLAGES == 28); // 26, puis la pluie et le vent du ciel (13/12/2026)
+    VERIFIER(NOMBRE_REGLAGES == 29); // 26, la pluie et le vent du ciel (13/12/2026), le style des frises (27/12/2026)
     return 0;
 }
 
@@ -301,22 +302,40 @@ constexpr int les_libelles_et_les_aides_sont_des_cles_de_traduction() {
 }
 
 constexpr int les_sections_et_les_etapes_sont_coherentes() {
-    // Réseau 2, Lieu et météo 6 (la ville, sa source météo et les 4 alertes), Langue 2, Affichage 5 (thème, luminosité, profil de
-    // l'accueil, pluie et vent du ciel), Assistant 13, Appareil 0 : l'appareil n'a que des actions et des informations
+    // Réseau 2, Lieu et météo 6 (la ville, sa source météo et les 4 alertes), Langue 2, Affichage 6 (thème, luminosité, profil de
+    // l'accueil, style des frises, pluie et vent du ciel), Assistant 13, Appareil 0 : l'appareil n'a que des actions et des informations
     VERIFIER(compter_section(Section::Reseau) == 2 && compter_section(Section::LieuMeteo) == 6);
-    VERIFIER(compter_section(Section::Langue) == 2 && compter_section(Section::Affichage) == 5);
+    VERIFIER(compter_section(Section::Langue) == 2 && compter_section(Section::Affichage) == 6);
     VERIFIER(compter_section(Section::AssistantVocal) == 13 && compter_section(Section::Appareil) == 0);
     // L'installation : langue, Wi-Fi, lieu, affichage, assistant ont des réglages ; téléphone et récapitulatif n'en ont pas.
     VERIFIER(compter_etape(Etape::Langue) == 1 && compter_etape(Etape::Wifi) == 2 && compter_etape(Etape::Lieu) == 1);
     VERIFIER(compter_etape(Etape::Affichage) == 2 && compter_etape(Etape::Assistant) == 14);
     // Ni la source météo (« Automatique » convient à tout le monde, on la change plus tard), ni les quatre alertes (leurs défauts
-    // conviennent), ni le profil de l'accueil (« Auto » convient), ni la pluie et le vent du ciel (le voile et la bande) ne sont
+    // conviennent), ni le profil de l'accueil (« Auto » convient), ni le style des frises, la pluie et le vent du ciel ne sont
     // demandés à l'installation.
     VERIFIER(compter_etape(Etape::Telephone) == 0 && compter_etape(Etape::Recapitulatif) == 0 &&
-             compter_etape(Etape::Aucune) == 8);
+             compter_etape(Etape::Aucune) == 9);
     VERIFIER(chercher("affichage.profil")->etape == Etape::Aucune);
     VERIFIER(chercher("affichage.pluie_ciel")->etape == Etape::Aucune &&
              chercher("affichage.vent_ciel")->etape == Etape::Aucune);
+    return 0;
+}
+
+// Le style des frises (ADR-0054) : les codes de l'API dans l'ordre de la NVS, le ciel dessiné par défaut et pour une NVS abîmée.
+constexpr int le_style_des_frises_suit_l_api() {
+    const Reglage *s = chercher("affichage.style_frises");
+    VERIFIER(s != nullptr && s->type == Type::Choix && s->etape == Etape::Aucune);
+    VERIFIER(s->nb_options == ecran::reglages::NOMBRE_STYLES_FRISES && s->defaut == 0 && s->min == 0 && s->max == 2 &&
+             s->route == "/api/display" && s->champ == "style_frises");
+    for (std::size_t i = 0; i < ecran::reglages::NOMBRE_STYLES_FRISES; ++i) {
+        VERIFIER(s->options[i].code == ecran::reglages::STYLES_FRISES[i] && s->options[i].traduire);
+        VERIFIER(ecran::reglages::code(ecran::reglages::style_frises_depuis_indice(static_cast<int>(i))) ==
+                 s->options[i].code);
+    }
+    VERIFIER(ecran::reglages::Affichage{}.style_frises == ecran::ciel_choix::Style::Ciel);
+    for (int v : {-1, 3, 255}) {
+        VERIFIER(ecran::reglages::style_frises_depuis_indice(v) == ecran::ciel_choix::Style::Ciel);
+    }
     return 0;
 }
 
@@ -701,6 +720,7 @@ constexpr int les_reglages_d_alertes_suivent_le_noyau_des_alertes() {
     X(tous_les_secrets_sont_des_secrets)                                                                               \
     X(les_libelles_et_les_aides_sont_des_cles_de_traduction)                                                           \
     X(les_sections_et_les_etapes_sont_coherentes)                                                                      \
+    X(le_style_des_frises_suit_l_api)                                                                                  \
     X(la_pluie_et_le_vent_du_ciel_suivent_l_api)                                                                       \
     X(chaque_reglage_a_un_chemin_dans_l_api)                                                                           \
     X(chaque_champ_reglable_de_l_api_a_un_reglage)                                                                     \

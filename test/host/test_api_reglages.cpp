@@ -883,6 +883,28 @@ constexpr int affichage_lu_avec_les_listes_de_l_appareil() {
              texte_est(r, "pluies_ciel[2]", "colonnes"));
     VERIFIER(texte_est(r, "vent_ciel", "bande") && taille_de(r, "vents_ciel") == 2 &&
              texte_est(r, "vents_ciel[0]", "bande") && texte_est(r, "vents_ciel[1]", "pastilles"));
+    VERIFIER(texte_est(r, "style_frises", "ciel") && taille_de(r, "styles_frises") == 3 &&
+             texte_est(r, "styles_frises[0]", "ciel") && texte_est(r, "styles_frises[1]", "nuages") &&
+             texte_est(r, "styles_frises[2]", "classique"));
+    return 0;
+}
+
+constexpr int le_style_des_frises_se_regle_et_se_relit() {
+    Banc b;
+    VERIFIER(b.connecter());
+    auto put = [&](sv corps) { return b.avec_jeton(Methode::Put, "/api/display", {}, corps); };
+    api::Reponse r = put(R"({"style_frises":"nuages"})");
+    VERIFIER(r.statut == 200 && texte_est(r, "style_frises", "nuages") && b.hote.enreg_affichage == 1);
+    VERIFIER(b.hote.aff.style_frises == ecran::ciel_choix::Style::Nuages &&
+             b.hote.aff.pluie_ciel == ecran::ciel_choix::Pluie::Voile);
+    r = b.avec_jeton(Methode::Get, "/api/display");
+    VERIFIER(texte_est(r, "style_frises", "nuages"));
+    VERIFIER(put(R"({"style_frises":"nuages"})").statut == 200 && b.hote.enreg_affichage == 1); // même valeur
+    for (sv corps : {sv(R"({"style_frises":"carte"})"), sv(R"({"style_frises":"Ciel"})"), sv(R"({"style_frises":1})"),
+                     sv(R"({"style_frises":""})")}) {
+        VERIFIER(est_erreur(put(corps), 422, "style_frises_inconnu", "style_frises"));
+    }
+    VERIFIER(b.hote.aff.style_frises == ecran::ciel_choix::Style::Nuages && b.hote.enreg_affichage == 1);
     return 0;
 }
 
@@ -1573,6 +1595,7 @@ constexpr sv PHRASES[] = {
     "Ce profil n’existe pas.",
     "Cette façon de dessiner la pluie n’existe pas.",
     "Cette façon de dessiner le vent n’existe pas.",
+    "Ce style de frises n’existe pas.",
     "La luminosité doit être entre 5 et 100 %.",
     "Cette recherche est trop longue.",
     "Tapez au moins 3 lettres.",
@@ -1765,6 +1788,7 @@ constexpr int chaque_message_de_l_api_est_traduit_dans_chaque_langue() {
     X(source_non_enregistree_donne_500)                                                                                \
     X(affichage_lu_avec_les_listes_de_l_appareil)                                                                      \
     X(le_profil_de_l_accueil_se_regle_et_se_relit)                                                                     \
+    X(le_style_des_frises_se_regle_et_se_relit)                                                                        \
     X(la_pluie_et_le_vent_du_ciel_se_reglent_et_se_relisent)                                                           \
     X(un_profil_inconnu_est_refuse_sans_rien_changer)                                                                  \
     X(affichage_modifie_champ_par_champ)                                                                               \

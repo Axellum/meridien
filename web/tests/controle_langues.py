@@ -184,6 +184,9 @@ def controler_serveur():
         if t not in cles or t in MOTS_D_ESSAI:
             continue
         avant = source[source.rfind("\n", 0, debut) + 1 : debut]
+        # les codes de l'API de cette liste (« nuages ») ne sont pas des textes, même si le mot est aussi une clé
+        if avant.startswith("const STYLES_FRISES = ["):
+            continue
         if not re.search(r"\bT\([^;]*$", avant):
             ecarts.append(f"serveur.mjs:{ligne} : texte traduisible écrit hors de T() : {t[:50]!r}")
     return ecarts, trouves

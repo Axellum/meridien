@@ -256,8 +256,20 @@ inline constexpr std::string_view PLUIES_CIEL[NOMBRE_PLUIES_CIEL] = {"voile", "r
 inline constexpr std::size_t NOMBRE_VENTS_CIEL = 2;
 inline constexpr std::string_view VENTS_CIEL[NOMBRE_VENTS_CIEL] = {"bande", "pastilles"};
 
+// Le style des frises (27/12/2026, ADR-0054), de même.
+inline constexpr std::size_t NOMBRE_STYLES_FRISES = 3;
+inline constexpr std::string_view STYLES_FRISES[NOMBRE_STYLES_FRISES] = {"ciel", "nuages", "classique"};
+
+constexpr std::string_view code(ciel_choix::Style s) noexcept { return STYLES_FRISES[static_cast<std::size_t>(s)]; }
 constexpr std::string_view code(ciel_choix::Pluie p) noexcept { return PLUIES_CIEL[static_cast<std::size_t>(p)]; }
 constexpr std::string_view code(ciel_choix::Vent v) noexcept { return VENTS_CIEL[static_cast<std::size_t>(v)]; }
+constexpr std::optional<ciel_choix::Style> style_frises_depuis_code(std::string_view c) noexcept {
+    for (std::size_t i = 0; i < NOMBRE_STYLES_FRISES; ++i) {
+        if (STYLES_FRISES[i] == c)
+            return static_cast<ciel_choix::Style>(i);
+    }
+    return std::nullopt;
+}
 constexpr std::optional<ciel_choix::Pluie> pluie_ciel_depuis_code(std::string_view c) noexcept {
     for (std::size_t i = 0; i < NOMBRE_PLUIES_CIEL; ++i) {
         if (PLUIES_CIEL[i] == c)
@@ -272,7 +284,11 @@ constexpr std::optional<ciel_choix::Vent> vent_ciel_depuis_code(std::string_view
     }
     return std::nullopt;
 }
-// Indice lu en NVS -> choix ; hors table (une NVS abîmée) : le défaut (le voile, la bande).
+// Indice lu en NVS -> choix ; hors table (une NVS abîmée) : le défaut (le ciel dessiné, le voile, la bande).
+constexpr ciel_choix::Style style_frises_depuis_indice(int i) noexcept {
+    return (i >= 0 && i < static_cast<int>(NOMBRE_STYLES_FRISES)) ? static_cast<ciel_choix::Style>(i)
+                                                                  : ciel_choix::Style::Ciel;
+}
 constexpr ciel_choix::Pluie pluie_ciel_depuis_indice(int i) noexcept {
     return (i >= 0 && i < static_cast<int>(NOMBRE_PLUIES_CIEL)) ? static_cast<ciel_choix::Pluie>(i)
                                                                 : ciel_choix::Pluie::Voile;
@@ -301,12 +317,13 @@ struct Affichage {
     ProfilAccueil profil = ProfilAccueil::Auto;
     ciel_choix::Pluie pluie_ciel = ciel_choix::Pluie::Voile;
     ciel_choix::Vent vent_ciel = ciel_choix::Vent::Bande;
+    ciel_choix::Style style_frises = ciel_choix::Style::Ciel;
 };
 
 constexpr bool operator==(const Affichage &a, const Affichage &b) noexcept {
     return a.langue_ecran == b.langue_ecran && a.langue_assistant == b.langue_assistant && a.theme == b.theme &&
            a.luminosite == b.luminosite && a.profil == b.profil && a.pluie_ciel == b.pluie_ciel &&
-           a.vent_ciel == b.vent_ciel;
+           a.vent_ciel == b.vent_ciel && a.style_frises == b.style_frises;
 }
 
 enum class ErreurAffichage : std::uint8_t {
@@ -317,7 +334,8 @@ enum class ErreurAffichage : std::uint8_t {
     Luminosite,
     Profil,
     PluieCiel,
-    VentCiel
+    VentCiel,
+    StyleFrises
 };
 
 struct ResultatAffichage {
@@ -411,6 +429,18 @@ constexpr ResultatAffichage valider_affichage(const json::Valeur &corps, const A
             return r;
         }
         n.vent_ciel = *v;
+    }
+    const json::Valeur sf = corps.champ("style_frises");
+    if (sf.existe()) {
+        char t[16] = {};
+        bool tronque = false;
+        sf.copier_texte(t, sizeof t, &tronque);
+        const auto v = sf.genre() == json::Genre::Chaine && !tronque ? style_frises_depuis_code(t) : std::nullopt;
+        if (!v) {
+            r.erreur = ErreurAffichage::StyleFrises;
+            return r;
+        }
+        n.style_frises = *v;
     }
     r.valeur = n;
     return r;

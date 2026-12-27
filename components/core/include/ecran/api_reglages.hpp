@@ -555,6 +555,7 @@ template <class Hote> class Api {
             e.champ("profil", reglages::code(a.profil));
             e.champ("pluie_ciel", reglages::code(a.pluie_ciel));
             e.champ("vent_ciel", reglages::code(a.vent_ciel));
+            e.champ("style_frises", reglages::code(a.style_frises));
             for (std::string_view liste : {"langues", "langues_assistant"}) {
                 e.cle(liste);
                 e.ouvrir_tableau();
@@ -586,6 +587,11 @@ template <class Hote> class Api {
             for (std::string_view vc : reglages::VENTS_CIEL)
                 e.chaine(vc);
             e.fermer_tableau();
+            e.cle("styles_frises");
+            e.ouvrir_tableau();
+            for (std::string_view sf : reglages::STYLES_FRISES)
+                e.chaine(sf);
+            e.fermer_tableau();
             e.fermer_objet();
         });
     }
@@ -615,6 +621,8 @@ template <class Hote> class Api {
                           "pluie_ciel");
         case reglages::ErreurAffichage::VentCiel:
             return erreur(t, 422, "vent_ciel_inconnu", "Cette façon de dessiner le vent n’existe pas.", "vent_ciel");
+        case reglages::ErreurAffichage::StyleFrises:
+            return erreur(t, 422, "style_frises_inconnu", "Ce style de frises n’existe pas.", "style_frises");
         case reglages::ErreurAffichage::Aucune:
             break;
         }

@@ -775,7 +775,7 @@ def main():
 
             def t_ecran():
                 if REEL:
-                    depart_affichage.update({k: v for k, v in api(page, "GET", "/api/display")[1].items() if k in ("langue_ecran", "langue_assistant", "theme", "luminosite", "profil", "pluie_ciel", "vent_ciel")})
+                    depart_affichage.update({k: v for k, v in api(page, "GET", "/api/display")[1].items() if k in ("langue_ecran", "langue_assistant", "theme", "luminosite", "profil", "pluie_ciel", "vent_ciel", "style_frises")})
                 else:
                     ouvrir(page, "Réfléchir")  # referme
                 page.get_by_role("radio", name="Sombre").click()
@@ -818,10 +818,19 @@ def main():
                 expect(page.locator("#toast")).to_contain_text("Enregistré")
                 _, d = api(page, "GET", "/api/display")
                 verifier("pluie et vent du ciel : Voile et Bande rendus", d["pluie_ciel"] == "voile" and d["vent_ciel"] == "bande", str(d))
+                # Le style des frises (ADR-0054) : la liste de l'appareil, un choix gardé, puis le ciel dessiné.
+                verifier("style des frises : les trois styles de l'appareil", d.get("styles_frises") == ["ciel", "nuages", "classique"], str(d))
+                style = page.locator("#style-frises")
+                for nom, code in (("Nuages", "nuages"), ("Classique", "classique"), ("Ciel dessiné", "ciel")):
+                    style.get_by_role("radio", name=nom, exact=True).click()
+                    expect(page.locator("#toast")).to_contain_text("Enregistré")
+                    expect(style.get_by_role("radio", name=nom, exact=True)).to_have_attribute("aria-checked", "true")
+                    _, d = api(page, "GET", "/api/display")
+                    verifier(f"style des frises : {nom} enregistré sur l'appareil", d["style_frises"] == code, str(d))
                 page.locator("#ecran").scroll_into_view_if_needed()
                 page.screenshot(path=str(CAPTURES / "10-ecran.png"))
                 if REEL:  # remettre l'écran de l'appareil comme avant le parcours
-                    api(page, "PUT", "/api/display", {k: depart_affichage[k] for k in ("theme", "luminosite", "profil", "pluie_ciel", "vent_ciel") if k in depart_affichage})
+                    api(page, "PUT", "/api/display", {k: depart_affichage[k] for k in ("theme", "luminosite", "profil", "pluie_ciel", "vent_ciel", "style_frises") if k in depart_affichage})
             etape("Écran : thème, luminosité, profil de l'accueil, pluie et vent du ciel", t_ecran, page)
 
             def t_alertes():
