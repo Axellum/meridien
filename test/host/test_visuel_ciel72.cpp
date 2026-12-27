@@ -1125,7 +1125,17 @@ constexpr int le_ciel_garde_les_passages_qui_le_croisent() {
     return 0;
 }
 
+constexpr int les_heures_s_espacent_quand_leur_libelle_ne_tient_pas() {
+    VERIFIER(pas_des_heures(41, 30) == 3); // « 21h » sur la 7B
+    VERIFIER(pas_des_heures(41, 41) == 3); // au pixel près
+    VERIFIER(pas_des_heures(41, 42) == 6); // « 21:00 »
+    VERIFIER(pas_des_heures(41, 82) == 6);
+    VERIFIER(pas_des_heures(41, 83) == 12);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
+    X(les_heures_s_espacent_quand_leur_libelle_ne_tient_pas)                                                           \
     X(les_mm_par_heure_s_ecrivent_avec_la_virgule_de_la_langue)                                                        \
     X(un_libelle_au_bord_de_la_carte_est_decale_vers_l_interieur_jamais_rogne)                                         \
     X(sans_previsions_le_ciel_est_vide)                                                                                \
