@@ -16,4 +16,9 @@ enum class Pluie : std::uint8_t { Voile = 0, Ruban, Colonnes };
 // températures.
 enum class Vent : std::uint8_t { Bande = 0, Pastilles };
 
+// Le style des frises de l'accueil B, les heures comme les jours (27/12/2026 : le choix de l'appli Vigie, ADR-0054) : le ciel dessiné ;
+// « Nuages », les icônes, les nuages par étage, la courbe, la lumière et la pluie ; « Classique », une tuile par heure et par jour,
+// sans courbe.
+enum class Style : std::uint8_t { Ciel = 0, Nuages, Classique };
+
 } // namespace ecran::ciel_choix

@@ -131,4 +131,15 @@ MUTATIONS_ACCUEIL_FRISES = [
      "les_cases_ne_s_ecrivent_jamais_en_noir", "sous le thème clair, l'heure s'écrit en noir sur le ciel de nuit"),
     (A, "p.verre_frise = {PALETTE_SOMBRE.fond_point, 255};", "", T,
      "les_cases_ne_s_ecrivent_jamais_en_noir", "sous le thème clair et sans ciel, du blanc sur du blanc"),
+    # --- les styles « Nuages » et « Classique » (ADR-0054) ---
+    (A, "return pluvieux(cent_mm_h) ? (cent_mm_h + 5) / 10 : 0;", "return pluvieux(cent_mm_h) ? cent_mm_h / 10 : 0;", T,
+     "la_pluie_d_une_heure_s_ecrit_des_qu_elle_se_voit", "la pluie d'une heure est tronquée au lieu d'être arrondie"),
+    (A, "if (c[k - 1].lumiere_wm2 >= c[i].lumiere_wm2) {", "if (c[k - 1].lumiere_wm2 > c[i].lumiere_wm2) {", T,
+     "une_heure_par_jour_ecrit_sa_lumiere", "deux heures égales écrivent toutes les deux leur lumière"),
+    (A, "for (int k = i + 1; k < n && !nouveau_jour[k]; ++k) {", "for (int k = i + 1; k < n; ++k) {", T,
+     "une_heure_par_jour_ecrit_sa_lumiere", "un lendemain plus clair efface la lumière d'aujourd'hui"),
+    (A, "for (int k = i; k > 0 && !nouveau_jour[k]; --k) {", "for (int k = i; k > 0; --k) {", T,
+     "une_heure_par_jour_ecrit_sa_lumiere", "une veille plus claire efface la lumière de demain"),
+    (A, "i >= n || c[i].lumiere_wm2 < LUMIERE_A_ECRIRE_MIN) {", "i >= n || c[i].lumiere_wm2 < 0) {", T,
+     "une_heure_par_jour_ecrit_sa_lumiere", "une fin de jour gris écrit sa lumière presque nulle"),
 ]

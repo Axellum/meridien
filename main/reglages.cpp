@@ -38,6 +38,8 @@ constexpr const char *kCleProfil = "profil";
 // ou hors table : le voile et la bande.
 constexpr const char *kClePluieCiel = "pluie_ciel";
 constexpr const char *kCleVentCiel = "vent_ciel";
+// Le style des frises (ADR-0054), de même (l'indice de ciel_choix::Style).
+constexpr const char *kCleStyleFrises = "style_frises";
 constexpr const char *kCleZoneExtra = "zone_extra";
 constexpr const char *kCleSource = "source_meteo";
 constexpr std::size_t kSourceOctets = 16; // « meteosuisse » + zéro : les identifiants de la table tiennent largement
@@ -169,6 +171,8 @@ void reglages_demarrer() {
         const esp_err_t err_pluie = nvs_get_u8(h, kClePluieCiel, &pluie_brut);
         uint8_t vent_brut = 0;
         const esp_err_t err_vent = nvs_get_u8(h, kCleVentCiel, &vent_brut);
+        uint8_t style_brut = 0;
+        const esp_err_t err_style = nvs_get_u8(h, kCleStyleFrises, &style_brut);
         nvs_close(h);
         if (err == ESP_OK && taille == sizeof(brut) && brut.version == kVersionAffichage) {
             lu = affichage_depuis_nvs(brut);
@@ -181,6 +185,7 @@ void reglages_demarrer() {
             err_profil == ESP_OK ? reglages::profil_accueil_depuis_indice(profil_brut) : reglages::ProfilAccueil::Auto;
         lu.pluie_ciel = reglages::pluie_ciel_depuis_indice(err_pluie == ESP_OK ? pluie_brut : 0);
         lu.vent_ciel = reglages::vent_ciel_depuis_indice(err_vent == ESP_OK ? vent_brut : 0);
+        lu.style_frises = reglages::style_frises_depuis_indice(err_style == ESP_OK ? style_brut : 0);
     } else if (ouvert != ESP_ERR_NVS_NOT_FOUND) {
         ESP_LOGW(TAG, "NVS « %s » non ouverte (%s) : valeurs par défaut", kEspace, esp_err_to_name(ouvert));
     }
@@ -211,8 +216,9 @@ bool reglages_enregistrer_affichage(const reglages::Affichage &nouveau) {
         return false;
     }
     if (static_cast<unsigned>(nouveau.pluie_ciel) >= reglages::NOMBRE_PLUIES_CIEL ||
-        static_cast<unsigned>(nouveau.vent_ciel) >= reglages::NOMBRE_VENTS_CIEL) {
-        ESP_LOGW(TAG, "pluie ou vent du ciel refusé (hors table) : rien n'est changé");
+        static_cast<unsigned>(nouveau.vent_ciel) >= reglages::NOMBRE_VENTS_CIEL ||
+        static_cast<unsigned>(nouveau.style_frises) >= reglages::NOMBRE_STYLES_FRISES) {
+        ESP_LOGW(TAG, "style, pluie ou vent des frises refusé (hors table) : rien n'est changé");
         return false;
     }
     AffichageNvs brut = {};
@@ -234,6 +240,9 @@ bool reglages_enregistrer_affichage(const reglages::Affichage &nouveau) {
         }
         if (err == ESP_OK) {
             err = nvs_set_u8(h, kCleVentCiel, static_cast<uint8_t>(nouveau.vent_ciel));
+        }
+        if (err == ESP_OK) {
+            err = nvs_set_u8(h, kCleStyleFrises, static_cast<uint8_t>(nouveau.style_frises));
         }
         if (err == ESP_OK) {
             err = nvs_commit(h);

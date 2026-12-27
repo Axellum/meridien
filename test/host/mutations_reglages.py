@@ -247,6 +247,16 @@ MUTATIONS_REGLAGES = [
     (API, "const reglages::Alertes avant = hote_.alertes();\n        const reglages::ResultatAlertes v = reglages::valider_alertes(objet, avant);",
      "const reglages::Alertes avant{};\n        const reglages::ResultatAlertes v = reglages::valider_alertes(objet, avant);", T_API,
      "alertes_modifiees_champ_par_champ", "chaque enregistrement repart des valeurs par défaut : un champ envoyé efface les autres"),
+    # Le style des frises (ADR-0054).
+    (VAL, "n.style_frises = *v;", "(void)v;", T_API, "le_style_des_frises_se_regle_et_se_relit",
+     "le style des frises choisi sur la page web n'est pas gardé"),
+    (API, 'e.champ("style_frises", reglages::code(a.style_frises));', 'e.champ("style_frises", "ciel");', T_API,
+     "le_style_des_frises_se_regle_et_se_relit", "la page web relit toujours le ciel dessiné"),
+    (VAL, "a.vent_ciel == b.vent_ciel && a.style_frises == b.style_frises;", "a.vent_ciel == b.vent_ciel;", T_API,
+     "le_style_des_frises_se_regle_et_se_relit", "un changement de style seul n'est jamais enregistré"),
+    (VAL, "return (i >= 0 && i < static_cast<int>(NOMBRE_STYLES_FRISES)) ? static_cast<ciel_choix::Style>(i)",
+     "return (i >= 0) ? static_cast<ciel_choix::Style>(i)", "test_registre_reglages.cpp",
+     "le_style_des_frises_suit_l_api", "une NVS abîmée donne un style de frises qui n'existe pas"),
     # La pluie et le vent du ciel (ADR-0041).
     (VAL, "n.pluie_ciel = *v;", "(void)v;", T_API, "la_pluie_et_le_vent_du_ciel_se_reglent_et_se_relisent",
      "la pluie du ciel choisie sur la page web n'est pas gardée"),

@@ -529,6 +529,7 @@ void noter_pile_lvgl() {
         const reglages::Affichage aff = reglages_affichage();
         entrees.pluie_ciel = aff.pluie_ciel;
         entrees.vent_ciel = aff.vent_ciel;
+        entrees.style_frises = aff.style_frises;
     }
 
     // L'alerte officielle de Vigie (ADR-0009) : la dernière réponse lue, ce qui est en vigueur à cet instant, la pastille. Aucune

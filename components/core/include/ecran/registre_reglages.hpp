@@ -94,7 +94,9 @@ inline constexpr Option OPTIONS_THEMES[3] = {
 inline constexpr Option OPTIONS_PROFILS[2] = {{"auto", "Auto", true}, {"meteo", "Météo", true}};
 
 // La pluie et le vent du ciel dessiné des frises de l'accueil (13/12/2026, la carte Vigie de Home Assistant). Même ordre que
-// reglages::PLUIES_CIEL et reglages::VENTS_CIEL (un test le compare).
+// reglages::STYLES_FRISES, reglages::PLUIES_CIEL et reglages::VENTS_CIEL (un test le compare).
+inline constexpr Option OPTIONS_STYLES_FRISES[3] = {
+    {"ciel", "Ciel dessiné", true}, {"nuages", "Nuages", true}, {"classique", "Classique", true}};
 inline constexpr Option OPTIONS_PLUIES_CIEL[3] = {
     {"voile", "Voile", true}, {"ruban", "Ruban", true}, {"colonnes", "Colonnes", true}};
 inline constexpr Option OPTIONS_VENTS_CIEL[2] = {{"bande", "Bande", true}, {"pastilles", "Pastilles", true}};
@@ -272,6 +274,11 @@ inline constexpr Reglage REGISTRE[] = {
      "Auto : l’écran choisit seul, selon la pluie et les alertes. Météo : l’écran reste sur la météo (une alerte "
      "officielle s’affiche quand même).",
      0, 1, 0, "", OPTIONS_PROFILS, 2, "", Longueur::Caracteres, false, "/api/display", "profil"},
+    // Le style des frises (27/12/2026, ADR-0054) : hors installation guidée, le ciel dessiné convient.
+    {"affichage.style_frises", Type::Choix, Section::Affichage, Etape::Aucune, "Style des frises",
+     "Ciel dessiné : le ciel de chaque heure. Nuages : icônes, nuages par étage et courbe. Classique : une tuile par "
+     "heure et par jour, sans courbe.",
+     0, 2, 0, "", OPTIONS_STYLES_FRISES, 3, "", Longueur::Caracteres, false, "/api/display", "style_frises"},
     // La pluie et le vent du ciel des frises (13/12/2026) : hors installation guidée, le voile et la bande conviennent.
     {"affichage.pluie_ciel", Type::Choix, Section::Affichage, Etape::Aucune, "Pluie du ciel",
      "Comment les frises de l’accueil dessinent la pluie : un voile bleu au pied du ciel, un ruban sous le ciel ou des "

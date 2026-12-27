@@ -71,6 +71,8 @@ struct EntreesPrincipal {
     // Rien n'a pu être lu des vigilances (vigie::accueil_dit_non_lues) : « Vigilances non lues » à côté de la ville (choix d'Axel du
     // 25/12/2026, ADR-0009).
     bool vigilances_non_lues;
+    // Le style des frises de l'accueil B (ADR-0054) ; par défaut, le ciel dessiné. Ajouté en fin de structure.
+    ciel_choix::Style style_frises;
 };
 
 // Données du jeu d'icônes et de la police : octets embarqués, qui doivent vivre aussi longtemps que l'écran.

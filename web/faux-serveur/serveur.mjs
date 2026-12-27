@@ -115,7 +115,7 @@ const T = (fr, vars) => {
 /* ---------- état de l'appareil (en mémoire) ---------- */
 const etat = {
   nom: 'ecran-1a2b', version: '0.1.0', precedente: '0.0.9', demarre: Date.now(),
-  zone: null, source: 'auto', sourceRetablie: false, display: { langue_ecran: 'fr', langue_assistant: 'fr', theme: 'auto', luminosite: 80, profil: 'auto', pluie_ciel: 'voile', vent_ciel: 'bande' },
+  zone: null, source: 'auto', sourceRetablie: false, display: { langue_ecran: 'fr', langue_assistant: 'fr', theme: 'auto', luminosite: 80, profil: 'auto', pluie_ciel: 'voile', vent_ciel: 'bande', style_frises: 'ciel' },
   alertes: { actives: true, adresse: '', periode_min: 15, niveau_min: 'yellow' },
   mer: { spots: [], choisi: '', vent_min_kn: 12, vent_max_kn: 25 }, // registre vide au départ : l'écran n'a pas de bouton « Mer »
   services: { stt: null, llm: null, tts: null },
@@ -131,6 +131,7 @@ const THEMES = ['auto', 'clair', 'sombre'];
 const PROFILS = ['auto', 'meteo']; // seulement ce que l'appareil sait dessiner (ADR-0023)
 const PLUIES_CIEL = ['voile', 'ruban', 'colonnes']; // la pluie et le vent du ciel des frises (13/12/2026)
 const VENTS_CIEL = ['bande', 'pastilles'];
+const STYLES_FRISES = ['ciel', 'nuages', 'classique']; // le style des frises (ADR-0054)
 const RESEAUX = [
   { ssid: 'Maison', niveau: 4, force: -55, securise: true },
   { ssid: 'Café Libre', niveau: 3, force: -66, securise: false },
@@ -229,6 +230,10 @@ function validerAffichage(a) {
   if (a.vent_ciel !== undefined) {
     if (!VENTS_CIEL.includes(a.vent_ciel)) throw new Refus(422, 'vent_ciel_inconnu', T('Cette façon de dessiner le vent n’existe pas.'), 'vent_ciel');
     r.vent_ciel = a.vent_ciel;
+  }
+  if (a.style_frises !== undefined) {
+    if (!STYLES_FRISES.includes(a.style_frises)) throw new Refus(422, 'style_frises_inconnu', T('Ce style de frises n’existe pas.'), 'style_frises');
+    r.style_frises = a.style_frises;
   }
   return r;
 }
@@ -343,7 +348,7 @@ const relire = (id) => {
   const s = etat.services[id];
   return s ? { configure: true, ...s, cle_definie: !!secrets[id] } : { configure: false, cle_definie: false };
 };
-const affichage = () => ({ ...etat.display, langues: LANGUES, langues_assistant: LANGUES, themes: THEMES, profils: PROFILS, pluies_ciel: PLUIES_CIEL, vents_ciel: VENTS_CIEL });
+const affichage = () => ({ ...etat.display, langues: LANGUES, langues_assistant: LANGUES, themes: THEMES, profils: PROFILS, pluies_ciel: PLUIES_CIEL, vents_ciel: VENTS_CIEL, styles_frises: STYLES_FRISES });
 
 /* ---------- appels sortants : géocodage et météo réels ---------- */
 async function geocoder(q) {

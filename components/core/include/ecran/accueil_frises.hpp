@@ -531,6 +531,33 @@ constexpr ProchainePluie prochaine_pluie_24h(const ColonneHeure *heures, int n, 
     return r;
 }
 
+// ---- les styles « Nuages » et « Classique » des frises (ADR-0054) ----------------------------------------------------------------
+
+// La pluie d'une heure à écrire, en dixièmes de millimètre : l'intensité arrondie, au moins 0,1 dès qu'elle se voit ; 0 : rien à écrire.
+constexpr int pluie_a_ecrire_dix(int cent_mm_h) noexcept { return pluvieux(cent_mm_h) ? (cent_mm_h + 5) / 10 : 0; }
+
+// Sous cette lumière (W/m²), le maximum d'un jour ne s'écrit pas : la fin d'un jour gris, le dernier reste avant la nuit.
+inline constexpr int LUMIERE_A_ECRIRE_MIN = 50;
+
+// L'heure `i` écrit-elle sa lumière sous la ligne ? Une seule par jour : la plus forte des heures montrées de son jour, la première à
+// égalité. Sur TOUTES les colonnes, pas sur une fenêtre : la même en glissant et d'une tranche de la bande du calque à l'autre.
+constexpr bool ecrit_sa_lumiere(const ColonneHeure *c, const bool *nouveau_jour, int n, int i) noexcept {
+    if (c == nullptr || nouveau_jour == nullptr || i < 0 || i >= n || c[i].lumiere_wm2 < LUMIERE_A_ECRIRE_MIN) {
+        return false;
+    }
+    for (int k = i; k > 0 && !nouveau_jour[k]; --k) {
+        if (c[k - 1].lumiere_wm2 >= c[i].lumiere_wm2) {
+            return false;
+        }
+    }
+    for (int k = i + 1; k < n && !nouveau_jour[k]; ++k) {
+        if (c[k].lumiere_wm2 > c[i].lumiere_wm2) {
+            return false;
+        }
+    }
+    return true;
+}
+
 struct ColonneJour {
     std::int64_t date_s = 0;
     int code = INCONNU;

@@ -341,8 +341,10 @@ GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const Rang
 GeoJours geometrie_jours(const Boite &b, const ColonneJour *c, int n, const RangsJours &r, int k_pm, const Fenetre &f,
                          const courbe_jours::Serie *serie = nullptr, TraceJours *trace = nullptr);
 // `premier_aujourdhui` : la première colonne est aujourd'hui (cadre de l'accent).
+// `marge_nuit` : ce que la bande de nuit laisse de chaque côté de sa colonne (des tuiles séparées), en pixels.
 void formes_jours(Formes &fs, const GeoJours &g, const ColonneJour *c, bool premier_aujourdhui, const RangsJours &r,
-                  int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t, const PaletteFrises &p);
+                  int k_pm, int sommet_lumiere, const visuel::ThemePrincipal &t, const PaletteFrises &p,
+                  int marge_nuit = 0);
 // `nom[i]` : « Auj. », « Jeu 10 ». Le voile entre les deux courbes (ou sous la courbe unique : voile_courbe_jours) est posé par
 // l'appelant (il garde l'image cuite). La courbe unique : ses traits entre les bords de la fenêtre, un point et la température à
 // chaque sommet et chaque creux (au-dessus, au-dessous), les étiquettes rangées sans se chevaucher.
@@ -492,6 +494,38 @@ void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCie
 void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const ColonneJour *c,
                          const char (*nom)[16], const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t,
                          const PaletteFrises &p, const PolicesFrise &f, const bool *dimanche = nullptr);
+
+// ---- les styles « Nuages » et « Classique » des frises (ADR-0054) --------------------------------------------------------------------
+//
+// À la place du ciel dessiné, dans les mêmes cases : mêmes en-têtes dorés, même vent, mêmes rubans et badges d'alerte. « Nuages » : les
+// briques des frises d'avant le ciel (icône, nuages par étage, courbe, lumière, pluie), celles de la page « 14 jours ». « Classique » :
+// une tuile par heure et par jour, sans courbe. Comme pour le ciel, `formes_*` va dans l'image cuite, `dessiner_*` est le reste, sauf la
+// courbe et ses températures (`dessiner_heures` et `dessiner_jours`, Parties::Echelle, « Nuages » seul).
+inline constexpr RangsHeures RANGS_HEURES_NUAGES = {53, 36, 75, 122, 178, 22, 190, 28, 266, 34, 286, 15};
+inline constexpr RangsJours RANGS_JOURS_NUAGES = {17, 15, 52, 30, 72, 119, 116, 88, 9, 26, 14, 45, 8, 19, 15};
+// Le milieu de l'icône et les lignes de base des textes ; les jours pour une frise haute de HAUTEUR_CLASSIQUE_JOURS unités.
+struct RangsClassique {
+    float ico, ico_s, temp, pluie, soleil;
+};
+inline constexpr float HAUTEUR_CLASSIQUE_JOURS = 252;
+inline constexpr RangsClassique RANGS_CLASSIQUE_HEURES = {80, 48, 156, 218, 0};
+inline constexpr RangsClassique RANGS_CLASSIQUE_JOURS = {62, 48, 126, 164, 200};
+// `c` et `nouveau_jour` : la première colonne de `g`, au rang `premiere` de l'axe `a`.
+void formes_style_heures(Formes &fs, ciel_choix::Style style, const GeoHeures &g, int premiere, const AxeCiel &a,
+                         const ColonneHeure *c, const bool *nouveau_jour, const int *soleil_pm, int sommet_lumiere,
+                         int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p);
+void dessiner_style_heures(const dz::Pinceau &pc, ciel_choix::Style style, const GeoHeures &g, int premiere,
+                           const AxeCiel &a, const ColonneHeure *c, const bool *nouveau_jour,
+                           const char (*etiquette)[16], const char (*nom_jour)[16], int k_pm,
+                           const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f,
+                           const bool *dimanche);
+void formes_style_jours(Formes &fs, ciel_choix::Style style, const GeoJours &g, int premiere, const AxeCiel &a,
+                        const ColonneJour *c, const int *soleil_pm, int sommet_lumiere, int k_pm,
+                        const visuel::ThemePrincipal &t, const PaletteFrises &p);
+void dessiner_style_jours(const dz::Pinceau &pc, ciel_choix::Style style, const GeoJours &g, int premiere,
+                          const AxeCiel &a, const ColonneJour *c, const char (*nom)[16], int k_pm,
+                          const visuel::ThemePrincipal &t, const PaletteFrises &p, const PolicesFrise &f,
+                          const bool *dimanche);
 
 // Une longueur de l'esquisse (unités de la 7B) -> pixels.
 inline int u(float unites, int k_pm) {

@@ -182,6 +182,8 @@ MUTATIONS_HOTE_APPAREIL = [
     (HPP_HOTE, "bool mer_liste_copier(mer::liste::Liste &sortie) override { return p_.mer_liste_copier(sortie); }",
      "bool mer_liste_copier(mer::liste::Liste &sortie) override { (void)sortie; return true; }",
      HOTE, "la_liste_de_vigie_se_demande_et_ne_se_copie_qu_une_fois_terminee", "l'écran croit avoir une liste de Vigie alors que rien n'est copié"),
+    (HPP_HOTE, "a.style_frises = reglages::style_frises_depuis_indice(valeur);", "a.style_frises = reglages::style_frises_depuis_indice(0);",
+     HOTE, "le_style_des_frises_passe_par_l_hote", "le style choisi sur l'écran de réglages n'est pas gardé"),
     (HPP_HOTE, "a.vent_ciel = reglages::vent_ciel_depuis_indice(valeur);", "a.vent_ciel = reglages::vent_ciel_depuis_indice(0);",
      HOTE, "la_pluie_et_le_vent_du_ciel_passent_par_l_hote", "le vent choisi sur l'écran de réglages n'est pas gardé"),
     (HPP_HOTE, "a.nuages_satellite_an = m.origine == meteo::fournisseurs::Famille::Vigie ? m.nuages_satellite_an : 0;", "a.nuages_satellite_an = m.nuages_satellite_an;",

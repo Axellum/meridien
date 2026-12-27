@@ -194,6 +194,9 @@ class HoteAppareil final : public HoteReglages {
         if (id == "affichage.vent_ciel") {
             return static_cast<std::int32_t>(p_.affichage().vent_ciel);
         }
+        if (id == "affichage.style_frises") {
+            return static_cast<std::int32_t>(p_.affichage().style_frises);
+        }
         if (id == "alertes.actives") {
             return p_.alertes().actives ? 0 : 1; // « Oui » est l'indice 0
         }
@@ -235,7 +238,7 @@ class HoteAppareil final : public HoteReglages {
         }
         if (id == "langue.ecran" || id == "langue.assistant" || id == "affichage.theme" ||
             id == "affichage.luminosite" || id == "affichage.profil" || id == "affichage.pluie_ciel" ||
-            id == "affichage.vent_ciel") {
+            id == "affichage.vent_ciel" || id == "affichage.style_frises") {
             reglages::Affichage a = p_.affichage();
             if (id == "langue.ecran") {
                 a.langue_ecran = i18n::langue_depuis_indice(valeur);
@@ -249,6 +252,8 @@ class HoteAppareil final : public HoteReglages {
                 a.pluie_ciel = reglages::pluie_ciel_depuis_indice(valeur);
             } else if (id == "affichage.vent_ciel") {
                 a.vent_ciel = reglages::vent_ciel_depuis_indice(valeur);
+            } else if (id == "affichage.style_frises") {
+                a.style_frises = reglages::style_frises_depuis_indice(valeur);
             } else {
                 a.luminosite = valeur;
             }

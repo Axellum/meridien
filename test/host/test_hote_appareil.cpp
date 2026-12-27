@@ -104,6 +104,24 @@ int le_profil_de_l_accueil_passe_par_l_hote() {
     return 0;
 }
 
+// Le style des frises (ADR-0054) passe par l'hôte, sans toucher aux autres choix ; hors liste, rien n'est écrit.
+int le_style_des_frises_passe_par_l_hote() {
+    Banc b;
+    VERIFIER(b.hote.nombre("affichage.style_frises") == 0);
+    b.hote.definir_nombre("affichage.style_frises", 2);
+    VERIFIER(b.ports.etat_affichage.style_frises == ecran::ciel_choix::Style::Classique &&
+             b.ports.enregistrements == 1);
+    VERIFIER(b.hote.nombre("affichage.style_frises") == 2);
+    VERIFIER(b.ports.etat_affichage.pluie_ciel == ecran::ciel_choix::Pluie::Voile &&
+             b.ports.etat_affichage.vent_ciel == ecran::ciel_choix::Vent::Bande);
+    for (int v : {3, -1, 255}) {
+        b.hote.definir_nombre("affichage.style_frises", v);
+    }
+    VERIFIER(b.ports.etat_affichage.style_frises == ecran::ciel_choix::Style::Classique &&
+             b.ports.enregistrements == 1);
+    return 0;
+}
+
 // La pluie et le vent du ciel des frises (13/12/2026) passent par l'hôte comme le profil : l'écran de réglages écrit par ici.
 int la_pluie_et_le_vent_du_ciel_passent_par_l_hote() {
     Banc b;
@@ -866,6 +884,7 @@ int la_liste_de_vigie_se_demande_et_ne_se_copie_qu_une_fois_terminee() {
     X(affichage_passe_par_la_porte_de_la_page_web)                                                                     \
     X(un_seul_champ_change_a_la_fois)                                                                                  \
     X(le_profil_de_l_accueil_passe_par_l_hote)                                                                         \
+    X(le_style_des_frises_passe_par_l_hote)                                                                            \
     X(la_pluie_et_le_vent_du_ciel_passent_par_l_hote)                                                                  \
     X(luminosite_qui_eteindrait_l_ecran_est_refusee)                                                                   \
     X(choix_hors_liste_ou_inconnu_est_refuse)                                                                          \
