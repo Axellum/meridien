@@ -456,8 +456,13 @@ void entetes_des_cases(Formes &fs, const int *bord, int n, float y, float h, flo
 void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeCiel &a, const bool *nouveau_jour,
                         const int *soleil_pm, bool verre, const RangsCielHeures &r, int k_pm,
                         const visuel::ThemePrincipal &t, const PaletteFrises &p);
-// Le dessin de la frise des heures sur son ciel, sans l'échelle des températures : ce qui tombe sous le nuage (ADR-0037, brique
-// ui_sous_nuage), le vent et ses rafales ; dans l'en-tête, l'heure, ou le nom du jour à l'accent au premier pas d'un jour
+// Ce qui tombe sous le nuage d'une frise (ADR-0037, brique ui_sous_nuage). À dessiner AVANT l'échelle (voile, courbe, températures) :
+// des flocons posés sur « 2° » le rendaient illisible.
+void signes_des_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
+                       const RangsCielHeures &r, int k_pm);
+void signes_des_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const RangsCielJours &r,
+                      int k_pm);
+// Le dessin de la frise des heures sur son ciel, sans l'échelle des températures ni ce qui tombe : le vent et ses rafales ; dans l'en-tête, l'heure, ou le nom du jour à l'accent au premier pas d'un jour
 // (`nom_jour`). `c`, `nouveau_jour`, `etiquette`, `nom_jour` : indexés comme les colonnes de `g`.
 void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
                           const ColonneHeure *c, const bool *nouveau_jour, const char (*etiquette)[16],
@@ -482,8 +487,8 @@ void badge_alerte_frise(const dz::Pinceau &pc, int x, int y, int w, int h, int r
 // barres de pluie sur l'horizon (selon le choix de la pluie) et le lever et le coucher de la Lune. `verre` : comme les heures.
 void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCiel &a, const int *soleil_pm, bool verre,
                        const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t, const PaletteFrises &p);
-// Le dessin de la frise des jours sur son ciel, sans l'échelle : ce qui tombe sous le nuage (comme les heures, colonnes [premiere,
-// premiere + g.n) de l'axe `a`), le nom du jour dans l'en-tête, le cumul de pluie, le vent.
+// Le dessin de la frise des jours sur son ciel, sans l'échelle ni ce qui tombe (colonnes [premiere, premiere + g.n) de l'axe `a`) : le
+// nom du jour dans l'en-tête, le cumul de pluie, le vent.
 void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const ColonneJour *c,
                          const char (*nom)[16], const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t,
                          const PaletteFrises &p, const PolicesFrise &f, const bool *dimanche = nullptr);

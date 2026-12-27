@@ -1880,6 +1880,14 @@ void formes_ciel_heures(Formes &fs, const GeoHeures &g, int premiere, const AxeC
     formes_alertes_frise(fs, g.bord, inst, g.n, a, y, h, r.ciel, r.marge, r.rayon, k_pm, t);
 }
 
+void signes_des_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
+                       const RangsCielHeures &r, int k_pm) {
+    if (sur_l_axe(a, premiere, g.n)) {
+        signes_sous_nuage(pc, g.bord, a.instants + premiere, g.n, *a.f, a.signes_depuis_s, zones_signes(r, g.b.y, k_pm),
+                          k_pm, false);
+    }
+}
+
 void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premiere, const AxeCiel &a,
                           const ColonneHeure *c, const bool *nouveau_jour, const char (*etiquette)[16],
                           const char (*nom_jour)[16], const RangsCielHeures &r, int k_pm,
@@ -1887,11 +1895,6 @@ void dessiner_ciel_heures(const dz::Pinceau &pc, const GeoHeures &g, int premier
                           const bool *dimanche) {
     const int y = g.b.y;
     const int halo_nom = std::max(1, u(1.2F, k_pm));
-    // Ce qui tombe sous le nuage, d'abord : le texte passe par-dessus.
-    if (sur_l_axe(a, premiere, g.n)) {
-        signes_sous_nuage(pc, g.bord, a.instants + premiere, g.n, *a.f, a.signes_depuis_s, zones_signes(r, y, k_pm),
-                          k_pm, false);
-    }
     for (int i = 0; i < g.n; ++i) {
         const int cw = g.bord[i + 1] - g.bord[i];
         const int cx = (g.bord[i] + g.bord[i + 1]) / 2;
@@ -2008,15 +2011,19 @@ void formes_ciel_jours(Formes &fs, const GeoJours &g, int premiere, const AxeCie
     }
 }
 
+void signes_des_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const RangsCielJours &r,
+                      int k_pm) {
+    if (sur_l_axe(a, premiere, g.n)) {
+        signes_sous_nuage(pc, g.bord, a.instants + premiere, g.n, *a.f, a.signes_depuis_s, zones_signes(r, g.b.y, k_pm),
+                          k_pm, true);
+    }
+}
+
 void dessiner_ciel_jours(const dz::Pinceau &pc, const GeoJours &g, int premiere, const AxeCiel &a, const ColonneJour *c,
                          const char (*nom)[16], const RangsCielJours &r, int k_pm, const visuel::ThemePrincipal &t,
                          const PaletteFrises &p, const PolicesFrise &f, const bool *dimanche) {
     const int y = g.b.y;
     const int h = g.b.h;
-    if (sur_l_axe(a, premiere, g.n)) {
-        signes_sous_nuage(pc, g.bord, a.instants + premiere, g.n, *a.f, a.signes_depuis_s, zones_signes(r, y, k_pm),
-                          k_pm, true);
-    }
     const int marge = u(r.marge, k_pm);
     const int halo_nom = std::max(1, u(1.2F, k_pm));
     for (int i = 0; i < g.n; ++i) {
