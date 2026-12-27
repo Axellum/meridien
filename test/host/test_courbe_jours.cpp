@@ -645,6 +645,12 @@ constexpr int une_basse_par_nuit_et_une_haute_par_jour() {
     p.jours[0].jour_haute_s = H(10);
     preparer(s, &p, c, 3, H(10, 49), false, 0, 0);
     VERIFIER(s.n_par_jour == 3 && s.par_jour[0].sommet && s.heures[s.par_jour[0].indice].instant_s == H(33));
+    // à 23 h 10, la basse de la nuit est l'heure en cours : pas d'autre basse à sa place demain matin
+    p.jours[0].jour_haute_s = 0;
+    p.jours[1].nuit_basse_s = H(23);
+    p.jours[1].jour_haute_s = H(38);
+    preparer(s, &p, c, 3, H(23, 10), false, 0, 0);
+    VERIFIER(s.n_par_jour >= 1 && s.par_jour[0].sommet && s.heures[s.par_jour[0].indice].instant_s == H(38));
     // une Vigie qui n'en donne aucune garde les extrêmes de chaque jour (-1)
     for (int d = 0; d < p.nb_jours; ++d)
         p.jours[d].nuit_basse_s = p.jours[d].jour_haute_s = 0;

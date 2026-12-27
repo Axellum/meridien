@@ -421,8 +421,10 @@ constexpr int extremes_dits(const Serie &s, const visuel::Previsions &p, std::in
         }
         for (const bool sommet : {true, false}) {
             const std::int64_t t = sommet ? p.jours[d].jour_haute_s : p.jours[d].nuit_basse_s;
+            // donnée pour l'heure en cours : ni elle, ni une autre à sa place
+            const bool en_cours = t != 0 && t <= maintenant_s && t >= s.heures[0].instant_s;
             int i = t != 0 ? extreme_entre(s, t, t, maintenant_s, sommet) : -1;
-            if (i < 0 && s.debut[j] >= maintenant_s) {
+            if (i < 0 && !en_cours && s.debut[j] > maintenant_s) {
                 i = extreme_entre(s, s.debut[j] + (sommet ? 8 : 0) * 3600, s.debut[j] + (sommet ? 20 : 11) * 3600,
                                   maintenant_s, sommet);
             }
