@@ -23,16 +23,19 @@ namespace ecran {
 // (MET Norway, NWS) échoue, la météo vient d'Open-Meteo (repli) et l'écran doit le dire (ADR-0014).
 // `previsions` : les prévisions riches lues chez Vigie (ADR-0031), recopiées telles quelles ; nul : elles sont tirées de `meteo`
 // (ecran/previsions_repli.hpp). `fournisseur` : pour une météo de Vigie sans `previsions` (relue du cache), le service qu'elle
-// relayait ; ignoré sinon (avec `previsions`, c'est leur `source_texte`).
+// relayait ; ignoré sinon (avec `previsions`, c'est leur `source_texte`). `nuages_satellite_an` : de même, l'année du crédit d'EUMETSAT.
 bool meteo_etat_publier(const meteo::Meteo &meteo,
                         meteo::fournisseurs::Famille origine = meteo::fournisseurs::Famille::OpenMeteo,
-                        const visuel::Previsions *previsions = nullptr, const char *fournisseur = nullptr);
+                        const visuel::Previsions *previsions = nullptr, const char *fournisseur = nullptr,
+                        int nuages_satellite_an = 0);
 // Le service qui a donné la météo publiée. `Famille::OpenMeteo` quand aucune météo n'est connue.
 meteo::fournisseurs::Famille meteo_etat_origine();
 // Le service que Vigie relaie pour la météo publiée (« Météo-France (AROME, ARPEGE) »), à créditer à sa place ; chaîne vide si la
 // météo ne vient pas de Vigie ou qu'aucune n'est connue. Toujours terminé par un zéro (tronqué à `taille`, jamais au milieu d'un
 // caractère : il vient de `Previsions::source_texte`, déjà coupé proprement, et `taille` vaut au moins visuel::PREV_SOURCE_MAX).
 void meteo_etat_fournisseur(char *sortie, std::size_t taille);
+// L'année du crédit d'EUMETSAT quand une image de Meteosat a servi aux nuages de la météo publiée ; 0 sinon (visuel_previsions.hpp).
+int meteo_etat_nuages_satellite_an();
 // Un essai raté de plus (réseau, HTTP, réponse illisible). Sans effet sur la météo déjà connue, qui reste lisible.
 void meteo_etat_compter_echec();
 // Le réseau est-il là pour demander la météo ? Sans lui, elle devient périmée à 30 minutes comme après trois échecs, mais aucun échec

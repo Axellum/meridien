@@ -408,4 +408,10 @@ constexpr int cadrer_libelle(int centre, int largeur, int min, int max) noexcept
     return centre;
 }
 
+// Le pas des heures écrites au pied de la page : toutes les 3 heures si un libellé (son espace compris) tient dans `trois_heures` pixels,
+// sinon toutes les 6, ou toutes les 12. « 15:00 » est plus large que « 15h » : hors du français, les heures se chevauchaient.
+constexpr int pas_des_heures(int trois_heures, int libelle) noexcept {
+    return libelle <= trois_heures ? 3 : (libelle <= 2 * trois_heures ? 6 : 12);
+}
+
 } // namespace ecran::ciel72

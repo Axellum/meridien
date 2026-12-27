@@ -362,7 +362,7 @@ async function geocoder(q) {
 const sansInternet = () => new Refus(503, 'sans_internet', T('L’appareil n’a pas accès à Internet pour chercher un lieu.'));
 /* Le libellé est traduit à chaque réponse (la langue de l'écran peut changer entre deux), la mesure est mise en cache. */
 const FOURNISSEUR_OPEN_METEO = { id: 'open-meteo', nom: 'Open-Meteo', lien: 'https://open-meteo.com/' };
-const releveMeteo = (c, perimee) => ({ disponible: true, perimee, mise_a_jour: c.time, fournisseur: FOURNISSEUR_OPEN_METEO, repli: estDirecte(sourceDe(etat.source) || SOURCES[0]), actuelle: { temperature: c.temperature_2m, ressentie: c.apparent_temperature, code: c.weather_code, libelle: T(WMO.get(c.weather_code) || 'Météo inconnue'), jour: !!c.is_day } });
+const releveMeteo = (c, perimee) => ({ disponible: true, perimee, mise_a_jour: c.time, fournisseur: FOURNISSEUR_OPEN_METEO, repli: estDirecte(sourceDe(etat.source) || SOURCES[0]), nuages_satellite: 0, actuelle: { temperature: c.temperature_2m, ressentie: c.apparent_temperature, code: c.weather_code, libelle: T(WMO.get(c.weather_code) || 'Météo inconnue'), jour: !!c.is_day } });
 async function meteo() {
   const z = etat.zone;
   if (!z) return { disponible: false };

@@ -218,11 +218,44 @@ constexpr int le_brouillard_mesure_se_lit_entier_ou_pas_du_tout() {
     return 0;
 }
 
+constexpr int le_credit_de_meteosat_se_lit_avec_son_annee() {
+    const auto an = [](sv credit) {
+        Morceaux m;
+        char racine[400] = {};
+        std::size_t n = 0;
+        for (const sv s :
+             {sv(R"("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":"X","weather_attribution":)"),
+              credit, sv(",")})
+            for (const char c : s)
+                racine[n++] = c;
+        m.racine = sv(racine, n);
+        return static_cast<int>(lire_mini(m).prev.nuages_satellite_an);
+    };
+    VERIFIER(
+        an(R"("Source: X | Contains modified EUMETSAT Meteosat Cloud Mask 2026 (https://view.eumetsat.int, CC BY 4.0). The")") ==
+        2026);
+    VERIFIER(an(R"("Source: X | Weather data by Open-Meteo.com")") == 0);
+    VERIFIER(an(R"("Contains modified EUMETSAT Meteosat product 2026")") == 0); // les éclairs, pas les nuages
+    VERIFIER(an(R"("Contains modified EUMETSAT Meteosat Cloud Mask [Year] x")") == 0);
+    VERIFIER(an(R"("Contains modified EUMETSAT Meteosat Cloud Mask 20")") == 0);
+    VERIFIER(an("null") == 0);
+    // Un autre fournisseur, sans image, l'efface.
+    Morceaux m;
+    m.racine = R"("server_utc":1796806653,"utc_offset_s":3600,"weather_provider":"X",)"
+               R"("weather_attribution":"EUMETSAT Meteosat Cloud Mask 2027",)";
+    Resultat r = lire_mini(m);
+    VERIFIER(r.prev.nuages_satellite_an == 2027);
+    ecran::meteo::previsions_depuis_meteo(r.meteo, ecran::meteo::fournisseurs::Famille::OpenMeteo, "", r.prev);
+    VERIFIER(r.prev.nuages_satellite_an == 0);
+    return 0;
+}
+
 #define LISTE(X)                                                                                                       \
     X(la_pluie_proche_est_toujours_une_intensite)                                                                      \
     X(les_series_se_tiennent_seules)                                                                                   \
     X(la_pluie_mesuree_par_le_radar_passe_devant_le_pas_en_cours)                                                      \
-    X(le_brouillard_mesure_se_lit_entier_ou_pas_du_tout)
+    X(le_brouillard_mesure_se_lit_entier_ou_pas_du_tout)                                                               \
+    X(le_credit_de_meteosat_se_lit_avec_son_annee)
 
 TESTS_A_LA_COMPILATION(LISTE)
 

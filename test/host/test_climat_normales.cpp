@@ -116,6 +116,28 @@ constexpr int edition_mal_formee_est_ignoree() {
     return 0;
 }
 
+constexpr int serie_arretee_ne_donne_pas_de_record() {
+    // Valeurs réelles du Brûlé (La Réunion), la station la plus proche de Saint-Denis, relevées le 27/12/2026 (le chaud ; le froid est inventé, pour la borne) : elle mesure encore,
+    // mais plus la température depuis 2004. L'écran annonçait « Record de chaleur battu » à 31,2° au bord de la mer.
+    Normales n;
+    VERIFIER(analyser("{\"status\":\"available\",\"month\":12,"
+                      "\"station\":{\"sheet_edited\":\"2026-11-06\",\"active\":true},"
+                      "\"normals\":{\"tmax_mean_c\":{\"value\":23.1}},"
+                      "\"records\":{\"tmax_c\":{\"value\":29.2,\"until\":\"2004-03-31\"},"
+                      "\"tmin_c\":{\"value\":9.0,\"until\":\"2024-12-31\"}}}",
+                      n) == Statut::Ok);
+    VERIFIER(n.station_active && n.tmax_normale_dix == 231);
+    VERIFIER(!n.tmax_record_dix && !n.tmin_record_dix);
+    VERIFIER(juger(n, 312, 226, 12, 0).etat == Etat::AuDessus);
+    // Finie l'année d'avant l'édition : encore en cours (la fiche se met à jour avec du retard). Sans date : le record reste.
+    VERIFIER(analyser("{\"status\":\"available\",\"month\":12,"
+                      "\"station\":{\"sheet_edited\":\"2026-11-06\",\"active\":true},"
+                      "\"records\":{\"tmax_c\":{\"value\":29.2,\"until\":\"2025-01-01\"},\"tmin_c\":{\"value\":9.0}}}",
+                      n) == Statut::Ok);
+    VERIFIER(n.tmax_record_dix == 292 && n.tmin_record_dix == 90);
+    return 0;
+}
+
 constexpr int station_arretee_n_est_pas_active() {
     Normales n;
     VERIFIER(analyser("{\"status\":\"available\",\"month\":1,\"station\":{\"active\":false}}", n) == Statut::Ok);
@@ -255,6 +277,7 @@ constexpr int ecriture_tampon_trop_petit() {
     X(edition_mal_formee_est_ignoree)                                                                                  \
     X(station_arretee_n_est_pas_active)                                                                                \
     X(au_dessus_en_dessous_normal)                                                                                     \
+    X(serie_arretee_ne_donne_pas_de_record)                                                                            \
     X(records)                                                                                                         \
     X(valeurs_inconnues)                                                                                               \
     X(autre_mois_ou_trop_vieux)                                                                                        \

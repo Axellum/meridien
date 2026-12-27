@@ -630,6 +630,28 @@ def main():
                 expect(page.locator("#toast")).to_contain_text("MET Norway (api.met.no)")
                 expect(page.locator(".hero .temp b")).to_have_text(re.compile(r"4\s°C"), timeout=20000)
                 verifier_attribution(page, "fr", "NWS a répondu", "nws")
+                # 3 bis. Vigie a corrigé les nuages avec une image de Meteosat : EUMETSAT est cité avec l'année, et plus dès que l'image ne sert plus
+                vigie = {"id": "vigie", "nom": "Open-Meteo", "lien": "https://open-meteo.com/"}
+
+                def repondre(corps):
+                    return lambda route: route.fulfill(status=200, content_type="application/json", body=corps)
+
+                for an in (2026, 0):
+                    page.unroute("**/api/weather")
+                    page.route("**/api/weather", repondre(json.dumps({**reponse(vigie), "nuages_satellite": an})))
+                    page.locator("#source-meteo").select_option("noaa")
+                    expect(page.locator("#toast")).to_contain_text("NOAA GFS")
+                    page.locator("#source-meteo").select_option("metnorway")
+                    expect(page.locator("#toast")).to_contain_text("MET Norway (api.met.no)")
+                    expect(page.locator("#attribution")).to_contain_text("via Vigie", timeout=20000)
+                    mention = norm(catalogue("fr")["meteo.nuages_satellite"].replace("{date}", str(an)))
+                    if an:
+                        expect(page.locator("#attribution")).to_contain_text(f"Contains modified EUMETSAT Meteosat Cloud Mask {an}")
+                        verifier("attribution (image de Meteosat) : la phrase d'EUMETSAT est entière", mention in norm(page.locator("#attribution").inner_text()), norm(page.locator("#attribution").inner_text()))
+                        page.locator("#attribution").scroll_into_view_if_needed()
+                        page.screenshot(path=str(CAPTURES / "04g-source-meteosat.png"))
+                    else:
+                        expect(page.locator("#attribution")).not_to_contain_text("EUMETSAT")
                 # 4. un fournisseur que la page ne connaît pas, ou un lien qui n'est pas https : retour à Open-Meteo, jamais un lien douteux
                 page.unroute("**/api/weather")
                 inconnu = {"id": "inconnu", "nom": "Inconnu", "lien": "javascript:alert(1)"}

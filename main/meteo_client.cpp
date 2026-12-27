@@ -53,6 +53,8 @@ constexpr const char *kCleCache = "cache";
 constexpr const char *kCleOrigine = "origine";
 // Origine Vigie : le service qu'elle relayait (« Météo-France (AROME, ARPEGE) »), pour le créditer dès le redémarrage (ADR-0031).
 constexpr const char *kCleFournisseur = "fournisseur";
+// Et l'année du crédit d'EUMETSAT, si une image de Meteosat a servi à ses nuages (0 ou absente : non).
+constexpr const char *kCleNuagesSatellite = "nuages_sat";
 // L'aller-retour HTTPS (tampons en PSRAM, gzip, verrou TLS, taille maximale d'une réponse) est dans main/http_commun.{h,cpp}.
 // User-Agent : un nom fixe, sans version ni identifiant (rien à formater sur la pile de 12 Ko, rien de variable envoyé) ; Open-Meteo
 // n'exige pas de contact dans le User-Agent (MET Norway l'exige : son appelant donnera le sien).
@@ -509,7 +511,7 @@ Essai interroger_natif(meteo::fournisseurs::Famille famille, const PositionE5 &p
 // Le cache est VERSIONNÉ (format v2, ecran/meteo_riche.hpp) : un cache d'un autre format (le v1 écrit par les firmwares d'avant la
 // météo riche) est reconnu à sa version avant toute lecture, ignoré, et remplacé à la première réponse.
 void enregistrer_cache(const meteo::Meteo &meteo, const PositionE5 &position, meteo::fournisseurs::Famille origine,
-                       const char *fournisseur) {
+                       const char *fournisseur, int nuages_satellite_an) {
     uint8_t brut[meteo::TAILLE_CACHE_RICHE_MAX]; // ≈ 860 octets
     const size_t n =
         meteo::serialiser_cache_meteo(meteo, position.latitude_e5, position.longitude_e5, brut, sizeof(brut));
@@ -531,6 +533,9 @@ void enregistrer_cache(const meteo::Meteo &meteo, const PositionE5 &position, me
                 const esp_err_t eff = nvs_erase_key(h, kCleFournisseur);
                 err = eff == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : eff;
             }
+        }
+        if (err == ESP_OK) {
+            err = nvs_set_u16(h, kCleNuagesSatellite, static_cast<uint16_t>(nuages_satellite_an));
         }
         if (err == ESP_OK) {
             err = nvs_commit(h);
@@ -570,6 +575,10 @@ __attribute__((noinline)) void relire_cache() {
         nvs_get_str(h, kCleFournisseur, fournisseur, &taille_fournisseur) != ESP_OK) {
         fournisseur[0] = '\0';
     }
+    uint16_t nuages_satellite_an = 0;
+    if (nvs_get_u16(h, kCleNuagesSatellite, &nuages_satellite_an) != ESP_OK) {
+        nuages_satellite_an = 0; // relevé écrit avant ce crédit
+    }
     nvs_close(h);
     if (err == ESP_ERR_NVS_NOT_FOUND) {
         ESP_LOGI(TAG, "pas de cache météo enregistré");
@@ -600,7 +609,8 @@ __attribute__((noinline)) void relire_cache() {
         ESP_LOGI(TAG, "cache météo d'un autre lieu que la zone actuelle : ignoré");
         return;
     }
-    if (!meteo_etat_publier(lu.meteo, static_cast<meteo::fournisseurs::Famille>(origine_brute), nullptr, fournisseur)) {
+    if (!meteo_etat_publier(lu.meteo, static_cast<meteo::fournisseurs::Famille>(origine_brute), nullptr, fournisseur,
+                            nuages_satellite_an)) {
         ESP_LOGE(TAG, "cache relu mais non publié : pas de place pour l'état de la météo");
         return;
     }
@@ -981,7 +991,8 @@ int64_t pas_meteo(bool reveillee) {
                 ESP_LOGW(TAG, "Vigie dit sa météo ancienne : affichée comme périmée, pas écrite dans le cache");
             } else {
                 enregistrer_cache(tr->meteo, position, origine,
-                                  previsions != nullptr ? previsions->source_texte : nullptr);
+                                  previsions != nullptr ? previsions->source_texte : nullptr,
+                                  previsions != nullptr ? previsions->nuages_satellite_an : 0);
             }
             journaliser_releve(zone, tr->meteo.releve, e, origine);
             journaliser_contrat("après la réponse");
@@ -1046,6 +1057,7 @@ void meteo_client_source_changee() {
         const esp_err_t err = nvs_erase_key(h, kCleCache);
         nvs_erase_key(h, kCleOrigine);     // l'origine n'a de sens qu'avec son relevé
         nvs_erase_key(h, kCleFournisseur); // ni le service que Vigie relayait
+        nvs_erase_key(h, kCleNuagesSatellite);
         if (err == ESP_OK) {
             nvs_commit(h);
         } else if (err != ESP_ERR_NVS_NOT_FOUND) {

@@ -1359,6 +1359,13 @@ constexpr int la_meteo_nomme_le_service_qui_l_a_donnee_et_dit_le_repli() {
     VERIFIER(booleen_est(b.avec_jeton(Methode::Get, "/api/weather"), "repli", false));
     b.hote.source = "auto";
     VERIFIER(booleen_est(b.avec_jeton(Methode::Get, "/api/weather"), "repli", false));
+    // Vigie : l'image de Meteosat est créditée avec son année, seulement si elle a servi à cette météo
+    b.hote.meteo.origine = fm::Famille::Vigie;
+    VERIFIER(entier_est(b.avec_jeton(Methode::Get, "/api/weather"), "nuages_satellite", 0));
+    b.hote.meteo.nuages_satellite_an = 2026;
+    VERIFIER(entier_est(b.avec_jeton(Methode::Get, "/api/weather"), "nuages_satellite", 2026));
+    b.hote.meteo.origine = fm::Famille::OpenMeteo;
+    VERIFIER(entier_est(b.avec_jeton(Methode::Get, "/api/weather"), "nuages_satellite", 0));
     // pas de météo : ni fournisseur ni repli à annoncer
     b.hote.meteo_dispo = false;
     r = b.avec_jeton(Methode::Get, "/api/weather");

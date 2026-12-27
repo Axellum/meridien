@@ -60,6 +60,8 @@ constexpr const char *kHeureRecue = "Heure : reçue du réseau";
 constexpr int32_t kDiametrePoint = 96;
 constexpr int32_t kLargeurTexte = 580; // une colonne : deux colonnes de 600 px dans les 1280 px du paysage
 constexpr int32_t kLargeurColonne = 600;
+constexpr int32_t kLargeurPaysage = 1280; // l'écran pour lequel les tailles de la page sont écrites
+constexpr int32_t kHauteurPaysage = 720;
 constexpr int kJournalToutesLesN = 20;
 constexpr uint32_t kPeriodeRafraichissementMs = 500;
 constexpr int kJournalHorlogeToutesLesN = 120; // une minute à 500 ms
@@ -82,6 +84,10 @@ int32_t g_x_min = INT32_MAX, g_x_max = INT32_MIN, g_y_min = INT32_MAX, g_y_max =
 int g_compteur_rafraichissement = 0;
 bool g_heure_deja_journalisee = false;
 
+// L'échelle de la page, en millièmes : 1000 sur 1280 x 720, 800 sur la 7B (1024 x 600), où tout débordait.
+int32_t g_echelle_pm = 1000;
+int32_t px(int32_t taille) { return taille * g_echelle_pm / 1000; }
+
 lv_color_t couleur(uint32_t rgb) { return lv_color_hex(rgb); }
 
 // Le texte dans la langue de l'écran (table commune, repli anglais puis français).
@@ -92,16 +98,16 @@ lv_obj_t *creer_colonne(lv_obj_t *parent) {
     lv_obj_remove_style_all(colonne);
     lv_obj_remove_flag(colonne, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(colonne, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(colonne, kLargeurColonne, LV_SIZE_CONTENT);
+    lv_obj_set_size(colonne, px(kLargeurColonne), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(colonne, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(colonne, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(colonne, 10, 0);
+    lv_obj_set_style_pad_row(colonne, px(10), 0);
     return colonne;
 }
 
 lv_obj_t *creer_libelle(lv_obj_t *parent, const lv_font_t *police, uint32_t couleur_rgb) {
     lv_obj_t *libelle = lv_label_create(parent);
-    lv_obj_set_width(libelle, kLargeurTexte);
+    lv_obj_set_width(libelle, px(kLargeurTexte));
     lv_label_set_long_mode(libelle, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(libelle, police, 0);
     lv_obj_set_style_text_color(libelle, couleur(couleur_rgb), 0);
@@ -246,12 +252,18 @@ void ui_bonjour_creer(const BootInfo &boot) {
     const board_info_t *carte = board_get_info();
     const board_boot_timeline_t *jalons = board_get_boot_timeline();
 
+    const int32_t largeur = lv_display_get_horizontal_resolution(board_get_display());
+    const int32_t hauteur = lv_display_get_vertical_resolution(board_get_display());
+    const bool portrait = hauteur > largeur;
+    g_echelle_pm = portrait ? std::min<int32_t>(1000, largeur * 1000 / kLargeurColonne)
+                            : std::min(largeur * 1000 / kLargeurPaysage, hauteur * 1000 / kHauteurPaysage);
+
     // « Bonjour » passe de 128 à 72 px en 1b pour faire de la place à l'heure (128 px) : sinon l'écran déborde de 1280 px.
-    lv_font_t *police_titre = ecran::ressources::police(roboto_700_start, roboto_700_end - roboto_700_start, 72);
-    lv_font_t *police_heure = ecran::ressources::police(roboto_700_start, roboto_700_end - roboto_700_start, 128);
-    lv_font_t *police_date = ecran::ressources::police(roboto_700_start, roboto_700_end - roboto_700_start, 44);
-    lv_font_t *police_texte = ecran::ressources::police(roboto_700_start, roboto_700_end - roboto_700_start, 38);
-    lv_font_t *police_petite = ecran::ressources::police(roboto_700_start, roboto_700_end - roboto_700_start, 30);
+    lv_font_t *police_titre = ecran::ressources::police(roboto_700_start, roboto_700_end - roboto_700_start, px(72));
+    lv_font_t *police_heure = ecran::ressources::police(roboto_700_start, roboto_700_end - roboto_700_start, px(128));
+    lv_font_t *police_date = ecran::ressources::police(roboto_700_start, roboto_700_end - roboto_700_start, px(44));
+    lv_font_t *police_texte = ecran::ressources::police(roboto_700_start, roboto_700_end - roboto_700_start, px(38));
+    lv_font_t *police_petite = ecran::ressources::police(roboto_700_start, roboto_700_end - roboto_700_start, px(30));
     if (police_titre == nullptr || police_heure == nullptr || police_date == nullptr || police_texte == nullptr ||
         police_petite == nullptr) {
         ESP_LOGE(TAG, "police TrueType non créée (TinyTTF)");
@@ -264,10 +276,12 @@ void ui_bonjour_creer(const BootInfo &boot) {
     lv_obj_add_flag(ecran, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(ecran, LV_OBJ_FLAG_SCROLLABLE); // un glissement ne doit pas faire défiler l'écran
     // Paysage (1280 x 720) : deux colonnes côte à côte. À gauche l'heure, la date et le réseau ; à droite l'identité de la
-    // carte, le démarrage et le tactile.
-    lv_obj_set_flex_flow(ecran, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(ecran, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_top(ecran, 24, 0);
+    // carte, le démarrage et le tactile. En portrait : l'une sous l'autre.
+    lv_obj_set_flex_flow(ecran, portrait ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(ecran, portrait ? LV_FLEX_ALIGN_START : LV_FLEX_ALIGN_SPACE_EVENLY,
+                          portrait ? LV_FLEX_ALIGN_CENTER : LV_FLEX_ALIGN_START,
+                          portrait ? LV_FLEX_ALIGN_CENTER : LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_top(ecran, px(24), 0);
     lv_obj_add_event_cb(ecran, sur_toucher, LV_EVENT_ALL, nullptr);
     lv_obj_t *colonne_gauche = creer_colonne(ecran);
     lv_obj_t *colonne_droite = creer_colonne(ecran);
@@ -277,7 +291,7 @@ void ui_bonjour_creer(const BootInfo &boot) {
 
     // Phase 1b : l'heure et la date locales (reçues du réseau), puis l'état du Wi-Fi. Rafraîchis par le minuteur de fin de fonction.
     g_libelle_heure = creer_libelle(colonne_gauche, police_heure, kCouleurs.accent);
-    lv_obj_set_style_pad_top(g_libelle_heure, 20, 0);
+    lv_obj_set_style_pad_top(g_libelle_heure, px(20), 0);
     lv_label_set_text(g_libelle_heure, "");
     g_libelle_date = creer_libelle(colonne_gauche, police_date, kCouleurs.texte);
     lv_label_set_text(g_libelle_date, T(texte::kDateAbsente));
@@ -287,7 +301,7 @@ void ui_bonjour_creer(const BootInfo &boot) {
     lv_label_set_text(g_libelle_source, T(texte::kHeureEnAttente));
 
     lv_obj_t *libelle = creer_libelle(colonne_droite, police_texte, kCouleurs.texte);
-    lv_obj_set_style_pad_top(libelle, 30, 0);
+    lv_obj_set_style_pad_top(libelle, px(30), 0);
     lv_label_set_text_fmt(libelle, T(texte::kControleur), carte->display_controller);
 
     lv_label_set_text_fmt(creer_libelle(colonne_droite, police_petite, kCouleurs.texte_discret), T(texte::kTactile),
@@ -296,7 +310,7 @@ void ui_bonjour_creer(const BootInfo &boot) {
                           carte->board_name, (int)carte->width, (int)carte->height);
 
     libelle = creer_libelle(colonne_droite, police_texte, kCouleurs.texte);
-    lv_obj_set_style_pad_top(libelle, 30, 0);
+    lv_obj_set_style_pad_top(libelle, px(30), 0);
     lv_label_set_text_fmt(libelle, T(boot.counter_persistent ? texte::kDemarrage : texte::kDemarrageNonGarde),
                           static_cast<unsigned>(boot.boot_count));
     lv_label_set_text_fmt(creer_libelle(colonne_droite, police_petite, kCouleurs.texte_discret), T(texte::kCause),
@@ -305,13 +319,13 @@ void ui_bonjour_creer(const BootInfo &boot) {
                           (int)jalons->lvgl_ready_ms);
 
     g_libelle_toucher = creer_libelle(colonne_droite, police_texte, kCouleurs.texte);
-    lv_obj_set_style_pad_top(g_libelle_toucher, 40, 0);
+    lv_obj_set_style_pad_top(g_libelle_toucher, px(40), 0);
     lv_label_set_text(g_libelle_toucher, T(texte::kToucherAucun));
 
     lv_obj_t *bouton = lv_button_create(colonne_droite);
-    lv_obj_set_size(bouton, 420, 110);
+    lv_obj_set_size(bouton, px(420), px(110));
     lv_obj_set_style_bg_color(bouton, couleur(kCouleurs.surface), 0);
-    lv_obj_set_style_radius(bouton, 24, 0);
+    lv_obj_set_style_radius(bouton, px(24), 0);
     lv_obj_add_event_cb(bouton, sur_bouton_redemarrer, LV_EVENT_CLICKED, nullptr);
     lv_obj_t *texte_bouton = lv_label_create(bouton);
     lv_label_set_text(texte_bouton, T(texte::kRedemarrer));

@@ -114,7 +114,8 @@ struct MeteoApercu {
     bool jour = true;
     // Le service qui a RÉELLEMENT donné cette météo (pas forcément la source choisie : après un échec du service direct, c'est Open-Meteo).
     meteo::fournisseurs::Famille origine = meteo::fournisseurs::Famille::OpenMeteo;
-    char fournisseur[48] = {}; // origine Vigie : le service qu'elle relaie (ADR-0031), vide sinon
+    char fournisseur[48] = {};   // origine Vigie : le service qu'elle relaie (ADR-0031), vide sinon
+    int nuages_satellite_an = 0; // l'année du crédit d'EUMETSAT si une image de Meteosat a servi aux nuages, 0 sinon
 };
 
 enum class Telechargement : std::uint8_t { Ok, SansInternet, Echec };
@@ -761,6 +762,8 @@ template <class Hote> class Api {
             e.fermer_objet();
             e.champ_booleen("repli", fm::famille_de(hote_.source_meteo()) != fm::Famille::OpenMeteo &&
                                          m.origine == fm::Famille::OpenMeteo);
+            // Le libellé du ciel peut venir d'une image de Meteosat (Vigie) : l'année que le crédit d'EUMETSAT doit dire, 0 sinon.
+            e.champ_entier("nuages_satellite", m.origine == fm::Famille::Vigie ? m.nuages_satellite_an : 0);
             e.cle("actuelle");
             e.ouvrir_objet();
             e.champ_decimal("temperature", m.temperature_c, 1);

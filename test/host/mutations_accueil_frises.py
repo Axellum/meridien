@@ -126,4 +126,9 @@ MUTATIONS_ACCUEIL_FRISES = [
      "le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu", "une station à l'est est dite trop loin"),
     (A, "    if (km > BROUILLARD_KM_MAX)\n        return r;\n", "", T,
      "le_brouillard_mesure_se_dit_trente_minutes_et_depuis_le_lieu", "une station à des centaines de kilomètres est dite proche"),
+    # --- les cases sous le thème clair ---
+    (A, "return &palette_de(t) == &PALETTE_CLAIRE ? visuel::kThemeCiel : t;", "return t;", T,
+     "les_cases_ne_s_ecrivent_jamais_en_noir", "sous le thème clair, l'heure s'écrit en noir sur le ciel de nuit"),
+    (A, "p.verre_frise = {PALETTE_SOMBRE.fond_point, 255};", "", T,
+     "les_cases_ne_s_ecrivent_jamais_en_noir", "sous le thème clair et sans ciel, du blanc sur du blanc"),
 ]
