@@ -270,11 +270,13 @@ function carteVille() {
   const majAttribution = () => {
     const f = S.meteo && S.meteo.fournisseur;
     const sur = f && PHRASES[f.id] && typeof f.nom === 'string' && /^https:\/\//.test(f.lien) ? f : PAR_DEFAUT; /* le lien vient de l'appareil : https seulement */
-    const cle = sur.id + '|' + sur.nom; /* Vigie relaie plusieurs services : le nom change sans que l'identifiant change */
+    const an = sur.id === 'vigie' && Number.isInteger(S.meteo.nuages_satellite) ? S.meteo.nuages_satellite : 0; /* image de Meteosat : EUMETSAT demande cette année */
+    const cle = sur.id + '|' + sur.nom + '|' + an; /* Vigie relaie plusieurs services : le nom change sans que l'identifiant change */
     if (cle === cleAttribution) return;
     cleAttribution = cle;
     attribution.replaceChildren(...nets(liensLicences(tNoeuds(phraseDe(sur), { lien: h('a', { href: sur.lien, target: '_blank', rel: 'noopener', text: sur.nom }) })), modele,
-      sur.id === 'nws' ? ' ' + t('meteo.sans_parrainage') : null));
+      sur.id === 'nws' ? ' ' + t('meteo.sans_parrainage') : null,
+      an > 0 ? [h('br'), ...liensLicences([t('meteo.nuages_satellite', { date: an })])] : null));
   };
   const source = h('select', { id: 'source-meteo', 'aria-describedby': 'source-meteo-aide', onchange: () => choisirSource(source.value) });
   const sourceRetablie = retour('info', t('source.retablie'));

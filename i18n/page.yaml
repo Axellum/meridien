@@ -62,6 +62,7 @@
 "meteo.attribution_vigie": "Données météo : {lien} (licence CC BY 4.0), via Vigie"
 "meteo.attribution_vigie_mf": "Données météo : {lien} (Licence Ouverte 2.0) et Open-Meteo (licence CC BY 4.0), via Vigie"
 "meteo.attribution_vigie_metno": "Données météo : {lien} (licences CC BY 4.0 et NLOD 2.0, données adaptées), via Vigie"
+"meteo.nuages_satellite": "Nuages de maintenant et des heures suivantes : « Contains modified EUMETSAT Meteosat Cloud Mask {date} » (licence CC BY 4.0), calculés par Vigie avec la prévision"
 "meteo.sans_parrainage": "Cet appareil n’est ni approuvé ni parrainé par le National Weather Service."
 "source.titre": "Source météo"
 "source.aide": "Le service qui fournit la météo de la ville choisie."
