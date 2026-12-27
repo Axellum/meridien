@@ -117,7 +117,7 @@ constexpr int edition_mal_formee_est_ignoree() {
 }
 
 constexpr int serie_arretee_ne_donne_pas_de_record() {
-    // Valeurs réelles du Brûlé (La Réunion), la station la plus proche de Saint-Denis, relevées le 27/12/2026 : elle mesure encore,
+    // Valeurs réelles du Brûlé (La Réunion), la station la plus proche de Saint-Denis, relevées le 27/12/2026 (le chaud ; le froid est inventé, pour la borne) : elle mesure encore,
     // mais plus la température depuis 2004. L'écran annonçait « Record de chaleur battu » à 31,2° au bord de la mer.
     Normales n;
     VERIFIER(analyser("{\"status\":\"available\",\"month\":12,"
