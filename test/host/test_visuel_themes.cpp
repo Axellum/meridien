@@ -120,8 +120,8 @@ constexpr int les_couleurs_des_grandeurs_des_barres_et_des_niveaux_gardent_3_pou
                 if (contraste(t->niveau_uv[u], carte) < ICONE)
                     return false;
             }
-            for (int i = 0; i < 5; ++i) {
-                if (contraste(t->rampe.teinte[i], carte) < ICONE)
+            for (std::uint32_t teinte : t->rampe.teinte) {
+                if (contraste(teinte, carte) < ICONE)
                     return false;
             }
             return contraste(t->pluie, carte) >= ICONE && contraste(t->accent, carte) >= ICONE &&
@@ -132,8 +132,8 @@ constexpr int les_couleurs_des_grandeurs_des_barres_et_des_niveaux_gardent_3_pou
 }
 
 // Le gel (vigie-api#401, la carte) : chaque degré de 0 à -30 °C s'écrit à 4,5:1 au moins sur les cartes de chaque thème ; 0 °C et
-// 1 °C ont deux couleurs différentes (la cassure du gel se voit, audit des écarts du 20/12/2026, lot G). 1 °C est la rampe, tenue à
-// 3:1 comme ses repères (un gros chiffre) : 3,98:1 dans le thème clair, 6,6 et plus dans les thèmes sombres.
+// 1 °C ont deux couleurs différentes (la cassure du gel se voit, audit des écarts du 20/12/2026, lot G). Au-dessus de
+// 0 °C, la rampe est tenue à 4,5:1 dans les thèmes Ciel et clair, à 3:1 dans les autres (de gros chiffres).
 constexpr int les_couleurs_du_gel_se_lisent_sur_chaque_theme() {
     for (const ThemePrincipal *t : THEMES) {
         VERIFIER(t->rampe.gel != nullptr);

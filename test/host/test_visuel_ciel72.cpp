@@ -1020,8 +1020,8 @@ constexpr int les_textes_sous_l_horizon_se_lisent_sur_la_teinte_prolongee() {
     VERIFIER(contraste(th.texte, clair) >= TEXTE && contraste(th.texte_2, clair) >= TEXTE);
     VERIFIER(contraste(th.avertissement, clair) >= TEXTE);
     VERIFIER(contraste(th.metrique[static_cast<int>(visuel::Metrique::VENT)], clair) >= TEXTE);
-    for (int i = 0; i < 5; ++i) {
-        VERIFIER(contraste(th.rampe.teinte[i], clair) >= TEXTE);
+    for (std::uint32_t teinte : th.rampe.teinte) {
+        VERIFIER(contraste(teinte, clair) >= TEXTE);
     }
     return 0;
 }
@@ -1040,8 +1040,8 @@ constexpr int les_textes_de_la_page_se_lisent_sur_ce_qu_il_y_a_derriere() {
     VERIFIER(contraste(th.texte, kPalette.sol) >= TEXTE && contraste(th.texte_2, kPalette.sol) >= TEXTE);
     VERIFIER(contraste(th.avertissement, kPalette.sol) >= TEXTE);
     VERIFIER(contraste(th.metrique[static_cast<int>(visuel::Metrique::VENT)], kPalette.sol) >= TEXTE);
-    for (int i = 0; i < 5; ++i) {
-        VERIFIER(contraste(th.rampe.teinte[i], kPalette.sol) >= TEXTE);
+    for (std::uint32_t teinte : th.rampe.teinte) {
+        VERIFIER(contraste(teinte, kPalette.sol) >= TEXTE);
     }
     for (int k = 0; k < visuel::NB_PALIERS_RADAR; ++k) {
         if (visuel::PALIERS_RADAR_CENT[k] >= SEUIL_POINTE_CENT) { // seuls ces niveaux ont une pointe écrite

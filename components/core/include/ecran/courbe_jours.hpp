@@ -377,6 +377,37 @@ constexpr int extremes_par_jour(const Serie &s, Tournant *sortie, int n_max) noe
     return k;
 }
 
+// Une basse par nuit et une haute par jour, aux heures que Vigie donne (`JourFrise::nuit_basse_s`, `jour_haute_s`), dans l'ordre des
+// heures : une nuit froide à 23 h et plus froide à 3 h était écrite deux fois (choix d'Axel du 27/12/2026). La température est celle
+// de la courbe à cette heure. Jamais le premier point (la température du moment est dite ailleurs), ni une heure que la courbe n'a
+// pas. `colonne` : celle de l'heure, une basse de 23 h est dans la colonne de la veille. Rend leur nombre, -1 si Vigie n'en donne
+// aucune (une Vigie d'avant, une autre source) : l'appelant garde alors ses extrêmes et ses points tournants.
+constexpr int extremes_dits(const Serie &s, const visuel::Previsions &p, Tournant *sortie, int n_max) noexcept {
+    const int nb = p.nb_jours < visuel::PREV_JOURS_MAX ? p.nb_jours : visuel::PREV_JOURS_MAX;
+    bool donnes = false;
+    int k = 0;
+    int j = 0;
+    for (int d = 0; d < nb; ++d) {
+        donnes = donnes || p.jours[d].nuit_basse_s != 0 || p.jours[d].jour_haute_s != 0;
+    }
+    if (!donnes || sortie == nullptr) {
+        return -1;
+    }
+    for (int i = 0; i < s.n_heures && k < n_max; ++i) {
+        const std::int64_t t = s.heures[i].instant_s;
+        while (j + 1 < s.n_colonnes && t >= s.debut[j + 1]) {
+            ++j;
+        }
+        for (int d = 0; i > 0 && d < nb && k < n_max; ++d) {
+            if (p.jours[d].nuit_basse_s == t || p.jours[d].jour_haute_s == t) {
+                sortie[k++] = Tournant{i, p.jours[d].jour_haute_s == t, j};
+                break;
+            }
+        }
+    }
+    return k;
+}
+
 // Prépare `s` pour les `n` colonnes `c` (frises::colonnes_jours, rangées par jour). La dernière finit au minuit du jour suivant de
 // `p` ; sans lui, 24 heures après son début. La courbe part de l'heure en cours (`maintenant_s` ; 0, sans heure sûre : du début de
 // la première colonne) et s'arrête à la fin de la dernière colonne qu'elle traverse entière. Les nuits au lieu (degrés × 100 000),
@@ -427,6 +458,14 @@ constexpr void preparer(Serie &s, const visuel::Previsions *p, const frises::Col
     s.n_courbe = traversees;
     s.n_tournants = tournants(s.heures, s.n_heures, SEUIL_TOURNANT_DIX, s.tournant, TOURNANTS_MAX);
     s.n_par_jour = extremes_par_jour(s, s.par_jour, 2 * frises::COLONNES_JOURS_MAX);
+    const int dits = extremes_dits(s, *p, s.tournant, 2 * frises::COLONNES_JOURS_MAX);
+    if (dits >= 0) {
+        s.n_tournants = dits;
+        s.n_par_jour = dits;
+        for (int i = 0; i < dits; ++i) {
+            s.par_jour[i] = s.tournant[i];
+        }
+    }
     for (int j = 0; j < s.n_courbe; ++j) {
         s.extremes[j] = extremes_de_colonne(s, j);
     }

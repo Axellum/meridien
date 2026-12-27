@@ -248,25 +248,31 @@ constexpr int les_barres_de_pluie_se_voient_des_5_pour_cent() {
 }
 
 constexpr int la_couleur_d_une_temperature_suit_la_rampe() {
-    const Rampe r{{0x0000FF, 0x00FFFF, 0x00FF00, 0xFFFF00, 0xFF0000}, nullptr}; // la rampe seule, sans table du gel
-    VERIFIER(couleur_temperature(-100, r) == 0x0000FF);
-    VERIFIER(couleur_temperature(-500, r) == 0x0000FF); // plus froid que le premier repère
-    VERIFIER(couleur_temperature(0, r) == 0x00FFFF);
-    VERIFIER(couleur_temperature(120, r) == 0x00FF00);
-    VERIFIER(couleur_temperature(240, r) == 0xFFFF00);
-    VERIFIER(couleur_temperature(360, r) == 0xFF0000);
-    VERIFIER(couleur_temperature(900, r) == 0xFF0000);
-    VERIFIER(couleur_temperature(INCONNU_DIX, r) == 0x00FF00); // neutre
-    // à mi-chemin entre 0 °C (00FFFF) et 12 °C (00FF00) : 00FF80 (arrondi)
-    const std::uint32_t milieu = couleur_temperature(60, r);
-    VERIFIER((milieu >> 16) == 0x00 && ((milieu >> 8) & 0xFF) == 0xFF && (milieu & 0xFF) >= 0x7F &&
-             (milieu & 0xFF) <= 0x80);
-    // monotone : plus chaud ne revient jamais en arrière sur le canal rouge de 12 °C à 36 °C
-    int rouge_precedent = 0;
-    for (int t = 120; t <= 360; t += 5) {
-        const int rouge = static_cast<int>(couleur_temperature(t, r) >> 16);
-        VERIFIER(rouge >= rouge_precedent);
-        rouge_precedent = rouge;
+    // les repères d'Axel (27/12/2026) : bleu, blanc à 14 °C, vert de 18 à 20, jaune jusqu'à 24, rouge à 35
+    const Rampe &r = RAMPE_SOMBRE;
+    VERIFIER(couleur_temperature(10, r) == 0x2F6BFF);
+    VERIFIER(couleur_temperature(140, r) == 0xFFFFFF);
+    VERIFIER(couleur_temperature(180, r) == 0x1FE05A && couleur_temperature(200, r) == 0x1FE05A);
+    VERIFIER(couleur_temperature(220, r) == 0xFFE600 && couleur_temperature(240, r) == 0xFFE600);
+    VERIFIER(couleur_temperature(350, r) == 0xFF0000);
+    VERIFIER(couleur_temperature(900, r) == 0xFF0000);         // plus chaud que le dernier degré
+    VERIFIER(couleur_temperature(INCONNU_DIX, r) == 0xFFFFFF); // neutre
+    // un nombre écrit au degré a la couleur de ce degré : 13,5 et 14,4 s'écrivent « 14° »
+    VERIFIER(couleur_temperature(135, r) == 0xFFFFFF && couleur_temperature(144, r) == 0xFFFFFF);
+    VERIFIER(couleur_temperature(134, r) == couleur_temperature(130, r));
+    // la courbe (au dixième) passe d'un degré à l'autre sans marche : à mi-chemin, le mélange des deux
+    VERIFIER(couleur_temperature(140, r, true) == 0xFFFFFF && couleur_temperature(350, r, true) == 0xFF0000);
+    VERIFIER(couleur_temperature(900, r, true) == 0xFF0000);
+    const Rgb a = depuis_hex(couleur_temperature(160, r));
+    const Rgb m = depuis_hex(couleur_temperature(165, r, true));
+    const Rgb b = depuis_hex(couleur_temperature(170, r));
+    VERIFIER(a.r > m.r && m.r > b.r);
+    // de 24 à 35 °C, le rouge monte sans retour : le vert ne remonte jamais
+    int vert = 256;
+    for (int t = 240; t <= 350; ++t) {
+        const int g = static_cast<int>((couleur_temperature(t, r, true) >> 8) & 0xFF);
+        VERIFIER(g <= vert);
+        vert = g;
     }
     return 0;
 }
@@ -274,7 +280,7 @@ constexpr int la_couleur_d_une_temperature_suit_la_rampe() {
 // Le gel (la carte Vigie de Home Assistant, vigie-api#401) : ce qui s'écrit « 0° » ou en dessous prend la couleur du gel de son degré,
 // ce qui s'écrit « 1° » la rampe ; la cassure est à 0 °C, pas au milieu d'un degré.
 constexpr int le_gel_a_ses_couleurs_et_sa_cassure_a_zero() {
-    const Rampe r{{0x0000FF, 0x00FFFF, 0x00FF00, 0xFFFF00, 0xFF0000}};
+    const Rampe r{{0x0000FF, 0x00FF00}};
     VERIFIER(r.gel == GEL_SOMBRE); // par défaut
     VERIFIER(couleur_temperature(0, r) == GEL_SOMBRE[30]);
     VERIFIER(couleur_temperature(0, r) == 0xD4C6FF);                   // la carte, thème sombre, 0 °C
@@ -297,10 +303,10 @@ constexpr int le_gel_a_ses_couleurs_et_sa_cassure_a_zero() {
     VERIFIER(couleur_temperature(-4, r, true) == GEL_SOMBRE[30]);
     VERIFIER(couleur_temperature(-6, r, true) == GEL_SOMBRE[29]); // « -0,6° » : le degré de -1 °C
     // au-dessus de 1 °C, la rampe sans changement
-    VERIFIER(couleur_temperature(120, r) == 0x00FF00);
-    VERIFIER(couleur_temperature(INCONNU_DIX, r) == 0x00FF00);
+    VERIFIER(couleur_temperature(10, r) == 0x0000FF && couleur_temperature(20, r) == 0x00FF00);
     // le thème clair a sa table
-    const Rampe c{{0x0000FF, 0x00FFFF, 0x00FF00, 0xFFFF00, 0xFF0000}, GEL_CLAIR};
+    const Rampe &c = RAMPE_CLAIR;
+    VERIFIER(rampe_de_theme_sombre(r) && !rampe_de_theme_sombre(c));
     VERIFIER(couleur_temperature(0, c) == 0x6D4FD1);
     VERIFIER(couleur_temperature(-300, c) == 0xB5176F);
     // deux degrés voisins du gel n'ont jamais la même couleur

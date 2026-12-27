@@ -120,6 +120,9 @@ struct JourLu {
     std::int16_t neige_dix = meteo::INCONNU_DIX;
     std::int16_t vent_deg = meteo::INCONNU_ENTIER;     // `wind_deg` (vigie-api#277) : d'où vient le vent du jour
     std::int16_t rafales_max_dix = meteo::INCONNU_DIX; // `gust_max` (vigie-api#277) : la plus forte rafale du jour
+    std::int64_t nuit_basse_s =
+        0; // `night_low.time_utc` : l'heure de la basse de la nuit qui finit ce matin-là ; 0 inconnue
+    std::int64_t jour_haute_s = 0; // `day_high.time_utc` : l'heure de la haute de sa journée, du lever au coucher
 };
 
 // Mémoire de travail de l'analyse (≈ 3,7 Ko) : fournie par l'appelant, jamais sur la pile de l'appareil.
@@ -367,6 +370,19 @@ constexpr bool lire_heures(const json::Valeur &racine, Travail &w, Diagnostic &d
     return true;
 }
 
+// L'heure de `night_low` ou de `day_high` (vigie-api, ADR-0142 : une basse par nuit, une haute par jour). Ils ne servent qu'à placer
+// une étiquette, dont la température est celle de la courbe à cette heure : absents, nuls ou illisibles, 0, sans refuser la réponse.
+constexpr std::int64_t instant_ou_inconnu(const json::Valeur &v) noexcept {
+    std::int64_t t = 0;
+    if (!v.existe() || v.genre() != json::Genre::Objet)
+        return 0;
+    const json::Valeur heure = v.champ("time_utc");
+    if (!heure.existe() || heure.genre() != json::Genre::Nombre || !heure.en_entier(t) ||
+        !dans(t, meteo::detail::INSTANT_MIN, meteo::detail::INSTANT_MAX))
+        return 0;
+    return t;
+}
+
 constexpr Diagnostic verifier_jour(const JourLu &j) noexcept {
     if (!entier_connu_ou_non(j.code, 0, 99))
         return echec(Erreur::HorsPlage, "daily.code");
@@ -450,6 +466,8 @@ constexpr bool lire_jours(const json::Valeur &racine, std::int64_t aujourd_hui, 
                 j.soleil_min = static_cast<std::int16_t>((e4 * 60 + 5000) / 10000);
             break;
         }
+        j.nuit_basse_s = instant_ou_inconnu(e.champ("night_low"));
+        j.jour_haute_s = instant_ou_inconnu(e.champ("day_high"));
         if (!diag.ok())
             return false;
         diag = verifier_jour(j);
@@ -1498,6 +1516,8 @@ constexpr Lecture analyser_point(std::string_view texte, std::int64_t recu_a_s, 
             f.direction_deg = l.vent_deg != INCONNU_ENTIER ? (l.vent_deg == 360 ? 0 : l.vent_deg)
                                                            : detail::direction_dominante(w, d0, d1);
             f.rafales_max_dix_kmh = l.rafales_max_dix;
+            f.nuit_basse_s = l.nuit_basse_s;
+            f.jour_haute_s = l.jour_haute_s;
             f.uv_dix = l.uv_dix;
             f.neige_dix_cm = l.neige_dix;
             ++n;

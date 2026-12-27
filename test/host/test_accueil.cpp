@@ -646,7 +646,9 @@ constexpr int un_theme_grise_n_a_plus_de_couleur_mais_reste_lisible() {
         for (int i = 0; i < ecran::visuel::NB_METRIQUES; ++i)
             VERIFIER(ecart_de_teinte(g.metrique[i]) <= 12);
         for (int i = 0; i < 5; ++i)
-            VERIFIER(ecart_de_teinte(g.rampe.teinte[i]) <= 12 && ecart_de_teinte(g.officielle[i]) <= 12);
+            VERIFIER(ecart_de_teinte(g.officielle[i]) <= 12);
+        for (std::uint32_t c : g.rampe.teinte)
+            VERIFIER(ecart_de_teinte(c) <= 12);
         // les rôles des frises aussi (accueil B, ADR-0032)
         for (int i = 0; i < 8; ++i)
             VERIFIER(ecart_de_teinte(g.radar[i]) <= 12);

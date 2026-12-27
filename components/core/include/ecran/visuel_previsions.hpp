@@ -146,6 +146,10 @@ struct JourFrise {
     // la donne pas (une Vigie plus ancienne, MET Norway, les jours d'outre-mer au-delà du modèle). Au-delà de ≈ +72 h, elle a le grain des
     // heures de la source (3 h puis 6 h).
     int rafales_max_dix_kmh = INCONNU_DIX;
+    // Ajouté le 27/12/2026 : l'heure de la plus basse température de la nuit qui finit ce matin-là et de la plus haute de la journée
+    // (`daily[].night_low` et `day_high` de Vigie, son ADR-0142) ; 0 si elles sont passées ou si Vigie ne les donne pas.
+    std::int64_t nuit_basse_s = 0;
+    std::int64_t jour_haute_s = 0;
 };
 
 // Un passage de la Lune au-dessus du lieu (`moon.passes` de Vigie, vigie-api#279, 13/12/2026 : calcul d'astronomy-engine sur le serveur,

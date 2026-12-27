@@ -123,4 +123,11 @@ MUTATIONS_COURBE_JOURS = [
      "un jour plat a deux étiquettes au même point"),
     (C, "s.n_par_jour = extremes_par_jour(s, s.par_jour, 2 * frises::COLONNES_JOURS_MAX);", "", T,
      "le_plus_haut_et_le_plus_bas_de_chaque_jour", "la série d'une frise n'a pas d'étiquettes par jour"),
+    # --- une basse par nuit et une haute par jour (27/12/2026) ---
+    (C, "for (int d = 0; i > 0 && d < nb && k < n_max; ++d) {", "for (int d = 0; d < nb && k < n_max; ++d) {", T,
+     "une_basse_par_nuit_et_une_haute_par_jour", "la température du moment est écrite une seconde fois sur la courbe"),
+    (C, "while (j + 1 < s.n_colonnes && t >= s.debut[j + 1]) {", "while (false) {", T,
+     "une_basse_par_nuit_et_une_haute_par_jour", "toutes les étiquettes sont ramenées dans la première colonne"),
+    (C, "    if (dits >= 0) {", "    if (dits > 0) {", T,
+     "une_basse_par_nuit_et_une_haute_par_jour", "une nuit écrite deux fois revient quand Vigie n'a plus rien à dire"),
 ]

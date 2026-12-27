@@ -81,6 +81,27 @@ constexpr int une_lune_mal_formee_vide_sa_section_seulement() {
     return 0;
 }
 
+// La basse de la nuit et la haute du jour (vigie-api, ADR-0142) : leur heure ; nulles ou illisibles : 0, sans refuser les jours.
+constexpr int la_basse_de_la_nuit_et_la_haute_du_jour_donnent_leur_heure() {
+    Morceaux m;
+    m.jours =
+        R"([{"date":"2026-12-09","code":3,"tmin":8.0,"tmax":13.5,"night_low":{"temp_c":8.0,"time_utc":1796796000,"whole":true},"day_high":{"temp_c":13.5,"time_utc":1796821200,"whole":true}}])";
+    const Resultat dits = lire_mini(m);
+    VERIFIER(dits.lecture.diag_frise_jours.ok() && dits.prev.jours[0].nuit_basse_s == 1796796000 &&
+             dits.prev.jours[0].jour_haute_s == 1796821200);
+    return 0;
+}
+
+constexpr int une_basse_nulle_ou_illisible_ne_refuse_pas_les_jours() {
+    Morceaux m;
+    m.jours =
+        R"([{"date":"2026-12-09","code":3,"tmin":8.0,"tmax":13.5,"night_low":null,"day_high":{"temp_c":13.5,"time_utc":"midi"}}])";
+    const Resultat muets = lire_mini(m);
+    VERIFIER(muets.lecture.diag_frise_jours.ok() && muets.prev.jours[0].nuit_basse_s == 0 &&
+             muets.prev.jours[0].jour_haute_s == 0);
+    return 0;
+}
+
 // L'orage d'AROME (`storms.hours`, la carte Vigie de Home Assistant : `stormByHour`, vigie-api#401) : heure par heure depuis la
 // première, son niveau par son mot ; une heure sans fin ronde ou sans nombre d'éclairs n'est pas couverte (-1), comme une heure absente.
 constexpr int l_orage_d_arome_se_lit_heure_par_heure() {
@@ -124,6 +145,8 @@ constexpr int l_orage_d_arome_se_lit_heure_par_heure() {
 }
 
 #define LISTE(X)                                                                                                       \
+    X(la_basse_de_la_nuit_et_la_haute_du_jour_donnent_leur_heure)                                                      \
+    X(une_basse_nulle_ou_illisible_ne_refuse_pas_les_jours)                                                            \
     X(la_lune_se_lit_et_saute_ce_qui_ne_se_dessine_pas)                                                                \
     X(une_lune_mal_formee_vide_sa_section_seulement)                                                                   \
     X(l_orage_d_arome_se_lit_heure_par_heure)
