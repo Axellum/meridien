@@ -170,6 +170,8 @@ struct Previsions {
     char source_texte[PREV_SOURCE_MAX] = {}; // crédit court tel que la source le donne (« Météo-France »), UTF-8
     std::int64_t recu_s = 0;                 // de quand datent les données, UTC (la réponse ; 0 : inconnu)
     bool perimee = false;                    // même règle que VueMeteo::perimee
+    // Les nuages viennent aussi d'une image de Meteosat : l'année que son crédit doit dire (EUMETSAT) ; 0 : pas d'image.
+    std::int16_t nuages_satellite_an = 0;
 
     // Maintenant, en plus de VueMeteo : les trois étages de nuages (tuile « nuages ») et la qualité de l'air.
     int nuages_bas_pct = INCONNU;

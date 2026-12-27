@@ -35,6 +35,11 @@ inline constexpr const char *METEO_VIGIE_METEO_FRANCE =
 // Quand Vigie relaie son secours MET Norway : la licence de MET Norway, mot pour mot celle de METEO_MET_NO (test_credits le vérifie).
 inline constexpr const char *METEO_VIGIE_MET_NO =
     "Données météo : {lien} (licences CC BY 4.0 et NLOD 2.0, données adaptées), via Vigie";
+// Les nuages que Vigie corrige avec une image de Meteosat : la licence d'EUMETSAT (CC BY 4.0) demande cette mention, avec l'année, dite telle
+// quelle dans toutes les langues.
+inline constexpr const char *NUAGES_SATELLITE = "Nuages de maintenant et des heures suivantes : « Contains modified "
+                                                "EUMETSAT Meteosat Cloud Mask {date} » (licence CC BY 4.0), "
+                                                "calculés par Vigie avec la prévision";
 // Le NWS demande de ne pas laisser croire à son approbation (ses conditions d'usage, docs/mesures/fournisseurs-meteo.md).
 inline constexpr const char *NWS_SANS_APPROBATION =
     "Cet appareil n’est ni approuvé ni parrainé par le National Weather Service.";
@@ -66,7 +71,8 @@ inline constexpr const char *TITRE = "Sources";
 
 enum class Rubrique : std::uint8_t {
     Meteo,
-    MeteoNws, // l'avertissement « ni approuvé ni parrainé » (seulement quand la météo vient du NWS)
+    NuagesSatellite, // le crédit d'EUMETSAT (seulement quand une image de Meteosat a servi à la météo de Vigie)
+    MeteoNws,        // l'avertissement « ni approuvé ni parrainé » (seulement quand la météo vient du NWS)
     Lieux,
     Alertes,
     Normales,
@@ -80,7 +86,9 @@ struct Presences {
     meteo::fournisseurs::Famille origine =
         meteo::fournisseurs::Famille::OpenMeteo; // le service qui l'a RÉELLEMENT donnée
     const char *fournisseur =
-        "";                   // origine Vigie : le service qu'elle relaie (« Météo-France (AROME, ARPEGE) »), ou vide
+        ""; // origine Vigie : le service qu'elle relaie (« Météo-France (AROME, ARPEGE) »), ou vide
+    const char *annee_nuages_satellite =
+        "";                   // origine Vigie : l'année du crédit d'EUMETSAT, ou vide (pas d'image de Meteosat)
     bool alertes = false;     // les alertes de Vigie sont activées
     bool normales = false;    // une réponse de normales du mois local est en mémoire
     const char *edition = ""; // sa date d'édition (« 2026-11-06 »), ou vide
@@ -95,7 +103,7 @@ struct Ligne {
     const char *date = nullptr;
 };
 
-inline constexpr std::size_t LIGNES_MAX = 8; // une de chaque rubrique
+inline constexpr std::size_t LIGNES_MAX = 8; // une de chaque rubrique ; Meteosat (Vigie) et le NWS jamais ensemble
 
 struct Liste {
     Ligne ligne[LIGNES_MAX] = {};
@@ -127,7 +135,7 @@ constexpr const char *nom_meteo(meteo::fournisseurs::Famille f, const char *four
     return meteo::fournisseurs::attribution_de(f).nom.data();
 }
 
-// Les lignes de la page, dans l'ordre : météo (puis l'avertissement du NWS), lieux, alertes, normales, mer, spots, polices.
+// Les lignes de la page, dans l'ordre : météo (puis les nuages de Meteosat, ou l'avertissement du NWS), lieux, alertes, normales, mer, spots, polices.
 constexpr Liste composer(const Presences &p) noexcept {
     Liste l;
     const auto ajouter = [&l](Rubrique r, const char *cle, const char *lien, const char *date) {
@@ -140,6 +148,9 @@ constexpr Liste composer(const Presences &p) noexcept {
         ajouter(Rubrique::Meteo, phrase_meteo(p.origine, fournisseur), nom_meteo(p.origine, p.fournisseur), nullptr);
         if (p.origine == meteo::fournisseurs::Famille::Nws)
             ajouter(Rubrique::MeteoNws, NWS_SANS_APPROBATION, nullptr, nullptr);
+        if (p.origine == meteo::fournisseurs::Famille::Vigie && p.annee_nuages_satellite != nullptr &&
+            p.annee_nuages_satellite[0] != '\0')
+            ajouter(Rubrique::NuagesSatellite, NUAGES_SATELLITE, nullptr, p.annee_nuages_satellite);
     }
     ajouter(Rubrique::Lieux, LIEUX, LIEUX_NOM, nullptr);
     if (p.alertes)
@@ -164,6 +175,7 @@ inline constexpr const char *CLES[] = {METEO_OPEN_METEO,
                                        METEO_VIGIE,
                                        METEO_VIGIE_METEO_FRANCE,
                                        METEO_VIGIE_MET_NO,
+                                       NUAGES_SATELLITE,
                                        NWS_SANS_APPROBATION,
                                        LIEUX,
                                        ALERTES,

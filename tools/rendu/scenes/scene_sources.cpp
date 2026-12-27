@@ -72,6 +72,20 @@ void met_norway(const banc::Contexte &c) {
     page(c, p);
 }
 
+// Vigie relaie Météo-France et corrige les nuages avec une image de Meteosat : la page la plus longue de la source « Automatique ».
+void vigie_meteosat(const banc::Contexte &c) {
+    credits::Presences p;
+    p.meteo = true;
+    p.origine = Famille::Vigie;
+    p.fournisseur = "Météo-France (AROME, ARPEGE)";
+    p.annee_nuages_satellite = "2026";
+    p.alertes = true;
+    p.normales = true;
+    p.edition = "2026-11-06";
+    p.mer = true;
+    page(c, p);
+}
+
 // Les normales sans date d'édition (la fiche ne l'a pas donnée) : la phrase n'en invente pas.
 void normales_sans_date(const banc::Contexte &c) {
     credits::Presences p;
@@ -97,6 +111,7 @@ namespace banc {
 
 const Scene kScenes[] = {
     {"complet", "Sources : météo, lieux, alertes, normales, mer, spots, polices", complet},
+    {"vigie-meteosat", "Sources : Vigie, avec le crédit d'EUMETSAT pour les nuages", vigie_meteosat},
     {"nws", "Sources : météo du NWS (avec « ni approuvé ni parrainé »), tout le reste", nws},
     {"met-norway", "Sources : météo de MET Norway (licences CC BY 4.0 et NLOD 2.0)", met_norway},
     {"normales-sans-date", "Sources : normales sans date d'édition", normales_sans_date},

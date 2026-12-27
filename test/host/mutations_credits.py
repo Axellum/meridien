@@ -48,4 +48,6 @@ MUTATIONS_CREDITS = [
     (C, "    if (p.alertes)\n        ajouter(Rubrique::Alertes, ALERTES, ALERTES_NOM, nullptr);\n    if (p.normales) {",
      "    if (p.normales) {",
      CRE, "vigie_n_est_citee_que_si_les_alertes_sont_actives", "Vigie n'est jamais citée"),
+    (C, "ajouter(Rubrique::NuagesSatellite, NUAGES_SATELLITE, nullptr, p.annee_nuages_satellite);", "{}",
+     CRE, "meteosat_est_credite_si_son_image_a_servi", "l'image de Meteosat sert sans être créditée"),
 ]
