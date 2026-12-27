@@ -2962,6 +2962,10 @@ void dessiner_heures_parties(const dz::Pinceau &zone, const EtatB &e, const fu::
     const dz::Pinceau pc = pinceau_cases(zone.couche);
     fu::PolicesFrise fh = polices_frise();
     fh.petit = &g.petit;
+    // Ce qui tombe, d'abord : la courbe et les températures passent devant (comme sous le calque du glissé).
+    if (parties != fu::Parties::Echelle) {
+        fu::signes_des_heures(pc, geo, k, axe_frise(e, gl::Frise::Heures), fu::RANGS_CIEL_HEURES, g.b.k_pm);
+    }
     // La courbe et les températures : la brique des heures ; le reste (vent, heures, lever, coucher), celle du ciel (ADR-0039).
     if (parties != fu::Parties::SansEchelle) {
         fu::dessiner_heures(pc, geo, e.heures + k, e.nouveau_jour + k, e.etiquette + k, fu::RANGS_HEURES_ACCUEIL,
@@ -2996,6 +3000,10 @@ void dessiner_jours_parties(const dz::Pinceau &zone, const EtatB &e, const fu::G
                             const VoileTranche *vt = nullptr) {
     const dz::Pinceau pc = pinceau_cases(zone.couche);
     const fr::PaletteFrises &p = palette_cases();
+    // Ce qui tombe, d'abord : le voile, la courbe et les températures passent devant (comme sous le calque du glissé).
+    if (parties != fu::Parties::Echelle) {
+        fu::signes_des_jours(pc, gj, k, axe_frise(e, gl::Frise::Jours), rangs_ciel_jours(), g.b.k_pm);
+    }
     // La bande entre les maximales et les minimales (teintée selon les moyennes max/min de la fenêtre, 35 % puis 12 %), cuite dans son image.
     if (parties != fu::Parties::SansEchelle && gj.haut.n >= 2 && gj.bas.n >= 2) {
         const int y0 = gj.b.y + fu::u(rangs_jours().t_haut, g.b.k_pm);
